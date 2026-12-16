@@ -603,6 +603,9 @@ func (w *Watcher) recoverSide(ctx context.Context, run queue.Run) error {
 	}
 	rctx, cancel := context.WithTimeout(ctx, recoverTimeout)
 	defer cancel()
+	if err := store.CheckEpoch(rctx, w.s.o.Pool); err != nil {
+		return err // a replica that lost the lead must not revert or cancel anything
+	}
 	var err error
 	switch run.Recovery.Action {
 	case queue.ActionRevertAndContinue:

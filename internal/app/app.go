@@ -83,6 +83,10 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, errors.New(cfg.Scrub(err.Error()))
 	}
+	if err := CheckDirect(ctx, url); err != nil {
+		pool.Close()
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
 	a := &App{Config: cfg, Log: o.Log, Pool: pool, Services: NewServices()}
 	a.closes = append(a.closes, pool.Close)
 	a.Leader = NewLeader(LeaderOptions{URL: url, Log: o.Log, Loops: a.currentLoops, Retry: o.LeaderRetry, Check: o.LeaderCheck})

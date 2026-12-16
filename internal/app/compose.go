@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"log/slog"
 	"os"
 	"strings"
@@ -99,7 +100,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
-	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, kagent.NewStarter(a.Kagent), o.Dispatcher...)
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, fencedStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool}, o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
 		for {
 			changed := a.Hub.Changed()
@@ -157,4 +158,25 @@ func every(ctx context.Context, pause time.Duration, f func(context.Context) err
 		case <-time.After(pause):
 		}
 	}
+}
+
+// fencedStarter checks the epoch of the term just before a call that changes kagent, so that a
+// replica that has just lost the lead does not start or stop anything.
+type fencedStarter struct {
+	inner queue.Starter
+	pool  *pgxpool.Pool
+}
+
+func (f fencedStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
+	if err := store.CheckEpoch(ctx, f.pool); err != nil {
+		return queue.Started{}, err
+	}
+	return f.inner.Start(ctx, r, messageID)
+}
+
+func (f fencedStarter) Stop(ctx context.Context, r queue.Run, session string) error {
+	if err := store.CheckEpoch(ctx, f.pool); err != nil {
+		return err
+	}
+	return f.inner.Stop(ctx, r, session)
 }

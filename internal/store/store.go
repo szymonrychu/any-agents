@@ -80,8 +80,17 @@ func migrate(ctx context.Context, db *sql.DB) error {
 }
 
 // InTx runs f in a transaction: commit when f returns nil, else rollback.
+//
+// A context from WithEpoch fences it: the transaction fails with ErrFenced, and commits nothing, when
+// the term of the loop is over. Writes outside InTx (single statements such as a heartbeat) are not
+// fenced; they change nothing another replica decides on.
 func InTx(ctx context.Context, p *pgxpool.Pool, f func(pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, p, f)
+	return pgx.BeginFunc(ctx, p, func(tx pgx.Tx) error {
+		if err := fence(ctx, tx); err != nil {
+			return err
+		}
+		return f(tx)
+	})
 }
 
 // Lock waits for the advisory lock of key and holds it until the transaction ends.
