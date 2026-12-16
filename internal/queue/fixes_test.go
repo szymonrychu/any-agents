@@ -202,14 +202,12 @@ func TestStep_NotAcceptedBacksOffUpToACapAndNeverFailsTheRun(t *testing.T) {
 	d := e.dispatcher(&fakeCapacity{}, starter)
 	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 5 * time.Minute, 5 * time.Minute, 5 * time.Minute, 5 * time.Minute}
 	for i, w := range want {
-		e.step(t, d)
+		before, after := e.stepBracketed(t, d)
 		got := e.get(t, run.ID)
 		if got.State != queue.StateQueued || got.WaitReason == nil || got.WaitReason.Code != queue.WaitRetryBackoff || got.WaitReason.Until == nil {
 			t.Fatalf("refusal %d: %+v", i+1, got)
 		}
-		if d := got.WaitReason.Until.Sub(e.dbNow(t)).Round(time.Second); d != w {
-			t.Fatalf("refusal %d: wait %s, want %s", i+1, d, w)
-		}
+		pausedFor(t, fmt.Sprintf("refusal %d", i+1), *got.WaitReason.Until, w, before, after)
 		msg := got.WaitReason.Message
 		if !strings.Contains(msg, fmt.Sprintf("%d refusal", i+1)) || !strings.Contains(msg, "pool busy") {
 			t.Fatalf("refusal %d: message %q lacks the count or the last refusal", i+1, msg)
