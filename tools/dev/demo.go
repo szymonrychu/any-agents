@@ -24,6 +24,7 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
 
+	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 )
@@ -200,7 +201,7 @@ func (d demo) objects(ctx context.Context) error {
 		if e.file == "runpolicy-implementor.yaml" { // one at a time, so that a run waits in the queue
 			o["spec"].(map[string]any)["concurrency"] = map[string]any{"perAgent": int64(1)}
 		}
-		if err := create("console.szymonrychu.github.io", "v1alpha1", e.plural, o); err != nil {
+		if err := create(v1alpha1.GroupVersion.Group, v1alpha1.GroupVersion.Version, e.plural, o); err != nil {
 			return fmt.Errorf("%s: %w", e.file, err)
 		}
 	}
