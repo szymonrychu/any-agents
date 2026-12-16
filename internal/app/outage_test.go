@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -114,11 +115,20 @@ func (r *replica) waitingTurn(t *testing.T, session string) kagent.Turn {
 	return page.Turns[0]
 }
 
+// until waits for done, or for the end of the test, so that a test that fails does not hang.
+func until(ctx context.Context, done <-chan struct{}) {
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
 func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 	type world2 struct {
 		*world
 		r    *replica
 		id   string
+		ctx  context.Context
 		done chan struct{} // lets the turn that works finish
 	}
 	finish := func(w *world2) { close(w.done) }
@@ -134,10 +144,10 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 		turns         int
 	}{
 		{name: "running", state: "running", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { tn.Say("working"); <-w.done; tn.Finish() },
+			script: func(w *world2, tn fakekagent.Turn) { tn.Say("working"); until(w.ctx, w.done); tn.Finish() },
 			after:  func(_ *testing.T, w *world2) { finish(w) }},
 		{name: "running, and the turn ends meanwhile", state: "running", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { <-w.done; tn.Finish() },
+			script: func(w *world2, tn fakekagent.Turn) { until(w.ctx, w.done); tn.Finish() },
 			during: func(_ *testing.T, w *world2) { finish(w) }},
 		{name: "running, and the session crashes meanwhile", state: "running", end: "succeeded", attempt: 2, turns: 2,
 			script: func(_ *world2, tn fakekagent.Turn) {
@@ -176,7 +186,7 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 				}
 			}},
 		{name: "starting", state: "starting", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { w.fake.SetDown(true); <-w.done; tn.Finish() },
+			script: func(w *world2, tn fakekagent.Turn) { w.fake.SetDown(true); until(w.ctx, w.done); tn.Finish() },
 			after:  func(t *testing.T, w *world2) { finish(w); w.r.pass(t, time.Minute) }},
 		{name: "recovering", state: "recovering", end: "succeeded", attempt: 2, turns: 2,
 			script: func(_ *world2, tn fakekagent.Turn) {
@@ -198,7 +208,7 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 				}
 			}},
 		{name: "recovering, and the turn ends meanwhile", state: "recovering", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { <-w.done; tn.Finish() },
+			script: func(w *world2, tn fakekagent.Turn) { until(w.ctx, w.done); tn.Finish() },
 			reach: func(t *testing.T, w *world2) {
 				w.fake.IgnoreCancels(true)
 				w.r.waitRun(t, w.id, "running")
@@ -223,7 +233,7 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 		for _, d := range []time.Duration{25 * time.Minute, 72 * time.Hour} {
 			t.Run(fmt.Sprintf("%s/%s", tc.name, d), func(t *testing.T) {
 				t.Parallel()
-				w := &world2{world: newWorld(t, 4), done: make(chan struct{})}
+				w := &world2{world: newWorld(t, 4), ctx: t.Context(), done: make(chan struct{})}
 				w.fake.OnTurn(func(tn fakekagent.Turn) { tc.script(w, tn) })
 				w.r = w.start(t, nil)
 				if tc.state == "starting" {
@@ -309,7 +319,7 @@ func TestARestartInTheMiddleOfAnOutageChangesNoRun(t *testing.T) {
 			tn.Finish()
 			return
 		}
-		<-done
+		until(t.Context(), done)
 		tn.Finish()
 	})
 	first := w.start(t, nil)
