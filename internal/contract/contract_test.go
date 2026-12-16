@@ -32,6 +32,7 @@ var operationNames = []string{
 	"resource_kind_list", "resource_schema_get", "resource_list", "resource_get", "resource_apply", "resource_delete",
 	"matrix_chat_list", "matrix_chat_get", "matrix_chat_allow", "matrix_chat_block",
 	"matrix_request_list", "matrix_request_get", "matrix_request_approve", "matrix_request_reject",
+	"alert_settings_get", "alert_settings_put",
 }
 
 func registry(t *testing.T) *ops.Registry {
@@ -236,7 +237,7 @@ func TestEveryOutputSchemaResolves(t *testing.T) {
 func TestEventTypesOfTheBrief(t *testing.T) {
 	want := []string{"run.created", "run.updated", "queue.updated", "session.created", "session.updated", "session.deleted",
 		"approval.created", "approval.decided", "change.updated", "delivery.received", "webhook.updated", "schedule.updated",
-		"resource.updated", "health.updated", "attention.created", "attention.resolved"}
+		"resource.updated", "health.updated", "alerts.updated", "attention.created", "attention.resolved"}
 	var got []string
 	reg := registry(t)
 	for _, e := range contract.EventTypes {
