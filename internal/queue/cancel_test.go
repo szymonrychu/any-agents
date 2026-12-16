@@ -100,15 +100,13 @@ func TestCancel_AStopThatFailsIsShownTriedWithGrowingPausesAndKeepsTheSlot(t *te
 	starter.stopErr = fmt.Errorf("controller said ghp_SECRET is bad")
 	for i, pause := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 5 * time.Minute, 5 * time.Minute} {
 		events := len(e.events(t))
-		e.step(t, d)
+		before, after := e.stepBracketed(t, d)
 		got := e.get(t, run.ID)
 		w := got.WaitReason
 		if got.State != queue.StateRunning || w == nil || w.Until == nil {
 			t.Fatalf("try %d: run = %+v", i+1, got)
 		}
-		if got := w.Until.Sub(e.dbNow(t)).Round(time.Second); got != pause {
-			t.Fatalf("try %d: next try in %s, want %s", i+1, got, pause)
-		}
+		pausedFor(t, fmt.Sprintf("try %d", i+1), *w.Until, pause, before, after)
 		for _, want := range []string{fmt.Sprintf("%d stop", i+1), "[masked]", "slot", "may still be running"} {
 			if !strings.Contains(w.Message, want) {
 				t.Fatalf("try %d: message %q lacks %q", i+1, w.Message, want)

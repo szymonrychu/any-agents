@@ -4,6 +4,8 @@ golangci-lint = "2.15.0"
 gitleaks = "8.30.1"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
 helm = "3.19.0"
+# The API server of the envtest tests (internal/kube/kubetest) comes from it: `setup-envtest use -p path`.
+"go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "0.25.3"
 # The Postgres of the store tests (internal/store/storetest). CI sets MISE_DISABLE_TOOLS=postgres and uses a service container instead.
 postgres = "18.4"
 
