@@ -37,6 +37,15 @@ type RepositorySpec struct {
 	// holds. Absent means no push can ever leave through the gate.
 	// +optional
 	WriteCredentialRef *SecretKeyReference `json:"writeCredentialRef,omitempty"`
+	// Agents lists the agents that may fetch and push, as namespace/name, or "*"
+	// for every agent. Absent or empty means none: the repository then does not
+	// exist for any agent, and the Ready condition says so.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=127
+	// +kubebuilder:validation:items:Pattern=`^(\*|[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?)$`
+	Agents []string `json:"agents,omitempty"`
 	// Gate says what happens to a push. Rules are read in order and the first
 	// that matches decides; a push that matches none is held.
 	// +optional
@@ -56,13 +65,14 @@ type GateRule struct {
 	// +kubebuilder:validation:items:MaxLength=255
 	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9._/*-]+$`
 	Refs []string `json:"refs"`
-	// RequesterAgents lists the agents the rule applies to. Absent means every agent.
+	// RequesterAgents lists the agents the rule applies to, as namespace/name.
+	// Absent means every agent that may use the repository.
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MaxLength=63
-	// +kubebuilder:validation:items:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +kubebuilder:validation:items:MaxLength=127
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	RequesterAgents []string `json:"requesterAgents,omitempty"`
 	// Action is Hold, Allow or Refuse. Absent means Hold.
 	// +optional

@@ -103,7 +103,7 @@ func registerSessions(r *ops.Registry, s Sessions) {
 	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
 		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)
 	ops.Add(r, ops.Op{Name: "session_get", Summary: "Get a session", Method: get, Path: "/sessions/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionGet)
-	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items after a cursor; with wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
+	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
 		Method: get, Path: "/sessions/{id}/items", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionItems)
 	ops.Add(r, ops.Op{Name: "session_send", Summary: "Send a message to a session", Description: "Delivered now, after the current turn, or queued as a new run; the answer says which.",
 		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, Tag: tag}, s.SessionSend)
@@ -129,7 +129,7 @@ func registerApprovals(r *ops.Registry, s Approvals) {
 func registerChanges(r *ops.Registry, s Changes) {
 	const tag = "changes"
 	ops.Add(r, ops.Op{Name: "change_list", Summary: "List changes", Method: get, Path: "/changes", Kind: read, Role: viewer, Tag: tag}, s.ChangeList)
-	ops.Add(r, ops.Op{Name: "change_get", Summary: "Get a change", Description: "Commits, files with stats and checks.",
+	ops.Add(r, ops.Op{Name: "change_get", Summary: "Get a change", Description: "Commits, files with stats, warnings and checks.",
 		Method: get, Path: "/changes/{id}", Kind: read, Role: viewer, Tag: tag}, s.ChangeGet)
 	ops.Add(r, ops.Op{Name: "change_file_get", Summary: "Get the diff of one file", Description: "Structured hunks of one file of the change.",
 		Method: get, Path: "/changes/{id}/file", Kind: read, Role: viewer, Tag: tag}, s.ChangeFileGet)
@@ -143,7 +143,7 @@ func registerChanges(r *ops.Registry, s Changes) {
 		Method: del, Path: "/changes/{id}/comments/{comment_id}", Kind: destr, Role: oper, Tag: tag}, s.ChangeCommentDelete)
 	ops.Add(r, ops.Op{Name: "change_viewed_set", Summary: "Mark a file viewed", Description: "Per person; a new head of the change resets the marks.",
 		Method: put, Path: "/changes/{id}/viewed", Kind: write, Role: viewer, Tag: tag}, s.ChangeViewedSet)
-	ops.Add(r, ops.Op{Name: "change_patch_get", Summary: "Get the whole patch", Description: "The unified diff of the change as text, cut at a limit with truncated set.",
+	ops.Add(r, ops.Op{Name: "change_patch_get", Summary: "Get the whole patch", Description: "The unified diff of the change, or of one of its commits, as text, cut at a limit with truncated set.",
 		Method: get, Path: "/changes/{id}/patch", Kind: read, Role: viewer, Tag: tag}, s.ChangePatchGet)
 }
 

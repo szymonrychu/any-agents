@@ -9,9 +9,11 @@ import (
 	"syscall"
 
 	"github.com/szymonrychu/any-agents/internal/cli"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 )
 
 func main() {
+	gitgate.HookMain() // git runs this binary as the hook of the push gate
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := cli.NewRootCmd().ExecuteContext(ctx)
 	stop()

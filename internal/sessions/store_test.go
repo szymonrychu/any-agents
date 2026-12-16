@@ -2,9 +2,13 @@ package sessions
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
 
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
 	"github.com/szymonrychu/any-agents/internal/transcript"
@@ -124,5 +128,55 @@ func TestTheGrowingLastItemIsHeldBackUntilTheTurnEnds(t *testing.T) {
 	}
 	if got := ts.pending(true); len(got) != 1 || got[0].ID != "c" {
 		t.Fatalf("at the end of the turn: %v", got)
+	}
+}
+
+func TestItemsPageBackFromTheTailAndForwardFromItsCursor(t *testing.T) {
+	w := newWatcher(t)
+	w.s.o.Hub = events.NewHub(w.s.o.Pool, 0)
+	for i := 1; i <= 5; i++ {
+		if err := w.storeItems(t.Context(), "s1", []transcript.Item{item(fmt.Sprintf("i%d", i), "x")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := func(in contract.SessionItemsIn) ([]int64, string) {
+		t.Helper()
+		in.ID, in.Limit = "s1", 2
+		out, err := w.s.SessionItems(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, it := range out.Items {
+			got = append(got, it.Seq)
+		}
+		return got, out.NextCursor
+	}
+	check := func(name string, got []int64, cursor string, want []int64, wantCursor string) {
+		t.Helper()
+		if !slices.Equal(got, want) || cursor != wantCursor {
+			t.Fatalf("%s: seqs %v cursor %q, want %v %q", name, got, cursor, want, wantCursor)
+		}
+	}
+	got, tailCursor := page(contract.SessionItemsIn{Tail: true})
+	check("tail", got, tailCursor, []int64{4, 5}, "5")
+	got, c := page(contract.SessionItemsIn{Before: "4"})
+	check("before 4", got, c, []int64{2, 3}, "3")
+	got, c = page(contract.SessionItemsIn{Before: "2"})
+	check("before 2", got, c, []int64{1}, "1")
+	got, c = page(contract.SessionItemsIn{Before: "1"})
+	check("before 1", got, c, nil, "0")
+	if err := w.storeItems(t.Context(), "s1", []transcript.Item{item("i6", "x")}); err != nil {
+		t.Fatal(err)
+	}
+	got, c = page(contract.SessionItemsIn{After: tailCursor})
+	check("after tail", got, c, []int64{6}, "6")
+	for _, in := range []contract.SessionItemsIn{
+		{After: "1", Tail: true}, {After: "1", Before: "3"}, {Before: "3", Tail: true}, {Before: "3", Wait: "1s"}, {Tail: true, Wait: "1s"}, {Before: "x"},
+	} {
+		in.ID = "s1"
+		if _, err := w.s.SessionItems(t.Context(), in); err == nil {
+			t.Fatalf("%+v: want invalid", in)
+		}
 	}
 }

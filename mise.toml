@@ -66,6 +66,10 @@ cp Dockerfile "$ctx/"
 docker build --platform linux/amd64 -t any-agents:ci "$ctx"
 """
 
+[tasks."docker:smoke"]
+description = "Run the git check of the push gate in the image of docker:build, not root and read-only"
+run = "scripts/smoke-image.sh"
+
 [tasks.chart]
 description = "helm lint and one helm template run of charts/any-agents with the default values"
 run = """
