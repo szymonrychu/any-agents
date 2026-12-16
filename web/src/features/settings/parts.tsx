@@ -1,26 +1,36 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useConfigKinds } from "@/api";
 import type { ConfigObject } from "@/api";
 import { Button } from "@/ui";
-import { ago, entryForKind, objectPath, pluralize } from "./kinds";
+import { ago, kindById, objectPath, pluralize, safeHttpUrl, singular } from "./kinds";
+
+/** The singular name of a kind id, "Model config", before the kinds are loaded the id itself. */
+export function useKindLabel(): (id: string) => string {
+  const kinds = useConfigKinds().data;
+  return (id) => {
+    const k = kindById(kinds, id);
+    return k ? singular(k) : id;
+  };
+}
 
 /** Static notices are not live regions: only needs-you and the result of an action are announced. */
 export const NOTE = { role: "note" } as const;
 
-/** One plain sentence from the conditions. */
+/** One plain sentence from the conditions: the reason and the message of Ready, as the connector or kagent wrote them. */
 export function statusSentence(o: Pick<ConfigObject, "readiness" | "conditions">): string {
-  if (o.readiness === "ready") return "Ready.";
-  if (o.readiness === "not_ready") {
-    const bad = o.conditions.find((c) => c.status === "False");
-    const why = bad?.message?.trim().replace(/\.$/, "");
-    return why ? `Not ready: ${why}.` : "Not ready.";
-  }
-  return "Status unknown.";
+  const ready = o.conditions.find((c) => c.type === "Ready");
+  const head = o.readiness === "ready" ? "Ready." : o.readiness === "not_ready" ? "Not ready." : "Status unknown.";
+  const detail = [ready?.reason, ready?.message].filter(Boolean);
+  if (!ready || detail.length === 0) return head;
+  return `${head} ${ready.reason ? `${ready.reason}: ` : ""}${ready.message}`.trimEnd();
 }
 
 export function StatusLine({ object }: { object: ConfigObject }) {
   const [open, setOpen] = useState(false);
+  const label = useKindLabel();
   const used = object.usedBy;
+  const page = safeHttpUrl((object.object.status as { pageURL?: unknown } | undefined)?.pageURL);
   return (
     <div className="status">
       <p className="type-body-large status__line">
@@ -29,13 +39,20 @@ export function StatusLine({ object }: { object: ConfigObject }) {
         {used.map((u, i) => (
           <span key={`${u.kind}/${u.name}`}>
             {i > 0 && ", "}
-            <Link to={objectPath(u.kind, u.name)} className="status__link" title={entryForKind(u.kind)?.singular}>
+            <Link to={objectPath(u.kind, u.namespace ?? object.namespace, u.name)} className="status__link" title={label(u.kind)}>
               {u.name}
             </Link>
           </span>
         ))}
         {used.length > 0 && "."}
       </p>
+      {page && (
+        <p className="type-body-medium">
+          <a href={page} target="_blank" rel="noopener noreferrer">
+            Open the page of this object
+          </a>
+        </p>
+      )}
       {object.conditions.length > 0 && (
         <>
           <Button variant="text" size="small" className="pull" icon={open ? "expand_less" : "expand_more"} aria-expanded={open} aria-controls="conditions" onClick={() => setOpen(!open)}>
@@ -66,10 +83,11 @@ export function StatusLine({ object }: { object: ConfigObject }) {
 export interface ManagedLineProps {
   object: ConfigObject;
   onCopyAsNew: () => void;
+  canCopy: boolean;
 }
 
 /** The three cases: git or Helm (read only), unknown (editable, warns before saving), console (nothing). */
-export function ManagedLine({ object, onCopyAsNew }: ManagedLineProps) {
+export function ManagedLine({ object, onCopyAsNew, canCopy }: ManagedLineProps) {
   const m = object.managedBy;
   if (m.source === "console") return null;
   if (!m.writable) {
@@ -86,12 +104,14 @@ export function ManagedLine({ object, onCopyAsNew }: ManagedLineProps) {
         <div className="managed-box__actions">
           {m.webUrl && (
             <Button variant="outlined" icon="open_in_new" href={m.webUrl} target="_blank" rel="noopener noreferrer">
-              Open in GitLab
+              Open the file
             </Button>
           )}
-          <Button variant="tonal" onClick={onCopyAsNew}>
-            Copy as new
-          </Button>
+          {canCopy && (
+            <Button variant="tonal" onClick={onCopyAsNew}>
+              Copy as new
+            </Button>
+          )}
         </div>
       </div>
     );
