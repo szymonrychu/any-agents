@@ -48,7 +48,7 @@ func registerSystem(r *ops.Registry, s System) {
 		Method: get, Path: "/me", Kind: read, Role: viewer, Tag: tag}, s.MeGet)
 	ops.Add(r, ops.Op{Name: "visit_mark", Summary: "Mark a visit", Description: "Keeps the time of the caller's last visit on the server, per person.",
 		Method: post, Path: "/me/visit", Kind: write, Role: viewer, Tag: tag}, s.VisitMark)
-	ops.Add(r, ops.Op{Name: "attention_list", Summary: "List what waits for a person", Description: "Approvals, questions, failed runs and failed triggers, oldest first.",
+	ops.Add(r, ops.Op{Name: "attention_list", Summary: "List what waits for a person", Description: "Approvals, questions, failed runs, failed triggers, stops that are not confirmed and an outage of kagent, oldest first.",
 		Method: get, Path: "/attention", Kind: read, Role: viewer, Tag: tag}, s.AttentionList)
 	ops.Add(r, ops.Op{Name: "dashboard_get", Summary: "Get the dashboard", Description: "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
 		Method: get, Path: "/dashboard", Kind: read, Role: viewer, Tag: tag}, s.DashboardGet)
@@ -70,6 +70,8 @@ func registerRuns(r *ops.Registry, s Runs) {
 		Method: post, Path: "/runs/{id}/cancel", Kind: destr, Role: oper, Tag: tag}, s.RunCancel)
 	ops.Add(r, ops.Op{Name: "run_retry", Summary: "Retry a run", Description: "Starts a failed or cancelled run again as a new attempt.",
 		Method: post, Path: "/runs/{id}/retry", Kind: write, Role: oper, Tag: tag}, s.RunRetry)
+	ops.Add(r, ops.Op{Name: "run_release", Summary: "Release a run whose stop is not confirmed", Description: "Ends a cancelled run whose session could not be stopped and frees its slot. The session may still be running in kagent: look there first. Answers conflict when no stop of the run failed.",
+		Method: post, Path: "/runs/{id}/release", Kind: destr, Role: admin, Tag: tag}, s.RunRelease)
 	ops.Add(r, ops.Op{Name: "run_move", Summary: "Change the priority of a run", Description: "Moves a queued run up or down the queue.",
 		Method: post, Path: "/runs/{id}/priority", Kind: write, Role: oper, Tag: tag}, s.RunMove)
 }

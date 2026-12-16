@@ -18,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/sessions"
@@ -53,6 +54,7 @@ type App struct {
 	Sessions *sessions.Service
 	Kagent   *kagent.Client
 	Capacity *kagent.CapacitySource
+	Reach    *reach.Record
 	Hub      *events.Hub
 	Events   *events.Log
 

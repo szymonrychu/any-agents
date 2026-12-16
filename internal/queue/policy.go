@@ -36,8 +36,10 @@ type Policy struct {
 	StopTimeout    time.Duration
 	StopBackoff    time.Duration
 	StopBackoffMax time.Duration
-	// StopGiveUp is how long a stop may keep failing: after it the run is cancelled and its slot
-	// freed, with the outcome saying that the session may still run.
+	// StopGiveUp is how long a stop may keep failing before the run shows stop_not_confirmed and asks
+	// for a person. It keeps its slot also then, because the session may still run. This limit,
+	// VerifyFor, and SilentAfter and SideFor of the recovery count only the time in which the agent
+	// platform could be reached (package reach).
 	StopGiveUp time.Duration
 	// MaxPromptBytes bounds the prompt of a run that events join; MaxEventsPerRun bounds the events
 	// that add to it. Events past either limit are still recorded.

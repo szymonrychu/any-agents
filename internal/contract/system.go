@@ -85,6 +85,10 @@ const (
 	AttentionFailedRun      AttentionKind = "failed_run"
 	AttentionFailedTrigger  AttentionKind = "failed_trigger"
 	AttentionConnectorLogin AttentionKind = "connector_login"
+	// AttentionStopNotConfirmed is a cancelled run whose session could not be stopped.
+	AttentionStopNotConfirmed AttentionKind = "stop_not_confirmed"
+	// AttentionKagentUnavailable is an outage of kagent, once, however many runs it holds up.
+	AttentionKagentUnavailable AttentionKind = "kagent_unavailable"
 )
 
 // Attention is something that waits for a person.

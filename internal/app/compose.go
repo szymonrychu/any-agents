@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -92,7 +94,14 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
-	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub,
+	agents := make([]kagent.AgentRef, 0, len(setups))
+	for ref := range setups {
+		agents = append(agents, ref)
+	}
+	a.Reach = reach.New(reach.Options{Pool: a.Pool, Clock: a.Clock, Every: a.Config.Limits.Poll, Mark: a.Queue.KagentReach,
+		Probe: func(ctx context.Context) error { return a.Kagent.Probe(ctx, agents) }})
+	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
+	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
@@ -101,7 +110,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
-	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, fencedStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool}, o.Dispatcher...)
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach}, o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
 		for {
 			changed := a.Hub.Changed()
@@ -161,23 +170,41 @@ func every(ctx context.Context, pause time.Duration, f func(context.Context) err
 	}
 }
 
-// fencedStarter checks the epoch of the term just before a call that changes kagent, so that a
-// replica that has just lost the lead does not start or stop anything.
-type fencedStarter struct {
+// carefulStarter checks the epoch of the term just before a call that changes kagent, so that a
+// replica that has just lost the lead does not start or stop anything, and tells a call that failed
+// because kagent is out of reach from one that kagent answered.
+type carefulStarter struct {
 	inner queue.Starter
 	pool  *pgxpool.Pool
+	reach *reach.Record
 }
 
-func (f fencedStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
-	if err := store.CheckEpoch(ctx, f.pool); err != nil {
-		return queue.Started{}, err
+func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
+	if err := store.CheckEpoch(ctx, c.pool); err != nil {
+		return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err) // kagent was not asked
 	}
-	return f.inner.Start(ctx, r, messageID)
+	st, err := c.inner.Start(ctx, r, messageID)
+	if errors.Is(err, queue.ErrUnclear) {
+		err = c.judge(ctx, err)
+	}
+	return st, err
 }
 
-func (f fencedStarter) Stop(ctx context.Context, r queue.Run, session string) error {
-	if err := store.CheckEpoch(ctx, f.pool); err != nil {
-		return err
+func (c carefulStarter) Stop(ctx context.Context, r queue.Run, session string) error {
+	if err := store.CheckEpoch(ctx, c.pool); err != nil {
+		return fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
 	}
-	return f.inner.Stop(ctx, r, session)
+	return c.judge(ctx, c.inner.Stop(ctx, r, session))
+}
+
+// judge marks an error as unreachable when kagent answers nobody. The time of the call itself can be
+// used up by now; a context that was cancelled means that this process stops, which is no answer either.
+func (c carefulStarter) judge(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(ctx.Err(), context.Canceled) || c.reach.Outage(context.WithoutCancel(ctx)) {
+		return fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
+	}
+	return err
 }

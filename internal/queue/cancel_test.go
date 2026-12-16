@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -288,20 +289,56 @@ func TestRecovered_WithACancelRequestedCancelsInsteadOfRequeueing(t *testing.T) 
 	}
 }
 
-func TestCancel_AStopThatFailsForTooLongCancelsTheRunAndFreesTheSlotSayingItMayStillRun(t *testing.T) {
-	e := newEnv(t, queue.Policy{})
-	starter := newStarter()
-	d := e.dispatcher(&fakeCapacity{}, starter)
-	run := startedRunIn(t, e, d, queue.StateRunning)
-	if _, err := e.svc.Cancel(t.Context(), actor, run.ID); err != nil {
-		t.Fatal(err)
-	}
-	starter.stopErr = errBoom
-	e.step(t, d)
-	e.clock.Advance(queue.DefaultPolicy().StopGiveUp + time.Minute)
-	e.step(t, d)
-	got := e.get(t, run.ID)
-	if got.State != queue.StateCancelled || got.Outcome == nil || got.Outcome.Code != "stop_failed" || !strings.Contains(got.Outcome.Message, "may still be running") {
-		t.Fatalf("run = %+v", got)
+func TestCancel_AStopThatIsNotConfirmedKeepsTheSlotUntilTheStopWorksOrAnAdminReleasesIt(t *testing.T) {
+	for _, release := range []bool{false, true} {
+		t.Run(fmt.Sprint("release=", release), func(t *testing.T) {
+			e := newEnv(t, queue.Policy{AgentLimits: map[string]int{impl: 1}})
+			starter := newStarter()
+			d := e.dispatcher(&fakeCapacity{}, starter)
+			run := e.enqueue(t, queue.EnqueueInput{Agent: impl, Hold: noHold}).Run
+			e.step(t, d)
+			if _, err := e.svc.Release(t.Context(), actor, run.ID); !errors.Is(err, queue.ErrConflict) {
+				t.Fatalf("release of a run whose stop did not fail = %v", err)
+			}
+			if _, err := e.svc.Cancel(t.Context(), actor, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			next := e.enqueue(t, queue.EnqueueInput{Agent: impl, Hold: noHold}).Run
+			starter.stopErr = errBoom
+			e.step(t, d)
+			if got := e.get(t, run.ID); got.WaitReason == nil || got.WaitReason.Code != queue.WaitKagentUnavailable {
+				t.Fatalf("after the first failure = %+v", got)
+			}
+			for range 3 { // however long it lasts
+				e.clock.Advance(queue.DefaultPolicy().StopGiveUp + time.Minute)
+				e.step(t, d)
+				got := e.get(t, run.ID)
+				if got.State != queue.StateRunning || got.WaitReason == nil || got.WaitReason.Code != queue.WaitStopNotConfirmed ||
+					!strings.Contains(got.WaitReason.Message, "may still be running") || got.WaitReason.Until == nil {
+					t.Fatalf("run = %+v", got)
+				}
+				if n := e.get(t, next.ID); n.State != queue.StateQueued || n.WaitReason.Code != queue.WaitAgentLimit {
+					t.Fatalf("the next run = %+v: the place must stay taken", n)
+				}
+			}
+			if release {
+				got, err := e.svc.Release(t.Context(), actor, run.ID)
+				if err != nil || got.State != queue.StateCancelled || got.Outcome.Code != "released" || !strings.Contains(got.Outcome.Message, "may still be running") ||
+					!strings.Contains(got.Outcome.Message, actor.Subject) {
+					t.Fatalf("released = %+v, %v", got, err)
+				}
+			} else {
+				starter.mu.Lock()
+				starter.stopErr = nil
+				starter.mu.Unlock()
+				e.clock.Advance(queue.DefaultPolicy().StopBackoffMax)
+				e.step(t, d)
+				cancelled(t, e, run.ID)
+			}
+			e.step(t, d)
+			if n := e.get(t, next.ID); n.State != queue.StateRunning {
+				t.Fatalf("the next run = %+v", n)
+			}
+		})
 	}
 }

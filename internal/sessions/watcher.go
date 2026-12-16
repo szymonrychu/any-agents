@@ -17,6 +17,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 )
@@ -30,13 +31,20 @@ type Watcher struct {
 
 	mu        sync.Mutex
 	following map[int64]bool
-	// unreachable is when kagent first failed to answer about a run, until it answers again.
-	unreachable map[int64]time.Time
+}
+
+// follower is what the watch of one run keeps between two looks. It ends with the run.
+type follower struct {
+	// failing is since when kagent answers with errors about this session while it answers about
+	// others; nil while it answers about it.
+	failing *time.Time
+	// tail is the text at the end of the turn that is not stored yet because it still grows.
+	tail string
 }
 
 // NewWatcher returns the watcher of the service's sessions.
 func (s *Service) NewWatcher() *Watcher {
-	return &Watcher{s: s, owner: "watcher/" + uuid.NewString(), following: map[int64]bool{}, unreachable: map[int64]time.Time{}}
+	return &Watcher{s: s, owner: "watcher/" + uuid.NewString(), following: map[int64]bool{}}
 }
 
 // syncEvery is how many rounds pass between two reads of the session list of kagent.
@@ -107,8 +115,10 @@ func pause(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// follow looks after one run until it is no longer active.
+// follow looks after one run until it is no longer active. While kagent is out of reach it leaves the
+// run as it is; the first thing after an outage is a look at what became of the session.
 func (w *Watcher) follow(ctx context.Context, id int64) {
+	f := &follower{}
 	for ctx.Err() == nil {
 		run, err := w.s.o.Queue.Get(ctx, id)
 		if err != nil {
@@ -119,12 +129,16 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 		if !run.State.Active() {
 			return
 		}
+		if w.s.o.Reach.Down() {
+			pause(ctx, w.s.o.Poll)
+			continue
+		}
 		var step error
 		switch run.State {
 		case queue.StateRunning:
-			step = w.watchTurn(ctx, run)
+			step = w.watchTurn(ctx, run, f)
 		case queue.StateWaitingInput, queue.StateWaitingApproval:
-			step = w.pollWaiting(ctx, run)
+			step = w.pollWaiting(ctx, run, f)
 		case queue.StateRecovering:
 			step = w.recoverSide(ctx, run)
 		}
@@ -206,16 +220,22 @@ func (w *Watcher) setState(ctx context.Context, id string, state contract.Sessio
 	})
 }
 
-func (w *Watcher) touch(ctx context.Context, id string, act *contract.Activity) {
-	_, err := w.s.o.Pool.Exec(ctx, `UPDATE sessions SET last_activity_at = now(), updated_at = now(),
-		current_activity = COALESCE($2::jsonb, current_activity) WHERE id = $1`, id, jsonOrNil(act))
+// touch records that the session did something just now.
+func (w *Watcher) touch(ctx context.Context, id string, act *contract.Activity) error {
+	err := store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE sessions SET last_activity_at = now(), updated_at = now(),
+			current_activity = COALESCE($2::jsonb, current_activity) WHERE id = $1`, id, jsonOrNil(act))
+		return err
+	})
 	if err == nil {
 		notify(ctx, w.s.o.Pool, id)
 	}
+	return err
 }
 
 // storeItems writes the items under the lock of the session row: a new item gets the next seq, one
-// already stored is updated in place and keeps its seq.
+// already stored is updated in place and keeps its seq. Only an item that is new or changed is
+// activity of the session: reading the same turn again, after a lost stream or an outage, is not.
 func (w *Watcher) storeItems(ctx context.Context, session string, items []transcript.Item) error {
 	if len(items) == 0 {
 		return nil
@@ -225,6 +245,7 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 		if err := tx.QueryRow(ctx, "SELECT next_seq FROM sessions WHERE id = $1 FOR UPDATE", session).Scan(&next); err != nil {
 			return err
 		}
+		changed := false
 		for _, it := range items {
 			var tool any
 			if t := toolOf(it.Tool); t != nil {
@@ -241,6 +262,7 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 					return err
 				}
 			}
+			changed = changed || tag.RowsAffected() > 0 || !exists
 			if tag.RowsAffected() > 0 || exists {
 				continue
 			}
@@ -249,6 +271,9 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 				return err
 			}
 			next++
+		}
+		if !changed {
+			return nil
 		}
 		_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = now(), updated_at = now() WHERE id = $1", session, next)
 		return err
@@ -288,7 +313,7 @@ func (t *turnState) pending(final bool) []transcript.Item {
 	var out []transcript.Item
 	for i, id := range t.order {
 		it := t.latest[id]
-		if !final && i == len(t.order)-1 && it.Role == transcript.RoleAgent && (it.Kind == transcript.KindText || it.Kind == transcript.KindThought) {
+		if !final && i == len(t.order)-1 && held(it) {
 			continue
 		}
 		if old, ok := t.stored[id]; ok && old.Text == it.Text && sameTool(old.Tool, it.Tool) && old.Truncated == it.Truncated {
@@ -297,6 +322,11 @@ func (t *turnState) pending(final bool) []transcript.Item {
 		out = append(out, it)
 	}
 	return out
+}
+
+// held reports whether the item can still grow when it is the last one of a turn that works.
+func held(it transcript.Item) bool {
+	return it.Role == transcript.RoleAgent && (it.Kind == transcript.KindText || it.Kind == transcript.KindThought)
 }
 
 func sameTool(a, b *transcript.Tool) bool {
@@ -313,7 +343,17 @@ func (t *turnState) last() (transcript.Item, bool) {
 	return t.latest[t.order[len(t.order)-1]], true
 }
 
-func (w *Watcher) flush(ctx context.Context, session string, t *turnState, final bool) error {
+// tail is the text at the end of the turn that pending holds back.
+func (t *turnState) tail() string {
+	if last, ok := t.last(); ok && held(last) {
+		return last.Text
+	}
+	return ""
+}
+
+// flush stores what the turn has brought. live says that the session sent an event just now; what is
+// read again counts as activity only when there is something new in it.
+func (w *Watcher) flush(ctx context.Context, session string, f *follower, t *turnState, final, live bool) error {
 	items := t.pending(final)
 	if err := w.storeItems(ctx, session, items); err != nil {
 		return err
@@ -327,13 +367,18 @@ func (w *Watcher) flush(ctx context.Context, session string, t *turnState, final
 			act, t.acted = a, a.Text
 		}
 	}
-	w.touch(ctx, session, act)
-	return nil
+	tail := t.tail()
+	live = live || tail != f.tail
+	f.tail = tail
+	if !live {
+		return nil
+	}
+	return w.touch(ctx, session, act)
 }
 
 // watchTurn follows the running turn of the run until it ends, waits for a person, or the run needs
 // recovery. It returns after one of those, or when the stream fails and a poll has settled what it can.
-func (w *Watcher) watchTurn(ctx context.Context, run queue.Run) error {
+func (w *Watcher) watchTurn(ctx context.Context, run queue.Run, f *follower) error {
 	if err := w.ensure(ctx, run); err != nil {
 		return err
 	}
@@ -374,14 +419,15 @@ func (w *Watcher) watchTurn(ctx context.Context, run queue.Run) error {
 		case ev, ok := <-feed:
 			if ok && ev.err == nil {
 				ts.add(ts.stream.Add(ev.ev))
-				if err := w.flush(ctx, run.SessionID, ts, false); err != nil {
+				_, snapshot := ev.ev.(*a2a.Task) // the turn as it was, which every new stream begins with
+				if err := w.flush(ctx, run.SessionID, f, ts, false, !snapshot); err != nil {
 					return err
 				}
 				continue
 			}
 			// The stream ended, or failed: the stored task says what became of the turn.
 			ts.add(ts.stream.Flush())
-			if done, err := w.settle(ctx, run, turnID, ts); done || err != nil {
+			if done, err := w.settle(ctx, run, f, turnID, ts); done || err != nil {
 				return err
 			}
 			if !pause(ctx, w.s.o.Poll) {
@@ -389,32 +435,35 @@ func (w *Watcher) watchTurn(ctx context.Context, run queue.Run) error {
 			}
 			return nil // the turn works on: the follower looks again and subscribes anew
 		case <-tick.C:
-			if recovering, err := w.health(ctx, run, nil); recovering || err != nil {
+			if w.s.o.Reach.Down() {
+				continue
+			}
+			if over, err := w.health(ctx, run, f, turnID, nil); over || err != nil {
 				return err
 			}
 		}
 	}
 }
 
-// settle reads the turn as kagent stored it, stores its items, and moves the run on when the turn
-// is over or waits. done is true when the watch of the turn is over.
-func (w *Watcher) settle(ctx context.Context, run queue.Run, turnID string, ts *turnState) (done bool, err error) {
+// settle reads the turn as kagent stored it and moves the run on. done is true when the watch of the
+// turn is over.
+func (w *Watcher) settle(ctx context.Context, run queue.Run, f *follower, turnID string, ts *turnState) (done bool, err error) {
 	turn, err := w.s.o.Kagent.GetTurn(ctx, run.SessionID, turnID)
 	if err != nil {
-		// Gone, or not answering: health decides whether the run is recovered now or later.
-		recovering, herr := w.health(ctx, run, err)
-		if herr != nil {
-			return false, herr
-		}
-		if recovering {
-			return true, nil
+		// Gone, or an error: health decides whether the run is recovered now, later or not at all.
+		if over, herr := w.health(ctx, run, f, turnID, err); over || herr != nil {
+			return over, herr
 		}
 		return false, err
 	}
-	w.answered(run.ID)
+	return w.settled(ctx, run, f, turn, ts)
+}
+
+// settled stores the items of a turn that was read and moves the run on when the turn is over or waits.
+func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn kagent.Turn, ts *turnState) (done bool, err error) {
+	f.failing = nil
 	ts.add(transcript.FromTask(turn.Task, transcript.Options{}))
-	quiet := turn.State.Ended() || turn.State == kagent.StateInputRequired
-	if err := w.flush(ctx, run.SessionID, ts, quiet); err != nil {
+	if err := w.flush(ctx, run.SessionID, f, ts, quiet(turn), false); err != nil {
 		return false, err
 	}
 	actor := watcherActor
@@ -452,28 +501,31 @@ func (w *Watcher) settle(ctx context.Context, run queue.Run, turnID string, ts *
 	return false, nil
 }
 
+// quiet reports whether nothing more comes from the turn by itself: it is over or asks a person.
+func quiet(t kagent.Turn) bool { return t.State.Ended() || t.State == kagent.StateInputRequired }
+
 // pollWaiting looks at a run that waits for a person: when the turn is no longer waiting, the
 // answer was given, and the run works again.
-func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run) error {
+func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run, f *follower) error {
 	turnID, err := w.turnOf(ctx, run)
 	if err != nil {
 		return err
 	}
 	turn, err := w.s.o.Kagent.GetTurn(ctx, run.SessionID, turnID)
 	if err != nil {
-		// A session that is gone, or a platform that has not answered for the policy's time, ends
-		// the wait: a person cannot answer a question nobody can receive.
-		if _, herr := w.health(ctx, run, err); herr != nil {
+		// A session that is gone, or that kagent cannot read while it reads others, ends the wait: a
+		// person cannot answer a question nobody can receive.
+		if _, herr := w.health(ctx, run, f, turnID, err); herr != nil {
 			return herr
 		}
 		return err
 	}
-	w.answered(run.ID)
+	f.failing = nil
 	if turn.State == kagent.StateInputRequired {
 		return nil
 	}
 	if turn.State.Ended() {
-		_, err := w.settle(ctx, run, turnID, newTurnState())
+		_, err := w.settled(ctx, run, f, turn, newTurnState())
 		return err
 	}
 	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
@@ -482,61 +534,105 @@ func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run) error {
 	return w.setState(ctx, run.SessionID, contract.SessionWorking, "")
 }
 
-// health looks at a running session on the poll: a crashed or missing runtime, or a silence longer
-// than the policy allows, goes to queue.Recover. It returns true when the run is recovering now.
-func (w *Watcher) health(ctx context.Context, run queue.Run, seen error) (bool, error) {
+// health looks at a session on the poll, or after the error seen about its turn: one that is gone, has
+// crashed, or has been silent for longer than the policy allows goes to queue.Recover. Only an answer
+// of kagent leads there. It returns true when the watch of the turn is over.
+func (w *Watcher) health(ctx context.Context, run queue.Run, f *follower, turnID string, seen error) (over bool, err error) {
 	ks, err := w.s.o.Kagent.GetSession(ctx, run.SessionID)
-	if seen != nil && err == nil {
+	if err == nil {
 		err = seen
 	}
-	gone := errors.Is(err, kagent.ErrSessionGone)
-	unreachable := false
-	if err != nil && !gone {
-		// kagent does not answer: that is not the session's silence, until it has not answered for
-		// as long as silence is allowed. Then nothing may hold the run any longer.
-		now, nerr := w.s.o.Clock.Now(ctx, w.s.o.Pool)
-		if nerr != nil {
-			return false, nerr
+	if errors.Is(err, kagent.ErrSessionGone) {
+		return w.recover(ctx, run, queue.RecoverInput{Actor: queue.ActorGone})
+	}
+	if err != nil {
+		return w.troubled(ctx, run, f)
+	}
+	crashed := ks.State == kagent.RuntimeFailed
+	if !crashed {
+		last, err := w.lastActivity(ctx, run.SessionID)
+		if err != nil {
+			return false, err
 		}
-		since := w.markUnreachable(run.ID, now)
-		if now.Sub(since) < w.s.o.Queue.Policy().Recovery.SilentAfter {
+		if silence, err := w.reachableSince(ctx, last); err != nil || silence < w.s.o.Queue.Policy().Recovery.SilentAfter {
+			return false, err
+		}
+	}
+	// The stream can have died unnoticed, so what looks silent or crashed may be done, or wait for an
+	// answer: the turn itself is read before anything is cancelled or reverted.
+	turn, err := w.s.o.Kagent.GetTurn(ctx, run.SessionID, turnID)
+	if err != nil && !errors.Is(err, kagent.ErrSessionGone) {
+		if !crashed {
+			return w.troubled(ctx, run, f)
+		}
+		if w.s.o.Reach.Outage(ctx) {
 			return false, nil
 		}
-		unreachable = true
-	} else {
-		w.answered(run.ID)
 	}
-	var last time.Time
-	if err := w.s.o.Pool.QueryRow(ctx, "SELECT last_activity_at FROM sessions WHERE id = $1", run.SessionID).Scan(&last); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return false, err
+	f.failing = nil
+	if err == nil && (turn.State == kagent.StateCompleted || (!crashed && quiet(turn))) {
+		return w.settled(ctx, run, f, turn, newTurnState())
 	}
-	now, err := w.s.o.Clock.Now(ctx, w.s.o.Pool)
-	if err != nil {
-		return false, err
+	in := queue.RecoverInput{Actor: queue.ActorUnknown}
+	ai, err := w.s.o.Kagent.ActorOfSession(ctx, run.SessionID, "")
+	switch {
+	case err == nil && ai.State == kagent.ActorCrashed:
+		in.Actor, in.CrashMessage = queue.ActorCrashed, ai.CrashMessage
+	case err == nil:
+		in.Actor = queue.ActorAlive
+	case errors.Is(err, kagent.ErrSessionGone):
+		in.Actor = queue.ActorGone
+	case w.s.o.Reach.Outage(ctx):
+		return false, nil
+	case crashed:
+		in.Actor, in.CrashMessage = queue.ActorCrashed, ks.FailureMessage
 	}
-	policy := w.s.o.Queue.Policy().Recovery
-	crashed := !gone && !unreachable && ks.State == kagent.RuntimeFailed
-	if !gone && !crashed && !unreachable && now.Sub(last) < policy.SilentAfter {
+	return w.recover(ctx, run, in)
+}
+
+// troubled judges an error of kagent about a session that says neither that it is gone nor that it
+// crashed. When kagent answers about no session, it is an outage and says nothing about this one. When
+// it answers about others, the session has the time of a silence, then the run is recovered.
+func (w *Watcher) troubled(ctx context.Context, run queue.Run, f *follower) (over bool, err error) {
+	if w.s.o.Reach.Outage(ctx) {
 		return false, nil
 	}
-	in := queue.RecoverInput{LastActivity: last, Actor: queue.ActorUnknown, LastTool: w.lastTool(ctx, run.SessionID), Unreachable: unreachable}
-	switch {
-	case gone:
-		in.Actor = queue.ActorGone
-	case unreachable:
-	default:
-		ai, aerr := w.s.o.Kagent.ActorOfSession(ctx, run.SessionID, "")
-		switch {
-		case aerr == nil && ai.State == kagent.ActorCrashed:
-			in.Actor, in.CrashMessage = queue.ActorCrashed, ai.CrashMessage
-		case aerr == nil:
-			in.Actor = queue.ActorAlive
-		case errors.Is(aerr, kagent.ErrSessionGone):
-			in.Actor = queue.ActorGone
-		case crashed:
-			in.Actor, in.CrashMessage = queue.ActorCrashed, ks.FailureMessage
+	if f.failing == nil {
+		now, err := w.s.o.Clock.Now(ctx, w.s.o.Pool)
+		if err != nil {
+			return false, err
 		}
+		f.failing = &now
+		return false, nil
 	}
+	if failing, err := w.reachableSince(ctx, *f.failing); err != nil || failing < w.s.o.Queue.Policy().Recovery.SilentAfter {
+		return false, err
+	}
+	return w.recover(ctx, run, queue.RecoverInput{Actor: queue.ActorUnknown, SessionFailing: true})
+}
+
+func (w *Watcher) lastActivity(ctx context.Context, session string) (last time.Time, err error) {
+	err = w.s.o.Pool.QueryRow(ctx, "SELECT last_activity_at FROM sessions WHERE id = $1", session).Scan(&last)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return last, err
+}
+
+func (w *Watcher) reachableSince(ctx context.Context, from time.Time) (time.Duration, error) {
+	now, err := w.s.o.Clock.Now(ctx, w.s.o.Pool)
+	if err != nil {
+		return 0, err
+	}
+	return reach.Since(ctx, w.s.o.Pool, from, now)
+}
+
+// recover hands what kagent answered to queue.Recover and shows the decision on the session.
+func (w *Watcher) recover(ctx context.Context, run queue.Run, in queue.RecoverInput) (over bool, err error) {
+	if in.LastActivity, err = w.lastActivity(ctx, run.SessionID); err != nil {
+		return false, err
+	}
+	in.LastTool = w.lastTool(ctx, run.SessionID)
 	dec, err := w.s.o.Queue.Recover(ctx, watcherActor, run.ID, in)
 	if err != nil {
 		if errors.Is(err, queue.ErrConflict) {
@@ -557,23 +653,6 @@ func (w *Watcher) health(ctx context.Context, run queue.Run, seen error) (bool, 
 	return true, w.setState(ctx, run.SessionID, state, contract.Cause(dec.Cause))
 }
 
-func (w *Watcher) markUnreachable(id int64, now time.Time) time.Time {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	since, ok := w.unreachable[id]
-	if !ok {
-		since = now
-		w.unreachable[id] = since
-	}
-	return since
-}
-
-func (w *Watcher) answered(id int64) {
-	w.mu.Lock()
-	delete(w.unreachable, id)
-	w.mu.Unlock()
-}
-
 // lastTool is the last tool call of the session as a line for the continue message.
 func (w *Watcher) lastTool(ctx context.Context, session string) string {
 	var tool *contract.ToolCall
@@ -585,12 +664,29 @@ func (w *Watcher) lastTool(ctx context.Context, session string) string {
 
 const recoverTimeout = 2 * time.Minute
 
+// overAfterAll reports whether the turn of a recovering run needs no recovery. An error of kagent is no
+// reason to stop: the try itself will meet it.
+func (w *Watcher) overAfterAll(ctx context.Context, run queue.Run) (bool, error) {
+	var turnID string
+	if err := w.s.o.Pool.QueryRow(ctx, "SELECT turn_id FROM run_attempts WHERE run_id = $1 AND number = $2", run.ID, run.Attempt).Scan(&turnID); err != nil {
+		return false, err
+	}
+	turn, err := w.s.o.Kagent.GetTurn(ctx, run.SessionID, turnID)
+	if err != nil {
+		return false, nil
+	}
+	return turn.State == kagent.StateCompleted ||
+		(turn.State == kagent.StateInputRequired && run.Recovery.Action == queue.ActionCancelAndContinue), nil
+}
+
 // recoverSide does what the recovery decided: revert the crashed session, or cancel its silent
 // turn, and puts the run back in the queue to continue. A try that fails is counted by the queue,
-// which spaces the tries and in the end fails the run with the cause and the error.
+// which spaces the tries and in the end fails the run with the cause and the error; one that failed
+// because kagent was out of reach is no try. Before every try it looks at the turn: one that has
+// completed after all, or asks a person, gives the run back to the watch of the turn.
 func (w *Watcher) recoverSide(ctx context.Context, run queue.Run) error {
-	if run.Recovery == nil {
-		return nil
+	if run.Recovery == nil || (run.CancelRequestedAt != nil && run.Recovery.Action == queue.ActionCancelAndContinue) {
+		return nil // the dispatcher stops the session of a cancelled run
 	}
 	if next := run.Recovery.NextTry; next != nil {
 		now, err := w.s.o.Clock.Now(ctx, w.s.o.Pool)
@@ -606,23 +702,29 @@ func (w *Watcher) recoverSide(ctx context.Context, run queue.Run) error {
 	if err := store.CheckEpoch(rctx, w.s.o.Pool); err != nil {
 		return err // a replica that lost the lead must not revert or cancel anything
 	}
-	var err error
+	over, err := w.overAfterAll(rctx, run)
+	if err != nil {
+		return err
+	}
+	if over {
+		if _, err := w.s.o.Queue.Reopen(ctx, watcherActor, run.ID); err != nil && !errors.Is(err, queue.ErrConflict) {
+			return err
+		}
+		return nil
+	}
 	switch run.Recovery.Action {
 	case queue.ActionRevertAndContinue:
 		_, err = w.s.o.Kagent.RevertSession(rctx, run.SessionID)
-		if errors.Is(err, kagent.ErrSessionGone) || errors.Is(err, kagent.ErrInvalid) {
-			err = nil // nothing to revert: the continue says what is left
-		}
 	case queue.ActionCancelAndContinue:
 		_, err = w.s.o.Kagent.CancelOpenTurns(rctx, run.SessionID)
-		if errors.Is(err, kagent.ErrSessionGone) {
-			err = nil
-		}
+	}
+	if err != nil && !errors.Is(err, kagent.ErrSessionGone) && w.s.o.Reach.Outage(ctx) {
+		return ctx.Err()
+	}
+	if errors.Is(err, kagent.ErrSessionGone) || (run.Recovery.Action == queue.ActionRevertAndContinue && errors.Is(err, kagent.ErrInvalid)) {
+		err = nil // nothing to revert or to cancel: the continue says what is left
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
 		gaveUp, ferr := w.s.o.Queue.RecoverFailed(ctx, watcherActor, run.ID, err)
 		if ferr != nil && !errors.Is(ferr, queue.ErrConflict) {
 			return ferr

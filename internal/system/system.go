@@ -18,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
@@ -74,7 +75,11 @@ func (s *Service) SystemGet(ctx context.Context, _ contract.None) (contract.Syst
 			{ID: contract.ModuleSpecs, Title: "Specs", Status: contract.ModulePlaceholder},
 		}}
 	if v, err := s.o.Kagent.Version(ctx); err == nil {
-		info.Kagent = contract.KagentInfo{Version: v.Version, Reachable: true}
+		down, err := reach.DownSince(ctx, s.o.Pool)
+		if err != nil {
+			return info, err
+		}
+		info.Kagent = contract.KagentInfo{Version: v.Version, Reachable: down == nil}
 	}
 	return info, nil
 }
@@ -157,8 +162,9 @@ type attentionRow struct {
 	Expires   *time.Time `db:"expires_at"`
 }
 
-// AttentionList implements contract.System: pending approvals and the failed runs of the last
-// 72 hours that nobody retried, the longest waiting first.
+// AttentionList implements contract.System: pending approvals, the failed runs of the last 72 hours
+// that nobody retried, the cancelled runs whose stop is not confirmed, and an outage of kagent, the
+// longest waiting first.
 func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn) (ops.List[contract.Attention], error) {
 	from, err := offset(in.Cursor)
 	if err != nil {
@@ -172,6 +178,12 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 		SELECT 'failed_run', r.id, r.title, r.agent, r.session_id, r.id, r.finished_at, NULL, NULL
 		  FROM runs r WHERE r.state = 'failed' AND r.finished_at > now() - make_interval(secs => $1)
 		   AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.parent_run_id = r.id)
+		UNION ALL
+		SELECT 'stop_not_confirmed', r.id, r.title, r.agent, r.session_id, r.id, r.stop_failing_since, NULL, NULL
+		  FROM runs r WHERE r.wait_reason->>'code' = 'stop_not_confirmed'
+		UNION ALL
+		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL
+		  FROM kagent_reach k WHERE k.down_since IS NOT NULL
 		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from)
 	if err != nil {
 		return ops.List[contract.Attention]{}, err
@@ -196,6 +208,8 @@ func (s *Service) attention(r attentionRow) contract.Attention {
 		a.Kind, a.ApprovalID = contract.AttentionApproveTool, strconv.FormatInt(r.ID, 10)
 	case "question":
 		a.Kind, a.ApprovalID = contract.AttentionAnswerQuestion, strconv.FormatInt(r.ID, 10)
+	case "stop_not_confirmed", "kagent_unavailable":
+		a.Kind = contract.AttentionKind(r.Kind)
 	default:
 		a.Kind = contract.AttentionFailedRun
 	}
@@ -351,7 +365,13 @@ func (s *Service) health(ctx context.Context, kagentErr error) ([]contract.Healt
 		return contract.Health{Component: component, Status: status, Message: msg, CheckedAt: now}
 	}
 	out := []contract.Health{h("database", contract.HealthOK, "")}
-	if _, err := s.o.Kagent.Version(ctx); err != nil || kagentErr != nil {
+	down, err := reach.DownSince(ctx, s.o.Pool)
+	if err != nil {
+		return nil, err
+	}
+	if down != nil {
+		out = append(out, h("kagent", contract.HealthDown, "kagent has not answered since "+down.UTC().Format("2006-01-02 15:04:05")+" UTC; the runs keep their state until it does"))
+	} else if _, err := s.o.Kagent.Version(ctx); err != nil || kagentErr != nil {
 		out = append(out, h("kagent", contract.HealthDown, "kagent does not answer"))
 	} else {
 		out = append(out, h("kagent", contract.HealthOK, ""))

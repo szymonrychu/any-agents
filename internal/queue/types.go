@@ -57,6 +57,9 @@ const (
 	WaitGroupBusy         WaitCode = "group_busy"
 	WaitKagentUnavailable WaitCode = "kagent_unavailable"
 	WaitRetryBackoff      WaitCode = "retry_backoff"
+	// WaitStopNotConfirmed: a cancelled run keeps its slot, because stopping its session has failed for
+	// too long and the agent may still work. It needs a person.
+	WaitStopNotConfirmed WaitCode = "stop_not_confirmed"
 )
 
 // CheckOrder is the order in which the dispatcher checks a run; the first failure is stored.
@@ -149,13 +152,14 @@ type Run struct {
 	StopFailures      int         `json:"-" db:"stop_failures"`
 	StopRetryUntil    *time.Time  `json:"-" db:"stop_retry_until"`
 	LastStopError     string      `json:"-" db:"last_stop_error"`
+	StopFailingSince  *time.Time  `json:"-" db:"stop_failing_since"`
 	UpdatedAt         time.Time   `json:"-" db:"updated_at"`
 }
 
 const runCols = `id, title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason, session_id,
 	parent_run_id, parent_session_id, continue_session_id, continue_message, attempt, max_attempts, created_by,
 	created_at, queued_at, started_at, finished_at, outcome, event_count, hold_until, hold_max_until, not_before,
-	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, project, updated_at`
+	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, stop_failing_since, project, updated_at`
 
 // RunEvent is one thing that joined a run: the first event, and every later one of its group.
 type RunEvent struct {

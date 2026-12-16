@@ -490,6 +490,44 @@ func (s *Service) Cancel(ctx context.Context, actor store.Actor, id int64) (Run,
 	})
 }
 
+// Release ends a run whose session could not be stopped, for an admin who takes the responsibility:
+// the session may still be running. It needs a stop that was tried and did not work.
+func (s *Service) Release(ctx context.Context, actor store.Actor, id int64) (Run, error) {
+	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if !r.State.Active() || r.LastStopError == "" {
+			return fmt.Errorf("%w: run %d is %s and has no stop that failed", ErrConflict, id, r.State)
+		}
+		return finish(ctx, tx, id, StateCancelled, Outcome{Code: "released", Message: fmt.Sprintf(
+			"released by %s although the stop of the session was not confirmed (last error: %s); the session may still be running in the agent platform",
+			actor.Subject, r.LastStopError)}, now)
+	})
+}
+
+const activeStates = "state IN ('starting', 'running', 'waiting_approval', 'waiting_input', 'recovering')"
+
+// KagentReach shows on the active runs that the agent platform does not answer since a time, or, with
+// nil, that it answers again. A run that waits for its stop keeps the reason the dispatcher gave it.
+// It is the Mark of the record in package reach and runs in the transaction of the observation.
+func (s *Service) KagentReach(ctx context.Context, tx pgx.Tx, since *time.Time, now time.Time) error {
+	var reason *WaitReason
+	which := "wait_reason->>'code' = 'kagent_unavailable' AND last_stop_error = ''"
+	if since != nil {
+		which = "wait_reason IS NULL"
+		reason = &WaitReason{Code: WaitKagentUnavailable, Since: *since, Message: fmt.Sprintf(
+			"The agent platform has not answered since %s UTC. The run keeps its state and goes on when it answers; it can be cancelled", since.UTC().Format("2006-01-02 15:04:05"))}
+	}
+	runs, err := store.Many[Run](ctx, tx, "UPDATE runs SET wait_reason = $1, updated_at = $2 WHERE "+activeStates+" AND "+which+" RETURNING "+runCols, jsonArg(reason), now)
+	if err != nil {
+		return err
+	}
+	for _, r := range runs {
+		if err := runEvent(ctx, tx, "run.updated", r, store.System); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SetPriority changes the priority of a run that has not started.
 func (s *Service) SetPriority(ctx context.Context, actor store.Actor, id int64, priority int) (Run, error) {
 	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -46,8 +47,8 @@ type Starter interface {
 	Stop(ctx context.Context, run Run, sessionID string) error
 }
 
-// The answers of a Starter that are not a start. An error that matches none of them is as unclear
-// as ErrUnclear.
+// The answers of a Starter that are not a start, or not a stop. An error that matches none of them is
+// as unclear as ErrUnclear.
 var (
 	// ErrNoRoom: the pool has no room. Nothing was accepted.
 	ErrNoRoom = errors.New("no room for the session")
@@ -55,6 +56,9 @@ var (
 	ErrNotAccepted = errors.New("message not accepted")
 	// ErrUnclear: the answer was lost, so the message may have been accepted.
 	ErrUnclear = errors.New("start answer unclear")
+	// ErrUnreachable: the agent platform could not be reached, by a start or a stop. What became of
+	// the message is as unclear, but that says nothing about the run and never ends it.
+	ErrUnreachable = errors.New("agent platform unreachable")
 	// ErrStartInvalid: the start can never work, for example an unknown agent.
 	ErrStartInvalid = errors.New("start is invalid")
 )
@@ -500,8 +504,11 @@ func (d *Dispatcher) resume(ctx context.Context, id int64, res *StepResult) erro
 		}
 		// An unclear start that is too old gets one last send: the same id finds the session if there
 		// is one, and the session is stopped before the run ends.
-		c = &claim{run: r, messageID: a.MessageID, attempt: r.Attempt,
-			expiring: a.State == "verifying" && now.Sub(created) > d.svc.policy.VerifyFor}
+		unclear, err := reach.Since(ctx, tx, created, now)
+		if err != nil {
+			return err
+		}
+		c = &claim{run: r, messageID: a.MessageID, attempt: r.Attempt, expiring: a.State == "verifying" && unclear > d.svc.policy.VerifyFor}
 		return nil
 	})
 	if err != nil || c == nil {
@@ -578,9 +585,9 @@ func (d *Dispatcher) drive(ctx context.Context, c claim, res *StepResult) error 
 		return d.settle(ctx, c, res, func(tx pgx.Tx, r Run, now time.Time) error {
 			return d.failStart(ctx, tx, r, Outcome{Code: "start_invalid", Message: d.svc.safe(err.Error())}, now, res)
 		})
-	case c.expiring: // unclear again, and out of time: no session can be found to stop
+	case c.expiring && !errors.Is(err, ErrUnreachable): // unclear again, and out of time: no session can be found to stop
 		return d.endUnclear(ctx, c, res, nil, "the start was sent but its answer never became clear; a session may still be running, check by hand")
-	default: // ErrUnclear and anything else: the message may have been accepted
+	default: // ErrUnclear, ErrUnreachable and anything else: the message may have been accepted
 		return d.settle(ctx, c, res, func(tx pgx.Tx, r Run, now time.Time) error {
 			if _, err := tx.Exec(ctx, "UPDATE run_attempts SET state = 'verifying', detail = $3 WHERE run_id = $1 AND number = $2", c.run.ID, c.attempt, d.svc.safe(err.Error())); err != nil {
 				return err
@@ -615,10 +622,12 @@ func (d *Dispatcher) stop(ctx context.Context, r Run, session string) error {
 }
 
 // stopFailed records a failed stop on the run, so that a person can see it: the count, the masked
-// last error and the next try are in the wait reason, and an event goes out. The run stays active
-// and keeps its slot, because the session may still be running. It returns the time of the next try.
-func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) (time.Time, error) {
-	var until time.Time
+// last error and the next try are in the wait reason, and an event goes out. The run stays active and
+// keeps its slot for as long as it takes, because the session may still be running; after StopGiveUp
+// of reachable time it shows stop_not_confirmed and needs a person. A stop that could not reach the
+// agent platform is no try.
+func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) error {
+	last := d.svc.safe(stopErr.Error())
 	err := store.InTx(ctx, d.svc.pool, func(tx pgx.Tx) error {
 		now, err := d.svc.now(ctx, tx)
 		if err != nil {
@@ -629,50 +638,51 @@ func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) (t
 			return err
 		}
 		p := d.svc.policy
-		if r.StopFailures > 0 && r.WaitReason != nil && now.Sub(r.WaitReason.Since) >= p.StopGiveUp {
-			// The platform has not let the session be stopped for too long: free the slot, and say
-			// that the session may still run.
-			msg := fmt.Sprintf("Stopping the session failed for %s (last error: %s). The session may still be running in the agent platform; the run was cancelled and its slot freed",
-				now.Sub(r.WaitReason.Since).Round(time.Second), d.svc.safe(stopErr.Error()))
-			if err := finish(ctx, tx, id, StateCancelled, Outcome{Code: "stop_failed", Message: msg}, now); err != nil {
-				return err
-			}
-			given, err := getRun(ctx, tx, id, false)
-			if err != nil {
-				return err
-			}
-			return runEvent(ctx, tx, "run.updated", given, store.System)
+		since := now
+		if r.StopFailingSince != nil {
+			since = *r.StopFailingSince
 		}
-		n := r.StopFailures + 1
-		pause := p.StopBackoff
-		for i := 1; i < n && pause < p.StopBackoffMax; i++ {
-			pause *= 2
+		failing, err := reach.Since(ctx, tx, since, now)
+		if err != nil {
+			return err
 		}
-		until = now.Add(min(pause, p.StopBackoffMax))
-		last := d.svc.safe(stopErr.Error())
+		unreachable := errors.Is(stopErr, ErrUnreachable)
+		n, pause := r.StopFailures, p.StopBackoff
+		if !unreachable {
+			n++
+			for i := 1; i < n && pause < p.StopBackoffMax; i++ {
+				pause *= 2
+			}
+		}
+		until := now.Add(min(pause, p.StopBackoffMax))
+		at := until.UTC().Format("2006-01-02 15:04:05")
 		word := "attempts"
 		if n == 1 {
 			word = "attempt"
 		}
-		reason := &WaitReason{Code: WaitKagentUnavailable, Since: now, Until: &until, Details: refusalDetails(n, last),
-			Message: fmt.Sprintf("Stopping the session failed (%d stop %s, last error: %s). The session may still be running, so the run and its slot stay held; the next try is at %s UTC",
-				n, word, last, until.UTC().Format("2006-01-02 15:04:05"))}
-		if r.WaitReason != nil {
-			reason.Since = r.WaitReason.Since
+		reason := &WaitReason{Code: WaitKagentUnavailable, Since: since, Until: &until, Details: refusalDetails(n, last)}
+		switch {
+		case failing >= p.StopGiveUp:
+			reason.Code = WaitStopNotConfirmed
+			reason.Message = fmt.Sprintf("Stop not confirmed: stopping the session has failed for %s (%d stop %s, last error: %s). The session may still be running, so the run keeps its slot until the agent platform says that the session is gone or its turn is over, or until an admin releases the run; the next try is at %s UTC",
+				failing.Round(time.Second), n, word, last, at)
+		case unreachable:
+			reason.Message = fmt.Sprintf("The agent platform does not answer, so the session could not be stopped (last error: %s). The session may still be running, so the run and its slot stay held; the next try is at %s UTC", last, at)
+		default:
+			reason.Message = fmt.Sprintf("Stopping the session failed (%d stop %s, last error: %s). The session may still be running, so the run and its slot stay held; the next try is at %s UTC", n, word, last, at)
 		}
 		stopped, err := store.One[Run](ctx, tx, `UPDATE runs SET stop_failures = $2, stop_retry_until = $3, last_stop_error = $4, wait_reason = $5,
-			lease_until = CASE WHEN state = 'starting' THEN $3 ELSE lease_until END, updated_at = $6 WHERE id = $1 RETURNING `+runCols,
-			id, n, until, last, jsonArg(reason), now)
+			stop_failing_since = $6, lease_until = CASE WHEN state = 'starting' THEN $3 ELSE lease_until END, updated_at = $7 WHERE id = $1 RETURNING `+runCols,
+			id, n, until, last, jsonArg(reason), since, now)
 		if err != nil {
 			return err
 		}
 		return runEvent(ctx, tx, "run.updated", stopped, store.System)
 	})
-	if err != nil {
-		return until, err
+	if err == nil {
+		slog.Error("stop session of cancelled run", "run", id, "err", last)
 	}
-	slog.Error("stop session of cancelled run", "run", id, "err", d.svc.safe(stopErr.Error()))
-	return until, nil
+	return err
 }
 
 // endUnclear ends a start that stayed unclear for too long. When the last send found the session,
@@ -681,8 +691,7 @@ func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) (t
 func (d *Dispatcher) endUnclear(ctx context.Context, c claim, res *StepResult, found *Started, message string) error {
 	if found != nil {
 		if err := d.stop(ctx, c.run, found.SessionID); err != nil {
-			_, serr := d.stopFailed(ctx, c.run.ID, err)
-			return serr
+			return d.stopFailed(ctx, c.run.ID, err)
 		}
 	}
 	return d.settle(ctx, c, res, func(tx pgx.Tx, r Run, now time.Time) error {
@@ -713,8 +722,7 @@ func (d *Dispatcher) resolveCancel(ctx context.Context, id int64) error {
 	}
 	if r.SessionID != "" {
 		if err := d.stop(ctx, r, r.SessionID); err != nil {
-			_, serr := d.stopFailed(ctx, id, err)
-			return serr
+			return d.stopFailed(ctx, id, err)
 		}
 	}
 	return store.InTx(ctx, d.svc.pool, func(tx pgx.Tx) error {

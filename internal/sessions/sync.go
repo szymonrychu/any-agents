@@ -56,7 +56,10 @@ func (s *Service) SyncKagent(ctx context.Context) error {
 				return err
 			}
 		case ok && ks.Name != "" && s.o.Mask(ks.Name) != k.Name:
-			if _, err := s.o.Pool.Exec(ctx, "UPDATE sessions SET name = $2, updated_at = now() WHERE id = $1", k.ID, s.o.Mask(ks.Name)); err != nil {
+			if err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, "UPDATE sessions SET name = $2, updated_at = now() WHERE id = $1", k.ID, s.o.Mask(ks.Name))
+				return err
+			}); err != nil {
 				return err
 			}
 		}

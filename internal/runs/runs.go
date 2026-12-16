@@ -294,6 +294,16 @@ func (s *Service) RunRetry(ctx context.Context, in contract.RunCancelIn) (contra
 	return s.toRun(r), mapErr(err)
 }
 
+// RunRelease implements contract.Runs.
+func (s *Service) RunRelease(ctx context.Context, in contract.RunCancelIn) (contract.Run, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	r, err := s.o.Queue.Release(ctx, store.ActorFrom(ctx), id)
+	return s.toRun(r), mapErr(err)
+}
+
 // RunMove implements contract.Runs.
 func (s *Service) RunMove(ctx context.Context, in contract.RunMoveIn) (contract.Run, error) {
 	id, err := runID(in.ID)

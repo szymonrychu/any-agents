@@ -25,6 +25,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -36,6 +37,8 @@ type Options struct {
 	// Capacity gives the agents and their pools.
 	Capacity *kagent.CapacitySource
 	Hub      *events.Hub
+	// Reach is the record of when kagent answers; the watcher asks it before it decides anything.
+	Reach *reach.Record
 	// Clock is the time the queue uses; the watcher judges silence by it.
 	Clock *store.Clock
 	// Mask hides secrets in text that came from outside before it is shown or stored.
@@ -54,10 +57,10 @@ var (
 	_ contract.Agents   = (*Service)(nil)
 )
 
-// New returns the service. Pool, Queue, Kagent, Capacity, Hub, Clock and Mask are required.
+// New returns the service. Pool, Queue, Kagent, Capacity, Hub, Reach, Clock and Mask are required.
 func New(o Options) *Service {
-	if o.Pool == nil || o.Queue == nil || o.Kagent == nil || o.Capacity == nil || o.Hub == nil || o.Mask == nil || o.Clock == nil {
-		panic("sessions: Pool, Queue, Kagent, Capacity, Hub, Clock and Mask are required")
+	if o.Pool == nil || o.Queue == nil || o.Kagent == nil || o.Capacity == nil || o.Hub == nil || o.Reach == nil || o.Mask == nil || o.Clock == nil {
+		panic("sessions: Pool, Queue, Kagent, Capacity, Hub, Reach, Clock and Mask are required")
 	}
 	if o.Poll <= 0 {
 		o.Poll = 5 * time.Second

@@ -8,7 +8,7 @@ exists for forks: it renames module, name and API group everywhere.
 ## What is built
 
 - `internal/ops`, `internal/contract`, `internal/httpapi`, `internal/mcpserver`,
-  `internal/server`: the registry (70 operations), both transports, the parity
+  `internal/server`: the registry (71 operations), both transports, the parity
   test, the generated contract in `api/` (`openapi.json`, `operations.json`,
   `events.json`).
 - `internal/store`: Postgres schema, migrations, event log and purge.
