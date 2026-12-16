@@ -5418,12 +5418,16 @@
   },
   {
     "allow_agent": true,
-    "description": "Items after a cursor; with wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
+    "description": "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
     "input": {
       "additionalProperties": false,
       "properties": {
         "after": {
-          "description": "return items after this seq (the next_cursor of the previous call)",
+          "description": "return items after this seq, oldest first (the next_cursor of the previous call); an empty page gives back this value",
+          "type": "string"
+        },
+        "before": {
+          "description": "return the newest items before this seq, oldest first; ask the older page with the seq of the first item returned; fewer items than limit means the start is reached",
           "type": "string"
         },
         "id": {
@@ -5437,8 +5441,12 @@
           "minimum": 1,
           "type": "integer"
         },
+        "tail": {
+          "description": "return the newest page, oldest first; on an empty transcript next_cursor is 0, so after works from there",
+          "type": "boolean"
+        },
         "wait": {
-          "description": "long poll: wait up to this duration (at most 30s) for a new item",
+          "description": "long poll: wait up to this duration (at most 30s) for a new item; only with after or with none of after, before and tail",
           "type": "string"
         }
       },

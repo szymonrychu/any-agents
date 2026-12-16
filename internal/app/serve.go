@@ -47,9 +47,11 @@ func (a *App) serve() error {
 		if err != nil {
 			return err
 		}
-		o.Auth, o.Identity, o.Mount, a.wrap = s, s, s.Mount, s.Middleware
+		o.Auth, o.Identity, o.Mount, a.wrap, a.public = s, s, s.Mount, s.Middleware, signin.Public
 	} else {
-		o.Auth, o.Identity, a.wrap = auth.Loopback{}, auth.Loopback{}, func(h http.Handler) http.Handler { return h }
+		o.Auth, o.Identity = auth.Loopback{}, auth.Loopback{}
+		a.wrap = func(h http.Handler) http.Handler { return h }
+		a.public = a.wrap
 	}
 	a.Server = server.New(o)
 	return nil

@@ -33,8 +33,9 @@ type secretReader struct {
 }
 
 type cachedSecret struct {
-	data map[string][]byte
-	at   time.Time
+	data  map[string][]byte
+	at    time.Time
+	stale bool
 }
 
 func newSecretReader(dyn dynamic.Interface, namespace string, ttl time.Duration) *secretReader {
@@ -42,8 +43,9 @@ func newSecretReader(dyn dynamic.Interface, namespace string, ttl time.Duration)
 	return &secretReader{secrets: dyn.Resource(gvr).Namespace(namespace), ttl: ttl, cache: map[string]cachedSecret{}}
 }
 
-// Get returns the value of a key. It returns errSecretMissing for a Secret or key that is not there.
-func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error) {
+// Get returns the value of a key and whether it is the last known one because the latest read got no
+// answer. It returns errSecretMissing for a Secret or key that is not there.
+func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, bool, error) {
 	r.mu.Lock()
 	c, ok := r.cache[name]
 	r.mu.Unlock()
@@ -52,14 +54,16 @@ func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error
 		switch {
 		case apierrors.IsNotFound(err):
 			r.drop(name)
-			return nil, errSecretMissing
+			return nil, false, errSecretMissing
 		case apierrors.IsForbidden(err):
 			r.drop(name)
-			return nil, errSecretNotReadable
+			return nil, false, errSecretNotReadable
 		case err != nil && !ok:
-			return nil, err
+			return nil, false, err
 		case err == nil:
-			c.data = decode(o)
+			c.data, c.stale = decode(o), false
+		default:
+			c.stale = true
 		}
 		c.at = time.Now()
 		r.mu.Lock()
@@ -68,9 +72,9 @@ func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error
 	}
 	v, ok := c.data[key]
 	if !ok {
-		return nil, fmt.Errorf("%w: key %q", errSecretMissing, key)
+		return nil, false, fmt.Errorf("%w: key %q", errSecretMissing, key)
 	}
-	return v, nil
+	return v, c.stale, nil
 }
 
 func (r *secretReader) drop(name string) {

@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -305,13 +306,28 @@ const maxWait = 30 * time.Second
 
 // SessionItems implements contract.Sessions. With wait it long polls for a new item.
 func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) (ops.List[contract.Item], error) {
-	var after int64
-	if in.After != "" {
-		n, err := strconv.ParseInt(in.After, 10, 64)
-		if err != nil || n < 0 {
-			return ops.List[contract.Item]{}, ops.Invalid("after must be a seq from next_cursor")
+	var after, before int64
+	for _, f := range []struct {
+		v   string
+		dst *int64
+	}{{in.After, &after}, {in.Before, &before}} {
+		if f.v == "" {
+			continue
 		}
-		after = n
+		n, err := strconv.ParseInt(f.v, 10, 64)
+		if err != nil || n < 0 {
+			return ops.List[contract.Item]{}, ops.Invalid("after and before must be a seq")
+		}
+		*f.dst = n
+	}
+	modes := 0
+	for _, set := range []bool{in.After != "", in.Before != "", in.Tail} {
+		if set {
+			modes++
+		}
+	}
+	if modes > 1 || (in.Wait != "" && (in.Before != "" || in.Tail)) {
+		return ops.List[contract.Item]{}, ops.Invalid("use at most one of after, before and tail; wait only with after or alone")
 	}
 	var wait time.Duration
 	if in.Wait != "" {
@@ -328,12 +344,24 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 		if _, err := s.readable(ctx, in.ID); err != nil {
 			return ops.List[contract.Item]{}, err
 		}
-		rows, err := store.Many[itemRow](ctx, s.o.Pool, "SELECT "+itemCols+" FROM session_items WHERE session_id = $1 AND seq > $2 ORDER BY seq LIMIT $3", in.ID, after, limit)
+		q := "SELECT " + itemCols + " FROM session_items WHERE session_id = $1 AND seq > $2 ORDER BY seq LIMIT $3"
+		arg := after
+		if in.Before != "" || in.Tail {
+			q = "SELECT * FROM (SELECT " + itemCols + " FROM session_items WHERE session_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT $3) t ORDER BY seq"
+			arg = before
+			if in.Tail {
+				arg = math.MaxInt64
+			}
+		}
+		rows, err := store.Many[itemRow](ctx, s.o.Pool, q, in.ID, arg, limit)
 		if err != nil {
 			return ops.List[contract.Item]{}, err
 		}
 		if len(rows) > 0 || time.Until(deadline) <= 0 {
 			out := ops.List[contract.Item]{NextCursor: in.After}
+			if in.After == "" {
+				out.NextCursor = "0"
+			}
 			for _, r := range rows {
 				out.Items = append(out.Items, s.toItem(r))
 				out.NextCursor = strconv.FormatInt(r.Seq, 10)

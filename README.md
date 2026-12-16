@@ -37,6 +37,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `OWNER_ISSUER`, `OWNER_SUBJECT` | who the service acts as in kagent, required |  |
 | `AGENTS`, `AGENTSFILE` | JSON map of agent (namespace/name) to `{template, pool}`, or a file that holds it |  |
 | `LISTEN` | API, MCP, web files and probes | 127.0.0.1:8080 |
+| `AGENTS_LISTEN` | API and MCP for the agents, the only listener that accepts an agent identity (LISTEN refuses it); empty switches it off |  |
 | `METRICS_LISTEN` | `/metrics`; empty switches it off | 127.0.0.1:9090 |
 | `WEBHOOK_LISTEN` | only `/hooks/{name}` and `/healthz`; empty switches it off |  |
 | `PUBLIC_URL` | where browsers, MCP clients and links in alerts reach the service; required with oidc | http:// and LISTEN |

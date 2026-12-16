@@ -2,14 +2,16 @@
 // console, a subset of the kagent and Agent Substrate CRDs and stand-ins for the Matrix kinds.
 //
 // A test package calls Main from TestMain, which starts the server once and stops it after the
-// tests; a test then calls Env. The binaries come from KUBEBUILDER_ASSETS, or from
-// `setup-envtest use -p path` (mise installs setup-envtest). Without them the tests fail.
+// tests; a test then calls Env. The binaries come from KUBEBUILDER_ASSETS, or from the offline
+// lookup `setup-envtest use -i -p path` of the version that `mise run test:assets` fetched once.
+// Without them the tests fail.
 package kubetest
 
 import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -34,6 +36,9 @@ import (
 
 //go:embed testdata/*.json
 var schemas embed.FS
+
+// k8sVersion is the Kubernetes of the API server; it matches k8s.io/client-go in go.mod.
+const k8sVersion = "1.37.0"
 
 var shared *envtest.Environment
 
@@ -60,9 +65,13 @@ func run(m *testing.M) (int, error) {
 func Start() (stop func() error, err error) {
 	assets := os.Getenv("KUBEBUILDER_ASSETS")
 	if assets == "" {
-		out, err := exec.Command("setup-envtest", "use", "-p", "path").Output()
+		out, err := exec.Command("setup-envtest", "use", "-i", "-p", "path", k8sVersion).Output()
 		if err != nil {
-			return nil, fmt.Errorf("no KUBEBUILDER_ASSETS and `setup-envtest use -p path` failed (%v): run `mise install`", err)
+			var said []byte
+			if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+				said = ee.Stderr
+			}
+			return nil, fmt.Errorf("no KUBEBUILDER_ASSETS and the API server %s is not downloaded: run `mise run test:assets` once (setup-envtest said: %v: %s)", k8sVersion, err, strings.TrimSpace(string(said)))
 		}
 		assets = strings.TrimSpace(string(out))
 	}
