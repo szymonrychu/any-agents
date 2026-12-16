@@ -1,0 +1,37 @@
+# What the settings, the webhooks and the schedules of the console do with the kinds it may touch:
+# read and write, no watch (only the controllers watch, see role-controllers.yaml). It is a
+# ClusterRole only to be written once: it is bound with a RoleBinding in each namespace the
+# console serves (bindings.yaml), so it grants nothing outside them.
+#
+# Secrets: get only, never list or watch. The console reads the shared secret of a webhook, and
+# shows a Secret by name and key names when an object refers to it.
+#
+# deploy/rbac/rbac_test.go holds these files to the allow list in internal/kube/kinds.go.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: any-agents-settings
+rules:
+- apiGroups: [api.kagent.dev]
+  resources:
+  - agents
+  - agenttemplates
+  - harnesses
+  - modelconfigs
+  - modelproviderconfigs
+  - remotemcpservers
+  - egresspolicies
+  - sandboxtemplates
+  verbs: [get, list, create, update, delete]
+- apiGroups: [ate.dev]
+  resources: [workerpools]
+  verbs: [get, list, create, update, delete]
+- apiGroups: [console.szymonrychu.github.io]
+  resources: [webhooks, schedules, runpolicies, repositories]
+  verbs: [get, list, create, update, delete]
+- apiGroups: [matrix.szymonrychu.github.io]
+  resources: [matrixconnectors, matrixrooms, matrixaccessrules]
+  verbs: [get, list, create, update, delete]
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get]

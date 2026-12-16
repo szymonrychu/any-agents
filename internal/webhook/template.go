@@ -287,3 +287,18 @@ func GroupKey(rule v1alpha1.WebhookRule, ev Event) (string, error) {
 	}
 	return key + "/" + rule.Agent, nil
 }
+
+// Variables lists the fields the prompt of a rule may read and the ones it reads, sorted. It
+// fails like Render does when the prompt reads what it may not.
+func Variables(rule v1alpha1.WebhookRule) (readable, used []string, err error) {
+	readable = readableFields(rule)
+	_, usedSet, err := parseUsed("prompt", rule.Prompt, readable)
+	if err != nil {
+		return readable, nil, err
+	}
+	for name := range usedSet {
+		used = append(used, name)
+	}
+	slices.Sort(used)
+	return readable, used, nil
+}

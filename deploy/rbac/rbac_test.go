@@ -1,0 +1,275 @@
+package rbac_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	rbacv1 "k8s.io/api/rbac/v1"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
+
+	"github.com/szymonrychu/any-agents/internal/kube"
+)
+
+// rules is one rule with the object it comes from, for the messages.
+type rules struct {
+	from        string
+	clusterRole bool
+	rules       []rbacv1.PolicyRule
+}
+
+func load(dir string) ([]rules, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	var out []rules
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		out2, err := parse(filepath.Base(f), raw)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, out2...)
+	}
+	return out, nil
+}
+
+func parse(file string, raw []byte) ([]rules, error) {
+	dec := utilyaml.NewYAMLOrJSONDecoder(bytes.NewReader(raw), 4096)
+	var out []rules
+	for {
+		var head struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Rules []rbacv1.PolicyRule `json:"rules"`
+		}
+		if err := dec.Decode(&head); err != nil {
+			if errors.Is(err, io.EOF) {
+				return out, nil
+			}
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		switch head.Kind {
+		case "Role", "ClusterRole":
+			out = append(out, rules{from: file + " " + head.Kind + "/" + head.Metadata.Name, clusterRole: head.Kind == "ClusterRole", rules: head.Rules})
+		case "", "ServiceAccount", "RoleBinding", "ClusterRoleBinding":
+		default:
+			return nil, fmt.Errorf("%s: %s is not RBAC: this directory holds nothing else", file, head.Kind)
+		}
+	}
+}
+
+var (
+	forbiddenVerbs = []string{"*", "deletecollection", "impersonate", "escalate", "bind", "approve", "sign", "proxy"}
+	writeVerbs     = []string{"create", "update", "patch", "delete"}
+)
+
+// check returns what a set of rules does that it must not: a wildcard, list or watch of Secrets,
+// a kind that is not on the allow list, a verb that no feature needs.
+func check(all []rules) []string {
+	var bad []string
+	crdNames := map[string]bool{}
+	for _, k := range kube.Kinds {
+		crdNames[k.CRDName()] = true
+	}
+	for _, r := range all {
+		for i, rule := range r.rules {
+			at := fmt.Sprintf("%s rule %d", r.from, i+1)
+			for _, v := range rule.Verbs {
+				if slices.Contains(forbiddenVerbs, v) {
+					bad = append(bad, at+": verb "+v+" is not allowed")
+				}
+			}
+			if len(rule.NonResourceURLs) > 0 {
+				bad = append(bad, at+": non-resource URLs are not allowed")
+			}
+			for _, g := range rule.APIGroups {
+				for _, res := range rule.Resources {
+					if g == "*" || res == "*" || strings.HasSuffix(res, "/*") {
+						bad = append(bad, at+": a wildcard in apiGroups or resources")
+						continue
+					}
+					bad = append(bad, checkResource(at, r.clusterRole, g, res, rule, crdNames)...)
+				}
+			}
+			if len(rule.APIGroups) == 0 || len(rule.Resources) == 0 {
+				bad = append(bad, at+": a rule without apiGroups or resources")
+			}
+		}
+	}
+	return bad
+}
+
+func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.PolicyRule, crdNames map[string]bool) []string {
+	var bad []string
+	has := func(vs ...string) bool {
+		for _, v := range rule.Verbs {
+			if slices.Contains(vs, v) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case group == "" && res == kube.SecretsID:
+		for _, v := range rule.Verbs {
+			if v != "get" {
+				bad = append(bad, at+": secrets may be read with get only, not "+v)
+			}
+		}
+	case group == "apiextensions.k8s.io" && res == "customresourcedefinitions":
+		if len(rule.Verbs) != 1 || rule.Verbs[0] != "get" || len(rule.ResourceNames) == 0 {
+			bad = append(bad, at+": customresourcedefinitions only with get and resourceNames")
+		}
+		for _, n := range rule.ResourceNames {
+			if !crdNames[n] {
+				bad = append(bad, at+": CRD "+n+" is not on the allow list")
+			}
+		}
+	default:
+		plural, status := strings.CutSuffix(res, "/status")
+		var found *kube.Kind
+		for i := range kube.Kinds {
+			if kube.Kinds[i].Group == group && kube.Kinds[i].Plural() == plural {
+				found = &kube.Kinds[i]
+			}
+		}
+		switch {
+		case found == nil:
+			bad = append(bad, at+": "+group+"/"+res+" is not a kind of the allow list")
+		case status && !found.Ours:
+			bad = append(bad, at+": status of "+found.Kind+" is not ours to write")
+		case status && has("create", "delete"):
+			bad = append(bad, at+": status takes update and patch only")
+		case has("watch") && !found.Ours:
+			bad = append(bad, at+": only the four kinds of the console are watched, not "+found.Kind)
+		case !found.Namespaced && !clusterRole:
+			bad = append(bad, at+": "+found.Kind+" is cluster-scoped and cannot be in a Role")
+		}
+	}
+	if len(rule.ResourceNames) > 0 && group != "apiextensions.k8s.io" && has(writeVerbs...) {
+		bad = append(bad, at+": resourceNames on a write verb do nothing for create")
+	}
+	return bad
+}
+
+func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *testing.T) {
+	all, err := load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 {
+		t.Fatal("no Role or ClusterRole found in deploy/rbac")
+	}
+	if bad := check(all); len(bad) > 0 {
+		t.Fatalf("the manifests are too wide:\n%s", strings.Join(bad, "\n"))
+	}
+}
+
+func TestEveryKindOfTheAllowListIsReachableAndSecretsAreReadOnly(t *testing.T) {
+	all, err := load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := map[string]bool{}
+	writes := map[string]bool{}
+	secretsGet := false
+	for _, r := range all {
+		for _, rule := range r.rules {
+			for _, g := range rule.APIGroups {
+				for _, res := range rule.Resources {
+					key := g + "/" + res
+					if slices.Contains(rule.Verbs, "get") && slices.Contains(rule.Verbs, "list") {
+						reads[key] = true
+					}
+					if slices.Contains(rule.Verbs, "update") && slices.Contains(rule.Verbs, "create") && slices.Contains(rule.Verbs, "delete") {
+						writes[key] = true
+					}
+					if g == "" && res == "secrets" && slices.Contains(rule.Verbs, "get") {
+						secretsGet = true
+					}
+				}
+			}
+		}
+	}
+	for _, k := range kube.Kinds {
+		key := k.Group + "/" + k.Plural()
+		if !reads[key] || !writes[key] {
+			t.Errorf("%s is on the allow list but the manifests do not let the console read and write it (read %v, write %v)", key, reads[key], writes[key])
+		}
+		if k.Ours && !slices.ContainsFunc(all, func(r rules) bool { return hasResource(r, k.Group, k.Plural()+"/status") }) {
+			t.Errorf("%s: the controllers cannot write its status", key)
+		}
+	}
+	if !secretsGet {
+		t.Error("nothing lets the console get a Secret: the signature of a webhook cannot be read")
+	}
+}
+
+func hasResource(r rules, group, res string) bool {
+	for _, rule := range r.rules {
+		if slices.Contains(rule.APIGroups, group) && slices.Contains(rule.Resources, res) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTheCheckerRefusesWhatItMustRefuse(t *testing.T) {
+	const prefix = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: x}\nrules:\n"
+	cases := map[string]string{
+		"list secrets":                     "- {apiGroups: [''], resources: [secrets], verbs: [get, list]}\n",
+		"watch secrets":                    "- {apiGroups: [''], resources: [secrets], verbs: [watch]}\n",
+		"all verbs on secrets":             "- {apiGroups: [''], resources: [secrets], verbs: ['*']}\n",
+		"write secrets":                    "- {apiGroups: [''], resources: [secrets], verbs: [get, update]}\n",
+		"wildcard resources":               "- {apiGroups: [api.kagent.dev], resources: ['*'], verbs: [get]}\n",
+		"wildcard group":                   "- {apiGroups: ['*'], resources: [agents], verbs: [get]}\n",
+		"wildcard verb":                    "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: ['*']}\n",
+		"a kind off the list":              "- {apiGroups: [''], resources: [pods], verbs: [get]}\n",
+		"deployments":                      "- {apiGroups: [apps], resources: [deployments], verbs: [get]}\n",
+		"a kagent kind that is not listed": "- {apiGroups: [api.kagent.dev], resources: [sessions], verbs: [get]}\n",
+		"status of a kagent kind":          "- {apiGroups: [api.kagent.dev], resources: [agents/status], verbs: [update]}\n",
+		"watch a kagent kind":              "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [get, watch]}\n",
+		"impersonate":                      "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [impersonate]}\n",
+		"deletecollection":                 "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [deletecollection]}\n",
+		"CRD list":                         "- {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get, list]}\n",
+		"CRD not on the list":              "- {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get], resourceNames: [pods.example.com]}\n",
+		"CRD without names":                "- {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get]}\n",
+		"non-resource url":                 "- {nonResourceURLs: ['/metrics'], verbs: [get]}\n",
+	}
+	for name, body := range cases {
+		all, err := parse("case.yaml", []byte(prefix+body))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(check(all)) == 0 {
+			t.Errorf("%s: the checker let it pass", name)
+		}
+	}
+	// And a cluster-scoped kind cannot sit in a Role.
+	all, err := parse("case.yaml", []byte("apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: x}\nrules:\n- {apiGroups: [ate.dev], resources: [sandboxconfigs], verbs: [get]}\n"))
+	if err != nil || len(check(all)) == 0 {
+		t.Errorf("a cluster-scoped kind in a Role passed: %v", err)
+	}
+	// What the service needs passes.
+	good := prefix + "- {apiGroups: [''], resources: [secrets], verbs: [get]}\n- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [get, list, create, update, delete]}\n- {apiGroups: [console.szymonrychu.github.io], resources: [webhooks, webhooks/status], verbs: [get, list, watch, update]}\n"
+	all, err = parse("good.yaml", []byte(good))
+	if err != nil || len(check(all)) != 0 {
+		t.Errorf("good rules were refused: %v %v", err, check(all))
+	}
+	if _, err := parse("pod.yaml", []byte("kind: Pod\nmetadata: {name: x}\n")); err == nil {
+		t.Error("a Pod in the RBAC directory was not refused")
+	}
+}

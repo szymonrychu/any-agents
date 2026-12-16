@@ -144,6 +144,8 @@ func TestBadRequestsAreInvalid(t *testing.T) {
 		{"unknown body field", "POST", "/api/v1/runs", `{"agent":"a","bogus":1}`},
 		{"body is not an object", "POST", "/api/v1/runs", `[1]`},
 		{"body is not json", "POST", "/api/v1/runs", `{`},
+		{"stray closing brace after the object", "POST", "/api/v1/runs", `{"agent":"a"}}`},
+		{"second value after the object", "POST", "/api/v1/runs", `{"agent":"a"} {"agent":"b"}`},
 		{"missing required field", "POST", "/api/v1/runs", `{}`},
 		{"body larger than the limit", "POST", "/api/v1/runs", `{"agent":"` + strings.Repeat("x", 2<<10) + `"}`},
 		{"body repeats a path parameter", "PATCH", "/api/v1/runs/r1", `{"id":"other","name":"n"}`},

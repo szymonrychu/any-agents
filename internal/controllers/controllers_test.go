@@ -1,0 +1,316 @@
+package controllers_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"sigs.k8s.io/yaml"
+
+	"github.com/szymonrychu/any-agents/internal/controllers"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
+	"github.com/szymonrychu/any-agents/internal/queue"
+)
+
+func TestMain(m *testing.M) { kubetest.Main(m) }
+
+const group = "console.szymonrychu.github.io"
+
+func gvr(plural string) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: group, Version: "v1alpha1", Resource: plural}
+}
+
+type rig struct {
+	dyn dynamic.Interface
+	ns  string
+	c   *controllers.Controllers
+}
+
+func start(t *testing.T) *rig {
+	t.Helper()
+	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
+	ns := kubetest.Namespace(t)
+	c, err := controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	waitCtx, wcancel := context.WithTimeout(ctx, 20*time.Second)
+	defer wcancel()
+	if err := c.WaitSynced(waitCtx); err != nil {
+		t.Fatal(err)
+	}
+	return &rig{dyn: dyn, ns: ns, c: c}
+}
+
+func example(t *testing.T, file string) *unstructured.Unstructured {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "v1alpha1", "examples", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := yaml.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return &unstructured.Unstructured{Object: m}
+}
+
+func (r *rig) create(t *testing.T, plural string, o *unstructured.Unstructured) *unstructured.Unstructured {
+	t.Helper()
+	got, err := r.dyn.Resource(gvr(plural)).Namespace(r.ns).Create(t.Context(), o, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func (r *rig) secret(t *testing.T, name string, data map[string]any) {
+	t.Helper()
+	s := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": name}, "stringData": data}}
+	if _, err := r.dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(r.ns).Create(t.Context(), s, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type cond struct{ Status, Reason, Message string }
+
+// ready waits for the Ready condition of an object to describe its current generation.
+func (r *rig) ready(t *testing.T, plural, name string, want func(cond) bool) cond {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	var last cond
+	for time.Now().Before(deadline) {
+		o, err := r.dyn.Resource(gvr(plural)).Namespace(r.ns).Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		observed, _, _ := unstructured.NestedInt64(o.Object, "status", "observedGeneration")
+		list, _, _ := unstructured.NestedSlice(o.Object, "status", "conditions")
+		for _, e := range list {
+			m := e.(map[string]any)
+			if m["type"] != "Ready" {
+				continue
+			}
+			last = cond{m["status"].(string), m["reason"].(string), m["message"].(string)}
+			og, _ := m["observedGeneration"].(int64)
+			if observed == o.GetGeneration() && og == o.GetGeneration() && want(last) {
+				return last
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("%s/%s never got the wanted Ready condition, last %+v", plural, name, last)
+	return last
+}
+
+func isReady(c cond) bool { return c.Status == "True" }
+func notReady(reason string) func(cond) bool {
+	return func(c cond) bool { return c.Status == "False" && c.Reason == reason }
+}
+
+func goodSecret() map[string]any {
+	return map[string]any{"WEBHOOK_SECRET": strings.Repeat("s", 40)}
+}
+
+func TestAWebhookIsReadyOnlyWhenItsSpecPolicyAndSecretAreGood(t *testing.T) {
+	r := start(t)
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	r.ready(t, "webhooks", "github", notReady("PolicyNotFound"))
+	for _, p := range []string{"reviewer-limits", "implementor-limits"} {
+		o := example(t, "runpolicy-reviewer.yaml")
+		o.SetName(p)
+		r.create(t, "runpolicies", o)
+	}
+	r.ready(t, "webhooks", "github", notReady("SecretNotFound"))
+	r.secret(t, "github-webhook", map[string]any{"WEBHOOK_SECRET": "short"})
+	r.ready(t, "webhooks", "github", notReady("SecretTooShort"))
+
+	// A new secret value is noticed at the next resync, without any change to the Webhook.
+	s := r.dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(r.ns)
+	if _, err := s.Patch(t.Context(), "github-webhook", "application/merge-patch+json", []byte(`{"stringData":{"WEBHOOK_SECRET":"`+strings.Repeat("s", 40)+`"}}`), metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.ready(t, "webhooks", "github", isReady)
+
+	// A spec that the schema accepts and the rules refuse says why, and moves observedGeneration.
+	h, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Get(t.Context(), "github", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, _, _ := unstructured.NestedSlice(h.Object, "spec", "rules")
+	rules[0].(map[string]any)["prompt"] = "{{.Title}}"
+	_ = unstructured.SetNestedSlice(h.Object, rules, "spec", "rules")
+	if _, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Update(t.Context(), h, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c := r.ready(t, "webhooks", "github", notReady("InvalidSpec"))
+	if !strings.Contains(c.Message, "Title") {
+		t.Fatalf("message: %q", c.Message)
+	}
+}
+
+func TestStatusIsWrittenOnlyWhenItChanges(t *testing.T) {
+	r := start(t)
+	o := example(t, "schedule-nightly.yaml")
+	o.SetName("nightly")
+	_ = unstructured.SetNestedField(o.Object, nil, "spec", "policyRef")
+	unstructured.RemoveNestedField(o.Object, "spec", "policyRef")
+	r.create(t, "schedules", o)
+	r.ready(t, "schedules", "nightly", isReady)
+	first, _ := r.dyn.Resource(gvr("schedules")).Namespace(r.ns).Get(t.Context(), "nightly", metav1.GetOptions{})
+	time.Sleep(3 * time.Second) // three resyncs
+	second, _ := r.dyn.Resource(gvr("schedules")).Namespace(r.ns).Get(t.Context(), "nightly", metav1.GetOptions{})
+	if first.GetResourceVersion() != second.GetResourceVersion() {
+		t.Fatalf("the controller kept writing: %s then %s", first.GetResourceVersion(), second.GetResourceVersion())
+	}
+}
+
+func TestAScheduleWithABadCronIsNotReady(t *testing.T) {
+	r := start(t)
+	o := example(t, "schedule-nightly.yaml")
+	o.SetName("bad")
+	unstructured.RemoveNestedField(o.Object, "spec", "policyRef")
+	_ = unstructured.SetNestedField(o.Object, "99 99 * * *", "spec", "schedule")
+	r.create(t, "schedules", o)
+	c := r.ready(t, "schedules", "bad", notReady("InvalidSpec"))
+	if c.Message == "" {
+		t.Fatal("no message")
+	}
+}
+
+func TestLookupServesAnEnabledValidHookWithItsSecretAndNothingElse(t *testing.T) {
+	r := start(t)
+	for _, p := range []string{"reviewer-limits", "implementor-limits"} {
+		o := example(t, "runpolicy-reviewer.yaml")
+		o.SetName(p)
+		r.create(t, "runpolicies", o)
+	}
+	r.secret(t, "github-webhook", goodSecret())
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	r.ready(t, "webhooks", "github", isReady)
+
+	h, ok := r.c.Lookup("github")
+	if !ok || string(h.Secret) != strings.Repeat("s", 40) || h.Webhook.Name != "github" || len(h.Webhook.Spec.Rules) == 0 {
+		t.Fatalf("lookup: %v %+v", ok, h.Webhook.Name)
+	}
+	if _, ok := r.c.Lookup("nothere"); ok {
+		t.Fatal("an unknown name was served")
+	}
+
+	// A disabled hook is not served.
+	hook, _ := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Get(t.Context(), "github", metav1.GetOptions{})
+	_ = unstructured.SetNestedField(hook.Object, false, "spec", "enabled")
+	if _, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Update(t.Context(), hook, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { _, ok := r.c.Lookup("github"); return !ok })
+
+	// Deleted: gone.
+	if err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Delete(t.Context(), "github", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { _, ok := r.c.Webhook("github"); return !ok })
+}
+
+func waitFor(t *testing.T, f func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if f() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("the condition never held")
+}
+
+func TestPolicyComesFromTheRunPoliciesOfTheAgentsThatUseThem(t *testing.T) {
+	r := start(t)
+	rev := example(t, "runpolicy-reviewer.yaml")
+	impl := example(t, "runpolicy-implementor.yaml")
+	def := example(t, "runpolicy-reviewer.yaml")
+	def.SetName("default")
+	_ = unstructured.SetNestedField(def.Object, "90s", "spec", "holdWindow")
+	_ = unstructured.SetNestedField(def.Object, "7m", "spec", "holdMaxWait")
+	_ = unstructured.SetNestedField(def.Object, "15m", "spec", "silentAfter")
+	_ = unstructured.SetNestedField(def.Object, int64(5), "spec", "maxAttempts")
+	for _, o := range []*unstructured.Unstructured{rev, impl, def} {
+		r.create(t, "runpolicies", o)
+	}
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	sch := example(t, "schedule-nightly.yaml") // reviewer, reviewer-limits
+	r.create(t, "schedules", sch)
+
+	waitFor(t, func() bool { return len(r.c.Policy().AgentLimits) == 2 })
+	p := r.c.Policy()
+	if p.AgentLimits["kagent/reviewer"] != 3 {
+		t.Errorf("agent limits: %v", p.AgentLimits)
+	}
+	if q := p.Quotas["kagent/reviewer"]; q.Max != 8 || q.Window != 24*time.Hour {
+		t.Errorf("quotas: %v", p.Quotas)
+	}
+	if p.Hold.Quiet != 90*time.Second || p.Hold.Max != 7*time.Minute || p.Recovery.SilentAfter != 15*time.Minute || p.Recovery.MaxAttempts != 5 {
+		t.Errorf("defaults from the policy named default: %+v", p)
+	}
+	var _ controllers.PolicySource = r.c
+	if _, err := queue.New(nil, nil, p, queue.NoMask); err != nil {
+		t.Errorf("queue refuses the policy: %v", err)
+	}
+
+	s := r.c.Settings("reviewer-limits")
+	if s.Priority != 10 || s.Hold == nil || s.Hold.Quiet != 60*time.Second || s.Hold.Max != 5*time.Minute {
+		t.Errorf("settings: %+v", s)
+	}
+	if s := r.c.Settings(""); s.Priority != 0 || s.Hold != nil {
+		t.Errorf("no policy: %+v", s)
+	}
+}
+
+func TestARunPolicySaysWhatTheQueueCannotDo(t *testing.T) {
+	r := start(t)
+	o := example(t, "runpolicy-reviewer.yaml")
+	o.SetName("wide")
+	_ = unstructured.SetNestedSlice(o.Object, []any{
+		map[string]any{"scope": "Global", "max": int64(100), "per": "24h"},
+		map[string]any{"scope": "Group", "max": int64(8), "per": "24h"},
+	}, "spec", "quotas")
+	_ = unstructured.SetNestedField(o.Object, int64(2), "spec", "concurrency", "perGroup")
+	r.create(t, "runpolicies", o)
+	r.ready(t, "runpolicies", "wide", isReady)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		got, _ := r.dyn.Resource(gvr("runpolicies")).Namespace(r.ns).Get(t.Context(), "wide", metav1.GetOptions{})
+		list, _, _ := unstructured.NestedSlice(got.Object, "status", "conditions")
+		for _, e := range list {
+			m := e.(map[string]any)
+			if m["type"] == "Applied" && m["status"] == "False" && strings.Contains(m["message"].(string), "perGroup") && strings.Contains(m["message"].(string), "Global") {
+				return
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("no Applied=False condition that names what is not applied")
+}
+
+func TestARepositoryNeedsItsCredentials(t *testing.T) {
+	r := start(t)
+	o := example(t, "repository-app-a.yaml")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), notReady("SecretNotFound"))
+}

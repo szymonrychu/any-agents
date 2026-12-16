@@ -1,0 +1,33 @@
+# The kinds of the allow list that have no namespace, and the CRDs the console reads to serve
+# the schema and the version of each kind. A CRD is read with get, by name, for the CRDs of the
+# allow list only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: any-agents-cluster-kinds
+rules:
+- apiGroups: [ate.dev]
+  resources: [sandboxconfigs, csidriverconfigs]
+  verbs: [get, list, create, update, delete]
+- apiGroups: [apiextensions.k8s.io]
+  resources: [customresourcedefinitions]
+  verbs: [get]
+  resourceNames:
+  - agents.api.kagent.dev
+  - agenttemplates.api.kagent.dev
+  - harnesses.api.kagent.dev
+  - modelconfigs.api.kagent.dev
+  - modelproviderconfigs.api.kagent.dev
+  - remotemcpservers.api.kagent.dev
+  - egresspolicies.api.kagent.dev
+  - sandboxtemplates.api.kagent.dev
+  - workerpools.ate.dev
+  - sandboxconfigs.ate.dev
+  - csidriverconfigs.ate.dev
+  - webhooks.console.szymonrychu.github.io
+  - schedules.console.szymonrychu.github.io
+  - runpolicies.console.szymonrychu.github.io
+  - repositories.console.szymonrychu.github.io
+  - matrixconnectors.matrix.szymonrychu.github.io
+  - matrixrooms.matrix.szymonrychu.github.io
+  - matrixaccessrules.matrix.szymonrychu.github.io

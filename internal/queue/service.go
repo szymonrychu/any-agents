@@ -163,67 +163,76 @@ func heldReason(prev *WaitReason, now, until time.Time) *WaitReason {
 // held or queued run of the same group and agent; while a run of the group is active, work goes
 // into one follow-up run that carries the session to continue. Otherwise it makes a new run.
 func (s *Service) Enqueue(ctx context.Context, actor store.Actor, in EnqueueInput) (EnqueueResult, error) {
-	if in.Agent == "" || !slices.Contains(sources, in.Source) {
-		return EnqueueResult{}, fmt.Errorf("%w: agent and a known source are required", ErrInvalid)
-	}
 	var res EnqueueResult
 	err := store.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		res = EnqueueResult{}
-		now, err := s.now(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if in.IdempotencyKey != "" {
-			if err := store.Lock(ctx, tx, "idem:"+in.IdempotencyKey); err != nil {
-				return err
-			}
-			var id int64
-			err := tx.QueryRow(ctx, "SELECT run_id FROM idempotency_keys WHERE key = $1", in.IdempotencyKey).Scan(&id)
-			if err == nil {
-				res.Duplicate = true
-				res.Run, err = getRun(ctx, tx, id, false)
-				return err
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-		}
-		hold := s.policy.Hold
-		if in.Hold != nil {
-			hold = *in.Hold
-		}
-		ev := in.Event
-		if ev == nil {
-			ev = &EventRef{Kind: in.Source, Ref: in.SourceRef}
-		}
-		if in.GroupKey != "" {
-			if err := store.Lock(ctx, tx, "group:"+in.Agent+"|"+in.GroupKey); err != nil {
-				return err
-			}
-			joined, ok, err := s.join(ctx, tx, actor, in, ev, hold, now)
-			if err != nil {
-				return err
-			}
-			if ok {
-				res.Run, res.Joined = joined, true
-				return storeKey(ctx, tx, in.IdempotencyKey, joined.ID, now)
-			}
-		}
-		run, err := s.create(ctx, tx, actor, in, ev, hold, now)
-		if err != nil {
-			return err
-		}
-		res.Run, res.Created = run, true
-		if err := storeKey(ctx, tx, in.IdempotencyKey, run.ID, now); err != nil {
-			return err
-		}
-		return runEvent(ctx, tx, "run.created", run, actor)
+		var err error
+		res, err = s.EnqueueTx(ctx, tx, actor, in)
+		return err
 	})
 	if err != nil {
 		return EnqueueResult{}, err
 	}
-	s.notify(ctx)
+	s.Notify(ctx)
 	return res, nil
+}
+
+// EnqueueTx is Enqueue inside the transaction of the caller, so that work and the record that
+// caused it commit together. The run is not visible until the caller commits; the caller then
+// calls Notify.
+func (s *Service) EnqueueTx(ctx context.Context, tx pgx.Tx, actor store.Actor, in EnqueueInput) (EnqueueResult, error) {
+	if in.Agent == "" || !slices.Contains(sources, in.Source) {
+		return EnqueueResult{}, fmt.Errorf("%w: agent and a known source are required", ErrInvalid)
+	}
+	var res EnqueueResult
+	now, err := s.now(ctx, tx)
+	if err != nil {
+		return res, err
+	}
+	if in.IdempotencyKey != "" {
+		if err := store.Lock(ctx, tx, "idem:"+in.IdempotencyKey); err != nil {
+			return res, err
+		}
+		var id int64
+		err := tx.QueryRow(ctx, "SELECT run_id FROM idempotency_keys WHERE key = $1", in.IdempotencyKey).Scan(&id)
+		if err == nil {
+			res.Duplicate = true
+			res.Run, err = getRun(ctx, tx, id, false)
+			return res, err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return res, err
+		}
+	}
+	hold := s.policy.Hold
+	if in.Hold != nil {
+		hold = *in.Hold
+	}
+	ev := in.Event
+	if ev == nil {
+		ev = &EventRef{Kind: in.Source, Ref: in.SourceRef}
+	}
+	if in.GroupKey != "" {
+		if err := store.Lock(ctx, tx, "group:"+in.Agent+"|"+in.GroupKey); err != nil {
+			return res, err
+		}
+		joined, ok, err := s.join(ctx, tx, actor, in, ev, hold, now)
+		if err != nil {
+			return res, err
+		}
+		if ok {
+			res.Run, res.Joined = joined, true
+			return res, storeKey(ctx, tx, in.IdempotencyKey, joined.ID, now)
+		}
+	}
+	run, err := s.create(ctx, tx, actor, in, ev, hold, now)
+	if err != nil {
+		return res, err
+	}
+	res.Run, res.Created = run, true
+	if err := storeKey(ctx, tx, in.IdempotencyKey, run.ID, now); err != nil {
+		return res, err
+	}
+	return res, runEvent(ctx, tx, "run.created", run, actor)
 }
 
 func storeKey(ctx context.Context, tx pgx.Tx, key string, runID int64, now time.Time) error {
@@ -344,7 +353,8 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 	return getRun(ctx, tx, id, false)
 }
 
-func (s *Service) notify(ctx context.Context) {
+// Notify wakes the dispatchers. It is a hint only: they poll as well.
+func (s *Service) Notify(ctx context.Context) {
 	// A hint only: a lost one costs one poll interval.
 	_, _ = s.pool.Exec(ctx, "SELECT pg_notify($1, '')", NotifyChannel)
 }
@@ -588,7 +598,7 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		return runEvent(ctx, tx, "run.created", out, actor)
 	})
 	if err == nil {
-		s.notify(ctx)
+		s.Notify(ctx)
 	}
 	return out, err
 }
@@ -627,7 +637,7 @@ func (s *Service) Resume(ctx context.Context, actor store.Actor, agent string) e
 		return queueEvent(ctx, tx, actor, "resumed", agent)
 	})
 	if err == nil {
-		s.notify(ctx)
+		s.Notify(ctx)
 	}
 	return err
 }
@@ -725,7 +735,7 @@ func (s *Service) ResetQuota(ctx context.Context, actor store.Actor, agent, grou
 		return queueEvent(ctx, tx, actor, "quota_reset", agent+" "+groupKey)
 	})
 	if err == nil && n > 0 {
-		s.notify(ctx)
+		s.Notify(ctx)
 	}
 	return n, err
 }
