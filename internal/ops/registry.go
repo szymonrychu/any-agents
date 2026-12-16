@@ -125,6 +125,8 @@ func build[In, Out any](r *Registry, op Op, h func(context.Context, In) (Out, er
 			var v In
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			dec.DisallowUnknownFields()
+			// A number inside a free-form object keeps its digits: as float64 an integer above 2^53 changes.
+			dec.UseNumber()
 			if err := dec.Decode(&v); err != nil {
 				return nil, Invalid("input: %v", err)
 			}

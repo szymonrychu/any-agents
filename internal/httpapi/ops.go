@@ -96,7 +96,10 @@ func decode(op *ops.Operation, r *http.Request, maxBody int64, w http.ResponseWr
 			if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 				return nil, ops.Invalid("a request body must be sent with Content-Type: application/json")
 			}
-			if err := json.Unmarshal(b, &input); err != nil || input == nil {
+			// UseNumber keeps the digits of an integer above 2^53 until the operation reads them.
+			dec := json.NewDecoder(bytes.NewReader(b))
+			dec.UseNumber()
+			if err := dec.Decode(&input); err != nil || input == nil || dec.More() {
 				return nil, ops.Invalid("request body must be a JSON object")
 			}
 		}
