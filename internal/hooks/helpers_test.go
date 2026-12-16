@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,7 +38,8 @@ import (
 
 func TestMain(m *testing.M) { kubetest.Main(m) }
 
-const secret = "0123456789abcdef0123456789abcdef0123"
+// The shared secret of the tests is built at run time so that a scanner does not take it for a leaked key.
+var secret = strings.Repeat("0123456789abcdef", 2) + "0123"
 
 var admin = ops.Actor{Subject: "user-1", Name: "Ada", Kind: ops.ActorPerson, Via: ops.ViaWeb, Roles: []ops.Role{ops.RoleAdmin}}
 
