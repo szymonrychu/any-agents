@@ -1,6 +1,10 @@
 package ops
 
-import "context"
+import (
+	"context"
+
+	"github.com/szymonrychu/any-agents/internal/actorcred"
+)
 
 // Role is what an actor may do. Roles are ordered: admin > operator > viewer.
 type Role string
@@ -55,6 +59,8 @@ type Actor struct {
 	Via     Via       `json:"via" jsonschema:"web, mcp, api, webhook or schedule"`
 	Client  string    `json:"client,omitempty" jsonschema:"the client program, when known"`
 	Roles   []Role    `json:"-"`
+	// Credential is the token the actor used for this call. It lives as long as the call and only the Matrix client reads it.
+	Credential actorcred.Credential `json:"-"`
 }
 
 // Allows reports whether the actor may call the operation. An agent may call
