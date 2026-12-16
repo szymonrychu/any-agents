@@ -168,7 +168,7 @@ func cleanText(s string, c *credential, limit int) string {
 
 // validText is s as Postgres and JSON can hold it.
 func validText(s string) string {
-	return strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", "�")
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\ufffd"), "\x00", "\ufffd")
 }
 
 // cut shortens s to at most n bytes at a character boundary.

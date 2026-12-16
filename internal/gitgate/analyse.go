@@ -253,7 +253,7 @@ func (g *Gate) entries(ctx context.Context, dir, from, to string) ([]entry, erro
 // do it, so two paths never look the same; a secret in a path is masked.
 func showPath(p string) string {
 	shown := p
-	if strings.HasPrefix(p, `"`) || strings.ContainsRune(p, '�') || strings.IndexFunc(p, hidden) >= 0 || validText(p) != p {
+	if strings.HasPrefix(p, `"`) || strings.ContainsRune(p, '\ufffd') || strings.IndexFunc(p, hidden) >= 0 || validText(p) != p {
 		shown = strconv.QuoteToASCII(p)
 	}
 	if masked := transcript.Mask(shown); masked != shown {

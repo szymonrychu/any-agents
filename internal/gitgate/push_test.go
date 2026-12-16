@@ -9,6 +9,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 )
 
 var protocols = []string{"0", "2"}
@@ -374,4 +375,40 @@ func (e *env) count(sql string, args ...any) (n int) {
 		e.t.Fatal(err)
 	}
 	return n
+}
+
+// The setting of the service is stronger than an exception of a repository.
+func TestPush_OutsideOfTheAllowedRefs(t *testing.T) {
+	e := newEnv(t, func(o *gitgate.Options) { o.AllowedRefs = []string{"refs/heads/kagent/*", "refs/tags/*"} })
+	allow := v1alpha1.GateAllow
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"*"}, Action: &allow}}
+	})
+	before := e.forge.refs(app)
+	w := e.clone("implementor", "s1")
+	sha := w.commit("one", map[string]string{"one": "1\n"})
+	for _, ref := range []string{"refs/heads/other", "refs/tags/v1"} {
+		if out, err := w.git("push", "origin", "HEAD:"+ref); err == nil || !strings.Contains(out, "remote rejected") {
+			t.Errorf("%s: %v\n%s", ref, err, out)
+		}
+	}
+	e.untouched(before, sha)
+}
+
+func TestRules_AnExceptionThatTheForgeRefuses(t *testing.T) {
+	e := newEnv(t, nil)
+	allow := v1alpha1.GateAllow
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"refs/heads/kagent/*"}, Action: &allow}}
+	})
+	e.forge.git(app, "config", "transfer.hideRefs", "refs/heads/kagent/secret")
+	w := e.clone("implementor", "s1")
+	w.commit("one", map[string]string{"one": "1\n"})
+	out, err := w.git("push", "origin", "HEAD:refs/heads/kagent/secret")
+	if err == nil || !strings.Contains(out, "the forge refused it: (deny updating a hidden ref)") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if n := e.count("SELECT count(*) FROM approvals"); n != 0 {
+		t.Fatalf("%d approvals for an exception", n)
+	}
 }

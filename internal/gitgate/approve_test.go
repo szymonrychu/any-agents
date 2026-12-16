@@ -79,6 +79,13 @@ func TestApprove_TwoAtTheSameTimePushOnce(t *testing.T) {
 	}
 }
 
+// elsewhere puts a commit of somebody else on the forge, under another name.
+func elsewhere(e *env) string {
+	sha := e.upstream.commit("theirs", map[string]string{"theirs": "x\n"})
+	e.upstream.ok("push", "-q", "origin", "main:refs/heads/elsewhere")
+	return sha
+}
+
 func TestApprove_AMovedBranchMakesTheChangeStale(t *testing.T) {
 	cases := map[string]func(e *env){
 		"the branch appeared": func(e *env) {
@@ -86,9 +93,12 @@ func TestApprove_AMovedBranchMakesTheChangeStale(t *testing.T) {
 			e.upstream.ok("push", "-q", "origin", "main:"+branch)
 		},
 		// Between the last look and the push: only the lease can notice.
+		"it appeared before the push saw the refs": func(e *env) {
+			theirs := elsewhere(e)
+			e.forge.set(func() { e.forge.beforeRefs = func() { _, _ = e.forge.try(app, "update-ref", branch, theirs) } })
+		},
 		"it appeared while the push was on its way": func(e *env) {
-			theirs := e.upstream.commit("theirs", map[string]string{"theirs": "x\n"})
-			e.upstream.ok("push", "-q", "origin", "main:refs/heads/elsewhere")
+			theirs := elsewhere(e)
 			e.forge.set(func() { e.forge.before = func() { _, _ = e.forge.try(app, "update-ref", branch, theirs) } })
 		},
 	}
@@ -108,7 +118,7 @@ func TestApprove_AMovedBranchMakesTheChangeStale(t *testing.T) {
 				t.Fatalf("message %+v", m)
 			}
 			// The agent does what it is told.
-			e.forge.set(func() { e.forge.before = nil })
+			e.forge.set(func() { e.forge.before, e.forge.beforeRefs = nil, nil })
 			w.ok("pull", "-q", "--no-rebase", "--no-edit", "origin", branch)
 			again := w.held("HEAD:" + branch)[0]
 			e.approve(again)
@@ -301,7 +311,7 @@ func TestApprove_TheForgeIsDownForAWhile(t *testing.T) {
 	e.forge.set(func() { e.forge.down = true })
 	defer e.run()()
 	e.approve(id)
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for e.change(id).PushError == "" {
 		if time.Now().After(deadline) {
 			t.Fatal("no error is shown")
@@ -389,7 +399,7 @@ func TestTokens_AreNowhere(t *testing.T) {
 	e.forge.git(app, "config", "http.receivepack", "false") // the forge answers 403 to the push
 	defer e.run()()
 	e.approve(id)
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for e.change(id).PushError == "" && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

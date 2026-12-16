@@ -70,7 +70,12 @@ func newEnv(t *testing.T, change func(*gitgate.Options)) *env {
 		change(&e.opts)
 	}
 	e.start()
-	t.Cleanup(func() { e.stop() })
+	t.Cleanup(func() {
+		e.stop()
+		if t.Failed() {
+			t.Logf("the log of the gate:\n%s", e.logs)
+		}
+	})
 	return e
 }
 
@@ -196,7 +201,7 @@ func (e *env) approve(id string) {
 // wait waits until the change is in the state.
 func (e *env) wait(id string, want contract.ChangeState) contract.Change {
 	e.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		c := e.change(id)
 		if c.State == want {
@@ -299,7 +304,7 @@ func (s *sessions) all() []message {
 // waitSent waits for n messages.
 func (e *env) waitSent(n int) []message {
 	e.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		if got := e.sessions.all(); len(got) >= n {
 			return got

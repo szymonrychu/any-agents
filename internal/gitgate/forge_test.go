@@ -29,8 +29,9 @@ type forge struct {
 	pushes int
 	// down makes every request fail.
 	down bool
-	// before runs before a push is taken, outside the lock.
-	before func()
+	// beforeRefs runs before a push gets to see the refs, before runs before its
+	// commits are taken; both outside the lock.
+	beforeRefs, before func()
 }
 
 func newForge(t *testing.T) *forge {
@@ -58,8 +59,8 @@ func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
 	down, before := f.down, f.before
 	if r.Method == http.MethodPost && push {
 		f.pushes++
-	} else {
-		before = nil
+	} else if before = nil; push {
+		before = f.beforeRefs
 	}
 	f.mu.Unlock()
 	if down {

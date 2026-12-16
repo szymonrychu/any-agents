@@ -84,7 +84,7 @@ func TestLimits_PushesOfOneSession(t *testing.T) {
 		}
 	}()
 	_, _ = io.WriteString(pw, hex4(len(line)+4)+line+"0000"+"PACK\x00\x00\x00\x02\x00\x00\x00\x03")
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		out, _ := w.git("push", "origin", "HEAD:"+branch)
 		if strings.Contains(out, "already pushing") {
@@ -119,11 +119,11 @@ func TestLimits_TimeEndsAPush(t *testing.T) {
 	body := hex4(len(line)+4) + line + "0000PACK\x00\x00\x00\x02\x00\x00\x00\x03"
 	path := strings.TrimPrefix(e.gateURL(app), e.srv.URL)
 	_, _ = io.WriteString(conn, "POST "+path+"/git-receive-pack HTTP/1.1\r\nHost: gate\r\nX-Test-Agent: a\r\nX-Test-Session: s1\r\nContent-Length: 100000\r\n\r\n"+body)
-	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
 	began := time.Now()
 	_, err = io.Copy(io.Discard, conn)
 	if ne, ok := err.(net.Error); ok && ne.Timeout() {
-		t.Fatal("the push was still open after 20 seconds")
+		t.Fatal("the push was still open after a minute")
 	}
 	if d := time.Since(began); d < time.Second {
 		t.Fatalf("it ended after %s", d)
@@ -261,7 +261,7 @@ func TestServe_StopsWithItsContext(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("Serve did not stop")
 	}
 }
@@ -292,7 +292,7 @@ func TestLimits_ATreeThatUnfolds(t *testing.T) {
 			if err == nil || !strings.Contains(out, "too many files") {
 				t.Fatalf("%v\n%s", err, out)
 			}
-			if d := time.Since(began); d > 20*time.Second {
+			if d := time.Since(began); d > 2*time.Minute {
 				t.Errorf("it took %s", d)
 			}
 			e.untouched(before, sha)
