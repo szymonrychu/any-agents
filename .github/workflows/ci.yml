@@ -88,3 +88,15 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Build the image, no push
         run: mise run docker:build
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # Only node: the Go tools are not needed here.
+          install_args: node
+      - run: mise run web:install
+      - run: mise run web:check
+      - run: mise run web:e2e

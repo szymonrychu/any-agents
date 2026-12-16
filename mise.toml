@@ -5,6 +5,8 @@ gitleaks = "8.30.1"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
 helm = "3.19.0"
 goreleaser = "2.20.4"
+# The web/ UI: its CI job runs the web:* tasks only.
+node = "26.15.0"
 # The API server of the envtest tests (internal/kube/kubetest) comes from it: `setup-envtest use -p path`.
 "go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "0.25.3"
 # The Postgres of the store tests (internal/store/storetest). CI sets MISE_DISABLE_TOOLS=postgres and uses a service container instead.
@@ -12,6 +14,24 @@ postgres = "18.4"
 
 [env]
 CGO_ENABLED = "0"
+
+[tasks."web:install"]
+description = "Install the web/ dependencies from the lock file"
+dir = "web"
+run = "npm ci"
+
+[tasks."web:check"]
+description = "web/: types, lint, design rules, unit tests and a build"
+dir = "web"
+run = "npm run check"
+
+[tasks."web:e2e"]
+description = "web/: the @main end-to-end flows at 1440 and 390 (E2E_PORT picks the preview port)"
+dir = "web"
+run = """
+npx playwright install --with-deps chromium
+npx playwright test --grep @main --project=desktop-1440 --project=phone-390
+"""
 
 [tasks.install]
 description = "Download Go module dependencies"
