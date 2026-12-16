@@ -86,7 +86,7 @@ func TestTheOwnerIsToldOnceOfWhatNobodyHasSeen(t *testing.T) {
 	r.Clock.Advance(2 * time.Minute)
 	var sent []string
 	eventually(t, "the alert", func() bool { c.read(func() { sent = append([]string(nil), c.alerts...) }); return len(sent) > 0 })
-	if want := "A run failed after its last try. https://agents.example.com/agents/" + str(run, "session_id"); len(sent) != 1 || sent[0] != want {
+	if want := "A run failed after its last try. https://agents.example.com/runs/" + str(run, "id"); len(sent) != 1 || sent[0] != want {
 		t.Fatalf("sent %q, want %q", sent, want)
 	}
 
@@ -108,6 +108,35 @@ func TestTheOwnerIsToldOnceOfWhatNobodyHasSeen(t *testing.T) {
 			t.Errorf("tokens %v", c.auth)
 		}
 	})
+}
+
+func TestAnAlertLeadsToThePageOfWhatItIsAbout(t *testing.T) {
+	c := newConnector(t)
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
+	r := w.start(t, c.env())
+	for i, kind := range []string{"push", "question", "tool"} {
+		r.Clock.Advance(time.Hour)
+		var id string
+		if _, err := r.Pool.Exec(t.Context(), "UPDATE approvals SET state = 'superseded'"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Pool.QueryRow(t.Context(), "INSERT INTO approvals (kind, state, session_id, created_at) VALUES ($1, 'pending', 's1', now()) RETURNING id::text", kind).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		var last string
+		eventually(t, "the alert", func() bool {
+			c.read(func() {
+				if len(c.alerts) == i+1 {
+					last = c.alerts[i]
+				}
+			})
+			return last != ""
+		})
+		if !strings.HasSuffix(last, " https://agents.example.com/approvals/"+id) {
+			t.Errorf("%s: %q", kind, last)
+		}
+	}
 }
 
 func TestMatrixLearnsWhichSessionsLedToTheOneThatAsks(t *testing.T) {

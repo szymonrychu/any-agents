@@ -57,22 +57,21 @@ func (w waiting) Items(ctx context.Context) ([]alerts.Item, error) {
 		return nil, err
 	}
 	rows, err := store.Many[struct {
-		Kind    string    `db:"kind"`
-		ID      string    `db:"id"`
-		Since   time.Time `db:"since"`
-		Session string    `db:"session_id"`
-		Seen    bool      `db:"seen"`
+		Kind  string    `db:"kind"`
+		ID    string    `db:"id"`
+		Since time.Time `db:"since"`
+		Seen  bool      `db:"seen"`
 	}](ctx, w.pool, `
 		WITH w AS (
-			SELECT CASE kind WHEN 'push' THEN 'push_held' WHEN 'question' THEN 'question' ELSE 'approval' END AS kind, id::text AS id, created_at AS since, session_id
+			SELECT CASE kind WHEN 'push' THEN 'push_held' WHEN 'question' THEN 'question' ELSE 'approval' END AS kind, id::text AS id, created_at AS since
 			  FROM approvals WHERE state = 'pending'
 			UNION ALL
-			SELECT 'run_failed', r.id::text, r.finished_at, r.session_id FROM runs r
+			SELECT 'run_failed', r.id::text, r.finished_at FROM runs r
 			 WHERE r.state = 'failed' AND r.finished_at > $1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.parent_run_id = r.id)
 			UNION ALL
-			SELECT 'stop_unconfirmed', r.id::text, coalesce(r.stop_failing_since, r.updated_at), r.session_id FROM runs r WHERE r.wait_reason->>'code' = 'stop_not_confirmed'
+			SELECT 'stop_unconfirmed', r.id::text, coalesce(r.stop_failing_since, r.updated_at) FROM runs r WHERE r.wait_reason->>'code' = 'stop_not_confirmed'
 			UNION ALL
-			SELECT 'kagent_away', extract(epoch FROM down_since)::bigint::text, down_since + $3, '' FROM kagent_reach WHERE down_since <= $2::timestamptz - $3::interval
+			SELECT 'kagent_away', extract(epoch FROM down_since)::bigint::text, down_since + $3 FROM kagent_reach WHERE down_since <= $2::timestamptz - $3::interval
 		) SELECT w.*, w.since <= coalesce((SELECT max(at) FROM visits WHERE kind = 'visit'), '-infinity') AS seen FROM w ORDER BY since`,
 		now.Add(-alertWindow), now, kagentAwayAfter)
 	if err != nil {
@@ -80,12 +79,14 @@ func (w waiting) Items(ctx context.Context) ([]alerts.Item, error) {
 	}
 	out := make([]alerts.Item, 0, len(rows))
 	for _, r := range rows {
-		it := alerts.Item{ID: r.ID, Kind: contract.AlertKind(r.Kind), Created: r.Since, Seen: r.Seen, Path: "/"}
-		if r.Session != "" {
-			it.Path = "/agents/" + r.Session
-			if it.Kind == contract.AlertPushHeld {
-				it.Path += "/review"
-			}
+		it := alerts.Item{ID: r.ID, Kind: contract.AlertKind(r.Kind), Created: r.Since, Seen: r.Seen}
+		switch it.Kind {
+		case contract.AlertRunFailed, contract.AlertStopUnconfirmed:
+			it.Path = "/runs/" + r.ID
+		case contract.AlertKagentAway:
+			it.Path = "/"
+		default:
+			it.Path = "/approvals/" + r.ID
 		}
 		out = append(out, it)
 	}

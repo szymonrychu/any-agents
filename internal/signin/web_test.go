@@ -281,7 +281,7 @@ func TestFullLoginWithCodePKCEStateAndNonce(t *testing.T) {
 
 func TestOnlyALocalPageIsAValidNext(t *testing.T) {
 	w := newWeb(t)
-	for next, want := range map[string]string{"/runs?x=1": "/runs?x=1", "https://evil.example.org/": "/", "//evil.example.org": "/", `/\evil.example.org`: "/", "runs": "/", "": "/", "/a\nb": "/"} {
+	for next, want := range map[string]string{"/runs?x=1": "/runs?x=1", "/approvals/42?tab=diff&line=3": "/approvals/42?tab=diff&line=3", "https://evil.example.org/": "/", "//evil.example.org": "/", `/\evil.example.org`: "/", "runs": "/", "": "/", "/a\nb": "/"} {
 		if got := w.login(t, next); got != want {
 			t.Errorf("next %q -> %q, want %q", next, got, want)
 		}

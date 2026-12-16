@@ -10,7 +10,6 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -49,28 +48,37 @@ func Main(m *testing.M) {
 }
 
 func run(m *testing.M) (int, error) {
+	stop, err := Start()
+	if err != nil {
+		return 0, err
+	}
+	code := m.Run()
+	return code, stop()
+}
+
+// Start starts the API server for a program that is no test; stop ends it.
+func Start() (stop func() error, err error) {
 	assets := os.Getenv("KUBEBUILDER_ASSETS")
 	if assets == "" {
 		out, err := exec.Command("setup-envtest", "use", "-p", "path").Output()
 		if err != nil {
-			return 0, fmt.Errorf("no KUBEBUILDER_ASSETS and `setup-envtest use -p path` failed (%v): run `mise install`", err)
+			return nil, fmt.Errorf("no KUBEBUILDER_ASSETS and `setup-envtest use -p path` failed (%v): run `mise install`", err)
 		}
 		assets = strings.TrimSpace(string(out))
 	}
 	crds, err := crdObjects()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	env := &envtest.Environment{
 		BinaryAssetsDirectory: assets,
 		CRDInstallOptions:     envtest.CRDInstallOptions{CRDs: crds, ErrorIfPathMissing: true, Paths: []string{filepath.Join(repoRoot(), "charts", brand.Name, "files", "crds")}},
 	}
 	if _, err := env.Start(); err != nil {
-		return 0, fmt.Errorf("start the API server: %w", err)
+		return nil, fmt.Errorf("start the API server: %w", err)
 	}
 	shared = env
-	code := m.Run()
-	return code, errors.Join(env.Stop())
+	return env.Stop, nil
 }
 
 func repoRoot() string {
