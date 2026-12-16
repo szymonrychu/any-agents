@@ -24,7 +24,6 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -81,11 +80,11 @@ func (s *Service) namespaced(ns string) bool { return slices.Contains(s.Namespac
 func (s *Service) served(ctx context.Context, kindID string) (kube.Kind, kube.Served, error) {
 	k, ok := kube.KindByID(kindID)
 	if !ok {
-		return kube.Kind{}, kube.Served{}, ops.NotFound("unknown kind %q", safe(kindID))
+		return kube.Kind{}, kube.Served{}, ops.NotFound("unknown kind %q", kube.Safe(kindID))
 	}
 	srv, err := s.Access.Served(ctx, k)
 	if err != nil {
-		return kube.Kind{}, kube.Served{}, translate(err)
+		return kube.Kind{}, kube.Served{}, kube.Translate(err)
 	}
 	return k, srv, nil
 }
@@ -100,7 +99,7 @@ func (s *Service) resolve(ctx context.Context, kindID, namespace, name string) (
 	case srv.Namespaced && namespace == "_":
 		return target{}, ops.Invalid("%s is namespaced: give a namespace", k.Kind)
 	case srv.Namespaced && !s.namespaced(namespace):
-		return target{}, ops.Forbidden("the console serves no objects in namespace %q", safe(namespace))
+		return target{}, ops.Forbidden("the console serves no objects in namespace %q", kube.Safe(namespace))
 	case !srv.Namespaced && namespace != "_" && namespace != "":
 		return target{}, ops.Invalid("%s is cluster-scoped: the namespace is _", k.Kind)
 	case srv.Namespaced:
@@ -108,7 +107,7 @@ func (s *Service) resolve(ctx context.Context, kindID, namespace, name string) (
 	}
 	if name != "" {
 		if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
-			return target{}, ops.Invalid("%q is not a valid object name", safe(name))
+			return target{}, ops.Invalid("%q is not a valid object name", kube.Safe(name))
 		}
 	}
 	return t, nil
@@ -123,7 +122,7 @@ func (s *Service) ResourceKindList(ctx context.Context, _ contract.ResourceKindL
 			continue
 		}
 		if err != nil {
-			return out, translate(err)
+			return out, kube.Translate(err)
 		}
 		out.Items = append(out.Items, contract.ResourceKind{
 			ID: k.ID, Group: k.Group, Version: srv.GVR.Version, Kind: k.Kind, Title: k.Title, Section: string(k.Section),
@@ -186,7 +185,7 @@ func (s *Service) ResourceList(ctx context.Context, in contract.ResourceListIn) 
 		namespaces = s.Namespaces
 		if in.Namespace != "" {
 			if !s.namespaced(in.Namespace) {
-				return out, ops.Forbidden("the console serves no objects in namespace %q", safe(in.Namespace))
+				return out, ops.Forbidden("the console serves no objects in namespace %q", kube.Safe(in.Namespace))
 			}
 			namespaces = []string{in.Namespace}
 		}
@@ -201,7 +200,7 @@ func (s *Service) ResourceList(ctx context.Context, in contract.ResourceListIn) 
 	for idx < len(namespaces) && len(objs) < limit {
 		list, err := s.Access.List(ctx, srv, namespaces[idx], int64(limit-len(objs)), cont)
 		if err != nil {
-			return out, translate(err)
+			return out, kube.Translate(err)
 		}
 		for i := range list.Items {
 			objs = append(objs, &list.Items[i])
@@ -243,7 +242,7 @@ func (s *Service) ResourceGet(ctx context.Context, in contract.ResourceIn) (cont
 	}
 	o, err := s.Access.Get(ctx, t.srv, t.ns, in.Name)
 	if err != nil {
-		return contract.Resource{}, translate(err)
+		return contract.Resource{}, kube.Translate(err)
 	}
 	return s.viewWithUsage(ctx, t.kind, o)
 }
@@ -259,7 +258,7 @@ func (s *Service) viewWithUsage(ctx context.Context, k kube.Kind, o *unstructure
 // secret shows a Secret by name and the names of its keys, and only when an object refers to it.
 func (s *Service) secret(ctx context.Context, in contract.ResourceIn) (contract.Resource, error) {
 	if !s.namespaced(in.Namespace) {
-		return contract.Resource{}, ops.Forbidden("the console serves no objects in namespace %q", safe(in.Namespace))
+		return contract.Resource{}, ops.Forbidden("the console serves no objects in namespace %q", kube.Safe(in.Namespace))
 	}
 	used, err := s.usedBy(ctx)
 	if err != nil {
@@ -271,7 +270,7 @@ func (s *Service) secret(ctx context.Context, in contract.ResourceIn) (contract.
 	}
 	sh, err := s.Access.SecretShape(ctx, in.Namespace, in.Name)
 	if err != nil {
-		return contract.Resource{}, translate(err)
+		return contract.Resource{}, kube.Translate(err)
 	}
 	keys := make([]any, len(sh.Keys))
 	for i, k := range sh.Keys {
@@ -298,7 +297,7 @@ func (s *Service) ResourceApply(ctx context.Context, in contract.ResourceApplyIn
 	var current *unstructured.Unstructured
 	if in.ResourceVersion != "" {
 		if current, err = s.Access.Get(ctx, t.srv, t.ns, in.Name); err != nil {
-			return contract.Resource{}, translate(err)
+			return contract.Resource{}, kube.Translate(err)
 		}
 		if m := kube.ManagedBy(current); !m.Writable {
 			return contract.Resource{}, managedError(m)
@@ -325,12 +324,34 @@ func (s *Service) ResourceApply(ctx context.Context, in contract.ResourceApplyIn
 		}
 	}
 	if err != nil {
-		return contract.Resource{}, translate(err)
+		return contract.Resource{}, kube.Translate(err)
 	}
 	if !in.DryRun {
 		s.record(ctx, t, in.Name, written.GetResourceVersion(), false)
 	}
 	return s.viewWithUsage(ctx, t.kind, written)
+}
+
+// PutSpec makes spec the spec of an object and keeps the rest of it: its labels, annotations and
+// status. Without a version it creates the object; with one it replaces the object of that
+// version, and a stale version is a conflict. The typed operations of webhooks and schedules
+// write through it, so they get the same checks as a settings write.
+func (s *Service) PutSpec(ctx context.Context, kind, namespace, name string, spec map[string]any, version string) (contract.Resource, error) {
+	t, err := s.resolve(ctx, kind, namespace, name)
+	if err != nil {
+		return contract.Resource{}, err
+	}
+	object := map[string]any{"apiVersion": t.srv.GVR.GroupVersion().String(), "kind": t.kind.Kind, "metadata": map[string]any{"name": name}, "spec": spec}
+	if version != "" {
+		current, err := s.Access.Get(ctx, t.srv, t.ns, name)
+		if err != nil {
+			return contract.Resource{}, kube.Translate(err)
+		}
+		current.Object["spec"] = spec
+		object = current.Object
+		unstructured.RemoveNestedField(object, "metadata", "managedFields")
+	}
+	return s.ResourceApply(ctx, contract.ResourceApplyIn{Kind: kind, Namespace: namespace, Name: name, Object: object, ResourceVersion: version})
 }
 
 // ResourceDelete deletes an object.
@@ -344,7 +365,7 @@ func (s *Service) ResourceDelete(ctx context.Context, in contract.ResourceDelete
 	}
 	current, err := s.Access.Get(ctx, t.srv, t.ns, in.Name)
 	if err != nil {
-		return contract.Ack{}, translate(err)
+		return contract.Ack{}, kube.Translate(err)
 	}
 	if m := kube.ManagedBy(current); !m.Writable {
 		return contract.Ack{}, managedError(m)
@@ -353,7 +374,7 @@ func (s *Service) ResourceDelete(ctx context.Context, in contract.ResourceDelete
 		if apierrors.IsConflict(err) {
 			return contract.Ack{}, s.conflict(ctx, t, in.Name, "the object changed since you read it")
 		}
-		return contract.Ack{}, translate(err)
+		return contract.Ack{}, kube.Translate(err)
 	}
 	s.record(ctx, t, in.Name, "", true)
 	return contract.Ack{OK: true}, nil
@@ -391,7 +412,7 @@ func (s *Service) decode(t target, in contract.ResourceApplyIn) (*unstructured.U
 			return nil, ops.Invalid("the yaml is longer than %d bytes", maxBody)
 		}
 		if raw, err = yaml.YAMLToJSONStrict([]byte(in.YAML)); err != nil {
-			return nil, ops.Invalid("the yaml cannot be read: %s", safe(err.Error()))
+			return nil, ops.Invalid("the yaml cannot be read: %s", kube.Safe(err.Error()))
 		}
 	} else if raw, err = json.Marshal(in.Object); err != nil || len(raw) > maxBody {
 		return nil, ops.Invalid("the object cannot be read or is longer than %d bytes", maxBody)
@@ -465,21 +486,8 @@ func (s *Service) stamp(ctx context.Context, k kube.Kind, o *unstructured.Unstru
 
 // record writes the resource.updated event of a change the cluster accepted.
 func (s *Service) record(ctx context.Context, t target, name, version string, deleted bool) {
-	actor := store.System
-	if a, ok := ops.ActorFrom(ctx); ok {
-		actor = store.Actor{Subject: a.Subject, Name: a.Name, Kind: string(a.Kind), Via: string(a.Via), Client: a.Client}
-	}
-	ref := contract.ObjectRef{Kind: t.kind.ID, Namespace: t.ns, Name: name}
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		_, err := store.AppendEvent(ctx, tx, store.NewEvent{
-			Type: "resource.updated", Subject: store.Subject{Kind: "resource", ID: t.kind.ID + "/" + t.ns + "/" + name}, Actor: &actor,
-			Data: contract.ResourceChange{Resource: ref, Version: version, Deleted: deleted},
-		})
-		return err
-	})
-	if err != nil {
-		s.Log.Error("store the event of a resource change", "kind", t.kind.ID, "name", name, "err", safe(err.Error()))
-	}
+	kube.RecordEvent(ctx, s.Pool, s.Log, "resource.updated", store.Subject{Kind: "resource", ID: t.kind.ID + "/" + t.ns + "/" + name},
+		contract.ResourceChange{Resource: contract.ObjectRef{Kind: t.kind.ID, Namespace: t.ns, Name: name}, Version: version, Deleted: deleted})
 }
 
 func refKey(kind, ns, name string) string { return kind + "|" + ns + "|" + name }
@@ -494,7 +502,7 @@ func (s *Service) usedBy(ctx context.Context) (map[string][]contract.ObjectRef, 
 			continue
 		}
 		if err != nil {
-			return nil, translate(err)
+			return nil, kube.Translate(err)
 		}
 		namespaces := []string{""}
 		if srv.Namespaced {
@@ -505,7 +513,7 @@ func (s *Service) usedBy(ctx context.Context) (map[string][]contract.ObjectRef, 
 			for {
 				list, err := s.Access.List(ctx, srv, ns, 200, cont)
 				if err != nil {
-					return nil, translate(err)
+					return nil, kube.Translate(err)
 				}
 				for i := range list.Items {
 					o := &list.Items[i]

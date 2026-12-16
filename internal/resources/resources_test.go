@@ -432,3 +432,34 @@ func TestABodyThatDisagreesWithThePathIsInvalid(t *testing.T) {
 		t.Errorf("broken yaml: %v", err)
 	}
 }
+
+func TestPutSpecReplacesTheSpecAndKeepsTheRestOfTheObject(t *testing.T) {
+	r := newRig(t)
+	created, err := r.svc.PutSpec(r.ctx, "matrixrooms", r.ns, "room-1", map[string]any{"a": "1"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Somebody adds a label and an annotation of their own.
+	cur := r.get(t, "matrixrooms", "room-1")
+	meta := cur.Object["metadata"].(map[string]any)
+	meta["labels"] = map[string]any{"team": "ops"}
+	if _, err := r.apply(t, "matrixrooms", "room-1", cur.Object, created.Version); err != nil {
+		t.Fatal(err)
+	}
+	cur = r.get(t, "matrixrooms", "room-1")
+
+	out, err := r.svc.PutSpec(r.ctx, "matrixrooms", r.ns, "room-1", map[string]any{"b": "2"}, cur.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := out.Object["metadata"].(map[string]any)
+	if got["labels"].(map[string]any)["team"] != "ops" || !reflect.DeepEqual(out.Object["spec"], map[string]any{"b": "2"}) {
+		t.Fatalf("object after PutSpec: %#v", out.Object)
+	}
+	if _, err := r.svc.PutSpec(r.ctx, "matrixrooms", r.ns, "room-1", map[string]any{"c": "3"}, cur.Version); opsErr(t, err).Code != ops.CodeConflict {
+		t.Fatalf("stale version: %v", err)
+	}
+	if _, err := r.svc.PutSpec(r.ctx, "matrixrooms", r.ns, "missing", map[string]any{}, "7"); opsErr(t, err).Code != ops.CodeNotFound {
+		t.Fatalf("missing: %v", err)
+	}
+}
