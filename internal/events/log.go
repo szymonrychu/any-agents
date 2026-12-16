@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,6 +45,18 @@ func NewLog(o Options) *Log {
 		panic("events: Pool, Hub, Rewrite and Sessions are required")
 	}
 	return &Log{o: o}
+}
+
+var rewriteErrors atomic.Int64
+
+// RewriteErrors counts the events that were skipped because their payload could not be shown.
+func RewriteErrors() int64 { return rewriteErrors.Load() }
+
+// skipped records an event that cannot be shown. One bad row must not make every client reconnect
+// to the same place for ever.
+func skipped(e store.Event, err error) {
+	rewriteErrors.Add(1)
+	slog.Error("events: skipping an event whose payload cannot be shown", "id", e.ID, "type", e.Type, "err", err)
 }
 
 const (
@@ -128,16 +142,20 @@ func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, e
 				return // the client reconnects with its cursor
 			}
 			for _, e := range events {
+				cur = e.ID
 				data, err := l.o.Rewrite(ctx, e)
 				if err != nil {
-					return
+					if ctx.Err() != nil {
+						return
+					}
+					skipped(e, err)
+					continue
 				}
 				select {
 				case out <- httpapi.Event{ID: strconv.FormatInt(e.ID, 10), Name: e.Type, Data: data}:
 				case <-ctx.Done():
 					return
 				}
-				cur = e.ID
 			}
 			if len(events) < batch {
 				l.o.Hub.Wait(ctx, changed, time.Hour)
@@ -260,12 +278,20 @@ func (l *Log) List(ctx context.Context, in contract.EventListIn) (ops.List[contr
 		if len(events) > 0 || time.Until(deadline) <= 0 {
 			out := ops.List[contract.Event]{NextCursor: in.After}
 			for _, e := range events {
+				out.NextCursor = strconv.FormatInt(e.ID, 10)
 				ev, err := l.contractEvent(ctx, e)
 				if err != nil {
-					return ops.List[contract.Event]{}, err
+					if ctx.Err() != nil {
+						return ops.List[contract.Event]{}, ctx.Err()
+					}
+					skipped(e, err)
+					continue
 				}
 				out.Items = append(out.Items, ev)
-				out.NextCursor = ev.ID
+			}
+			if len(out.Items) == 0 && len(events) > 0 && time.Until(deadline) > 0 {
+				after = events[len(events)-1].ID // only skipped events: look further
+				continue
 			}
 			return out, nil
 		}

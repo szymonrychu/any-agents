@@ -22,6 +22,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/ttl"
 )
 
 // Options configure New.
@@ -37,7 +38,8 @@ type Options struct {
 
 // Service implements contract.Runs and contract.Queue.
 type Service struct {
-	o Options
+	o          Options
+	queueEvent ttl.Cache[contract.QueueState]
 }
 
 var (
@@ -50,7 +52,9 @@ func New(o Options) *Service {
 	if o.Queue == nil || o.Pool == nil || o.Mask == nil {
 		panic("runs: Queue, Pool and Mask are required")
 	}
-	return &Service{o: o}
+	s := &Service{o: o}
+	s.queueEvent.TTL = time.Second
+	return s
 }
 
 // DB is the database the service reads.
@@ -493,7 +497,8 @@ func (s *Service) Rewrite(ctx context.Context, e store.Event) (json.RawMessage, 
 		}
 		return json.Marshal(s.toRun(r))
 	case e.Type == "queue.updated":
-		st, err := s.queueState(ctx)
+		// Every client of the stream asks for it: one value per second serves them all.
+		st, err := s.queueEvent.Get(ctx, s.queueState)
 		if err != nil {
 			return nil, err
 		}

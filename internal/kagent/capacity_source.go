@@ -3,10 +3,10 @@ package kagent
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/ttl"
 )
 
 // AgentSetup is what kagent's API does not say about an agent: the actor template its sessions use
@@ -25,8 +25,8 @@ type CapacitySource struct {
 	ttl    time.Duration
 	now    func() time.Time
 
-	mu   sync.Mutex
-	snap *snapshot
+	// cache is created on first use, after the options set ttl and now.
+	cache *ttl.Cache[*snapshot]
 }
 
 var _ queue.Capacity = (*CapacitySource)(nil)
@@ -49,15 +49,16 @@ func NewCapacitySource(c *Client, agents map[AgentRef]AgentSetup, opts ...Capaci
 	for _, o := range opts {
 		o(s)
 	}
+	s.cache = &ttl.Cache[*snapshot]{TTL: s.ttl, Now: s.now}
 	return s
 }
 
 func (s *CapacitySource) read(ctx context.Context) (*snapshot, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.snap != nil && s.now().Sub(s.snap.at) < s.ttl {
-		return s.snap, nil
-	}
+	return s.cache.Get(ctx, s.load)
+}
+
+// load reads kagent; it holds no lock, and callers that arrive meanwhile share its result.
+func (s *CapacitySource) load(ctx context.Context) (*snapshot, error) {
 	list, err := s.c.ListAgents(ctx)
 	if err != nil {
 		return nil, err
@@ -74,7 +75,6 @@ func (s *CapacitySource) read(ctx context.Context) (*snapshot, error) {
 	for _, a := range list {
 		snap.agents[a.Ref] = a
 	}
-	s.snap = snap
 	return snap, nil
 }
 

@@ -162,7 +162,9 @@ func (d *Dispatcher) Step(ctx context.Context) (StepResult, error) {
 		} else {
 			err = fmt.Errorf("%s: %w", what, err)
 		}
-		slog.Error("dispatcher step", "err", err)
+		if ctx.Err() == nil { // a step cut short by shutdown is not an error worth logging
+			slog.Error("dispatcher step", "err", err)
+		}
 		errs = append(errs, err)
 	}
 	released, err := d.svc.ReleaseHeld(ctx)

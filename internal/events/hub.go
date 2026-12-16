@@ -46,6 +46,9 @@ func (h *Hub) wake() {
 	h.next = make(chan struct{})
 }
 
+// Notify wakes every reader now, as a NOTIFY would.
+func (h *Hub) Notify() { h.wake() }
+
 // Wait blocks until the next wake-up, d, or ctx. It returns false when d or ctx ended it.
 func (h *Hub) Wait(ctx context.Context, changed <-chan struct{}, d time.Duration) bool {
 	t := time.NewTimer(d)
