@@ -5,6 +5,7 @@ import EgressPolicy from './EgressPolicy.json'
 import Harness from './Harness.json'
 import ModelConfig from './ModelConfig.json'
 import RemoteMCPServer from './RemoteMCPServer.json'
+import { MatrixAccessRule, MatrixConnector, MatrixRoom, Repository, RunPolicy } from './extra'
 
 export interface CrdSchema {
   group: string
@@ -24,4 +25,9 @@ export const CRD_SCHEMAS: Record<string, CrdSchema> = {
   ModelConfig: ModelConfig as unknown as CrdSchema,
   RemoteMCPServer: RemoteMCPServer as unknown as CrdSchema,
   EgressPolicy: EgressPolicy as unknown as CrdSchema,
+  MatrixConnector,
+  MatrixRoom,
+  MatrixAccessRule,
+  Repository,
+  RunPolicy,
 }

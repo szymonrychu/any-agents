@@ -117,3 +117,15 @@ export function unavailable(what: string): Promise<never> {
 /** Turns the data of one wire event into what the cache takes. `sessionId` is set on the stream of one session. */
 export type EventMapper = (data: unknown, ctx: { sessionId?: string }) => ServerEventInput[]
 export type EventMappers = Record<string, EventMapper>
+
+/** Joins the mappers of the areas: two areas may read the same wire event, and both run. */
+export function mergeMappers(...all: EventMappers[]): EventMappers {
+  const out: EventMappers = {}
+  for (const m of all) {
+    for (const [name, fn] of Object.entries(m)) {
+      const prev = out[name]
+      out[name] = prev ? (data, ctx) => [...prev(data, ctx), ...fn(data, ctx)] : fn
+    }
+  }
+  return out
+}

@@ -3,8 +3,6 @@ import type { StreamHandlers, StreamTransport } from './client'
 import { keys } from './keys'
 import type {
   AttentionItem,
-  ConfigObject,
-  ConfigObjectSummary,
   ConnectionState,
   Dashboard,
   Review,
@@ -52,12 +50,6 @@ function patchTranscript(qc: QueryClient, sessionId: string, fn: (items: Transcr
   qc.setQueryData<TranscriptPage>(keys.transcript(sessionId), (page) => (page ? { ...page, items: fn(page.items) } : page))
 }
 
-function toSummary(o: ConfigObject): ConfigObjectSummary {
-  const { object: _o, yaml: _y, ...rest } = o
-  void _o
-  void _y
-  return rest
-}
 
 function patchRuns(qc: QueryClient, run: TriggerRun) {
   const key = run.triggerKind === 'webhook' ? keys.webhookRuns(run.triggerId) : keys.scheduleRuns(run.triggerId)
@@ -121,20 +113,13 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'review.update':
       qc.setQueryData<Review>(keys.review(ev.review.sessionId), ev.review)
       return
-    case 'config.upsert': {
-      const o = ev.object
-      qc.setQueryData(keys.configObject(o.kind, o.name), o)
-      const list = qc.getQueryData<ConfigObjectSummary[]>(keys.configObjects(o.kind))
-      if (list) {
-        if (!list.some((x) => x.name === o.name)) void qc.invalidateQueries({ queryKey: keys.configKinds })
-        qc.setQueryData(keys.configObjects(o.kind), upsertBy(list, toSummary(o), (x) => x.name === o.name))
-      }
+    case 'config.changed':
+      void qc.invalidateQueries({ queryKey: keys.configObjects(ev.kind) })
+      if (ev.deleted) qc.removeQueries({ queryKey: keys.configObject(ev.kind, ev.namespace, ev.name) })
+      else void qc.invalidateQueries({ queryKey: keys.configObject(ev.kind, ev.namespace, ev.name) })
       return
-    }
-    case 'config.removed':
-      qc.setQueryData<ConfigObjectSummary[]>(keys.configObjects(ev.kind), (l) => l?.filter((x) => x.name !== ev.name))
-      qc.removeQueries({ queryKey: keys.configObject(ev.kind, ev.name) })
-      void qc.invalidateQueries({ queryKey: keys.configKinds })
+    case 'invalidate':
+      void qc.invalidateQueries({ queryKey: ev.key })
       return
     case 'webhook.upsert':
       qc.setQueryData(keys.webhook(ev.webhook.id), ev.webhook)

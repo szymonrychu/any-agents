@@ -3,12 +3,14 @@ import type { Backend } from './client'
 import { createHttpBackend } from './http'
 
 export * from './types'
+export * from './areaTypes'
 export * from './tree'
 export { keys } from './keys'
 export type { Backend, ConsoleApi, StreamHandlers, StreamTransport } from './client'
 export { StreamController, applyEvent } from './stream'
 export { ConsoleProvider, createQueryClient } from './provider'
 export * from './hooks'
+export * from './areaHooks'
 export { loginUrl } from './http/core'
 
 /**

@@ -8,6 +8,7 @@ import {
   type ConfigKind,
   type ConfigObject,
   type ConfigObjectSummary,
+  type ConfigSchema,
   type Dashboard,
   type FieldError,
   type FilePatch,
@@ -37,8 +38,9 @@ import {
 import { descendants } from '../tree'
 import type { Core} from './core';
 import { SYSTEM_ACTOR, type Area } from './core'
-import { computeUsedBy, nextResourceVersion } from './fixtures/config'
+import { computeUsedBy, KIND_META, nextResourceVersion } from './fixtures/config'
 import { diffFor } from './fixtures/changes'
+import { AreaMock } from './area'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -72,7 +74,30 @@ export class MockApi implements ConsoleApi {
   private idem = new Map<string, SendMessageResult>()
   private seq = 0
 
-  constructor(private readonly core: Core, private readonly sim: Simulation) {}
+  private readonly area: AreaMock
+
+  constructor(private readonly core: Core, private readonly sim: Simulation) {
+    this.area = new AreaMock(core)
+  }
+
+  // ----- Matrix, alerts, queue and activity: see area.ts -----
+  listMatrixChats = () => this.area.listMatrixChats()
+  listMatrixRequests = () => this.area.listMatrixRequests()
+  allowMatrixChat: ConsoleApi['allowMatrixChat'] = (r, i) => this.area.allowMatrixChat(r, i)
+  blockMatrixChat: ConsoleApi['blockMatrixChat'] = (r, s) => this.area.blockMatrixChat(r, s)
+  approveMatrixRequest: ConsoleApi['approveMatrixRequest'] = (id, i) => this.area.approveMatrixRequest(id, i)
+  rejectMatrixRequest: ConsoleApi['rejectMatrixRequest'] = (id, s) => this.area.rejectMatrixRequest(id, s)
+  getAlertSettings = () => this.area.getAlertSettings()
+  putAlertSettings: ConsoleApi['putAlertSettings'] = (s) => this.area.putAlertSettings(s)
+  getQueue = () => this.area.getQueue()
+  listActiveRuns = () => this.area.listActiveRuns()
+  pauseQueue: ConsoleApi['pauseQueue'] = (i) => this.area.pauseQueue(i)
+  resumeQueue: ConsoleApi['resumeQueue'] = (i) => this.area.resumeQueue(i)
+  moveRun: ConsoleApi['moveRun'] = (id, p) => this.area.moveRun(id, p)
+  releaseRun: ConsoleApi['releaseRun'] = (id) => this.area.releaseRun(id)
+  listQuotas = () => this.area.listQuotas()
+  resetQuota: ConsoleApi['resetQuota'] = (k) => this.area.resetQuota(k)
+  listAudit: ConsoleApi['listAudit'] = (f, c) => this.area.listAudit(f, c)
 
   private get w() {
     return this.core.world
@@ -377,34 +402,59 @@ export class MockApi implements ConsoleApi {
 
   // ----- settings -----
   listConfigKinds(): Promise<ConfigKind[]> {
-    return this.call('config', () => clone(configKinds(this.w)))
+    return this.call('config', () => clone(configKinds()))
   }
-  private withUsedBy(o: ConfigObject): ConfigObject {
+  getConfigSchema(id: string): Promise<ConfigSchema> {
+    return this.call('config', () => {
+      const crd = CRD_SCHEMAS[this.kindName(id)]
+      return clone({ spec: crd?.spec ?? { type: 'object' }, status: crd?.status ?? null })
+    })
+  }
+  private kindName(id: string): string {
+    const m = KIND_META.find((x) => x.id === id)
+    if (!m) throw new ApiError({ code: 'not_found', message: `There is no kind ${id}.` })
+    return m.kind
+  }
+  private idOf(kind: string): string {
+    return KIND_META.find((x) => x.kind === kind)?.id ?? kind
+  }
+  /** What the server shows: the kind id, and who uses the object by kind id. */
+  private out(o: ConfigObject): ConfigObject {
     const all = [...this.w.config.values()].flat()
-    return { ...clone(o), usedBy: computeUsedBy(all).get(`${o.kind}/${o.name}`) ?? [] }
+    const used = computeUsedBy(all).get(`${o.kind}/${o.name}`) ?? []
+    return { ...clone(o), kind: this.idOf(o.kind), usedBy: used.map((u) => ({ kind: this.idOf(u.kind), name: u.name })) }
   }
-  private objects(kind: string): ConfigObject[] {
-    const list = this.w.config.get(kind)
-    if (!list) throw new ApiError({ code: 'not_found', message: `There is no kind ${kind}.` })
+  private objects(id: string): ConfigObject[] {
+    const list = this.w.config.get(this.kindName(id))
+    if (!list) throw new ApiError({ code: 'not_found', message: `There is no kind ${id}.` })
     return list
   }
-  listConfigObjects(kind: string): Promise<ConfigObjectSummary[]> {
-    return this.call('config', () =>
-      this.objects(kind).map((o) => {
-        const { object: _o, yaml: _y, ...rest } = this.withUsedBy(o)
+  private secret(namespace: string, name: string): ConfigObject {
+    if (name !== 'anthropic-key') throw new ApiError({ code: 'not_found', message: 'No object refers to a Secret of this name.' })
+    return {
+      kind: 'secrets', name, namespace, object: { keys: ['api-key'] }, yaml: 'keys:\n  - api-key\n', resourceVersion: '1',
+      managedBy: { source: 'unknown', writable: false, reason: 'Secrets are shown by name and key names only.' },
+      usedBy: [{ kind: 'modelconfigs', name: 'claude-opus-5-5' }], conditions: [], readiness: 'unknown', summary: 'One key: api-key',
+    }
+  }
+  listConfigObjects(id: string): Promise<ConfigObjectSummary[]> {
+    return this.call('config', () => {
+      if (id === 'secrets') throw new ApiError({ code: 'forbidden', message: 'Secrets are never listed. Open one from the object that refers to it.' })
+      return this.objects(id).map((o) => {
+        const { object: _o, yaml: _y, ...rest } = this.out(o)
         void _o
         void _y
         return rest
-      }),
-    )
+      })
+    })
   }
-  private find(kind: string, name: string): ConfigObject {
-    const o = this.objects(kind).find((x) => x.name === name)
-    if (!o) throw new ApiError({ code: 'not_found', message: `${kind} ${name} does not exist.` })
+  private find(id: string, namespace: string, name: string): ConfigObject {
+    const o = this.objects(id).find((x) => x.name === name && x.namespace === namespace)
+    if (!o) throw new ApiError({ code: 'not_found', message: `${id} ${name} does not exist.` })
     return o
   }
-  getConfigObject(kind: string, name: string): Promise<ConfigObject> {
-    return this.call('config', () => this.withUsedBy(this.find(kind, name)))
+  getConfigObject(id: string, namespace: string, name: string): Promise<ConfigObject> {
+    return this.call('config', () => (id === 'secrets' ? this.secret(namespace, name) : this.out(this.find(id, namespace, name))))
   }
   private validateDoc(kind: string, yamlText: string): { doc: Record<string, unknown>; errors: FieldError[] } {
     let doc: unknown
@@ -423,50 +473,53 @@ export class MockApi implements ConsoleApi {
     if (crd) errors.push(...checkAgainstSchema(crd.spec, d.spec ?? {}, 'spec').errors)
     return { doc: d, errors }
   }
-  saveConfigObject(kind: string, name: string, input: SaveConfigInput): Promise<SaveConfigResult> {
+  private readOnly(o: ConfigObject): ApiError {
+    return new ApiError({ code: 'read_only', message: o.managedBy.reason ?? 'This object is read only.', detail: `managed by ${o.managedBy.source}` })
+  }
+  saveConfigObject(id: string, namespace: string, name: string, input: SaveConfigInput): Promise<SaveConfigResult> {
     return this.call('config', () => {
-      const o = this.find(kind, name)
-      if (!o.managedBy.writable) {
-        throw new ApiError({ code: 'read_only', message: o.managedBy.reason ?? 'This object is read only.', detail: `managed by ${o.managedBy.source}` })
-      }
-      if (input.resourceVersion !== o.resourceVersion) throw conflict('This object changed after you opened it.', this.withUsedBy(o))
-      const { doc, errors } = this.validateDoc(kind, input.yaml)
+      const o = this.find(id, namespace, name)
+      if (!o.managedBy.writable) throw this.readOnly(o)
+      if (input.resourceVersion !== o.resourceVersion) throw conflict('This object changed after you opened it.', this.out(o))
+      const { doc, errors } = this.validateDoc(o.kind, input.yaml)
       if ((doc.metadata as { name?: string }).name !== name) errors.push({ path: 'metadata.name', message: 'cannot be changed; use "Copy as new"' })
-      if (errors.length > 0 || input.dryRun) return { ok: errors.length === 0, fieldErrors: errors, object: this.withUsedBy(o) }
+      if (errors.length > 0) return { ok: false, fieldErrors: errors, object: null }
+      if (input.dryRun) return { ok: true, fieldErrors: [], object: this.out(o) }
       o.object = { ...doc, ...(o.object.status ? { status: o.object.status } : {}) }
       o.yaml = input.yaml
       o.resourceVersion = nextResourceVersion()
       o.changedBy = this.core.person()
-      this.core.emit({ type: 'config.upsert', object: clone(o) }, o.changedBy)
-      return { ok: true, fieldErrors: [], object: this.withUsedBy(o) }
+      this.core.emit({ type: 'config.changed', kind: id, namespace, name, deleted: false }, o.changedBy)
+      return { ok: true, fieldErrors: [], object: this.out(o) }
     })
   }
-  createConfigObject(kind: string, yamlText: string, dryRun = false): Promise<SaveConfigResult> {
+  createConfigObject(id: string, namespace: string, name: string, yamlText: string, dryRun = false): Promise<SaveConfigResult> {
     return this.call('config', () => {
-      const list = this.objects(kind)
+      const kind = this.kindName(id)
+      const list = this.objects(id)
       const { doc, errors } = this.validateDoc(kind, yamlText)
       const meta = doc.metadata as { name?: string; namespace?: string }
-      if (meta.name && list.some((x) => x.name === meta.name)) errors.push({ path: 'metadata.name', message: 'is already used' })
+      if (meta.name !== name) errors.push({ path: 'metadata.name', message: `must be ${name}, the name in the path` })
+      if (list.some((x) => x.name === name && x.namespace === namespace)) errors.push({ path: 'metadata.name', message: 'is already used' })
+      if (errors.length > 0) return { ok: false, fieldErrors: errors, object: null }
       const object: ConfigObject = {
-        kind, name: meta.name ?? '', namespace: meta.namespace ?? 'kagent', object: doc, yaml: yamlText, resourceVersion: nextResourceVersion(),
+        kind, name, namespace, object: doc, yaml: yamlText, resourceVersion: nextResourceVersion(),
         managedBy: { source: 'console', writable: true }, usedBy: [], conditions: [], readiness: 'unknown', summary: 'Just created from the console.',
         changedBy: this.core.person(),
       }
-      if (errors.length > 0 || dryRun) return { ok: errors.length === 0, fieldErrors: errors, object }
+      if (dryRun) return { ok: true, fieldErrors: [], object: this.out(object) }
       list.push(object)
-      this.core.emit({ type: 'config.upsert', object: clone(object) }, this.core.person())
-      return { ok: true, fieldErrors: [], object: this.withUsedBy(object) }
+      this.core.emit({ type: 'config.changed', kind: id, namespace, name, deleted: false }, this.core.person())
+      return { ok: true, fieldErrors: [], object: this.out(object) }
     })
   }
 
-  deleteConfigObject(kind: string, name: string): Promise<void> {
+  deleteConfigObject(id: string, namespace: string, name: string): Promise<void> {
     return this.call('config', () => {
-      const o = this.find(kind, name)
-      if (!o.managedBy.writable) {
-        throw new ApiError({ code: 'read_only', message: o.managedBy.reason ?? 'This object is read only.', detail: `managed by ${o.managedBy.source}` })
-      }
-      this.w.config.set(kind, this.objects(kind).filter((x) => x.name !== name))
-      this.core.emit({ type: 'config.removed', kind, name }, this.core.person())
+      const o = this.find(id, namespace, name)
+      if (!o.managedBy.writable) throw this.readOnly(o)
+      this.w.config.set(o.kind, this.objects(id).filter((x) => x !== o))
+      this.core.emit({ type: 'config.changed', kind: id, namespace, name, deleted: true }, this.core.person())
     })
   }
 
