@@ -153,7 +153,7 @@ func New(t testing.TB) *Server {
 		sessions: map[string]*session{}, requests: map[string]string{}, tasks: map[string]*turn{},
 		firstSends: map[string]*turn{}, params: map[string][]json.RawMessage{}, drops: map[string]int{},
 		grpcFaults: map[string][]codes.Code{}, down: make(chan struct{}), failing: map[string]bool{},
-		version:    &apiv1.GetVersionResponse{KagentVersion: "0.0.0-fake", GitCommit: "fake", BuildDate: "1970-01-01"},
+		version: &apiv1.GetVersionResponse{KagentVersion: "0.0.0-fake", GitCommit: "fake", BuildDate: "1970-01-01"},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /agents/{ns}/{name}", s.a2a)
