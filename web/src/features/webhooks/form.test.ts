@@ -6,7 +6,7 @@ import { formOf, inputOf, signatureOptions, statusLine, validate } from "./form"
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 const hook = (patch: Partial<Webhook> = {}): Webhook => ({
   id: "wh", name: "github", url: "https://x/hooks/github", signature: "hmac-sha256", enabled: true, agent: "reviewer", prompt: "Look at {{url}}", variables: ["url"],
-  maxRunsPerDay: 8, secretRotatedAt: "2026-11-01T00:00:00Z", lastRun: null, version: 3, ...patch,
+  maxRunsPerDay: 8, lastRun: null, version: 3, ...patch,
 });
 
 describe("webhook form", () => {

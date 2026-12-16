@@ -1,22 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { isApiError, keys, useDeleteWebhook, useRotateWebhookSecret, useRunWebhookNow, useSetWebhookEnabled, useUpdateWebhook, useWebhook, useWebhookRuns } from "@/api";
+import { isApiError, keys, useDeleteWebhook, useRunWebhookNow, useSetWebhookEnabled, useUpdateWebhook, useWebhook, useWebhookRuns } from "@/api";
 import type { Webhook } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Button, Dialog, IconButton, Select, TextField, useSnackbar } from "@/ui";
+import { Button, IconButton, Select, TextField, useSnackbar } from "@/ui";
 import { AgentSelect } from "../triggers/AgentSelect";
 import { RunsList } from "../triggers/RunsList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
 import { useTriggerActions } from "../triggers/TriggersLayout";
 import { copyText } from "../triggers/copy";
-import { ago, countText, failed, parseCount, payloadKeys, runShape, samplePayload } from "../triggers/format";
+import { countText, failed, parseCount, payloadKeys, runShape, samplePayload } from "../triggers/format";
 import { PromptField } from "../triggers/PromptField";
 import { TriggerFrame } from "../triggers/TriggerFrame";
 import { useDelayed } from "../triggers/useDelayed";
 import { useEditable } from "../triggers/useEditable";
 import { useNow } from "../triggers/useNow";
-import { SecretDialog } from "./SecretDialog";
 import { TestSend } from "./TestSend";
 import { SIGNATURE_HELP, formOf, inputOf, signatureOptions, statusLine, validate } from "./form";
 import type { WebhookForm } from "./form";
@@ -55,29 +54,16 @@ function WebhookBody({ w }: { w: Webhook }) {
   const setEnabled = useSetWebhookEnabled(w.id);
   const runNow = useRunWebhookNow(w.id);
   const del = useDeleteWebhook(w.id);
-  const rotate = useRotateWebhookSecret(w.id);
 
   const editable = useEditable<WebhookForm>(formOf(w), w.version);
   const f = editable.value;
   const errors = validate(f);
   const shown = (k: keyof WebhookForm) => (editable.changed.includes(k) ? errors[k] : undefined);
   const [payload, setPayload] = useState(() => samplePayload(w.variables));
-  const [asking, setAsking] = useState(false);
-  const [secret, setSecret] = useState<string | null>(null);
   const [testOpen, setTestOpen] = useState(false);
 
   const variables = [...new Set([...w.variables, ...(payloadKeys(payload) ?? [])])];
   const lastFailure = w.lastRun && failed(w.lastRun) ? (w.lastRun.message ?? "It did not say why.") : null;
-
-  const doRotate = async () => {
-    setAsking(false);
-    try {
-      const r = await rotate.mutateAsync();
-      setSecret(r.secret.value);
-    } catch (e) {
-      snackbar.show({ message: `Could not rotate the secret. ${e instanceof Error ? e.message : ""}`.trim() });
-    }
-  };
 
   return (
     <>
@@ -131,14 +117,6 @@ function WebhookBody({ w }: { w: Webhook }) {
             options={signatureOptions(f.signature)}
             helper={SIGNATURE_HELP[f.signature] ?? "This method is not known to the console."}
           />
-          {f.signature !== "none" && (
-            <div className="trg-secret-row">
-              <p className="type-body-large">Secret rotated {ago(w.secretRotatedAt, now)}.</p>
-              <Button variant="outlined" icon="sync" onClick={() => setAsking(true)} disabled={rotate.isPending}>
-                Rotate secret
-              </Button>
-            </div>
-          )}
           <Button
             variant="text"
             className="trg-test-toggle"
@@ -195,28 +173,6 @@ function WebhookBody({ w }: { w: Webhook }) {
           <RunsList runs={runs.data} loading={runs.isLoading} error={runs.error} onRetry={() => void runs.refetch()} now={now} />
         </section>
       </TriggerFrame>
-
-      <Dialog
-        open={asking}
-        alert
-        title="Rotate the secret?"
-        onClose={() => setAsking(false)}
-        actions={
-          <>
-            <Button variant="text" onClick={() => setAsking(false)}>
-              Cancel
-            </Button>
-            <Button variant="filled" onClick={() => void doRotate()}>
-              Rotate secret
-            </Button>
-          </>
-        }
-      >
-        <p className="type-body-large">
-          The old secret stops working at once. Senders that still use it are refused until you give them the new one, and you see the new one only one time.
-        </p>
-      </Dialog>
-      <SecretDialog secret={secret} title="New secret" onDone={() => setSecret(null)} />
     </>
   );
 }

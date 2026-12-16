@@ -21,7 +21,6 @@ import {
   type Schedule,
   type SystemInfo,
   type ScheduleInput,
-  type SecretOnce,
   type SendBackInput,
   type SendMessageInput,
   type SendMessageResult,
@@ -68,8 +67,6 @@ function humanCron(cron: string): string {
   if (d!.includes('-')) return d === '1-5' ? `Weekdays at ${time}` : `Days ${d} at ${time}`
   return `Every ${days[Number(d)]} at ${time}`
 }
-
-const hex = (rng: { int(a: number, b: number): number }, n: number) => Array.from({ length: n }, () => rng.int(0, 15).toString(16)).join('')
 
 export class MockApi implements ConsoleApi {
   private idem = new Map<string, SendMessageResult>()
@@ -183,27 +180,6 @@ export class MockApi implements ConsoleApi {
       }
       this.core.emitQueue(actor)
       return { session: clone(this.core.session(id)), stoppedChildren: targets.filter((s) => s.id !== id).length }
-    })
-  }
-  pauseSession(id: string): Promise<Session> {
-    return this.call('sessions', () => {
-      const s = this.core.session(id)
-      if (s.state !== 'working') throw conflict('Only a working session can be paused.', clone(s))
-      this.sim.stopWork(id)
-      const out = this.core.touch(id, this.core.person(), (x) => { x.state = 'paused'; x.liveLine = null })
-      this.core.emitQueue()
-      return clone(out)
-    })
-  }
-  resumeSession(id: string): Promise<Session> {
-    return this.call('sessions', () => {
-      const s = this.core.session(id)
-      if (s.state !== 'paused') throw conflict('Only a paused session can be resumed.', clone(s))
-      const full = this.w.sessions.filter((x) => x.state === 'working').length >= this.w.limit
-      const out = this.core.touch(id, this.core.person(), (x) => { x.state = full ? 'queued' : 'working'; x.liveLine = full ? null : 'Resumed' })
-      if (!full) this.sim.startWork(id, this.core.rng.int(8, 16))
-      this.core.emitQueue()
-      return clone(out)
     })
   }
 
@@ -544,17 +520,17 @@ export class MockApi implements ConsoleApi {
     if (!this.w.agents.some((a) => a.name === i.agent)) throw new ApiError({ code: 'validation', message: 'Pick an agent that exists.' })
     if (i.prompt.trim() === '') throw new ApiError({ code: 'validation', message: 'Write the prompt.' })
   }
-  createWebhook(input: WebhookInput): Promise<{ webhook: Webhook; secret: SecretOnce }> {
+  createWebhook(input: WebhookInput): Promise<Webhook> {
     return this.call('webhooks', () => {
       this.checkInput(input)
       const webhook: Webhook = {
         id: this.id('wh'), name: input.name.trim(), url: `https://agents.example.com/hooks/${input.name.trim().replace(/\s+/g, '-')}`, signature: input.signature,
         enabled: input.enabled, agent: input.agent, prompt: input.prompt, variables: this.variables(input.prompt), maxRunsPerDay: input.maxRunsPerDay,
-        secretRotatedAt: this.core.iso(), lastRun: null, version: 1, changedBy: this.core.person(),
+        lastRun: null, version: 1, changedBy: this.core.person(),
       }
       this.w.webhooks.push(webhook)
       this.core.emit({ type: 'webhook.upsert', webhook: clone(webhook) }, this.core.person())
-      return { webhook: clone(webhook), secret: { value: `whsec_mock_${hex(this.core.rng, 24)}` } }
+      return clone(webhook)
     })
   }
   updateWebhook(id: string, input: WebhookInput): Promise<Webhook> {
@@ -579,14 +555,6 @@ export class MockApi implements ConsoleApi {
       const w = this.webhook(id)
       w.enabled = enabled
       return this.changed(w, 'webhook.upsert')
-    })
-  }
-  rotateWebhookSecret(id: string): Promise<{ webhook: Webhook; secret: SecretOnce }> {
-    return this.call('webhooks', () => {
-      const w = this.webhook(id)
-      w.secretRotatedAt = this.core.iso()
-      this.changed(w, 'webhook.upsert')
-      return { webhook: clone(w), secret: { value: `whsec_mock_${hex(this.core.rng, 24)}` } }
     })
   }
   testWebhook(id: string, samplePayload: string): Promise<WebhookTestResult> {

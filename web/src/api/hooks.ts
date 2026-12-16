@@ -30,7 +30,6 @@ import {
   type Schedule,
   type SystemInfo,
   type ScheduleInput,
-  type SecretOnce,
   type SendBackInput,
   type SendMessageResult,
   type Session,
@@ -303,16 +302,6 @@ export function useStopSession(id: string) {
   const qc = useQueryClient()
   return useMutation<StopResult, Error, void>({ mutationFn: () => api.stopSession(id), onSuccess: (r) => putSession(qc, r.session) })
 }
-export function usePauseSession(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<Session, Error, void>({ mutationFn: () => api.pauseSession(id), onSuccess: (s) => putSession(qc, s) })
-}
-export function useResumeSession(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<Session, Error, void>({ mutationFn: () => api.resumeSession(id), onSuccess: (s) => putSession(qc, s) })
-}
 
 export interface SendMessageVars {
   text: string
@@ -469,9 +458,9 @@ export function useDeleteConfigObject(kind: string, name: string) {
 export function useCreateWebhook() {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<{ webhook: Webhook; secret: SecretOnce }, Error, WebhookInput>({
+  return useMutation<Webhook, Error, WebhookInput>({
     mutationFn: (v) => api.createWebhook(v),
-    onSuccess: (r) => qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? [...l.filter((w) => w.id !== r.webhook.id), r.webhook] : l)),
+    onSuccess: (r) => qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? [...l.filter((w) => w.id !== r.id), r] : l)),
   })
 }
 export function useUpdateWebhook(id: string) {
@@ -491,14 +480,6 @@ export function useSetWebhookEnabled(id: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<Webhook, Error, boolean>({ mutationFn: (on) => api.setWebhookEnabled(id, on), onSuccess: (w) => qc.setQueryData(keys.webhook(id), w) })
-}
-export function useRotateWebhookSecret(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<{ webhook: Webhook; secret: SecretOnce }, Error, void>({
-    mutationFn: () => api.rotateWebhookSecret(id),
-    onSuccess: (r) => qc.setQueryData(keys.webhook(id), r.webhook),
-  })
 }
 export function useTestWebhook(id: string) {
   const api = useApi()

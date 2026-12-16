@@ -194,8 +194,8 @@ function SessionBody({ session }: { session: Session }) {
       >
         <p className="type-body-large">
           {session.runningChildren > 0
-            ? `This ends the run. It also stops ${plural(session.runningChildren, "child", "children")} that ${session.runningChildren === 1 ? "is" : "are"} still running.`
-            : "This ends the run. It has no running children."}
+            ? `This ends the run. A new message continues the session. It also stops ${plural(session.runningChildren, "child", "children")} that ${session.runningChildren === 1 ? "is" : "are"} still running.`
+            : "This ends the run. A new message continues the session. It has no running children."}
         </p>
         {stop.isError && (
           <p className="type-body-medium" role="alert">

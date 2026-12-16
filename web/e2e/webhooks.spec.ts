@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { alert, alertRole, backToList, bar, compact, discard, frozen, outside, save, snackbar, status, tabTo, twoPanes, width } from "./webhooks.helpers";
+import { alert, backToList, bar, compact, discard, frozen, outside, save, snackbar, status, tabTo, twoPanes, width } from "./webhooks.helpers";
 
 const rowNames = (page: Page) =>
   page.getByTestId("trigger-row").evaluateAll((els) => els.map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim()));
@@ -67,7 +67,7 @@ test.describe("webhook detail", () => {
     await expect(page.getByTestId("run-row").first()).toContainText("Done, 8 min ago");
   });
 
-  test("create: name, signature, agent and prompt; the secret is shown once @main", async ({ page }) => {
+  test("create: name, signature, agent and prompt @main", async ({ page }) => {
     await page.goto(frozen("/webhooks"));
     await page.getByRole("button", { name: "New webhook" }).click();
     const dialog = page.getByRole("dialog", { name: "New webhook" });
@@ -79,13 +79,8 @@ test.describe("webhook detail", () => {
     await dialog.getByRole("textbox", { name: "Name" }).fill("e2e hook");
     await dialog.getByRole("textbox", { name: "Prompt", exact: true }).fill("Look at {{url}}");
     await dialog.getByRole("button", { name: "Create webhook" }).click();
-    const secret = alert(page, "Webhook created");
-    await expect(secret.getByTestId("secret-value")).toHaveText(/^whsec_mock_[0-9a-f]{24}$/);
-    await expect(secret).toContainText("It will not be shown again");
-    await secret.getByRole("button", { name: "Done" }).click();
     await expect(page).toHaveURL(/\/webhooks\/wh-/);
     await expect(page.getByRole("heading", { level: 1, name: "e2e hook" })).toBeVisible();
-    await expect(page.getByText("whsec_mock_")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue("Look at {{url}}");
   });
 
@@ -214,27 +209,6 @@ test.describe("webhook detail", () => {
     await expect(page).toHaveURL(/\/agents\/s-mr42|\/agents\/s-renovate/);
   });
 
-  test("rotate secret: asks once, shows the new value one time, never again @main", async ({ page }) => {
-    await page.goto(frozen("/webhooks/wh-github"));
-    await page.locator(".trg-secret-row").getByRole("button", { name: "Rotate secret" }).click();
-    await expect(alertRole(page, "Rotate the secret?")).toBeVisible();
-    const ask = alert(page, "Rotate the secret?");
-    await expect(ask).toContainText("The old secret stops working at once");
-    await ask.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByText("Secret rotated 40 days ago.")).toHaveCount(0); // date text, not relative, for old ones
-    await expect(page.getByText(/Secret rotated on/)).toBeVisible();
-
-    await page.locator(".trg-secret-row").getByRole("button", { name: "Rotate secret" }).click();
-    await alert(page, "Rotate the secret?").getByRole("button", { name: "Rotate secret" }).click();
-    const shown = alert(page, "New secret");
-    await expect(shown.getByTestId("secret-value")).toHaveText(/^whsec_mock_[0-9a-f]{24}$/);
-    await expect(shown).toContainText("It will not be shown again");
-    await expect(shown.getByRole("button", { name: "Copy secret" })).toBeVisible();
-    await shown.getByRole("button", { name: "Done" }).click();
-    await expect(page.getByText("whsec_mock_")).toHaveCount(0);
-    await expect(page.getByText("Secret rotated just now.")).toBeVisible();
-  });
-
   test("send a test: fills the prompt with the sample payload and shows the server's answer", async ({ page }) => {
     await page.goto(frozen("/webhooks/wh-github"));
     await page.getByRole("button", { name: "Send a test" }).click();
@@ -287,7 +261,7 @@ test.describe("webhook detail", () => {
     await expect(page.getByTestId("trigger-row").filter({ hasText: "alertmanager" })).toHaveCount(0);
   });
 
-  test("duplicate starts off and shows its secret once", async ({ page }) => {
+  test("duplicate starts off", async ({ page }) => {
     await page.goto(frozen("/webhooks/wh-gitlab"));
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Duplicate" }).click();
@@ -295,7 +269,6 @@ test.describe("webhook detail", () => {
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("gitlab-pipelines copy");
     await expect(dialog).toContainText("The copy starts off");
     await dialog.getByRole("button", { name: "Create webhook" }).click();
-    await alert(page, "Webhook created").getByRole("button", { name: "Done" }).click();
     await expect(status(page)).toContainText("Off.");
   });
 
@@ -314,7 +287,7 @@ test.describe("webhook detail", () => {
   test("touch targets are 48 px on phones", async ({ page }) => {
     test.skip(!compact(page), "compact only");
     await page.goto(frozen("/webhooks/wh-github"));
-    for (const name of ["Run now", "Rotate secret", "More actions", "Copy address"]) {
+    for (const name of ["Run now", "More actions", "Copy address"]) {
       const box = await page.getByRole("button", { name, exact: true }).boundingBox();
       expect(box, name).not.toBeNull();
       expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(40);
@@ -351,10 +324,6 @@ test.describe("keyboard only", () => {
     await tabTo(page, dialog.getByRole("textbox", { name: "Prompt", exact: true }));
     await page.keyboard.type("Check {{url}}");
     await tabTo(page, dialog.getByRole("button", { name: "Create webhook" }));
-    await page.keyboard.press("Enter");
-    const secret = alert(page, "Webhook created");
-    await expect(secret).toBeVisible();
-    await tabTo(page, secret.getByRole("button", { name: "Done" }));
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "keyboard hook" })).toBeVisible();
 
@@ -424,14 +393,6 @@ for (const scheme of ["light", "dark"] as const) {
       await scan(page);
       await page.goto("/webhooks?scenario=errors&clock=frozen");
       await expect(page.getByTestId("error-state")).toBeVisible();
-      await scan(page);
-    });
-
-    test("secret shown once", async ({ page }) => {
-      await page.goto(frozen("/webhooks/wh-github"));
-      await page.locator(".trg-secret-row").getByRole("button", { name: "Rotate secret" }).click();
-      await alert(page, "Rotate the secret?").getByRole("button", { name: "Rotate secret" }).click();
-      await expect(alert(page, "New secret")).toBeVisible();
       await scan(page);
     });
   });

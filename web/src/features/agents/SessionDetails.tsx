@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Session } from "@/api";
-import { useArchiveSession, usePauseSession, useRenameSession, useResumeSession } from "@/api";
+import { useArchiveSession, useRenameSession } from "@/api";
 import { Button, Dialog, IconButton, TextField, useSnackbar } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { ago, plural, startedByText, stateWord } from "./lib/format";
@@ -32,8 +32,6 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
   const snackbar = useSnackbar();
   const rename = useRenameSession(session.id);
   const archive = useArchiveSession(session.id);
-  const pause = usePauseSession(session.id);
-  const resume = useResumeSession(session.id);
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(session.title);
   const [archiving, setArchiving] = useState(false);
@@ -84,26 +82,11 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
         <Button variant="outlined" disabled={!online} disabledInteractive={!online} onClick={() => online && (setTitle(session.title), setRenaming(true))}>
           Rename
         </Button>
-        {session.state === "working" && (
-          <Button variant="outlined" disabled={!online || pause.isPending} disabledInteractive={!online || pause.isPending} onClick={() => online && pause.mutate()}>
-            Pause
-          </Button>
-        )}
-        {session.state === "paused" && (
-          <Button variant="outlined" disabled={!online || resume.isPending} disabledInteractive={!online || resume.isPending} onClick={() => online && resume.mutate()}>
-            Resume
-          </Button>
-        )}
         <Button variant="outlined" disabled={!online} disabledInteractive={!online} onClick={() => online && setArchiving(true)}>
           Archive
         </Button>
       </div>
       {!online && <p className="type-body-small">{OFFLINE_REASON} These actions need the server.</p>}
-      {(pause.isError || resume.isError) && (
-        <p className="type-body-medium" role="alert">
-          {(pause.error ?? resume.error)?.message}
-        </p>
-      )}
 
       <Dialog
         open={renaming}
