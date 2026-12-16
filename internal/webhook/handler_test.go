@@ -214,7 +214,7 @@ func TestADisabledHookNeedsNoSecretAndAnswers404(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := registry.Lookup("off"); ok {
+	if _, err := registry.Lookup("off"); err == nil {
 		t.Fatal("a disabled webhook must not be routable")
 	}
 }

@@ -11,17 +11,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/ttl"
 )
@@ -35,6 +39,10 @@ type Options struct {
 	Mask func(string) string
 	// Slots reports the slot use per worker pool for the queue state; nil, or an error, shows none.
 	Slots func(ctx context.Context) ([]contract.PoolSlots, error)
+	// Agents are the agents a run may be for; Starts says which agent may start which ("*" for all).
+	Agents      map[string]bool
+	Starts      map[string][]string
+	StartsDepth int
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -99,10 +107,14 @@ func agentRef(s string) contract.AgentRef {
 
 func agentString(a contract.AgentRef) string { return a.Namespace + "/" + a.Name }
 
-func actorOfSubject(subject string) contract.Actor {
+// ActorOfSubject tells the kind of an actor from the subject a run keeps.
+func ActorOfSubject(subject string) contract.Actor {
 	kind := ops.ActorPerson
-	if subject == store.System.Subject || strings.HasPrefix(subject, "webhook/") || strings.HasPrefix(subject, "schedule/") {
+	switch prefix, _, _ := strings.Cut(subject, ":"); {
+	case subject == store.System.Subject || prefix == "webhook" || prefix == "schedule":
 		kind = ops.ActorSystem
+	case prefix == "session":
+		kind = ops.ActorAgent
 	}
 	return contract.Actor{Subject: subject, Name: subject, Kind: kind}
 }
@@ -113,7 +125,7 @@ func ToRun(r queue.Run, mask func(string) string) contract.Run {
 		ID: strconv.FormatInt(r.ID, 10), Title: mask(r.Title), Agent: agentRef(r.Agent), Source: contract.RunSource(r.Source), SourceRef: r.SourceRef,
 		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, Prompt: mask(r.Prompt),
 		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
-		CreatedBy: actorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		CreatedBy: ActorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,
 	}
 	if out.Project == "" {
@@ -151,6 +163,13 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return ops.List[contract.Run]{}, err
+	}
+	if !scope.All {
+		f.Within = append([]string{}, scope.IDs...)
+	}
 	page, err := s.o.Queue.List(ctx, f)
 	if err != nil {
 		return ops.List[contract.Run]{}, mapErr(err)
@@ -159,7 +178,31 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	for _, r := range page.Runs {
 		out.Items = append(out.Items, s.toRun(r))
 	}
-	return out, nil
+	return out, s.link(ctx, out.Items)
+}
+
+// link names the open approval of each run that waits for a person.
+func (s *Service) link(ctx context.Context, list []contract.Run) error {
+	waiting := map[string]int{}
+	ids := []int64{}
+	for i, r := range list {
+		if r.State == contract.RunWaitingApproval || r.State == contract.RunWaitingInput {
+			id, _ := strconv.ParseInt(r.ID, 10, 64)
+			waiting[r.ID], ids = i, append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := store.Many[struct {
+		RunID string `db:"run_id"`
+		ID    string `db:"id"`
+	}](ctx, s.o.Pool, `SELECT run_id::text AS run_id, max(id)::text AS id FROM approvals
+		WHERE state = 'pending' AND kind IN ('tool', 'question') AND run_id = ANY($1) GROUP BY run_id`, ids)
+	for _, r := range rows {
+		list[waiting[r.RunID]].ApprovalID = r.ID
+	}
+	return err
 }
 
 // RunGet implements contract.Runs.
@@ -172,7 +215,18 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	d := contract.RunDetail{Run: s.toRun(r)}
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return contract.RunDetail{}, err
+	}
+	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
+		return contract.RunDetail{}, ops.NotFound("run not found")
+	}
+	one := []contract.Run{s.toRun(r)}
+	if err := s.link(ctx, one); err != nil {
+		return contract.RunDetail{}, err
+	}
+	d := contract.RunDetail{Run: one[0]}
 	attempts, err := s.o.Queue.Attempts(ctx, id)
 	if err != nil {
 		return d, err
@@ -250,6 +304,12 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if strings.TrimSpace(in.Prompt) == "" {
 		return contract.Run{}, ops.Invalid("prompt must not be empty")
 	}
+	if !s.o.Agents[agentString(in.Agent)] {
+		return contract.Run{}, ops.Invalid("%s is not one of the agents of the service", agentString(in.Agent))
+	}
+	if err := s.checkStart(ctx, actor, in.Agent, &in.ParentSessionID); err != nil {
+		return contract.Run{}, err
+	}
 	source := contract.SourceManual
 	if in.ParentSessionID != "" {
 		source = contract.SourceSession
@@ -272,6 +332,25 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
 	}
 	return s.toRun(res.Run), nil
+}
+
+func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, parent *string) error {
+	if actor.Kind != ops.ActorAgent {
+		return nil
+	}
+	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
+		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)
+	}
+	own, _ := signin.SessionOf(actor)
+	depth, err := lineage.Depth(ctx, s.o.Pool, own)
+	if err != nil {
+		return err
+	}
+	if depth >= s.o.StartsDepth {
+		return ops.Forbidden("this agent is %d agents deep: %sAGENT_STARTS_DEPTH ends the chain", depth, brand.EnvPrefix)
+	}
+	*parent = own
+	return nil
 }
 
 // RunCancel implements contract.Runs.

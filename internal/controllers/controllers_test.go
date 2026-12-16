@@ -2,6 +2,7 @@ package controllers_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/webhook"
 )
 
 func TestMain(m *testing.M) { kubetest.Main(m) }
@@ -209,11 +211,11 @@ func TestLookupServesAnEnabledValidHookWithItsSecretAndNothingElse(t *testing.T)
 	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
 	r.ready(t, "webhooks", "github", isReady)
 
-	h, ok := r.c.Lookup("github")
-	if !ok || string(h.Secret) != strings.Repeat("s", 40) || h.Webhook.Name != "github" || len(h.Webhook.Spec.Rules) == 0 {
-		t.Fatalf("lookup: %v %+v", ok, h.Webhook.Name)
+	h, err := r.c.Lookup("github")
+	if err != nil || string(h.Secret) != strings.Repeat("s", 40) || h.Webhook.Name != "github" || len(h.Webhook.Spec.Rules) == 0 {
+		t.Fatalf("lookup: %v %+v", err, h.Webhook.Name)
 	}
-	if _, ok := r.c.Lookup("nothere"); ok {
+	if _, err := r.c.Lookup("nothere"); !errors.Is(err, webhook.ErrUnknownHook) {
 		t.Fatal("an unknown name was served")
 	}
 
@@ -223,7 +225,7 @@ func TestLookupServesAnEnabledValidHookWithItsSecretAndNothingElse(t *testing.T)
 	if _, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Update(t.Context(), hook, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { _, ok := r.c.Lookup("github"); return !ok })
+	waitFor(t, func() bool { _, err := r.c.Lookup("github"); return errors.Is(err, webhook.ErrUnknownHook) })
 
 	// Deleted: gone.
 	if err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Delete(t.Context(), "github", metav1.DeleteOptions{}); err != nil {

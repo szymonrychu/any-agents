@@ -17,6 +17,10 @@ import (
 	"github.com/szymonrychu/any-agents/internal/mcpserver"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/server"
+	"github.com/szymonrychu/any-agents/internal/signin"
+	"github.com/szymonrychu/any-agents/internal/signin/signintest"
+	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/webui"
 )
 
 // transportOnly is the one place a route may exist without being an operation.
@@ -30,6 +34,13 @@ var transportOnly = []struct{ pattern, reason string }{
 	{"GET /readyz", "readiness probe, not part of the API"},
 	{"/mcp", "the MCP transport itself"},
 	{"/api/", "JSON 404 for any unknown path under /api"},
+	{"/", "the files of the web app"},
+	{"/metrics", "a plain 404: the numbers are on a listener of their own"},
+	{"GET /auth/login", "a browser redirect to the identity provider"},
+	{"GET /auth/callback", "the way back from the identity provider"},
+	{"POST /auth/logout", "ends the cookie of a browser; an MCP client has none"},
+	{"GET /auth/session", "how long the cookie of a browser lasts"},
+	{"GET /.well-known/oauth-protected-resource/mcp", "RFC 9728: tells an MCP client where to sign in"},
 }
 
 func allowed(pattern string) bool {
@@ -147,9 +158,23 @@ func tools(t *testing.T, s *server.Server) []*mcp.Tool {
 	return res.Tools
 }
 
+func full(t *testing.T, reg *ops.Registry) *server.Server {
+	t.Helper()
+	a, err := signin.New(t.Context(), signin.Options{Store: store.NewLogins(nil), SessionKey: strings.Repeat("k", 32), Settings: signin.Settings{
+		Issuer: signintest.NewProvider(t).Issuer, ClientID: "web", PublicURL: "https://agents.example.com", Audiences: []string{"api"}, AdminGroups: []string{"admins"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	web, err := webui.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server.New(server.Options{Registry: reg, Auth: a, Identity: a, Web: web, Mount: a.Mount})
+}
+
 func TestParityHoldsForTheBuiltServer(t *testing.T) {
 	reg := baseRegistry(t)
-	s := server.New(server.Options{Registry: reg})
+	s := full(t, reg)
 	if diff := parity(reg, s.Mux.Routes(), tools(t, s)); len(diff) != 0 {
 		t.Fatalf("transports disagree:\n%v", diff)
 	}
@@ -235,7 +260,7 @@ func TestParityHoldsForTheContract(t *testing.T) {
 	if err := contract.Register(reg, contract.Unimplemented{}); err != nil {
 		t.Fatal(err)
 	}
-	s := server.New(server.Options{Registry: reg})
+	s := full(t, reg)
 	ts := tools(t, s)
 	if len(ts) != len(reg.Operations()) || len(ts) < 70 {
 		t.Fatalf("%d tools for %d operations", len(ts), len(reg.Operations()))
@@ -248,7 +273,7 @@ func TestParityHoldsForTheContract(t *testing.T) {
 // An entry whose route is not built is a gap in the review: it would let a later
 // route in without showing in a diff.
 func TestEveryAllowListEntryIsABuiltRouteWithAReason(t *testing.T) {
-	s := server.New(server.Options{Registry: baseRegistry(t)})
+	s := full(t, baseRegistry(t))
 	built := map[string]bool{}
 	for _, r := range s.Mux.Routes() {
 		built[pattern(r)] = true

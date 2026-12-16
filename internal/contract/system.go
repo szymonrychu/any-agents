@@ -89,6 +89,7 @@ const (
 	AttentionStopNotConfirmed AttentionKind = "stop_not_confirmed"
 	// AttentionKagentUnavailable is an outage of kagent, once, however many runs it holds up.
 	AttentionKagentUnavailable AttentionKind = "kagent_unavailable"
+	AttentionAlertsBlocked     AttentionKind = "alerts_blocked"
 )
 
 // Attention is something that waits for a person.

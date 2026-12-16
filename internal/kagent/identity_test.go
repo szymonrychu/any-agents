@@ -105,9 +105,7 @@ func TestAnAnswerIsCachedForAtMost30sAndNeverPastExp(t *testing.T) {
 	srv, c, clk := fake(t)
 	r := c.AgentResolver(ourAudience)
 	long := actorToken(clk, "l", []string{"kagent-agent-info", ourAudience}, time.Hour)
-	short := actorToken(clk, "s", []string{"kagent-agent-info", ourAudience}, 10*time.Second)
 	srv.AddActorToken(long, "agents", "implementor", "uid-1", "l")
-	srv.AddActorToken(short, "agents", "implementor", "uid-1", "s")
 	ask := func(tok string) error { _, err := r.Resolve(context.Background(), tok); return err }
 	count := func() int { return srv.CallCount("ResolveAgentIdentity") }
 
@@ -123,6 +121,8 @@ func TestAnAnswerIsCachedForAtMost30sAndNeverPastExp(t *testing.T) {
 	if count() != 2 {
 		t.Fatalf("after 30 s: %d calls", count())
 	}
+	short := actorToken(clk, "s", []string{"kagent-agent-info", ourAudience}, 10*time.Second)
+	srv.AddActorToken(short, "agents", "implementor", "uid-1", "s")
 	_ = ask(short)
 	clk.Advance(9 * time.Second)
 	_ = ask(short)
@@ -145,6 +145,7 @@ func TestTheCacheIsBounded(t *testing.T) {
 		if _, err := r.Resolve(context.Background(), tok); err != nil {
 			t.Fatal(err)
 		}
+		clk.Advance(60 * time.Millisecond) // the questions to kagent are limited to 20 a second
 	}
 	if n := r.Cached(); n < 1 || n > 1024 {
 		t.Fatalf("%d cached answers", n)

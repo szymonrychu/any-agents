@@ -134,7 +134,7 @@ func (c *Controllers) webhookConditions(ctx context.Context, o *unstructured.Uns
 		return []metav1.Condition{ready(metav1.ConditionTrue, ReasonDisabled, "the webhook is disabled: deliveries to it are refused")}, nil
 	}
 	ref := w.Spec.Signature.SecretRef
-	secret, err := c.secrets.Get(ctx, ref.Name, ref.Key)
+	secret, _, err := c.secrets.Get(ctx, ref.Name, ref.Key)
 	switch {
 	case errors.Is(err, errSecretMissing):
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
@@ -193,7 +193,7 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 		refs = append(refs, *r.Spec.WriteCredentialRef)
 	}
 	for _, ref := range refs {
-		if _, err := c.secrets.Get(ctx, ref.Name, ref.Key); errors.Is(err, errSecretMissing) {
+		if _, _, err := c.secrets.Get(ctx, ref.Name, ref.Key); errors.Is(err, errSecretMissing) {
 			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
 		} else if errors.Is(err, errSecretNotReadable) {
 			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name, "repositories"))}, nil
@@ -225,6 +225,9 @@ func (c *Controllers) write(ctx context.Context, plural string, o *unstructured.
 	for _, w := range wanted {
 		w.ObservedGeneration = o.GetGeneration()
 		meta.SetStatusCondition(&merged, w)
+	}
+	if c.Leads != nil && !c.Leads() {
+		return nil
 	}
 	observed, _, _ := unstructured.NestedInt64(o.Object, "status", "observedGeneration")
 	if observed == o.GetGeneration() && sameConditions(old, merged) {

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/sync/singleflight"
+	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -24,7 +26,12 @@ const (
 	identityCacheTTL = 30 * time.Second
 	// maxIdentities bounds the cache; a full one is emptied.
 	maxIdentities = 1024
+	refusalTTL    = 30 * time.Second
+	maxAsks       = 8
+	askRate       = 20
 )
+
+var errAsksFull = fmt.Errorf("%w: too many identity checks at once, try again shortly", ErrUnavailable)
 
 // IdentityResolver resolves the actorJwt of a kagent session to its agent and
 // session with kagent's AgentIdentityService, and implements signin.AgentResolver.
@@ -41,8 +48,13 @@ type IdentityResolver struct {
 	audience string
 	client   apiv1.AgentIdentityServiceClient
 
-	mu    sync.Mutex
-	cache map[[sha256.Size]byte]cachedIdentity
+	mu      sync.Mutex
+	cache   map[[sha256.Size]byte]cachedIdentity
+	refused map[[sha256.Size]byte]time.Time
+
+	asks  singleflight.Group
+	slots chan struct{}
+	rate  *rate.Limiter
 }
 
 type cachedIdentity struct {
@@ -54,8 +66,12 @@ var _ signin.AgentResolver = (*IdentityResolver)(nil)
 
 // AgentResolver returns the resolver of actor tokens meant for audience.
 func (c *Client) AgentResolver(audience string) *IdentityResolver {
-	return &IdentityResolver{c: c, audience: audience, client: apiv1.NewAgentIdentityServiceClient(c.conn),
-		cache: map[[sha256.Size]byte]cachedIdentity{}}
+	return newResolver(c, audience, apiv1.NewAgentIdentityServiceClient(c.conn))
+}
+
+func newResolver(c *Client, audience string, client apiv1.AgentIdentityServiceClient) *IdentityResolver {
+	return &IdentityResolver{c: c, audience: audience, client: client, cache: map[[sha256.Size]byte]cachedIdentity{}, refused: map[[sha256.Size]byte]time.Time{},
+		slots: make(chan struct{}, maxAsks), rate: rate.NewLimiter(askRate, askRate)}
 }
 
 // Cached is how many answers are kept.
@@ -83,20 +99,49 @@ func (r *IdentityResolver) Resolve(ctx context.Context, token string) (signin.Ag
 	key := sha256.Sum256([]byte(token))
 	r.mu.Lock()
 	hit, ok := r.cache[key]
+	until, wasRefused := r.refused[key]
 	r.mu.Unlock()
 	if ok && now.Before(hit.until) {
 		return hit.id, nil
 	}
+	if wasRefused && now.Before(until) {
+		return signin.AgentIdentity{}, signin.ErrUnknownAgent
+	}
 
+	// the question outlives its first caller: the others of the token wait for it
+	answer := r.asks.DoChan(string(key[:]), func() (any, error) { return r.ask(context.WithoutCancel(ctx), token, key, exp.Time) })
+	select {
+	case res := <-answer:
+		id, _ := res.Val.(signin.AgentIdentity)
+		return id, res.Err
+	case <-ctx.Done():
+		return signin.AgentIdentity{}, ctx.Err()
+	}
+}
+
+func (r *IdentityResolver) ask(ctx context.Context, token string, key [sha256.Size]byte, exp time.Time) (any, error) {
+	now := r.c.clock.Now()
+	select {
+	case r.slots <- struct{}{}:
+		defer func() { <-r.slots }()
+	default:
+		return nil, errAsksFull
+	}
+	if !r.rate.AllowN(now, 1) {
+		return nil, errAsksFull
+	}
 	cctx, done := r.c.withTimeout(metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token)), r.c.cfg.CallTimeout)
 	defer done()
 	res, err := r.client.ResolveAgentIdentity(cctx, &apiv1.ResolveAgentIdentityRequest{})
 	if err != nil {
-		if ctx.Err() != nil {
-			return signin.AgentIdentity{}, ctx.Err()
-		}
 		switch status.Code(err) {
 		case codes.Unauthenticated, codes.PermissionDenied, codes.NotFound:
+			r.mu.Lock()
+			if len(r.refused) >= maxIdentities {
+				clear(r.refused)
+			}
+			r.refused[key] = now.Add(refusalTTL)
+			r.mu.Unlock()
 			return signin.AgentIdentity{}, signin.ErrUnknownAgent
 		}
 		// Not the error text: it can quote the call.
@@ -106,8 +151,8 @@ func (r *IdentityResolver) Resolve(ctx context.Context, token string) (signin.Ag
 	if a.GetName() == "" || a.GetNamespace() == "" || res.GetSessionId() == "" {
 		return signin.AgentIdentity{}, errors.Join(ErrUnavailable, errors.New("kagent answered an identity without agent or session"))
 	}
-	id := signin.AgentIdentity{Namespace: a.GetNamespace(), Name: a.GetName(), Session: res.GetSessionId(), ExpiresAt: exp.Time}
-	until := minTime(now.Add(identityCacheTTL), exp.Time)
+	id := signin.AgentIdentity{Namespace: a.GetNamespace(), Name: a.GetName(), Session: res.GetSessionId(), ExpiresAt: exp}
+	until := minTime(now.Add(identityCacheTTL), exp)
 	r.mu.Lock()
 	if len(r.cache) >= maxIdentities {
 		clear(r.cache)

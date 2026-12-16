@@ -10,6 +10,7 @@ import (
 	"time"
 
 	eventlog "github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -35,7 +36,7 @@ func (a *App) serveMetrics(ctx context.Context) error {
 	a.metricsCache.TTL = metricsFresh
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", a.metricsHandler())
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := httpapi.NewServer(mux)
 	go func() { _ = srv.Serve(ln) }()
 	go func() {
 		<-ctx.Done()

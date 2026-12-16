@@ -19,7 +19,6 @@ import (
 	ateapi "go.ate.dev/substrate/api/ateapi/v1"
 
 	"github.com/szymonrychu/any-agents/internal/app"
-	"github.com/szymonrychu/any-agents/internal/auth"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
@@ -106,7 +105,7 @@ func (w *world) start(t *testing.T, env []string, opts ...func(*app.Options)) *r
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := app.Options{Auth: auth.Loopback{}, Identity: auth.Loopback{}, Log: slog.New(slog.NewTextHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	o := app.Options{Log: slog.New(slog.NewTextHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		LeaderRetry: 50 * time.Millisecond, LeaderCheck: 50 * time.Millisecond}
 	for _, f := range opts {
 		f(&o)

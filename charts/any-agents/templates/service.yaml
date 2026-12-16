@@ -8,6 +8,7 @@ spec:
   type: {{ .Values.server.service.type }}
   ports:
     - {name: http, port: {{ .Values.server.ports.http }}, targetPort: http}
+    - {name: agents, port: {{ .Values.server.ports.agents }}, targetPort: agents}
     - {name: webhook, port: {{ .Values.server.ports.webhook }}, targetPort: webhook}
     - {name: metrics, port: {{ .Values.server.ports.metrics }}, targetPort: metrics}
   selector:

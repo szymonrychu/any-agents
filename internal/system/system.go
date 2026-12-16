@@ -46,6 +46,7 @@ type Options struct {
 	// BeatMaxAge is how old the last round of a loop may be before it counts as stuck (30 s).
 	BeatMaxAge time.Duration
 	Clock      *store.Clock
+	Alerts     bool
 }
 
 // Service implements contract.System.
@@ -184,7 +185,11 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 		UNION ALL
 		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL
 		  FROM kagent_reach k WHERE k.down_since IS NOT NULL
-		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from)
+		UNION ALL
+		(SELECT 'alerts_blocked', 0, 'alerts are not sent: ' || CASE reason WHEN 'owner_room_unset' THEN 'the Matrix connector knows no room of the owner'
+		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL
+		  FROM alert_outbox WHERE state = 'refused' AND $4 ORDER BY alert_outbox.id LIMIT 1)
+		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from, s.o.Alerts)
 	if err != nil {
 		return ops.List[contract.Attention]{}, err
 	}
@@ -208,7 +213,7 @@ func (s *Service) attention(r attentionRow) contract.Attention {
 		a.Kind, a.ApprovalID = contract.AttentionApproveTool, strconv.FormatInt(r.ID, 10)
 	case "question":
 		a.Kind, a.ApprovalID = contract.AttentionAnswerQuestion, strconv.FormatInt(r.ID, 10)
-	case "stop_not_confirmed", "kagent_unavailable":
+	case "stop_not_confirmed", "kagent_unavailable", "alerts_blocked":
 		a.Kind = contract.AttentionKind(r.Kind)
 	default:
 		a.Kind = contract.AttentionFailedRun

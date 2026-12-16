@@ -22,7 +22,8 @@ var (
 
 // secretReader reads keys of Secrets of one namespace, the own one, with get. Nothing else: there
 // is no list or watch of Secrets, and a value is kept only for ttl so that a flood of deliveries
-// to a known hook does not become a flood of requests to the API server.
+// to a known hook does not become a flood of requests to the API server. When a read fails without an
+// answer about the Secret, the last value stays in use.
 type secretReader struct {
 	secrets dynamic.ResourceInterface
 	ttl     time.Duration
@@ -32,8 +33,9 @@ type secretReader struct {
 }
 
 type cachedSecret struct {
-	data map[string][]byte
-	at   time.Time
+	data  map[string][]byte
+	at    time.Time
+	stale bool
 }
 
 func newSecretReader(dyn dynamic.Interface, namespace string, ttl time.Duration) *secretReader {
@@ -41,32 +43,44 @@ func newSecretReader(dyn dynamic.Interface, namespace string, ttl time.Duration)
 	return &secretReader{secrets: dyn.Resource(gvr).Namespace(namespace), ttl: ttl, cache: map[string]cachedSecret{}}
 }
 
-// Get returns the value of a key. It returns errSecretMissing for a Secret or key that is not there.
-func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error) {
+// Get returns the value of a key and whether it is the last known one because the latest read got no
+// answer. It returns errSecretMissing for a Secret or key that is not there.
+func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, bool, error) {
 	r.mu.Lock()
 	c, ok := r.cache[name]
 	r.mu.Unlock()
 	if !ok || time.Since(c.at) >= r.ttl {
 		o, err := r.secrets.Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil, errSecretMissing
+		switch {
+		case apierrors.IsNotFound(err):
+			r.drop(name)
+			return nil, false, errSecretMissing
+		case apierrors.IsForbidden(err):
+			r.drop(name)
+			return nil, false, errSecretNotReadable
+		case err != nil && !ok:
+			return nil, false, err
+		case err == nil:
+			c.data, c.stale = decode(o), false
+		default:
+			c.stale = true
 		}
-		if apierrors.IsForbidden(err) {
-			return nil, errSecretNotReadable
-		}
-		if err != nil {
-			return nil, err
-		}
-		c = cachedSecret{data: decode(o), at: time.Now()}
+		c.at = time.Now()
 		r.mu.Lock()
 		r.cache[name] = c
 		r.mu.Unlock()
 	}
 	v, ok := c.data[key]
 	if !ok {
-		return nil, fmt.Errorf("%w: key %q", errSecretMissing, key)
+		return nil, false, fmt.Errorf("%w: key %q", errSecretMissing, key)
 	}
-	return v, nil
+	return v, c.stale, nil
+}
+
+func (r *secretReader) drop(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.cache, name)
 }
 
 func decode(o *unstructured.Unstructured) map[string][]byte {
