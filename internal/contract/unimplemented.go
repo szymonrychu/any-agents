@@ -56,6 +56,8 @@ func (Unimplemented) RunCancel(context.Context, RunCancelIn) (Run, error) { retu
 
 func (Unimplemented) RunRetry(context.Context, RunCancelIn) (Run, error) { return notBuilt[Run]() }
 
+func (Unimplemented) RunRelease(context.Context, RunCancelIn) (Run, error) { return notBuilt[Run]() }
+
 func (Unimplemented) RunMove(context.Context, RunMoveIn) (Run, error) { return notBuilt[Run]() }
 
 func (Unimplemented) QueueGet(context.Context, None) (QueueState, error) {

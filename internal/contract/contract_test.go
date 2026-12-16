@@ -18,7 +18,7 @@ import (
 // operationNames is the list of the contract brief, in full.
 var operationNames = []string{
 	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "audit_list", "event_list",
-	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_move",
+	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_release", "run_move",
 	"queue_get", "queue_pause", "queue_resume", "quota_list", "quota_reset",
 	"agent_list", "session_list", "session_tree", "session_get", "session_items", "session_send",
 	"session_interrupt", "session_archive", "session_recover", "session_rename", "session_delete",

@@ -4,6 +4,8 @@ package kagent
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +52,8 @@ type Config struct {
 	SendTimeout time.Duration
 	// CallTimeout bounds every other call. Default 30 s.
 	CallTimeout time.Duration
+	// RootCAs are the roots an https address is checked against; nil uses the system roots.
+	RootCAs *x509.CertPool
 }
 
 // Option changes a Client.
@@ -98,14 +102,14 @@ func New(cfg Config, opts ...Option) (*Client, error) {
 	}
 	creds := credentials.TransportCredentials(insecure.NewCredentials()) // h2c
 	if u.Scheme == "https" {
-		creds = credentials.NewTLS(nil)
+		creds = credentials.NewTLS(&tls.Config{RootCAs: cfg.RootCAs, MinVersion: tls.VersionTLS12})
 	}
 	conn, err := grpc.NewClient(net.JoinHostPort(u.Hostname(), port), grpc.WithTransportCredentials(creds), grpc.WithNoProxy())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	c := &Client{
-		cfg: cfg, base: strings.TrimRight(u.Scheme+"://"+u.Host, "/"), hc: newHTTPClient(), conn: conn,
+		cfg: cfg, base: strings.TrimRight(u.Scheme+"://"+u.Host, "/"), hc: newHTTPClient(cfg.RootCAs), conn: conn,
 		sessions: apiv1.NewSessionServiceClient(conn), agents: apiv1.NewAgentServiceClient(conn), system: apiv1.NewSystemServiceClient(conn),
 		clock: RealClock{}, jitter: func(max time.Duration) time.Duration { return rand.N(max + 1) },
 		a2a: map[AgentRef]*a2aclient.Client{}, agentOf: map[string]AgentRef{},
@@ -133,9 +137,10 @@ func (c *Client) Close() error {
 // silent for hours), follows no redirect (the owner login must not travel to another address),
 // uses no proxy, reads at most maxAnswer bytes of an answer that is not a stream, and tells the
 // call which HTTP status came back (the SDK hides it).
-func newHTTPClient() *http.Client {
+func newHTTPClient(roots *x509.CertPool) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil
+	tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	return &http.Client{
 		Transport:     noteTransport{tr},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -263,6 +268,8 @@ func a2aErr(ctx context.Context, note *httpNote, err error, send bool) error {
 		return fmt.Errorf("%w: the router answered 503", ErrSlotsFull)
 	case st == http.StatusUnauthorized || st == http.StatusForbidden:
 		return fmt.Errorf("%w: kagent refused the login (HTTP %d)", ErrInvalid, st)
+	case st >= 400 && st < 500:
+		return fmt.Errorf("%w: HTTP %d: %w", ErrUnavailable, st, errRefused)
 	case st != 0 && st != http.StatusOK:
 		return fmt.Errorf("%w: HTTP %d", ErrUnavailable, st)
 	}
@@ -292,6 +299,9 @@ func a2aErr(ctx context.Context, note *httpNote, err error, send bool) error {
 	}
 	return fmt.Errorf("%w: unreadable answer", ErrUnavailable)
 }
+
+// errRefused marks an HTTP answer that says the request, not the server, is at fault.
+var errRefused = errors.New("refused")
 
 // reasonNotAccepted is in error.data[0].metadata.reason; error.data[0].reason alone says
 // UNSUPPORTED_OPERATION for both kinds of -32004.

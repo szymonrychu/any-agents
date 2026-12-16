@@ -122,8 +122,13 @@ func (g *sessionSvc) proto(ss *session) *apiv1.Session {
 	if ss.Deleted {
 		state = apiv1.RuntimeState_RUNTIME_STATE_DELETED
 	}
+	var failure *apiv1.Failure
+	if ss.crashed != nil && !ss.Deleted {
+		state, failure = apiv1.RuntimeState_RUNTIME_STATE_FAILED, &apiv1.Failure{Reason: "RuntimeCrashed", Message: ss.crashed.message}
+	}
 	return &apiv1.Session{
-		Id: ss.ID, ContextId: ss.ID, Name: ss.Name, Creator: ss.Creator, State: state,
+		Failure: failure,
+		Id:      ss.ID, ContextId: ss.ID, Name: ss.Name, Creator: ss.Creator, State: state,
 		Operation: apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE,
 		Agent:     &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: ss.Agent.Namespace, Name: ss.Agent.Name}},
 		CreatedAt: timestamppb.New(ss.createdAt), UpdatedAt: timestamppb.New(ss.updatedAt),
@@ -279,10 +284,26 @@ func (g *agentSvc) ListAgents(_ context.Context, r *apiv1.ListAgentsRequest) (*a
 		if a.Ready {
 			ready = "True"
 		}
-		val, err := structpb.NewStruct(map[string]any{
-			"spec":   map[string]any{"template": map[string]any{"inline": map[string]any{"description": a.Description}}},
-			"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": ready}}},
-		})
+		inline := map[string]any{"description": a.Description}
+		if a.Model != "" {
+			inline["modelConfig"] = map[string]any{"name": a.Model}
+		}
+		spec := map[string]any{"template": map[string]any{"inline": inline}}
+		if a.Harness != "" {
+			spec["harnessRef"] = map[string]any{"name": a.Harness}
+		}
+		st := map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": ready, "message": a.Message}}}
+		if a.Revision != "" {
+			st["latestSuccessfulRevision"] = a.Revision
+		}
+		if len(a.Warnings) > 0 {
+			ws := make([]any, len(a.Warnings))
+			for i, w := range a.Warnings {
+				ws[i] = w
+			}
+			st["warnings"] = ws
+		}
+		val, err := structpb.NewStruct(map[string]any{"spec": spec, "status": st})
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}

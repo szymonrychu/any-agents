@@ -268,7 +268,7 @@
   },
   {
     "allow_agent": false,
-    "description": "Approvals, questions, failed runs and failed triggers, oldest first.",
+    "description": "Approvals, questions, failed runs, failed triggers, stops that are not confirmed and an outage of kagent, oldest first.",
     "input": {
       "additionalProperties": false,
       "properties": {
@@ -343,7 +343,9 @@
                 "answer_question",
                 "failed_run",
                 "failed_trigger",
-                "connector_login"
+                "connector_login",
+                "stop_not_confirmed",
+                "kagent_unavailable"
               ]
             },
             "resource": {
@@ -1373,7 +1375,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -1874,7 +1877,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -2124,7 +2128,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -2445,7 +2450,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -2766,7 +2772,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -2958,6 +2965,328 @@
   },
   {
     "allow_agent": false,
+    "description": "Ends a cancelled run whose session could not be stopped and frees its slot. The session may still be running in kagent: look there first. Answers conflict when no stop of the run failed.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "run id",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "destructive",
+    "method": "POST",
+    "name": "run_release",
+    "output": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "Outcome": {
+          "properties": {
+            "cause": {
+              "description": "why it ended badly, when it did",
+              "type": "string",
+              "x-extensible-enum": [
+                "memory_limit",
+                "crashed",
+                "silent",
+                "worker_lost",
+                "timeout",
+                "unknown"
+              ]
+            },
+            "code": {
+              "description": "machine-readable outcome",
+              "type": "string"
+            },
+            "message": {
+              "description": "the outcome for a person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "WaitReason": {
+          "properties": {
+            "code": {
+              "description": "machine-readable reason",
+              "type": "string",
+              "x-extensible-enum": [
+                "held_grouping",
+                "not_before",
+                "paused",
+                "agent_not_ready",
+                "no_slot",
+                "session_too_large",
+                "agent_limit",
+                "quota",
+                "group_busy",
+                "kagent_unavailable",
+                "retry_backoff",
+                "stop_not_confirmed"
+              ]
+            },
+            "details": {
+              "additionalProperties": true,
+              "description": "reason-specific data",
+              "type": "object"
+            },
+            "message": {
+              "description": "the reason for a person",
+              "type": "string"
+            },
+            "since": {
+              "description": "when the run started waiting for this",
+              "format": "date-time",
+              "type": "string"
+            },
+            "until": {
+              "description": "when the wait is expected to end, if known",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "since"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent that does the work"
+        },
+        "attempt": {
+          "description": "number of the current attempt",
+          "type": "integer"
+        },
+        "cancel_requested_at": {
+          "description": "when someone asked to cancel; the run is still settling",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created the run"
+        },
+        "event_count": {
+          "description": "number of events in the session so far",
+          "type": "integer"
+        },
+        "finished_at": {
+          "description": "when it ended",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "group_key": {
+          "description": "runs with the same key never run at the same time",
+          "type": "string"
+        },
+        "id": {
+          "description": "run id",
+          "type": "string"
+        },
+        "max_attempts": {
+          "description": "attempts allowed",
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "how it ended"
+        },
+        "parent_run_id": {
+          "description": "the run that asked for this one",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this run",
+          "type": "string"
+        },
+        "priority": {
+          "description": "higher runs first among queued runs",
+          "type": "integer"
+        },
+        "project": {
+          "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "prompt": {
+          "description": "what the agent is asked to do",
+          "type": "string"
+        },
+        "queued_at": {
+          "description": "when it entered the queue",
+          "format": "date-time",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the kagent session, once it started",
+          "type": "string"
+        },
+        "source": {
+          "description": "what created the run",
+          "type": "string",
+          "x-extensible-enum": [
+            "manual",
+            "webhook",
+            "schedule",
+            "session",
+            "matrix"
+          ]
+        },
+        "source_ref": {
+          "description": "the webhook, schedule or person that created it",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "when it started",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "state": {
+          "description": "where the run is in its life",
+          "type": "string",
+          "x-extensible-enum": [
+            "held",
+            "queued",
+            "starting",
+            "running",
+            "waiting_approval",
+            "waiting_input",
+            "recovering",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "title": {
+          "description": "short title",
+          "type": "string"
+        },
+        "wait_reason": {
+          "$ref": "#/$defs/WaitReason",
+          "description": "why it is not running, while it waits"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "agent",
+        "source",
+        "source_ref",
+        "state",
+        "priority",
+        "group_key",
+        "project",
+        "prompt",
+        "attempt",
+        "max_attempts",
+        "created_by",
+        "created_at",
+        "queued_at",
+        "event_count"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/runs/{id}/release",
+    "role": "admin",
+    "summary": "Release a run whose stop is not confirmed",
+    "tag": "runs"
+  },
+  {
+    "allow_agent": false,
     "description": "Moves a queued run up or down the queue.",
     "input": {
       "additionalProperties": false,
@@ -3092,7 +3421,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -3396,7 +3726,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -3627,7 +3958,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -3855,7 +4187,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -10281,7 +10614,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {

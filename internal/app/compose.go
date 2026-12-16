@@ -1,0 +1,214 @@
+package app
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/sessions"
+	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/system"
+	"github.com/szymonrychu/any-agents/internal/transcript"
+)
+
+const (
+	// retentionEvery is how often rows past their retention are removed.
+	retentionEvery = 10 * time.Minute
+	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
+	dispatchEvery = 2 * time.Second
+)
+
+func kagentConfig(a *App) (kagent.Config, error) {
+	cfg := kagent.Config{URL: a.Config.Kagent.URL, OwnerIssuer: a.Config.Owner.Issuer, OwnerSubject: a.Config.Owner.Subject}
+	if ca := a.Config.Kagent.CA; ca != "" {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return cfg, fmt.Errorf("kagent ca: %w", err)
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return cfg, fmt.Errorf("kagent ca: %s holds no certificate", ca)
+		}
+	}
+	return cfg, nil
+}
+
+// agentSetups turns the agents setting into what the capacity source needs.
+func agentSetups(a *App) (map[kagent.AgentRef]kagent.AgentSetup, error) {
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return nil, err
+	}
+	out := map[kagent.AgentRef]kagent.AgentSetup{}
+	for name, e := range entries {
+		ref, err := kagent.ParseAgentRef(name)
+		if err != nil {
+			return nil, err
+		}
+		ns, tpl, _ := strings.Cut(e.Template, "/")
+		out[ref] = kagent.AgentSetup{Template: kagent.TemplateRef{Atespace: ns, Name: tpl}, Pool: e.Pool}
+	}
+	return out, nil
+}
+
+// compose plugs the area packages into Services and collects their loops.
+func (a *App) compose(_ context.Context, o Options) error {
+	policy, err := a.Config.QueuePolicy()
+	if err != nil {
+		return err
+	}
+	a.Clock = &store.Clock{}
+	a.Queue, err = queue.New(a.Pool, a.Clock, policy, transcript.Mask)
+	if err != nil {
+		return err
+	}
+	kc, err := kagentConfig(a)
+	if err != nil {
+		return err
+	}
+	if a.Kagent, err = kagent.New(kc); err != nil {
+		return fmt.Errorf("kagent: %w", err)
+	}
+	a.OnClose(func() { _ = a.Kagent.Close() })
+	setups, err := agentSetups(a)
+	if err != nil {
+		return err
+	}
+	a.Capacity = kagent.NewCapacitySource(a.Kagent, setups)
+	a.Hub = events.NewHub(a.Pool, 0, store.EventsChannel, queue.NotifyChannel, sessions.Channel)
+
+	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots})
+	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
+
+	agents := make([]kagent.AgentRef, 0, len(setups))
+	for ref := range setups {
+		agents = append(agents, ref)
+	}
+	a.Reach = reach.New(reach.Options{Pool: a.Pool, Clock: a.Clock, Every: a.Config.Limits.Poll, Mark: a.Queue.KagentReach,
+		Probe: func(ctx context.Context) error { return a.Kagent.Probe(ctx, agents) }})
+	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
+	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
+		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
+	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
+	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
+
+	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
+		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
+
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach}, o.Dispatcher...)
+	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
+		for {
+			changed := a.Hub.Changed()
+			_, stepErr := dispatcher.Step(ctx)
+			beatErr := store.Beat(ctx, a.Pool, "dispatcher", a.Leader.id)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if stepErr != nil || beatErr != nil {
+				slog.Error("dispatcher", "step", transcript.Mask(fmt.Sprint(stepErr)), "beat", beatErr)
+			}
+			a.Hub.Wait(ctx, changed, dispatchEvery)
+		}
+	}})
+	watcher := a.Sessions.NewWatcher()
+	a.AddLoop(Loop{Name: "watcher", Run: watcher.Run})
+	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
+		return every(ctx, retentionEvery, func(ctx context.Context) error {
+			_, err := a.Runs.Purge(ctx, a.Config.StoreRetention())
+			return err
+		})
+	}})
+	return nil
+}
+
+// poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
+// fits most sessions in it.
+func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
+	pools, err := a.Capacity.Pools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contract.PoolSlots, 0, len(pools))
+	for _, p := range pools {
+		ps := contract.PoolSlots{Namespace: p.Namespace, Name: p.Name}
+		for _, ag := range p.Agents {
+			if int(ag.Total) > ps.SlotsTotal {
+				ps.SlotsTotal, ps.SlotsUsed = int(ag.Total), int(ag.Used)
+			}
+		}
+		out = append(out, ps)
+	}
+	return out, nil
+}
+
+// every runs f now and then after each pause, until ctx ends; the first error ends it.
+func every(ctx context.Context, pause time.Duration, f func(context.Context) error) error {
+	for {
+		if err := f(ctx); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+	}
+}
+
+// carefulStarter checks the epoch of the term just before a call that changes kagent, so that a
+// replica that has just lost the lead does not start or stop anything, and tells a call that failed
+// because kagent is out of reach from one that kagent answered.
+type carefulStarter struct {
+	inner queue.Starter
+	pool  *pgxpool.Pool
+	reach *reach.Record
+}
+
+func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
+	if err := store.CheckEpoch(ctx, c.pool); err != nil {
+		return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err) // kagent was not asked
+	}
+	st, err := c.inner.Start(ctx, r, messageID)
+	if errors.Is(err, queue.ErrUnclear) || errors.Is(err, queue.ErrStartInvalid) {
+		err = c.judge(ctx, err)
+	}
+	return st, err
+}
+
+func (c carefulStarter) Stop(ctx context.Context, r queue.Run, session string) error {
+	if err := store.CheckEpoch(ctx, c.pool); err != nil {
+		return fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
+	}
+	return c.judge(ctx, c.inner.Stop(ctx, r, session))
+}
+
+// judge marks an error as unreachable when kagent answers nobody; a start that was called invalid
+// then is no longer invalid, so its error is kept as text only. The time of the call itself can be
+// used up by now; a context that was cancelled means that this process stops, which is no answer either.
+func (c carefulStarter) judge(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(ctx.Err(), context.Canceled) || c.reach.Outage(context.WithoutCancel(ctx)) {
+		if errors.Is(err, queue.ErrStartInvalid) {
+			return fmt.Errorf("%w: %v", queue.ErrUnreachable, err)
+		}
+		return fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
+	}
+	return err
+}

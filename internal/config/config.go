@@ -19,6 +19,17 @@ type Config struct {
 	Listen string `koanf:"listen"`
 	Log    Log    `koanf:"log"`
 	Auth   Auth   `koanf:"auth"`
+	// Metrics is where /metrics is served: a listener of its own, never the public one.
+	Metrics Metrics `koanf:"metrics"`
+
+	Database Database `koanf:"database"`
+	Kagent   Kagent   `koanf:"kagent"`
+	Owner    Owner    `koanf:"owner"`
+	// Agents is a JSON map of agent (namespace/name) to {template, pool}; AgentsFile names a file that holds it.
+	Agents     string    `koanf:"agents"`
+	AgentsFile string    `koanf:"agentsfile"`
+	Limits     Limits    `koanf:"limits"`
+	Retention  Retention `koanf:"retention"`
 }
 
 // Log configures logging.
@@ -42,7 +53,9 @@ var FlagKeys = map[string]string{
 
 // Default is the configuration with nothing set.
 func Default() Config {
-	return Config{Listen: "127.0.0.1:8080", Log: Log{Level: "info", Format: "text"}}
+	c := Config{Listen: "127.0.0.1:8080", Metrics: Metrics{Listen: "127.0.0.1:9090"}, Log: Log{Level: "info", Format: "text"}}
+	defaultWiring(&c)
+	return c
 }
 
 // Load merges defaults, env (a list of KEY=value) and flags (by flag name, see
@@ -86,12 +99,24 @@ func Load(env []string, flags map[string]string) (*Config, error) {
 	if err := k.Unmarshal("", &c); err != nil {
 		return nil, err
 	}
+	if err := c.resolveFiles(); err != nil {
+		return nil, err
+	}
 	return &c, c.validate()
 }
 
 func (c *Config) validate() error {
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
+	}
+	if c.Metrics.Listen != "" {
+		_, port, err := net.SplitHostPort(c.Metrics.Listen)
+		if err != nil {
+			return fmt.Errorf("metrics.listen %q: %w", c.Metrics.Listen, err)
+		}
+		if c.Metrics.Listen == c.Listen && port != "0" { // port 0 picks a free port each time
+			return fmt.Errorf("metrics.listen %q is the address of the API: metrics get a listener of their own", c.Metrics.Listen)
+		}
 	}
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
@@ -106,5 +131,10 @@ func (c *Config) validate() error {
 	if c.Auth.Mode != "" {
 		return fmt.Errorf("auth.mode %q is not built yet: only the loopback development mode (empty) exists", c.Auth.Mode)
 	}
-	return nil
+	return c.validateWiring()
+}
+
+// Metrics configures the metrics listener; an empty Listen switches it off.
+type Metrics struct {
+	Listen string `koanf:"listen"`
 }

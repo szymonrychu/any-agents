@@ -359,7 +359,9 @@
               "answer_question",
               "failed_run",
               "failed_trigger",
-              "connector_login"
+              "connector_login",
+              "stop_not_confirmed",
+              "kagent_unavailable"
             ]
           },
           "resource": {
@@ -2607,7 +2609,8 @@
               "quota",
               "group_busy",
               "kagent_unavailable",
-              "retry_backoff"
+              "retry_backoff",
+              "stop_not_confirmed"
             ]
           },
           "details": {
@@ -3401,7 +3404,7 @@
     },
     "/api/v1/attention": {
       "get": {
-        "description": "Approvals, questions, failed runs and failed triggers, oldest first.",
+        "description": "Approvals, questions, failed runs, failed triggers, stops that are not confirmed and an outage of kagent, oldest first.",
         "operationId": "attention_list",
         "parameters": [
           {
@@ -6417,7 +6420,9 @@
                             "answer_question",
                             "failed_run",
                             "failed_trigger",
-                            "connector_login"
+                            "connector_login",
+                            "stop_not_confirmed",
+                            "kagent_unavailable"
                           ]
                         },
                         "resource": {
@@ -9468,6 +9473,214 @@
         "x-kind": "write",
         "x-mcp-tool": "run_move",
         "x-role": "operator"
+      }
+    },
+    "/api/v1/runs/{id}/release": {
+      "post": {
+        "description": "Ends a cancelled run whose session could not be stopped and frees its slot. The session may still be running in kagent: look there first. Answers conflict when no stop of the run failed.",
+        "operationId": "run_release",
+        "parameters": [
+          {
+            "description": "run id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "run id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agent": {
+                      "$ref": "#/components/schemas/AgentRef",
+                      "description": "the agent that does the work"
+                    },
+                    "attempt": {
+                      "description": "number of the current attempt",
+                      "type": "integer"
+                    },
+                    "cancel_requested_at": {
+                      "description": "when someone asked to cancel; the run is still settling",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "creation time",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who created the run"
+                    },
+                    "event_count": {
+                      "description": "number of events in the session so far",
+                      "type": "integer"
+                    },
+                    "finished_at": {
+                      "description": "when it ended",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "group_key": {
+                      "description": "runs with the same key never run at the same time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "run id",
+                      "type": "string"
+                    },
+                    "max_attempts": {
+                      "description": "attempts allowed",
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "$ref": "#/components/schemas/Outcome",
+                      "description": "how it ended"
+                    },
+                    "parent_run_id": {
+                      "description": "the run that asked for this one",
+                      "type": "string"
+                    },
+                    "parent_session_id": {
+                      "description": "the session that asked for this run",
+                      "type": "string"
+                    },
+                    "priority": {
+                      "description": "higher runs first among queued runs",
+                      "type": "integer"
+                    },
+                    "project": {
+                      "description": "free text that groups the session tree; defaults to the repository or the source",
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "description": "what the agent is asked to do",
+                      "type": "string"
+                    },
+                    "queued_at": {
+                      "description": "when it entered the queue",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "session_id": {
+                      "description": "the kagent session, once it started",
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "what created the run",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "manual",
+                        "webhook",
+                        "schedule",
+                        "session",
+                        "matrix"
+                      ]
+                    },
+                    "source_ref": {
+                      "description": "the webhook, schedule or person that created it",
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "description": "when it started",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "description": "where the run is in its life",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "held",
+                        "queued",
+                        "starting",
+                        "running",
+                        "waiting_approval",
+                        "waiting_input",
+                        "recovering",
+                        "succeeded",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "title": {
+                      "description": "short title",
+                      "type": "string"
+                    },
+                    "wait_reason": {
+                      "$ref": "#/components/schemas/WaitReason",
+                      "description": "why it is not running, while it waits"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "agent",
+                    "source",
+                    "source_ref",
+                    "state",
+                    "priority",
+                    "group_key",
+                    "project",
+                    "prompt",
+                    "attempt",
+                    "max_attempts",
+                    "created_by",
+                    "created_at",
+                    "queued_at",
+                    "event_count"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Release a run whose stop is not confirmed",
+        "tags": [
+          "runs"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "destructive",
+        "x-mcp-tool": "run_release",
+        "x-role": "admin"
       }
     },
     "/api/v1/runs/{id}/retry": {

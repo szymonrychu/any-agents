@@ -75,9 +75,12 @@ type EnqueueInput struct {
 	SourceRef       string
 	GroupKey        string
 	Prompt          string
+	Project         string
 	Priority        int
 	NotBefore       *time.Time
 	ParentSessionID string
+	// ContinueSessionID makes the run continue that session, for a message to a session that no run holds.
+	ContinueSessionID string
 	// Event is what happened; without it the run's source is recorded as its only event.
 	Event *EventRef
 	// Hold overrides the grouping window of the policy.
@@ -320,7 +323,7 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 		holdUntil, holdMax, reason = &until, &max, heldReason(nil, now, until)
 	}
 	var parent *int64
-	var continueSession string
+	continueSession := in.ContinueSessionID
 	if in.GroupKey != "" {
 		var pid int64
 		var psess string
@@ -336,11 +339,11 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
-			hold_until, hold_max_until, not_before, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $15) RETURNING id`,
+			hold_until, hold_max_until, not_before, project, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $15) RETURNING id`,
 		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.policy.MaxPromptBytes), jsonArg(reason),
 		parent, in.ParentSessionID, continueSession, s.policy.Recovery.MaxAttempts, actor.Subject, now,
-		holdUntil, holdMax, in.NotBefore).Scan(&id)
+		holdUntil, holdMax, in.NotBefore, in.Project).Scan(&id)
 	if err != nil {
 		return Run{}, err
 	}
@@ -402,8 +405,12 @@ type ListFilter struct {
 	Agent    string
 	GroupKey string
 	Source   string
-	Limit    int
-	Cursor   string
+	// SourceRef, SessionID and Since narrow the list further; empty values select everything.
+	SourceRef string
+	SessionID string
+	Since     time.Time
+	Limit     int
+	Cursor    string
 }
 
 // Page is one page of runs. Next is empty on the last page.
@@ -431,14 +438,19 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 			return Page{}, fmt.Errorf("%w: cursor", ErrInvalid)
 		}
 	}
+	var since *time.Time
+	if !f.Since.IsZero() {
+		since = &f.Since
+	}
 	states := make([]string, len(f.States))
 	for i, st := range f.States {
 		states[i] = string(st)
 	}
 	runs, err := store.Many[Run](ctx, s.pool, "SELECT "+runCols+` FROM runs WHERE id < $1
 		AND (cardinality($2::text[]) = 0 OR state = ANY($2)) AND ($3 = '' OR agent = $3)
-		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) ORDER BY id DESC LIMIT $6`,
-		before, states, f.Agent, f.GroupKey, f.Source, limit+1)
+		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) AND ($6 = '' OR source_ref = $6) AND ($7 = '' OR session_id = $7)
+		AND ($8::timestamptz IS NULL OR created_at >= $8) ORDER BY id DESC LIMIT $9`,
+		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1)
 	if err != nil {
 		return Page{}, err
 	}
@@ -478,6 +490,44 @@ func (s *Service) Cancel(ctx context.Context, actor store.Actor, id int64) (Run,
 	})
 }
 
+// Release ends a run whose session could not be stopped, for an admin who takes the responsibility:
+// the session may still be running. It needs a stop that was tried and did not work.
+func (s *Service) Release(ctx context.Context, actor store.Actor, id int64) (Run, error) {
+	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if !r.State.Active() || r.LastStopError == "" {
+			return fmt.Errorf("%w: run %d is %s and has no stop that failed", ErrConflict, id, r.State)
+		}
+		return finish(ctx, tx, id, StateCancelled, Outcome{Code: "released", Message: fmt.Sprintf(
+			"released by %s although the stop of the session was not confirmed (last error: %s); the session may still be running in the agent platform",
+			actor.Subject, r.LastStopError)}, now)
+	})
+}
+
+const activeStates = "state IN ('starting', 'running', 'waiting_approval', 'waiting_input', 'recovering')"
+
+// KagentReach shows on the active runs that the agent platform does not answer since a time, or, with
+// nil, that it answers again. A run that waits for its stop keeps the reason the dispatcher gave it.
+// It is the Mark of the record in package reach and runs in the transaction of the observation.
+func (s *Service) KagentReach(ctx context.Context, tx pgx.Tx, since *time.Time, now time.Time) error {
+	var reason *WaitReason
+	which := "wait_reason->>'code' = 'kagent_unavailable' AND last_stop_error = ''"
+	if since != nil {
+		which = "wait_reason IS NULL"
+		reason = &WaitReason{Code: WaitKagentUnavailable, Since: *since, Message: fmt.Sprintf(
+			"The agent platform has not answered since %s UTC. The run keeps its state and goes on when it answers; it can be cancelled", since.UTC().Format("2006-01-02 15:04:05"))}
+	}
+	runs, err := store.Many[Run](ctx, tx, "UPDATE runs SET wait_reason = $1, updated_at = $2 WHERE "+activeStates+" AND "+which+" RETURNING "+runCols, jsonArg(reason), now)
+	if err != nil {
+		return err
+	}
+	for _, r := range runs {
+		if err := runEvent(ctx, tx, "run.updated", r, store.System); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SetPriority changes the priority of a run that has not started.
 func (s *Service) SetPriority(ctx context.Context, actor store.Actor, id int64, priority int) (Run, error) {
 	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
@@ -511,7 +561,7 @@ func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, t
 			return err
 		}
 		if r.CancelRequestedAt != nil { // the cancel wins, and the outcome says what happened
-			return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled",
+			return finishStopped(ctx, tx, r, Outcome{Code: "cancelled",
 				Message: fmt.Sprintf("cancelled on request; the turn ended by itself (%s) before the session was stopped", to)}, now)
 		}
 		o := Outcome{Code: string(to), Message: string(to)}
@@ -570,10 +620,10 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		}
 		var newID int64
 		err = tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, parent_run_id,
-				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, updated_at)
-			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $13) RETURNING id`,
+				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, updated_at)
+			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $13) RETURNING id`,
 			old.Title, old.Agent, old.Source, old.SourceRef, old.Priority, old.GroupKey, old.Prompt, old.ID,
-			old.ParentSessionID, old.SessionID, s.policy.Recovery.MaxAttempts, actor.Subject, now).Scan(&newID)
+			old.ParentSessionID, old.SessionID, s.policy.Recovery.MaxAttempts, actor.Subject, now, old.Project).Scan(&newID)
 		if err != nil {
 			return err
 		}

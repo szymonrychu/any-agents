@@ -12,7 +12,18 @@ type AgentInfo struct {
 	Description string
 	// Ready is the Ready condition of the Agent resource.
 	Ready bool
+	// Revision is status.latestSuccessfulRevision. An agent with a revision can start sessions on it,
+	// also while a newer one is being prepared and the Ready condition is false.
+	Revision string
+	// Reason is the message of the Ready condition while the agent is not ready.
+	Reason   string
+	Warnings []string
+	Harness  string
+	Model    string
 }
+
+// Startable says that the agent can take work: a revision was prepared successfully.
+func (a AgentInfo) Startable() bool { return a.Revision != "" }
 
 // ListAgents returns every agent the owner can see.
 func (c *Client) ListAgents(ctx context.Context) ([]AgentInfo, error) {
@@ -43,15 +54,27 @@ func agentInfo(ag *apiv1.Agent) AgentInfo {
 		if tpl, ok := spec["template"].(map[string]any); ok {
 			if inline, ok := tpl["inline"].(map[string]any); ok {
 				info.Description, _ = inline["description"].(string)
+				if mc, ok := inline["modelConfig"].(map[string]any); ok {
+					info.Model, _ = mc["name"].(string)
+				}
 			}
+		}
+		if h, ok := spec["harnessRef"].(map[string]any); ok {
+			info.Harness, _ = h["name"].(string)
 		}
 	}
 	if st, ok := res["status"].(map[string]any); ok {
-		conds, _ := st["conditions"].([]any)
-		for _, cd := range conds {
+		info.Revision, _ = st["latestSuccessfulRevision"].(string)
+		for _, w := range asList(st["warnings"]) {
+			if text, ok := w.(string); ok {
+				info.Warnings = append(info.Warnings, text)
+			}
+		}
+		for _, cd := range asList(st["conditions"]) {
 			m, _ := cd.(map[string]any)
-			if m["type"] == "Ready" && m["status"] == "True" {
-				info.Ready = true
+			if m["type"] == "Ready" {
+				info.Ready = m["status"] == "True"
+				info.Reason, _ = m["message"].(string)
 			}
 		}
 	}
@@ -74,4 +97,9 @@ func (c *Client) Version(ctx context.Context) (Version, error) {
 		return Version{}, err
 	}
 	return Version{Version: res.GetKagentVersion(), Commit: res.GetGitCommit(), BuildDate: res.GetBuildDate()}, nil
+}
+
+func asList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }

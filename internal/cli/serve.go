@@ -11,19 +11,22 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/auth"
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
-	"github.com/szymonrychu/any-agents/internal/contract"
-	"github.com/szymonrychu/any-agents/internal/ops"
-	"github.com/szymonrychu/any-agents/internal/server"
 )
 
 func newServeCmd(d *deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the API, the MCP endpoint and the health probes",
-		Long: "Serve /api/v1, /mcp, /healthz and /readyz.\n\n" +
-			"Without authentication every loopback caller acts as a local administrator, so a listen address that is not loopback is refused.",
+		Long: "Serve /api/v1, /mcp, /healthz and /readyz; /metrics is on its own listener (METRICS_LISTEN, default 127.0.0.1:9090, empty switches it off).\n\n" +
+			"Without authentication every loopback caller acts as a local administrator, so a listen address that is not loopback is refused.\n\n" +
+			"The service needs Postgres and kagent, set through the environment (" + brand.EnvPrefix + " prefix) because some of it is secret:\n" +
+			"  DATABASE_URL or DATABASE_FILE (a file that holds the URL), KAGENT_URL, KAGENT_CA, OWNER_ISSUER, OWNER_SUBJECT,\n" +
+			"  AGENTS (JSON: agent to template and pool) or AGENTSFILE, LIMITS_* and RETENTION_*.\n" +
+			"Without a database it refuses to start.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			flags := map[string]string{}
@@ -37,6 +40,9 @@ func newServeCmd(d *deps) *cobra.Command {
 				return &ConfigError{Err: err}
 			}
 			if err := auth.CheckBind(cfg.Listen, false); err != nil {
+				return &ConfigError{Err: err}
+			}
+			if err := cfg.Require(); err != nil {
 				return &ConfigError{Err: err}
 			}
 			return run(cmd.Context(), cmd, cfg, d)
@@ -61,22 +67,22 @@ func run(ctx context.Context, cmd *cobra.Command, cfg *config.Config, d *deps) e
 	}
 	log := slog.New(h)
 
-	reg := ops.NewRegistry(ops.Options{Logger: log, Auditor: ops.NewSlogAuditor(log)})
-	if err := contract.Register(reg, contract.Unimplemented{}); err != nil {
+	a, err := app.New(ctx, cfg, app.Options{Auth: auth.Loopback{}, Identity: auth.Loopback{}, Log: log})
+	if err != nil {
 		return err
 	}
-	srv := server.New(server.Options{Registry: reg, Auth: auth.Loopback{}, Identity: auth.Loopback{}})
-
+	defer a.Close()
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err
 	}
+	a.Start(ctx)
 	if d.onListen != nil {
 		d.onListen(ln.Addr())
 	}
 	log.Info("listening", "addr", ln.Addr().String())
 	// BaseContext ties every request, so every open stream, to ctx: a stop ends them at once.
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second,
+	hs := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
