@@ -1,0 +1,247 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { isApiError, useActiveRuns, useCan, useConfigObjects, useMoveRun, usePauseQueue, useQueue, useQuotas, useReleaseRun, useResetQuota, useResumeQueue } from "@/api";
+import type { AgentRef, Quota, QueueEntry } from "@/api";
+import { Page } from "@/app/Page";
+import { PlainName } from "@/features/matrix/PlainName";
+import { Banner, Button, Dialog, IconButton, List, ListItem, Select, Skeleton, TextField, useSnackbar } from "@/ui";
+import { priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import "./queue.css";
+
+const ref = (a: AgentRef): string => `${a.namespace}/${a.name}`;
+
+export default function QueuePage() {
+  const q = useQueue();
+  const active = useActiveRuns();
+  const quotas = useQuotas();
+  const canAudit = useCan("audit_list");
+  return (
+    <Page title="Queue" subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
+      {q.isPending && <Skeleton className="editor-loading__a" />}
+      {q.isError && (
+        <Banner tone="error" title="Could not load the queue" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
+          {q.error.message}
+        </Banner>
+      )}
+      {q.data && (
+        <div className="queue">
+          <PauseBar state={q.data} />
+          <section aria-label="Running now" className="queue__section">
+            <h2 className="type-title-medium">Running now ({active.data?.length ?? 0})</h2>
+            {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
+            {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
+            {active.data && active.data.length > 0 && (
+              <List label="Running now">
+                {active.data.map((r) => (
+                  <ListItem key={r.id} supporting={`${ref(r.agent)}${r.startedAt ? `, started ${when(r.startedAt)}` : ""}`}>
+                    <PlainName>{r.title}</PlainName>
+                  </ListItem>
+                ))}
+              </List>
+            )}
+          </section>
+          <Waiting entries={q.data.waiting} />
+          <Limits slots={q.data.slots} quotas={quotas.data} error={quotas.isError ? quotas.error.message : undefined} />
+          {canAudit && (
+            <p className="type-body-medium">
+              <Link to="/activity">See who did what in the activity log</Link>
+            </p>
+          )}
+        </div>
+      )}
+    </Page>
+  );
+}
+
+function PauseBar({ state }: { state: NonNullable<ReturnType<typeof useQueue>["data"]> }) {
+  const canPause = useCan("queue_pause");
+  const canResume = useCan("queue_resume");
+  const pause = usePauseQueue();
+  const resume = useResumeQueue();
+  const snackbar = useSnackbar();
+  const [asking, setAsking] = useState(false);
+  const fail = (e: Error) => snackbar.show({ message: e.message });
+  return (
+    <section aria-label="Pause" className="queue__section">
+      {state.paused ? (
+        <Banner tone="warning" title="The whole queue is paused" actions={canResume && <Button variant="text" disabled={resume.isPending} onClick={() => resume.mutate({}, { onSuccess: () => snackbar.show({ message: "Resumed" }), onError: fail })}>Resume all</Button>}>
+          {state.pauseReason ? `Reason: ${state.pauseReason}` : "No reason was given."} Running work continues; nothing new starts.
+        </Banner>
+      ) : (
+        <p className="type-body-medium">New runs start as soon as there is a slot.</p>
+      )}
+      {state.pausedAgents.length > 0 && (
+        <ul className="queue__paused">
+          {state.pausedAgents.map((a) => (
+            <li key={ref(a)} className="type-body-medium">
+              <span>{ref(a)} is paused.</span>
+              {canResume && (
+                <Button variant="text" size="small" disabled={resume.isPending} onClick={() => resume.mutate({ agent: a }, { onSuccess: () => snackbar.show({ message: `Resumed ${a.name}` }), onError: fail })}>
+                  Resume {a.name}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canPause && (
+        <div className="page__actions">
+          <Button variant="tonal" onClick={() => setAsking(true)}>
+            {state.paused ? "Pause one agent too" : "Pause"}
+          </Button>
+        </div>
+      )}
+      {asking && (
+        <PauseDialog
+          busy={pause.isPending}
+          allowAll={!state.paused}
+          onCancel={() => setAsking(false)}
+          onPause={(reason, agent) =>
+            pause.mutate({ reason, ...(agent ? { agent } : {}) }, { onSuccess: () => { setAsking(false); snackbar.show({ message: agent ? `Paused ${agent.name}` : "Paused" }); }, onError: fail })
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+function PauseDialog({ busy, allowAll, onCancel, onPause }: { busy: boolean; allowAll: boolean; onCancel: () => void; onPause: (reason: string, agent: AgentRef | undefined) => void }) {
+  const agents = useConfigObjects("agents");
+  const [reason, setReason] = useState("");
+  const [which, setWhich] = useState(allowAll ? "" : "first");
+  const options = (agents.data ?? []).map((a) => ({ namespace: a.namespace, name: a.name }));
+  const agent = which === "" ? undefined : options.find((o) => ref(o) === which) ?? options[0];
+  return (
+    <Dialog
+      open
+      onClose={onCancel}
+      title="Pause"
+      actions={
+        <>
+          <Button variant="text" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button variant="text" disabled={busy || !reason.trim() || (which !== "" && !agent)} onClick={() => onPause(reason.trim(), agent)}>
+            Pause
+          </Button>
+        </>
+      }
+    >
+      <div className="queue__dialog">
+        <p className="type-body-medium">Running work continues. Nothing new starts until you resume.</p>
+        <Select
+          label="What to pause"
+          value={which === "first" && options[0] ? ref(options[0]) : which}
+          options={[...(allowAll ? [{ value: "", label: "Everything" }] : []), ...options.map((o) => ({ value: ref(o), label: ref(o) }))]}
+          onChange={setWhich}
+        />
+        <TextField label="Why" helper="Kept in the activity log." value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+    </Dialog>
+  );
+}
+
+function Waiting({ entries }: { entries: QueueEntry[] }) {
+  const canMove = useCan("run_move");
+  const canRelease = useCan("run_release");
+  const move = useMoveRun();
+  const release = useReleaseRun();
+  const snackbar = useSnackbar();
+  const fail = (e: Error) => snackbar.show({ message: isApiError(e) ? e.message : "The server did not answer." });
+  return (
+    <section aria-label="Waiting" className="queue__section">
+      <h2 className="type-title-medium">Waiting ({entries.length})</h2>
+      {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
+      {entries.length > 0 && (
+        <ol className="queue__waiting">
+          {entries.map((e, i) => {
+            const up = priorityToMoveUp(entries, i);
+            const down = priorityToMoveDown(entries, i);
+            return (
+              <li key={e.runId} className="queue__item">
+                <span className="queue__pos type-label-large">{e.position}</span>
+                <div className="queue__what">
+                  <p className="type-body-large">
+                    <PlainName>{e.title}</PlainName>
+                  </p>
+                  <p className="type-body-small">
+                    {ref(e.agent)}, priority {e.priority}, waiting since {when(e.queuedAt)}
+                  </p>
+                  <p className="type-body-medium">{e.waitReason ? e.waitReason.message : i === 0 ? "Next in line." : "Waits for its turn."}</p>
+                </div>
+                <div className="queue__buttons">
+                  {canMove && (
+                    <>
+                      <IconButton icon="expand_less" label={`Move ${e.title} up`} disabled={up === null || move.isPending} onClick={() => up !== null && move.mutate({ id: e.runId, priority: up }, { onError: fail })} />
+                      <IconButton icon="expand_more" label={`Move ${e.title} down`} disabled={down === null || move.isPending} onClick={() => down !== null && move.mutate({ id: e.runId, priority: down }, { onError: fail })} />
+                    </>
+                  )}
+                  {canRelease && e.waitReason?.code === "stop_not_confirmed" && (
+                    <Button variant="outlined" size="small" disabled={release.isPending} onClick={() => release.mutate(e.runId, { onSuccess: () => snackbar.show({ message: "Released" }), onError: fail })}>
+                      Release
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function Limits({ slots, quotas, error }: { slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]; quotas: Quota[] | undefined; error?: string }) {
+  const canReset = useCan("quota_reset");
+  const reset = useResetQuota();
+  const snackbar = useSnackbar();
+  const [asking, setAsking] = useState<Quota | null>(null);
+  return (
+    <section aria-label="Limits" className="queue__section">
+      <h2 className="type-title-medium">Limits</h2>
+      {slots.map((s) => (
+        <p key={`${s.namespace}/${s.name}`} className="type-body-medium">
+          Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
+        </p>
+      ))}
+      {error && <p className="type-body-medium">Could not load the quotas. {error}</p>}
+      {quotas?.length === 0 && <p className="type-body-medium queue__empty">No quota is set.</p>}
+      {quotas?.map((q) => (
+        <div key={q.key} className="queue__quota">
+          <p className="type-body-medium">
+            {q.agent ? ref(q.agent) : q.key}: {q.used} of {q.limit} used in {q.window}. {q.exhausted ? `Used up, it counts again ${when(q.resetsAt)}.` : `Counts again ${when(q.resetsAt)}.`}
+          </p>
+          {canReset && (
+            <Button variant="outlined" size="small" onClick={() => setAsking(q)}>
+              Reset
+            </Button>
+          )}
+        </div>
+      ))}
+      {asking && (
+        <Dialog
+          open
+          alert
+          onClose={() => setAsking(null)}
+          title={`Reset ${asking.agent ? ref(asking.agent) : asking.key}?`}
+          actions={
+            <>
+              <Button variant="text" onClick={() => setAsking(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="text"
+                disabled={reset.isPending}
+                onClick={() => reset.mutate(asking.key, { onSuccess: () => { setAsking(null); snackbar.show({ message: "Quota reset" }); }, onError: (e) => snackbar.show({ message: e.message }) })}
+              >
+                Reset
+              </Button>
+            </>
+          }
+        >
+          <p className="type-body-medium">The count goes back to zero now, so runs that wait for it can start.</p>
+        </Dialog>
+      )}
+    </section>
+  );
+}
