@@ -184,7 +184,7 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 		return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err) // kagent was not asked
 	}
 	st, err := c.inner.Start(ctx, r, messageID)
-	if errors.Is(err, queue.ErrUnclear) {
+	if errors.Is(err, queue.ErrUnclear) || errors.Is(err, queue.ErrStartInvalid) {
 		err = c.judge(ctx, err)
 	}
 	return st, err
@@ -197,13 +197,17 @@ func (c carefulStarter) Stop(ctx context.Context, r queue.Run, session string) e
 	return c.judge(ctx, c.inner.Stop(ctx, r, session))
 }
 
-// judge marks an error as unreachable when kagent answers nobody. The time of the call itself can be
+// judge marks an error as unreachable when kagent answers nobody; a start that was called invalid
+// then is no longer invalid, so its error is kept as text only. The time of the call itself can be
 // used up by now; a context that was cancelled means that this process stops, which is no answer either.
 func (c carefulStarter) judge(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
 	if errors.Is(ctx.Err(), context.Canceled) || c.reach.Outage(context.WithoutCancel(ctx)) {
+		if errors.Is(err, queue.ErrStartInvalid) {
+			return fmt.Errorf("%w: %v", queue.ErrUnreachable, err)
+		}
 		return fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
 	}
 	return err
