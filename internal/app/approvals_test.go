@@ -4,13 +4,17 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/szymonrychu/any-agents/internal/approval"
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
+	"github.com/szymonrychu/any-agents/internal/signin/signintest"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -130,5 +134,41 @@ func TestAPushIsApprovedOnlyAtTheHeadThatWasReviewedAndWithWhatIsHiddenAccepted(
 	r.refused(t, "approval_decide", path, good, "conflict")
 	if code, out := r.call("GET", "/changes/"+a.ChangeID+"/file?path=x", nil); code != 503 {
 		t.Fatalf("the content without a gate = %d %v", code, out)
+	}
+}
+
+func TestAnAgentNeverDecidesAnApproval(t *testing.T) {
+	p := signintest.NewProvider(t)
+	p.AddUser("ada", "Ada", "admins")
+	w := newWorld(t, 4)
+	r := w.start(t, oidcEnv(p))
+	tok := signintest.ActorJWT("actor/agents/a1", map[string]any{"aud": []string{"kagent-agent-info", brand.Name}, "exp": time.Now().Add(time.Hour).Unix(), "groups": []string{"admins"}})
+	w.fake.AddActorToken(tok, "agents", "chat", "uid", "s1")
+	agent, person := bearer(tok), bearer(p.Sign(p.Claims("ada", "api", "web")))
+	var a contract.Approval
+	if err := store.InTx(t.Context(), r.Pool, func(tx pgx.Tx) (err error) {
+		a, err = approval.Create(t.Context(), tx, nil, store.System, approval.Request{Kind: contract.ApprovalTool, SessionID: "s1", Title: "x"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := httpapi.Prefix + "/approvals/" + a.ID
+	if code := r.as(t, agent, "POST", path+"/decision", `{"decision":"approve"}`); code != 403 {
+		t.Errorf("an agent decided over HTTP = %d", code)
+	}
+	cs, err := r.connect(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	if res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "approval_decide", Arguments: map[string]any{"id": a.ID, "decision": "approve"}}); err == nil && !res.IsError {
+		t.Errorf("an agent decided over MCP: %s", textOf(res))
+	}
+	var state string
+	if err := r.Pool.QueryRow(t.Context(), "SELECT state FROM approvals WHERE id = $1::bigint", a.ID).Scan(&state); err != nil || state != "pending" {
+		t.Errorf("the approval is %s, err %v", state, err)
+	}
+	if code := r.as(t, person, "GET", path, ""); code != 200 {
+		t.Errorf("a person reads it = %d", code)
 	}
 }
