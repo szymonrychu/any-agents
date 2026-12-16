@@ -270,9 +270,16 @@ func groupKeyTemplate(rule v1alpha1.WebhookRule) (*template.Template, error) {
 // GroupKey is the key of the group a match joins: the key template of the rule
 // (DefaultGroupKey when absent) with the agent appended, so one pull request
 // has a group per agent. The template reads the same fields as a prompt, minus
-// the text fields. A key that renders empty means no grouping: the result is
+// the text fields. A Generic event has its Group from the groupKeyPath of the
+// webhook instead. A key that renders empty means no grouping: the result is
 // empty, and nothing joins an empty group.
 func GroupKey(rule v1alpha1.WebhookRule, ev Event) (string, error) {
+	if ev.Provider == v1alpha1.ProviderGeneric {
+		if ev.Group == "" {
+			return "", nil
+		}
+		return ev.Group + "/" + rule.Agent, nil
+	}
 	t, err := groupKeyTemplate(rule)
 	if err != nil {
 		return "", err

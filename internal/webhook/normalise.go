@@ -38,6 +38,33 @@ func Normalise(provider v1alpha1.Provider, header http.Header, body []byte) (Eve
 	return Event{}, fmt.Errorf("unknown provider %q", provider)
 }
 
+// groupValue is the shape of a Generic group key value: safe text only.
+var groupValue = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
+
+// NormaliseGeneric turns a Generic delivery into an Event. The event name is
+// already checked by the caller. The raw body is the Body of the event, to
+// reach a prompt only as marked text. The group is "generic/<hook>/<value>"
+// when the field at the group key path holds safe text or an integer.
+func NormaliseGeneric(hook string, src v1alpha1.GenericSource, event string, body []byte) Event {
+	ev := Event{Provider: v1alpha1.ProviderGeneric, Name: v1alpha1.EventName(event), Body: strings.ToValidUTF8(string(body), "?")}
+	if src.GroupKeyPath == nil {
+		return ev
+	}
+	root, err := decode(body)
+	if err != nil {
+		return ev
+	}
+	value := at(root, strings.Split(*src.GroupKeyPath, ".")...)
+	text := str(value)
+	if n, ok := integer(value); ok {
+		text = strconv.FormatInt(n, 10)
+	}
+	if groupValue.MatchString(text) {
+		ev.Group = "generic/" + hook + "/" + text
+	}
+	return ev
+}
+
 type object = map[string]any
 
 // decode reads one JSON object. Numbers stay json.Number, so an integer is

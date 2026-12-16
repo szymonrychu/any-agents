@@ -62,10 +62,19 @@ type Event struct {
 	Title   string
 	Body    string
 	Comment string
+
+	// Group is the finished group key of a Generic delivery, without the
+	// agent; empty means no grouping.
+	Group string
 }
 
-// Label is the event and action in one word, for example pull_request.opened.
-func (e Event) Label() string { return fmt.Sprintf("%s.%s", e.Name, e.Action) }
+// Label is the event and action in one word, for example pull_request.opened; the event alone when there is no action.
+func (e Event) Label() string {
+	if e.Action == "" {
+		return string(e.Name)
+	}
+	return fmt.Sprintf("%s.%s", e.Name, e.Action)
+}
 
 // carriesCommenter tells whether this kind of delivery has a comment, review
 // or note, and so a commenter to check.
