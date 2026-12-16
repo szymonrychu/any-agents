@@ -103,7 +103,7 @@ func (a *Auth) discover(ctx context.Context, c oidcsession.Config) {
 			a.mgr.Store(m)
 			return
 		}
-		a.log.WarnContext(ctx, "the web login waits for the identity provider", "retry_in", pause.String())
+		a.log.WarnContext(ctx, "the web login waits for the identity provider", "error", err, "retry_in", pause.String())
 		select {
 		case <-ctx.Done():
 			return
