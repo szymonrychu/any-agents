@@ -26,11 +26,9 @@ const (
 	identityCacheTTL = 30 * time.Second
 	// maxIdentities bounds the cache; a full one is emptied.
 	maxIdentities = 1024
-	// refusalTTL is how long a refused token is not asked about again.
-	refusalTTL = 30 * time.Second
-	// maxAsks is how many questions to kagent may be out at once, askRate how many may start in a second.
-	maxAsks = 8
-	askRate = 20
+	refusalTTL    = 30 * time.Second
+	maxAsks       = 8
+	askRate       = 20
 )
 
 var errAsksFull = fmt.Errorf("%w: too many identity checks at once, try again shortly", ErrUnavailable)
@@ -54,7 +52,6 @@ type IdentityResolver struct {
 	cache   map[[sha256.Size]byte]cachedIdentity
 	refused map[[sha256.Size]byte]time.Time
 
-	// asks holds a token while kagent is asked about it; slots and rate bound the questions of all tokens.
 	asks  singleflight.Group
 	slots chan struct{}
 	rate  *rate.Limiter
@@ -111,7 +108,7 @@ func (r *IdentityResolver) Resolve(ctx context.Context, token string) (signin.Ag
 		return signin.AgentIdentity{}, signin.ErrUnknownAgent
 	}
 
-	// The question outlives the caller that began it: the others of the same token wait for it.
+	// the question outlives its first caller: the others of the token wait for it
 	answer := r.asks.DoChan(string(key[:]), func() (any, error) { return r.ask(context.WithoutCancel(ctx), token, key, exp.Time) })
 	select {
 	case res := <-answer:

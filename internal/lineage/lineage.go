@@ -1,6 +1,4 @@
-// Package lineage tells which sessions an actor may read and how deep a chain of agents that start
-// agents is. People and helpers see everything; an agent sees its own session and what it started,
-// and what those started. Of is the one place to widen that for an agent.
+// Package lineage: which sessions an actor may read (an agent: its own and what it started) and how deep a chain of agent starts is.
 package lineage
 
 import (
@@ -13,13 +11,11 @@ import (
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
-// Scope is the sessions an actor may read.
 type Scope struct {
 	All bool
 	IDs []string
 }
 
-// Has reports whether the session is in the scope.
 func (s Scope) Has(id string) bool {
 	if s.All {
 		return true
@@ -32,7 +28,7 @@ func (s Scope) Has(id string) bool {
 	return false
 }
 
-// Of returns the scope of the actor in ctx.
+// Of is the one place to widen what an agent may read.
 func Of(ctx context.Context, db store.DB) (Scope, error) {
 	a, ok := ops.ActorFrom(ctx)
 	if !ok || a.Kind != ops.ActorAgent {
@@ -50,7 +46,6 @@ func Of(ctx context.Context, db store.DB) (Scope, error) {
 	return Scope{IDs: ids}, err
 }
 
-// Depth is how many sessions started the session, one above the other.
 func Depth(ctx context.Context, db store.DB, session string) (int, error) {
 	var d int
 	err := db.QueryRow(ctx, `WITH RECURSIVE u(id, n) AS (SELECT $1::text, 0 UNION SELECT l.parent, u.n + 1 FROM u JOIN (`+links+`) l ON l.id = u.id WHERE u.n < 16)

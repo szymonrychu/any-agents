@@ -39,10 +39,9 @@ type Options struct {
 	Mask func(string) string
 	// Slots reports the slot use per worker pool for the queue state; nil, or an error, shows none.
 	Slots func(ctx context.Context) ([]contract.PoolSlots, error)
-	// Agents are the agents a run may be for (namespace/name); Starts says which agent may start which ("*" for all).
-	Agents map[string]bool
-	Starts map[string][]string
-	// StartsDepth is how many agents may start one another in a chain.
+	// Agents are the agents a run may be for; Starts says which agent may start which ("*" for all).
+	Agents      map[string]bool
+	Starts      map[string][]string
 	StartsDepth int
 }
 
@@ -335,7 +334,6 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	return s.toRun(res.Run), nil
 }
 
-// checkStart lets an agent start a run only as the setting says, and only as its own session.
 func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, parent *string) error {
 	if actor.Kind != ops.ActorAgent {
 		return nil

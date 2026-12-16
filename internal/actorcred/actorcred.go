@@ -36,13 +36,11 @@ func New(token string) Credential {
 // IsZero reports whether there is no token.
 func (c Credential) IsZero() bool { return c.reveal == nil }
 
-// Stale returns the credential marked as past its end: its token is not worth sending.
 func (c Credential) Stale() Credential {
 	c.stale = true
 	return c
 }
 
-// IsStale reports whether the credential was marked past its end.
 func (c Credential) IsStale() bool { return c.stale }
 
 // Reveal returns the token. Only the Matrix client may call it.

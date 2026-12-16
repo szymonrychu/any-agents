@@ -59,7 +59,7 @@ func (a *Auth) identifyCookie(r *http.Request, renew bool) (identity, error) {
 	if json.Unmarshal(s.Identity, &p) != nil || p.Subject == "" {
 		return identity{}, ops.Unauthenticated("the login is over, sign in again")
 	}
-	// The ID token comes only from Current; the login may keep it up to the skew past its end while the issuer is slow.
+	// the ID token comes from Current only; it may be past its end by the skew
 	cred := actorcred.New(s.IDToken())
 	if !a.now().Before(s.ExpiresAt) {
 		cred = cred.Stale()

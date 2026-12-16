@@ -420,10 +420,9 @@ type ListFilter struct {
 	SourceRef string
 	SessionID string
 	Since     time.Time
-	// Within narrows the list to the runs of these sessions and the runs they asked for; nil selects everything.
-	Within []string
-	Limit  int
-	Cursor string
+	Within    []string
+	Limit     int
+	Cursor    string
 }
 
 // Page is one page of runs. Next is empty on the last page.
