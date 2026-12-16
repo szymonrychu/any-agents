@@ -34,10 +34,14 @@ type rig struct {
 }
 
 func start(t *testing.T) *rig {
+	return startWith(t, func(d dynamic.Interface) dynamic.Interface { return d })
+}
+
+func startWith(t *testing.T, wrap func(dynamic.Interface) dynamic.Interface) *rig {
 	t.Helper()
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
-	c, err := controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
+	c, err := controllers.New(controllers.Options{Dyn: wrap(dyn), Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,4 +317,21 @@ func TestARepositoryNeedsItsCredentials(t *testing.T) {
 	o := example(t, "repository-app-a.yaml")
 	r.create(t, "repositories", o)
 	r.ready(t, "repositories", o.GetName(), notReady("SecretNotFound"))
+}
+
+func TestASecretTheServiceMayNotReadIsReportedAsThatAndNotAsMissing(t *testing.T) {
+	r := startWith(t, kubetest.DenySecrets)
+	for _, p := range []string{"reviewer-limits", "implementor-limits"} {
+		o := example(t, "runpolicy-reviewer.yaml")
+		o.SetName(p)
+		r.create(t, "runpolicies", o)
+	}
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	c := r.ready(t, "webhooks", "github", notReady("SecretNotReadable"))
+	if !strings.Contains(c.Message, "github-webhook") || !strings.Contains(c.Message, "server.readableSecrets") {
+		t.Fatalf("message: %q", c.Message)
+	}
+	o := example(t, "repository-app-a.yaml")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), notReady("SecretNotReadable"))
 }

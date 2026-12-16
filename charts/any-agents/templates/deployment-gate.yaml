@@ -17,8 +17,7 @@ spec:
       labels:
         {{- include "any-agents.selectorLabels" $sel | nindent 8 }}
     spec:
-      serviceAccountName: {{ include "any-agents.fullname" . }}-gate
-      automountServiceAccountToken: false
+      serviceAccountName: {{ .Values.gate.serviceAccountName }}
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -34,11 +33,13 @@ spec:
             {{- toYaml .Values.gate.args | nindent 12 }}
           env:
             {{- include "any-agents.commonEnv" . | nindent 12 }}
+            {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
             {{- with .Values.gate.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           ports:
             - {name: git, containerPort: {{ .Values.gate.ports.git }}}
+            - {name: internal, containerPort: {{ .Values.gate.ports.internal }}}
           livenessProbe:
             tcpSocket: {port: git}
             initialDelaySeconds: {{ .Values.gate.probes.liveness.initialDelaySeconds }}
@@ -54,9 +55,6 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
             - {name: data, mountPath: /data}
-            {{- if .Values.gate.forgeToken.secretName }}
-            - {name: forge, mountPath: /etc/any-agents/forge, readOnly: true}
-            {{- end }}
             {{- with .Values.gate.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -65,11 +63,6 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "any-agents.fullname" . }}-gate
-        {{- if .Values.gate.forgeToken.secretName }}
-        - name: forge
-          secret:
-            secretName: {{ .Values.gate.forgeToken.secretName }}
-        {{- end }}
         {{- with .Values.gate.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

@@ -98,3 +98,14 @@ app.kubernetes.io/component: {{ .component }}
     {{- end }}
   {{- end }}
 {{- end -}}
+
+{{- /* The shared key of the calls from the server to the gate: the same Secret key in both. */ -}}
+{{- define "any-agents.gateKeyEnv" -}}
+{{- with .Values.gateKey.existingSecret.name }}
+- name: ANY_AGENTS_GATE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $.Values.gateKey.existingSecret.key }}
+{{- end }}
+{{- end -}}

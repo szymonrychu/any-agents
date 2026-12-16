@@ -1,8 +1,11 @@
-# What the service does with the kinds it may touch. deploy-time source of truth: rbac_test.go
-# renders this file and holds it to the allow list in internal/kube/kinds.go. Secrets: get only,
-# never list or watch.
+# What the service does with the kinds it may touch. rbac_test.go renders this file and holds it to
+# the allow list in internal/kube/kinds.go. Secrets: get by name in the release namespace only
+# (server.readableSecrets, gate.readableSecrets), never list or watch, none in the kagent namespace.
 {{- $name := include "any-agents.fullname" . }}
 {{- $labels := include "any-agents.labels" (dict "root" . "component" "server") }}
+{{- $gateLabels := include "any-agents.labels" (dict "root" . "component" "gate") }}
+{{- $sa := .Values.server.serviceAccountName }}
+{{- $gsa := .Values.gate.serviceAccountName }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -30,9 +33,6 @@ rules:
 - apiGroups: [matrix.szymonrychu.github.io]
   resources: [matrixconnectors, matrixrooms, matrixaccessrules]
   verbs: [get, list, create, update, delete]
-- apiGroups: [""]
-  resources: [secrets]
-  verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -88,7 +88,7 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}-controllers}
-subjects: [{kind: ServiceAccount, name: any-agents, namespace: {{ .Release.Namespace }}}]
+subjects: [{kind: ServiceAccount, name: {{ $sa }}, namespace: {{ .Release.Namespace }}}]
 {{- range $ns := uniq (list .Release.Namespace .Values.rbac.kagentNamespace) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -99,7 +99,7 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $name }}-settings}
-subjects: [{kind: ServiceAccount, name: any-agents, namespace: {{ $.Release.Namespace }}}]
+subjects: [{kind: ServiceAccount, name: {{ $sa }}, namespace: {{ $.Release.Namespace }}}]
 {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -109,4 +109,40 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $name }}-cluster-kinds}
-subjects: [{kind: ServiceAccount, name: any-agents, namespace: {{ .Release.Namespace }}}]
+subjects: [{kind: ServiceAccount, name: {{ $sa }}, namespace: {{ .Release.Namespace }}}]
+{{- range $c := list (dict "who" "server" "sa" $sa "labels" $labels "secrets" .Values.server.readableSecrets) (dict "who" "gate" "sa" $gsa "labels" $gateLabels "secrets" .Values.gate.readableSecrets) }}
+{{- if or $c.secrets (eq $c.who "gate") }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-{{ $c.who }}
+  labels:
+    {{- $c.labels | nindent 4 }}
+rules:
+{{- if eq $c.who "gate" }}
+- apiGroups: [console.szymonrychu.github.io]
+  resources: [repositories]
+  verbs: [get, list, watch]
+- apiGroups: [console.szymonrychu.github.io]
+  resources: [repositories/status]
+  verbs: [update]
+{{- end }}
+{{- with $c.secrets }}
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get]
+  resourceNames:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-{{ $c.who }}
+  labels:
+    {{- $c.labels | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}-{{ $c.who }}}
+subjects: [{kind: ServiceAccount, name: {{ $c.sa }}, namespace: {{ $.Release.Namespace }}}]
+{{- end }}
+{{- end }}

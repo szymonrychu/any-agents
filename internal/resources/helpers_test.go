@@ -36,11 +36,15 @@ type rig struct {
 var admin = ops.Actor{Subject: "user-1", Name: "Ada", Kind: ops.ActorPerson, Via: ops.ViaWeb, Roles: []ops.Role{ops.RoleAdmin}}
 
 func newRig(t *testing.T) *rig {
+	return newRigWith(t, func(d dynamic.Interface) dynamic.Interface { return d })
+}
+
+func newRigWith(t *testing.T, wrap func(dynamic.Interface) dynamic.Interface) *rig {
 	t.Helper()
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
 	pool := storetest.New(t)
-	svc, err := resources.New(resources.Options{Access: kube.NewAccess(dyn, 0), Pool: pool, Namespaces: []string{ns}, AgentNamespace: ns})
+	svc, err := resources.New(resources.Options{Access: kube.NewAccess(wrap(dyn), 0), Pool: pool, Namespaces: []string{ns}, AgentNamespace: ns})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+
+	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 var crdGVR = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
@@ -186,10 +188,18 @@ type SecretShape struct {
 
 var secretGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 
+// SecretNotReadable is the text for a Secret that no Role of the service names.
+func SecretNotReadable(name string) string {
+	return "the service may not read Secret " + Safe(name) + "; add it to server.readableSecrets"
+}
+
 // SecretShape reads a Secret with get and keeps only the names of its keys. The values are dropped
 // at once and never leave this function; there is no list or watch of Secrets anywhere.
 func (a *Access) SecretShape(ctx context.Context, namespace, name string) (SecretShape, error) {
 	o, err := a.dyn.Resource(secretGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsForbidden(err) {
+		return SecretShape{}, ops.Forbidden("%s", SecretNotReadable(name))
+	}
 	if err != nil {
 		return SecretShape{}, err
 	}

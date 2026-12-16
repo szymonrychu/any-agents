@@ -2,11 +2,16 @@ package hooks_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -264,5 +269,23 @@ func TestAWebhookManagedByHelmCannotBeWritten(t *testing.T) {
 	}
 	if _, err := r.svc.WebhookDelete(ctx, contract.WebhookDeleteIn{Name: "github", Version: got.Version}); opsErr(t, err).Code != ops.CodeManagedByCode {
 		t.Fatalf("delete: %v", err)
+	}
+}
+
+func TestAWebhookWhoseSecretCannotBeReadSaysSoInsteadOfLookingUnconfigured(t *testing.T) {
+	r := newRig(t, func(o *hooks.Options) {
+		o.Access = kube.NewAccess(kubetest.DenySecrets(dynamic.NewForConfigOrDie(kubetest.Config(t))), 0)
+	})
+	ctx := actx(t)
+	if _, err := r.svc.WebhookPut(ctx, contract.WebhookPutIn{Name: "github", Spec: exampleSpec(t)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.svc.WebhookGet(ctx, contract.WebhookNameIn{Name: "github"})
+	if err != nil || got.Signature.Configured {
+		t.Fatalf("get: %+v %v", got.Signature, err)
+	}
+	i := slices.IndexFunc(got.Conditions, func(c contract.Condition) bool { return c.Reason == "SecretNotReadable" })
+	if i < 0 || !strings.Contains(got.Conditions[i].Message, "server.readableSecrets") {
+		t.Fatalf("conditions: %+v", got.Conditions)
 	}
 }

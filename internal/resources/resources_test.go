@@ -12,6 +12,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -487,5 +488,22 @@ func TestPutSpecReplacesTheSpecAndKeepsTheRestOfTheObject(t *testing.T) {
 	}
 	if _, err := r.svc.PutSpec(r.ctx, "matrixrooms", r.ns, "missing", map[string]any{}, "7"); opsErr(t, err).Code != ops.CodeNotFound {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestASecretTheServiceMayNotReadIsShownByNameWithKeysUnknown(t *testing.T) {
+	r := newRigWith(t, kubetest.DenySecrets)
+	for _, name := range []string{"reviewer-limits", "implementor-limits"} {
+		if _, err := r.apply(t, "runpolicies", name, map[string]any{"apiVersion": "console.szymonrychu.github.io/v1alpha1", "kind": "RunPolicy", "metadata": map[string]any{"name": name}, "spec": map[string]any{}}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.apply(t, "webhooks", "github", example(t, "webhook-github.yaml"), ""); err != nil {
+		t.Fatal(err)
+	}
+	got := r.get(t, "secrets", "github-webhook")
+	if got.Name != "github-webhook" || got.Object["keys"] != "unknown" || len(got.Conditions) != 1 ||
+		got.Conditions[0].Reason != "SecretNotReadable" || !strings.Contains(got.Conditions[0].Message, "server.readableSecrets") {
+		t.Fatalf("%+v %+v", got.Object, got.Conditions)
 	}
 }

@@ -15,7 +15,7 @@ spec:
       labels:
         {{- include "any-agents.selectorLabels" $sel | nindent 8 }}
     spec:
-      serviceAccountName: any-agents
+      serviceAccountName: {{ .Values.server.serviceAccountName }}
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -35,6 +35,7 @@ spec:
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.metrics | quote }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
+            {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

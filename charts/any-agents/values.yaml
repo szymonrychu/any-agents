@@ -87,20 +87,26 @@ server:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+  serviceAccountName: any-agents
+  # Secrets of the release namespace the server may get, by name. None listed, none readable.
+  readableSecrets: []
 
 gate:
   # The gate holds one data directory and one process may use it: exactly one replica, Recreate.
   args: [gate]
+  serviceAccountName: any-agents-gate
+  # Secrets of the release namespace the gate may get, by name (the forge tokens that the
+  # Repository objects refer to). The gate also reads Repository objects and writes their status.
+  readableSecrets: []
   ports:
+    # Where the sandboxes clone and push.
     git: 8082
+    # Where the server calls the gate (diffs); only the server pods may connect.
+    internal: 8084
   persistence:
     size: 10Gi
     storageClass: ""
     accessModes: [ReadWriteOnce]
-  # The Secret that holds the forge token, mounted read-only at /etc/any-agents/forge (one file
-  # per key). Only the gate gets it.
-  forgeToken:
-    secretName: ""
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 1Gi}
@@ -128,13 +134,19 @@ securityContext:
   capabilities:
     drop: [ALL]
 
-# The RBAC of the server: the settings role is bound in the own namespace and in each of these.
+# The key that signs the calls from the server to the gate: one Secret key, given to both.
+gateKey:
+  existingSecret:
+    name: ""
+    key: key
+
+# The settings role (kagent and console kinds, no Secrets) is bound in the own namespace and in each of these.
 rbac:
   kagentNamespace: kagent
 
 # Plain NetworkPolicies, default deny both ways. A peer is a standard NetworkPolicyPeer
 # (namespaceSelector, podSelector, ipBlock). In egress, an empty "to" allows any destination on
-# that rule's ports only: fill in "to" to narrow it.
+# that rule's ports only (open on purpose in these defaults): the deployment sets the real targets.
 networkPolicy:
   enabled: true
   ingress:
