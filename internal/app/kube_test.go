@@ -20,11 +20,15 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 )
 
-func TestMain(m *testing.M) { kubetest.Main(m) }
+func TestMain(m *testing.M) {
+	gitgate.HookMain()
+	kubetest.Main(m)
+}
 
 var hookSecret = strings.Repeat("0123456789abcdef", 2)
 
