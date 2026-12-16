@@ -24,8 +24,14 @@ func (c *Controllers) Secret(ctx context.Context, namespace string, ref v1alpha1
 	for _, r := range list {
 		s := r.Spec
 		if namespace == c.Namespace && (s.ReadCredentialRef == ref || s.WriteCredentialRef != nil && *s.WriteCredentialRef == ref) {
-			v, err := c.secrets.Get(ctx, ref.Name, ref.Key)
-			return string(v), err
+			v, stale, err := c.secrets.Get(ctx, ref.Name, ref.Key)
+			if err == nil && stale {
+				err = errors.New("controllers: the secret cannot be read now")
+			}
+			if err != nil {
+				return "", err
+			}
+			return string(v), nil
 		}
 	}
 	return "", errors.New("controllers: no Repository names this secret")
