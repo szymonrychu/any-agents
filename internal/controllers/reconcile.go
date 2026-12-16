@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/repourl"
 	"github.com/szymonrychu/any-agents/internal/schedule"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
@@ -28,6 +30,8 @@ const (
 	ReasonPolicyNotFound    = "PolicyNotFound"
 	ReasonSecretNotFound    = "SecretNotFound"
 	ReasonSecretTooShort    = "SecretTooShort"
+	ReasonNoAgents          = "NoAgents"
+	ReasonDuplicateURL      = "DuplicateURL"
 	ReasonSecretNotReadable = "SecretNotReadable"
 )
 
@@ -178,6 +182,12 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 	if u, err := url.Parse(r.Spec.URL); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonInvalidSpec, "url must be an https address without credentials")}, nil
 	}
+	if twins := c.sameRepository(r); len(twins) > 0 {
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonDuplicateURL, "the push gate serves none of the objects that describe one repository, the others are: "+strings.Join(twins, ", "))}, nil
+	}
+	if len(r.Spec.Agents) == 0 {
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonNoAgents, "agents is empty: no agent may fetch or push, name them as namespace/name or use \"*\"")}, nil
+	}
 	refs := []v1alpha1.SecretKeyReference{r.Spec.ReadCredentialRef}
 	if r.Spec.WriteCredentialRef != nil {
 		refs = append(refs, *r.Spec.WriteCredentialRef)
@@ -192,6 +202,19 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 		}
 	}
 	return []metav1.Condition{ready(metav1.ConditionTrue, ReasonReady, "the repository is usable")}, nil
+}
+
+// sameRepository names the other objects whose URL is the same repository.
+func (c *Controllers) sameRepository(r v1alpha1.Repository) []string {
+	key := repourl.Key(r.Spec.URL)
+	var twins []string
+	for _, o := range all[v1alpha1.Repository](c, "repositories") {
+		if o.Name != r.Name && key != "" && repourl.Key(o.Spec.URL) == key {
+			twins = append(twins, o.Name)
+		}
+	}
+	slices.Sort(twins)
+	return twins
 }
 
 // write stores the wanted conditions and observedGeneration, unless the object already says the

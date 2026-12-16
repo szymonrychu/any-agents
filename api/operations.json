@@ -6861,6 +6861,10 @@
     "input": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge_hidden": {
+          "description": "required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read",
+          "type": "boolean"
+        },
         "answers": {
           "description": "the answers, for a question",
           "items": {
@@ -7257,6 +7261,57 @@
               "description": "the commit to push",
               "type": "string"
             },
+            "hidden": {
+              "description": "the parts of the pushed content that are replaced by a marker, because they look like secrets",
+              "properties": {
+                "count": {
+                  "description": "hidden parts in total; above 0 an approval needs acknowledge_hidden",
+                  "type": "integer"
+                },
+                "places": {
+                  "description": "where they are, the first 200",
+                  "items": {
+                    "properties": {
+                      "characters": {
+                        "description": "how many characters are hidden, 0 when not known",
+                        "type": "integer"
+                      },
+                      "commit": {
+                        "description": "the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes",
+                        "type": "string"
+                      },
+                      "line": {
+                        "description": "line in that version of the file; absent when it is in the path or in a commit message",
+                        "type": "integer"
+                      },
+                      "path": {
+                        "description": "the file, when it is in one",
+                        "type": "string"
+                      },
+                      "size": {
+                        "description": "size in bytes of a binary file version",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "characters"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "count",
+                "places"
+              ],
+              "type": "object"
+            },
             "id": {
               "description": "change id",
               "type": "string"
@@ -7325,6 +7380,84 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "warning_totals": {
+              "description": "the number of warnings of each kind there is, the most severe kind first",
+              "items": {
+                "properties": {
+                  "code": {
+                    "description": "the kind",
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "ci",
+                      "bidi",
+                      "invisible",
+                      "secret",
+                      "only_in_commit",
+                      "submodule",
+                      "symlink",
+                      "executable",
+                      "too_large",
+                      "not_scanned"
+                    ]
+                  },
+                  "count": {
+                    "description": "all warnings of the kind, also those that are not in the list",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "code",
+                  "count"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "description": "what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again; the most severe kind first, at most 20 of a kind",
+              "items": {
+                "properties": {
+                  "code": {
+                    "description": "what it is about",
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "ci",
+                      "bidi",
+                      "invisible",
+                      "secret",
+                      "only_in_commit",
+                      "submodule",
+                      "symlink",
+                      "executable",
+                      "too_large",
+                      "not_scanned"
+                    ]
+                  },
+                  "commit": {
+                    "description": "the commit that holds it, when the final state does not: pushing still publishes it",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "line in that version of the file, when known",
+                    "type": "integer"
+                  },
+                  "message": {
+                    "description": "the warning for a person",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "the file, when it is about one",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
             }
           },
           "required": [
@@ -7343,6 +7476,9 @@
             "title",
             "commits",
             "files",
+            "warnings",
+            "warning_totals",
+            "hidden",
             "checks",
             "comments",
             "viewed_paths",
@@ -7367,7 +7503,7 @@
               "type": "integer"
             },
             "generated": {
-              "description": "the file is generated: collapsed by default",
+              "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
             "old_path": {
@@ -7537,7 +7673,7 @@
   },
   {
     "allow_agent": false,
-    "description": "Commits, files with stats and checks.",
+    "description": "Commits, files with stats, warnings and checks.",
     "input": {
       "additionalProperties": false,
       "properties": {
@@ -7615,7 +7751,7 @@
               "type": "integer"
             },
             "generated": {
-              "description": "the file is generated: collapsed by default",
+              "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
             "old_path": {
@@ -7817,6 +7953,57 @@
           "description": "the commit to push",
           "type": "string"
         },
+        "hidden": {
+          "description": "the parts of the pushed content that are replaced by a marker, because they look like secrets",
+          "properties": {
+            "count": {
+              "description": "hidden parts in total; above 0 an approval needs acknowledge_hidden",
+              "type": "integer"
+            },
+            "places": {
+              "description": "where they are, the first 200",
+              "items": {
+                "properties": {
+                  "characters": {
+                    "description": "how many characters are hidden, 0 when not known",
+                    "type": "integer"
+                  },
+                  "commit": {
+                    "description": "the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "line in that version of the file; absent when it is in the path or in a commit message",
+                    "type": "integer"
+                  },
+                  "path": {
+                    "description": "the file, when it is in one",
+                    "type": "string"
+                  },
+                  "size": {
+                    "description": "size in bytes of a binary file version",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "characters"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "places"
+          ],
+          "type": "object"
+        },
         "id": {
           "description": "change id",
           "type": "string"
@@ -7885,6 +8072,84 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "warning_totals": {
+          "description": "the number of warnings of each kind there is, the most severe kind first",
+          "items": {
+            "properties": {
+              "code": {
+                "description": "the kind",
+                "type": "string",
+                "x-extensible-enum": [
+                  "ci",
+                  "bidi",
+                  "invisible",
+                  "secret",
+                  "only_in_commit",
+                  "submodule",
+                  "symlink",
+                  "executable",
+                  "too_large",
+                  "not_scanned"
+                ]
+              },
+              "count": {
+                "description": "all warnings of the kind, also those that are not in the list",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "code",
+              "count"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "warnings": {
+          "description": "what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again; the most severe kind first, at most 20 of a kind",
+          "items": {
+            "properties": {
+              "code": {
+                "description": "what it is about",
+                "type": "string",
+                "x-extensible-enum": [
+                  "ci",
+                  "bidi",
+                  "invisible",
+                  "secret",
+                  "only_in_commit",
+                  "submodule",
+                  "symlink",
+                  "executable",
+                  "too_large",
+                  "not_scanned"
+                ]
+              },
+              "commit": {
+                "description": "the commit that holds it, when the final state does not: pushing still publishes it",
+                "type": "string"
+              },
+              "line": {
+                "description": "line in that version of the file, when known",
+                "type": "integer"
+              },
+              "message": {
+                "description": "the warning for a person",
+                "type": "string"
+              },
+              "path": {
+                "description": "the file, when it is about one",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -7903,6 +8168,9 @@
         "title",
         "commits",
         "files",
+        "warnings",
+        "warning_totals",
+        "hidden",
         "checks",
         "comments",
         "viewed_paths",
@@ -7958,7 +8226,7 @@
               "type": "integer"
             },
             "generated": {
-              "description": "the file is generated: collapsed by default",
+              "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
             "old_path": {
@@ -8579,10 +8847,14 @@
   },
   {
     "allow_agent": false,
-    "description": "The unified diff of the change as text, cut at a limit with truncated set.",
+    "description": "The unified diff of the change, or of one of its commits, as text, cut at a limit with truncated set.",
     "input": {
       "additionalProperties": false,
       "properties": {
+        "commit": {
+          "description": "only this commit of the change, with its whole message (a sha from commits)",
+          "type": "string"
+        },
         "id": {
           "description": "change id",
           "type": "string"
