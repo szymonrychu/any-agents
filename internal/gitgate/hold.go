@@ -47,9 +47,12 @@ func (g *Gate) judge(ctx context.Context, p push, u refUpdate) (verdict, error) 
 	if a.refuse != "" {
 		return refused(u.Ref, "%s", a.refuse), nil
 	}
-	id, err := g.store(ctx, p, u, upstream, a, what)
+	id, why, err := g.store(ctx, p, u, upstream, a, what)
 	if err != nil {
 		return verdict{}, err
+	}
+	if why != "" {
+		return refused(u.Ref, "%s", why), nil
 	}
 	if what != v1alpha1.GateAllow {
 		return verdict{Ref: u.Ref, Reason: fmt.Sprintf("held for approval: change %d", id), kept: id,
@@ -74,6 +77,8 @@ func (g *Gate) judge(ctx context.Context, p push, u refUpdate) (verdict, error) 
 type waiting struct {
 	ID          int64
 	ApprovalID  *int64
+	SessionID   string
+	Agent       string
 	HeadSHA     string
 	UpstreamSHA string
 	Version     int
@@ -82,30 +87,30 @@ type waiting struct {
 
 // store keeps the pushed head and records the change, with an approval when a
 // person has to decide. The same push again returns the change there is; a newer
-// one replaces the change that waits. A change that is decided already is left alone.
-func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, a *analysis, what v1alpha1.GateAction) (int64, error) {
+// one of the same session replaces the change that waits, and one of any other
+// session is refused with why. A change that is decided already is left alone.
+func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, a *analysis, what v1alpha1.GateAction) (id int64, why string, err error) {
 	by := store.Actor{Subject: p.agent.String(), Name: p.agent.String(), Kind: string(ops.ActorAgent), Via: string(ops.ViaAPI)}
 	commits, err := json.Marshal(nonNil(a.commits))
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	warnings, err := json.Marshal(nonNil(a.warnings))
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	totals, err := json.Marshal(nonNil(a.totals))
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	hidden, err := json.Marshal(contract.ChangeHidden{Count: a.hidden.Count, Places: nonNil(a.hidden.Places)})
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	seen := upstream
 	if seen == zeroSHA {
 		seen = ""
 	}
-	var id int64
 	err = store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) error {
 		if err := store.Lock(ctx, tx, "push:"+p.target.key+" "+u.Ref); err != nil {
 			return err
@@ -120,6 +125,13 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 		}
 		version, thread := 1, (*int64)(nil)
 		for _, w := range old {
+			if w.SessionID != p.agent.SessionID {
+				why = "this branch has a change waiting for approval"
+				if w.Agent == p.agent.String() {
+					why = fmt.Sprintf("change %d of another session of yours is waiting for approval on this branch, push another branch", w.ID)
+				}
+				return nil
+			}
 			if what == v1alpha1.GateHold && w.HeadSHA == u.New && w.UpstreamSHA == seen && len(old) == 1 {
 				id = w.ID
 				return nil
@@ -176,7 +188,7 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 		}
 		return changeEvent(ctx, tx, by, id)
 	})
-	return id, err
+	return id, why, err
 }
 
 // waiting locks the undecided changes of a ref. Their approvals are locked
@@ -186,7 +198,7 @@ func (g *Gate) waiting(ctx context.Context, tx pgx.Tx, url, ref string) ([]waiti
 	if _, err := tx.Exec(ctx, "SELECT id FROM approvals WHERE id IN (SELECT approval_id"+open+") ORDER BY id FOR UPDATE", url, ref); err != nil {
 		return nil, err
 	}
-	return store.Many[waiting](ctx, tx, "SELECT id, approval_id, head_sha, upstream_sha, version, coalesce(thread_id, id) AS thread_id"+open+" ORDER BY id FOR UPDATE", url, ref)
+	return store.Many[waiting](ctx, tx, "SELECT id, approval_id, session_id, agent, head_sha, upstream_sha, version, coalesce(thread_id, id) AS thread_id"+open+" ORDER BY id FOR UPDATE", url, ref)
 }
 
 func storeFiles(ctx context.Context, tx pgx.Tx, id int64, files []contract.ChangeFile) error {
@@ -216,16 +228,31 @@ func (g *Gate) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in co
 	if actor.Kind != ops.ActorPerson && actor.Kind != ops.ActorHelper { // the approval service checked it; a push is worth a second look
 		return ops.Forbidden("only a person or their helper may decide a push")
 	}
-	list, err := load(ctx, tx, actor.Subject, "c.id = $1::bigint AND c.approval_id = $2::bigint", a.ChangeID, a.ID)
+	// The lock comes before the read: a review comment that is being stored is either
+	// in what is read here, or it finds a change that is decided. Whoever locks both
+	// an approval and its change locks the approval first.
+	var waitsSince time.Time
+	err := tx.QueryRow(ctx, "SELECT updated_at FROM changes WHERE id = $1::bigint AND approval_id = $2::bigint FOR UPDATE", a.ChangeID, a.ID).Scan(&waitsSince)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ops.NotFound("the change of this approval does not exist")
+	}
 	if err != nil {
 		return err
 	}
-	if len(list) == 0 {
-		return ops.NotFound("the change of this approval does not exist")
+	list, err := load(ctx, tx, actor.Subject, "c.id = $1::bigint", a.ChangeID)
+	if err != nil {
+		return err
 	}
 	c := list[0]
 	if c.State != contract.ChangePending && c.State != contract.ChangeFailed {
 		return ops.Conflict("the change is already "+string(c.State), c)
+	}
+	now, err := g.o.Clock.Now(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if waitsSince.Before(now.Add(-g.o.Retention)) { // the clean-up has not come by yet
+		return ops.Conflict("the change expired: nobody decided it in time, the agent has to push again", c)
 	}
 	approve := in.Decision == contract.DecisionApprove
 	if approve && in.ExpectedHead == "" {
@@ -237,10 +264,6 @@ func (g *Gate) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in co
 	if approve && c.Hidden.Count > 0 && !in.AcknowledgeHidden {
 		return ops.Conflict(fmt.Sprintf("parts of this change are hidden (%d), because they look like secrets or are too large to be searched, so nobody can read all that is pushed: "+
 			"look at hidden.places, then approve with acknowledge_hidden: true or reject", c.Hidden.Count), c)
-	}
-	now, err := g.o.Clock.Now(ctx, tx)
-	if err != nil {
-		return err
 	}
 	if approve {
 		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'approved', updated_at = $2, push_after = $2, push_attempts = 0, push_error = ''

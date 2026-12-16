@@ -65,6 +65,10 @@ func (g *Gate) forward(ctx context.Context, id int64, tell bool) (contract.Chang
 		return "", "", fmt.Errorf("change %d is being pushed already", id)
 	}
 	defer g.release(id)
+	return g.forwardClaimed(ctx, id, tell)
+}
+
+func (g *Gate) forwardClaimed(ctx context.Context, id int64, tell bool) (contract.ChangeState, string, error) {
 	var c toPush
 	err := store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) (err error) {
 		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, push_attempts
@@ -265,6 +269,11 @@ func (g *Gate) record(ctx context.Context, c toPush, out outcome, tell bool) err
 		if err != nil {
 			return err
 		}
+		if c.ApprovalID != nil { // before the change, as a decision does it
+			if _, err := approval.Lock(ctx, tx, strconv.FormatInt(*c.ApprovalID, 10)); err != nil {
+				return err
+			}
+		}
 		var pushedAt, retry, noticeAfter *time.Time
 		switch out.state {
 		case contract.ChangePushed:
@@ -371,13 +380,18 @@ func (g *Gate) forwardDue(ctx context.Context, work *sync.WaitGroup, slots chan 
 		return err
 	}
 	for _, id := range ids {
+		if !g.claim(id) {
+			continue // in flight
+		}
 		select {
 		case slots <- struct{}{}:
 		default:
+			g.release(id)
 			return nil // all busy; whoever ends wakes the loop
 		}
 		work.Go(func() {
-			_, _, err := g.forward(ctx, id, true)
+			_, _, err := g.forwardClaimed(ctx, id, true)
+			g.release(id)
 			<-slots
 			if err == nil {
 				g.wake() // for the message, and for changes that had no slot

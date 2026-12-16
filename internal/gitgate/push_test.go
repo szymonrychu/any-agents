@@ -417,3 +417,36 @@ func TestRules_AnExceptionThatTheForgeRefuses(t *testing.T) {
 		t.Fatalf("%d approvals for an exception", n)
 	}
 }
+
+// A waiting change belongs to the session that pushed it.
+func TestPush_AnotherSessionDoesNotReplaceAWaitingChange(t *testing.T) {
+	e := newEnv(t, nil)
+	allow := v1alpha1.GateAllow
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"*"}, RequesterAgents: []string{"kagent/trusted"}, Action: &allow}}
+	})
+	before := e.forge.refs(app)
+	w, id, sha := heldOne(e)
+	for name, agent := range map[string]*work{
+		"same agent": e.clone("implementor", "s2"), "other agent": e.clone("reviewer", "s3"), "an agent that needs no approval": e.clone("trusted", "s4"),
+		"same name elsewhere": e.clone("implementor", "s5", "http.extraHeader", "X-Test-Namespace: other"),
+	} {
+		agent.ok("fetch", "-q", w.dir, "HEAD")
+		for _, what := range []string{"the same commit", "a newer one"} {
+			if what == "a newer one" {
+				agent.ok("reset", "-q", "--hard", "FETCH_HEAD")
+				agent.commit("mine", map[string]string{"mine": name})
+			} else {
+				agent.ok("reset", "-q", "--hard", sha)
+			}
+			out, err := agent.git("push", "origin", "HEAD:"+branch)
+			if err == nil || !strings.Contains(out, "waiting for approval") || strings.Contains(out, "change "+id) != (name == "same agent") {
+				t.Errorf("%s, %s: %v\n%s", name, what, err, out)
+			}
+		}
+	}
+	if c := e.change(id); c.State != contract.ChangePending || c.HeadSHA != sha || e.count("SELECT count(*) FROM changes") != 1 {
+		t.Errorf("the waiting change: %+v", c)
+	}
+	e.untouched(before, sha)
+}

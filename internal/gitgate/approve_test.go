@@ -1,11 +1,13 @@
 package gitgate_test
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -436,5 +438,88 @@ func TestTokens_AreNowhere(t *testing.T) {
 				t.Errorf("%s holds %q", where, token)
 			}
 		}
+	}
+}
+
+// A comment that is being stored while the change is rejected still reaches the agent.
+func TestReject_WaitsForACommentThatIsBeingStored(t *testing.T) {
+	e := newEnv(t, nil)
+	_, id, sha := heldOne(e)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	// What ChangeCommentAdd does, stopped before its commit.
+	for _, sql := range []string{"SELECT id FROM changes WHERE id = " + id + " FOR UPDATE", `INSERT INTO change_comments (change_id, path, side, line, body, head_sha, author, created_at)
+		VALUES (` + id + `, 'one', 'new', 1, 'just in time', '` + sha + `', '{"subject": "u2"}', now())`} {
+		if _, err := tx.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.decide(id, contract.DecisionReject, "", "no") }()
+	deadline := time.Now().Add(time.Minute)
+	for e.count("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the decision does not wait for the comment")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	defer e.run()()
+	if m := e.waitSent(1)[0]; !strings.Contains(m.text, "one:1: just in time") {
+		t.Errorf("the message lacks the comment:\n%s", m.text)
+	}
+}
+
+// A change is too old when it is, not when the clean-up finds it.
+func TestExpire_BeforeTheCleanUp(t *testing.T) {
+	e := newEnv(t, nil)
+	before := e.forge.refs(app)
+	_, id, sha := heldOne(e)
+	e.clock.Advance(30*24*time.Hour + time.Minute)
+	for _, d := range []contract.Decision{contract.DecisionApprove, contract.DecisionReject} {
+		if err := e.decide(id, d, sha, ""); code(err) != ops.CodeConflict || !strings.Contains(err.Error(), "expired") {
+			t.Errorf("%s of an old change: %v", d, err)
+		}
+	}
+	e.untouched(before, sha)
+}
+
+// A push that takes long is in flight and not an error, however often the loop looks.
+func TestRun_LeavesAPushThatIsInFlightAlone(t *testing.T) {
+	e := newEnv(t, nil)
+	w, slow, _ := heldOne(e)
+	fast := w.held("HEAD:refs/heads/kagent/fast")[0]
+	started, release := make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
+	e.gate.SetCrash(func(point string) error {
+		if point == "before push" && first.CompareAndSwap(false, true) {
+			close(started)
+			<-release
+		}
+		return nil
+	})
+	defer e.run()()
+	end := sync.OnceFunc(func() { close(release) })
+	defer end()
+	e.approve(slow)
+	<-started
+	e.approve(fast)
+	e.wait(fast, contract.ChangePushed) // so the loop went around, and goes on
+	for range 20 {
+		e.gate.Decided(contract.Approval{})
+		time.Sleep(10 * time.Millisecond)
+	}
+	end()
+	e.wait(slow, contract.ChangePushed)
+	if strings.Contains(e.logs.String(), "level=ERROR") {
+		t.Error("an error is logged for a push that is in flight")
 	}
 }
