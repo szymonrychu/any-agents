@@ -115,8 +115,6 @@ var errNoCluster = errors.New("no access to Kubernetes")
 func (noHooks) Lookup(string) (webhook.Hook, error) { return webhook.Hook{}, errNoCluster }
 
 func (noHooks) Store(context.Context, webhook.Delivery) error { return errNoCluster }
-	return errors.New("no access to Kubernetes")
-}
 
 func (a *App) WebhookAddr() net.Addr { return a.webhooks.Addr() }
 
