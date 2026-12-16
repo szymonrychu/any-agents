@@ -19,7 +19,7 @@ log:
   format: json
 
 # Postgres: the Secret key that holds the URL (ANY_AGENTS_DATABASE_URL), or the path of a file
-# that holds it (ANY_AGENTS_DATABASE_FILE, mounted through server.extraVolumes). Set one.
+# that holds it (ANY_AGENTS_DATABASE_FILE, mounted through extraVolumes of server and gate). Set one.
 database:
   existingSecret:
     name: ""
@@ -28,7 +28,7 @@ database:
 
 kagent:
   url: ""
-  # Path of a CA bundle inside the pod (mount it through server.extraVolumes).
+  # Path of a CA bundle inside the pod (mount it through extraVolumes of server and gate).
   ca: ""
 
 # Who owns the service in kagent (ANY_AGENTS_OWNER_*).
@@ -151,6 +151,11 @@ gate:
     git: 8082
     # Where the server calls the gate (diffs); only the server pods may connect.
     internal: 8084
+    # /metrics, /healthz and /readyz.
+    metrics: 9090
+  # Path of the CA bundle of the forges inside the pod, when they are not signed by a public one
+  # (mount it through extraVolumes).
+  forgeCA: ""
   persistence:
     size: 10Gi
     storageClass: ""
@@ -159,8 +164,8 @@ gate:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 1Gi}
   probes:
-    liveness: {initialDelaySeconds: 10, periodSeconds: 10}
-    readiness: {initialDelaySeconds: 5, periodSeconds: 5}
+    liveness: {path: /healthz, initialDelaySeconds: 10, periodSeconds: 10}
+    readiness: {path: /readyz, initialDelaySeconds: 5, periodSeconds: 5}
   extraEnv: []
   extraVolumes: []
   extraVolumeMounts: []
@@ -182,7 +187,8 @@ securityContext:
   capabilities:
     drop: [ALL]
 
-# The key that signs the calls from the server to the gate: one Secret key, given to both.
+# The key that signs the calls from the server to the gate: one Secret key with 32 random characters or more,
+# given to both. The gate does not start without it.
 gateKey:
   existingSecret:
     name: ""
@@ -237,4 +243,4 @@ networkPolicy:
       ports: [{port: 8082}]
     forges:
       to: []
-      ports: [{port: 443}, {port: 22}]
+      ports: [{port: 443}]
