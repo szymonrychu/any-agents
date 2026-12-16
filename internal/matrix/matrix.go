@@ -190,11 +190,12 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 	if err != nil {
 		return err
 	}
-	return c.do(ctx, method, path, query, proof, in, out)
+	return c.do(ctx, method, path, query, proof, in, out, false)
 }
 
-// do sends one request with the given headers and the ServiceAccount token.
-func (c *Client) do(ctx context.Context, method, path string, query url.Values, header http.Header, in, out any) error {
+// do sends one request with the given headers and the ServiceAccount token. Only an alert
+// gets the 429 as RateLimitedError.
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, header http.Header, in, out any, alert bool) error {
 	sa, err := c.token(ctx)
 	if err != nil || sa == "" {
 		c.log.ErrorContext(ctx, "no ServiceAccount token for the Matrix connector")
@@ -233,7 +234,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if err != nil || len(raw) > maxResponse {
 		return ops.Unavailable("the Matrix connector gave an answer that could not be read")
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
+	if alert && resp.StatusCode == http.StatusTooManyRequests {
 		return &RateLimitedError{After: retryAfter(resp.Header.Get("Retry-After"))}
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -282,6 +283,8 @@ func (c *Client) refusal(ctx context.Context, status int, raw []byte) error {
 		return ops.Invalid("the named agent does not exist")
 	case "bad_pick":
 		return ops.Invalid("the pick does not name a candidate")
+	case "rate_limited":
+		return ops.LimitReached("the Matrix connector is busy, try again later")
 	case "owner_room_unset":
 		return ErrOwnerRoomUnset
 	case "owner_room_unusable":
@@ -477,7 +480,7 @@ func (c *Client) SendAlert(ctx context.Context, key, text, link string) (string,
 		Text string `json:"text"`
 		Link string `json:"link"`
 	}{text, link}
-	if err := c.do(ctx, http.MethodPost, "/alerts", nil, h, body, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/alerts", nil, h, body, &out, true); err != nil {
 		return "", err
 	}
 	return out.State, nil

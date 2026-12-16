@@ -315,7 +315,7 @@ func TestOwnerRoomRefusedIsNotRetriedUntilSettingsChange(t *testing.T) {
 			r.advance(61 * time.Second)
 			r.step(s)
 			r.con.set("ok")
-			r.advance(24 * time.Hour)
+			r.advance(50 * time.Minute)
 			r.step(s)
 			if r.con.callCount() != 1 {
 				t.Fatalf("retried: %d calls", r.con.callCount())
@@ -368,5 +368,79 @@ func TestTextNeverHoldsItemContent(t *testing.T) {
 		if !fixedText.MatchString(text) || link != publicURL+"/attention" {
 			t.Fatalf("%s: text %q link %q", k, text, link)
 		}
+	}
+}
+
+func TestRefusedIsTriedOnceAnHour(t *testing.T) {
+	r := newRig(t)
+	s := r.service(r.cl)
+	r.con.set("unset")
+	r.src.add(r.item("1", contract.AlertApproval))
+	r.advance(61 * time.Second)
+	r.step(s)
+	r.con.set("ok")
+	r.advance(61 * time.Minute)
+	r.step(s)
+	if len(r.con.messages()) != 1 {
+		t.Fatal("not sent after the hour")
+	}
+	if _, blocked := s.Blocked(t.Context()); blocked {
+		t.Fatal("still blocked")
+	}
+}
+
+func TestRetryPauseDoubles(t *testing.T) {
+	r := newRig(t)
+	s := r.service(r.cl)
+	r.con.set("away")
+	r.src.add(r.item("1", contract.AlertApproval))
+	r.advance(61 * time.Second)
+	r.step(s)
+	for _, wait := range []time.Duration{30, 60, 120} {
+		before := r.con.callCount()
+		r.advance(wait*time.Second - time.Second)
+		r.step(s)
+		if r.con.callCount() != before {
+			t.Fatalf("retried %v too early", wait)
+		}
+		r.advance(time.Second)
+		r.step(s)
+		if r.con.callCount() != before+1 {
+			t.Fatalf("not retried after %v", wait)
+		}
+	}
+}
+
+func TestWaitingMessageIsCheckedAgainBeforeItIsSent(t *testing.T) {
+	r := newRig(t)
+	s := r.service(r.cl)
+	r.con.set("away")
+	r.src.add(r.item("1", contract.AlertApproval), r.item("2", contract.AlertApproval), r.item("3", contract.AlertQuestion))
+	r.advance(61 * time.Second)
+	r.step(s)
+	r.src.edit(func(items []alerts.Item) { items[0].Done = true })
+	r.con.set("ok")
+	r.advance(time.Minute)
+	r.step(s)
+	got := r.con.messages()
+	if len(got) != 1 || got[0] != "2 things need you.\n"+publicURL+"/attention" {
+		t.Fatalf("messages = %q", got)
+	}
+
+	r2 := newRig(t)
+	s2 := r2.service(r2.cl)
+	r2.con.set("away")
+	r2.src.add(r2.item("1", contract.AlertApproval), r2.item("2", contract.AlertApproval))
+	r2.advance(61 * time.Second)
+	r2.step(s2)
+	r2.src.edit(func(items []alerts.Item) { items[0].Done = true; items[1].Seen = true })
+	r2.con.set("ok")
+	r2.advance(time.Minute)
+	callsBefore := r2.con.callCount()
+	r2.step(s2)
+	r2.advance(time.Hour)
+	r2.step(s2)
+	if r2.con.callCount() != callsBefore || len(r2.con.messages()) != 0 {
+		t.Fatal("a message with nothing left was sent")
 	}
 }

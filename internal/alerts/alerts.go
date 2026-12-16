@@ -12,8 +12,10 @@
 // waits Pause. Items that are done or seen by a person by then are not sent. A message goes into
 // the outbox with its idempotency key before it is sent and stays there until the connector says
 // Sent, so a restart, a kill between send and record, or an absent connector sends it once. A 429
-// waits for Retry-After; owner_room_unset and owner_room_unusable stop the loop (Blocked says why,
-// for the attention list) until AlertSettingsPut. The text is a fixed sentence or a number, never
+// waits for Retry-After; other failures wait 30 s, doubling to 15 minutes. owner_room_unset and
+// owner_room_unusable stop new messages (Blocked says why, for the attention list); the message is
+// tried again every hour and after AlertSettingsPut. A waiting message is checked against the
+// Source before each send: items decided or seen are left out, and with none left it is dropped. The text is a fixed sentence or a number, never
 // content of an item.
 package alerts
 
@@ -78,7 +80,15 @@ type Service struct {
 
 var _ contract.Alerts = (*Service)(nil)
 
-const retryDelay = 30 * time.Second
+const (
+	retryDelay   = 30 * time.Second
+	retryCeiling = 15 * time.Minute
+	refusedDelay = time.Hour
+)
+
+func backoff(failures int) time.Duration {
+	return min(retryDelay<<min(max(failures-1, 0), 6), retryCeiling)
+}
 
 var (
 	safePath = regexp.MustCompile(`^/[A-Za-z0-9/_.-]{0,200}$`)
@@ -155,42 +165,83 @@ type outboxRow struct {
 	Key      string
 	Text     string
 	Link     string
+	Items    []string
+	State    string
 	Attempts int
 }
 
 func (s *Service) flush(ctx context.Context, now time.Time) error {
-	rows, err := store.Many[outboxRow](ctx, s.o.Pool, "SELECT id, key, text, link, attempts FROM alert_outbox WHERE state = 'pending' AND next_try <= $1 ORDER BY id", now)
+	rows, err := store.Many[outboxRow](ctx, s.o.Pool, "SELECT id, key, text, link, items, state, attempts FROM alert_outbox WHERE state IN ('pending', 'refused') AND next_try <= $1 ORDER BY id", now)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	items, err := s.o.Source.Items(ctx)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
+		if r, err = s.recheck(ctx, r, items); err != nil {
+			return err
+		}
+		if r.ID == 0 {
+			continue
+		}
 		state, err := s.o.Sender.SendAlert(ctx, r.Key, r.Text, r.Link)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		fail := now.Add(backoff(r.Attempts + 1))
 		var limited *matrix.RateLimitedError
 		switch {
 		case err == nil && state == matrix.AlertSent:
 			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'sent', sent_at = $2, reason = '' WHERE id = $1", r.ID, now)
 		case err == nil && state == matrix.AlertFailed:
-			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET key = $2, attempts = attempts + 1, next_try = $3 WHERE id = $1", r.ID, newKey(), now.Add(retryDelay))
+			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET key = $2, attempts = attempts + 1, next_try = $3 WHERE id = $1", r.ID, newKey(), fail)
 		case err == nil:
-			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET next_try = $2 WHERE id = $1", r.ID, now.Add(retryDelay))
+			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET attempts = attempts + 1, next_try = $2 WHERE id = $1", r.ID, fail)
 		case errors.As(err, &limited):
 			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET attempts = attempts + 1, next_try = $2 WHERE id = $1", r.ID, now.Add(min(limited.After, time.Hour)))
 		case errors.Is(err, matrix.ErrOwnerRoomUnset):
-			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'refused', reason = 'owner_room_unset' WHERE id = $1", r.ID)
+			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'refused', reason = 'owner_room_unset', next_try = $2 WHERE id = $1", r.ID, now.Add(refusedDelay))
 		case errors.Is(err, matrix.ErrOwnerRoomUnusable):
-			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'refused', reason = 'owner_room_unusable' WHERE id = $1", r.ID)
+			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'refused', reason = 'owner_room_unusable', next_try = $2 WHERE id = $1", r.ID, now.Add(refusedDelay))
 		default:
 			s.o.Log.WarnContext(ctx, "an alert was not sent, it is tried again", "attempts", r.Attempts+1)
-			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET attempts = attempts + 1, next_try = $2 WHERE id = $1", r.ID, now.Add(retryDelay))
+			_, err = s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET attempts = attempts + 1, next_try = $2 WHERE id = $1", r.ID, fail)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recheck looks at the items of a waiting message again: with none left it is dropped (ID 0
+// comes back); with fewer the text is made again, under a new key because the old one may have
+// been used for the old text.
+func (s *Service) recheck(ctx context.Context, r outboxRow, items []Item) (outboxRow, error) {
+	mine := map[string]bool{}
+	for _, k := range r.Items {
+		mine[k] = true
+	}
+	var open []Item
+	for _, it := range items {
+		if mine[itemKey(it)] && !it.Done && !it.Seen && sentences[it.Kind] != "" {
+			open = append(open, it)
+		}
+	}
+	if len(open) == 0 {
+		_, err := s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET state = 'dropped', reason = '' WHERE id = $1", r.ID)
+		return outboxRow{}, err
+	}
+	text, path := s.message(open)
+	link := s.o.PublicURL + path
+	if text == r.Text && link == r.Link {
+		return r, nil
+	}
+	r.Text, r.Link, r.Key = text, link, newKey()
+	_, err := s.o.Pool.Exec(ctx, "UPDATE alert_outbox SET key = $2, text = $3, link = $4 WHERE id = $1", r.ID, r.Key, r.Text, r.Link)
+	return r, err
 }
 
 func (s *Service) compose(ctx context.Context, now time.Time, set contract.AlertSettings) error {
@@ -207,7 +258,7 @@ func (s *Service) compose(ctx context.Context, now time.Time, set contract.Alert
 		}
 		var open int
 		var last *time.Time
-		if err := tx.QueryRow(ctx, "SELECT count(*) FILTER (WHERE state <> 'sent'), max(sent_at) FROM alert_outbox").Scan(&open, &last); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FILTER (WHERE state IN ('pending', 'refused')), max(sent_at) FROM alert_outbox").Scan(&open, &last); err != nil {
 			return err
 		}
 		if open > 0 || (last != nil && now.Before(last.Add(time.Duration(set.PauseSeconds)*time.Second))) {

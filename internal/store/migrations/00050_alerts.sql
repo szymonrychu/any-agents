@@ -13,14 +13,14 @@ CREATE TABLE alert_outbox (
     text       text NOT NULL,
     link       text NOT NULL,
     items      text[] NOT NULL,
-    state      text NOT NULL CHECK (state IN ('pending', 'sent', 'refused')),
+    state      text NOT NULL CHECK (state IN ('pending', 'sent', 'refused', 'dropped')),
     next_try   timestamptz NOT NULL,
     attempts   int NOT NULL DEFAULT 0,
     reason     text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL,
     sent_at    timestamptz NULL
 );
-CREATE INDEX alert_outbox_open ON alert_outbox (state) WHERE state <> 'sent';
+CREATE INDEX alert_outbox_open ON alert_outbox (state) WHERE state IN ('pending', 'refused');
 COMMENT ON TABLE alert_outbox IS 'writer: alerts loop. One message to the owner with its idempotency key, kept until the connector says Sent; items are the keys of what it announced, so none is announced twice.';
 
 -- +goose Down
