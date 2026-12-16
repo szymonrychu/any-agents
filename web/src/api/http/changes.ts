@@ -31,16 +31,20 @@ import { toActor } from './map'
 export interface ChangesApi {
   /** the change of a session that waits for a decision, else its newest one */
   getChangeSet(sessionId: string): Promise<ChangeSet>
-  getFilePatch(sessionId: string, path: string, headSha: string): Promise<FilePatch>
-  getFileText(sessionId: string, path: string, side: 'old' | 'new', headSha: string): Promise<FileText>
-  getReview(sessionId: string): Promise<Review>
-  setFileViewed(sessionId: string, path: string, headSha: string, viewed: boolean): Promise<Review>
-  addReviewComment(sessionId: string, comment: NewReviewComment): Promise<ReviewComment>
-  removeReviewComment(sessionId: string, commentId: string): Promise<Review>
-  /** refused with the current change when the head moved; sends the head that was shown and nothing else */
-  approveChangeSet(sessionId: string, input: ApproveInput): Promise<ChangeSet>
-  /** rejects with the note; the open review comments go with it. Refused as approve when the head moved */
-  sendBackChangeSet(sessionId: string, input: SendBackInput): Promise<ChangeSet>
+  /** one change by id; it never moves: a new push is a new change and the old one is superseded */
+  getChange(changeId: string): Promise<ChangeSet>
+  /** the pending change of the same repository and branch as this one, or null */
+  getPendingChange(of: ChangeSet): Promise<ChangeSet | null>
+  getFilePatch(changeId: string, path: string): Promise<FilePatch>
+  getFileText(changeId: string, path: string, side: 'old' | 'new'): Promise<FileText>
+  getReview(changeId: string): Promise<Review>
+  setFileViewed(changeId: string, path: string, headSha: string, viewed: boolean): Promise<Review>
+  addReviewComment(changeId: string, comment: NewReviewComment): Promise<ReviewComment>
+  removeReviewComment(changeId: string, commentId: string): Promise<Review>
+  /** refused with the current change when it was superseded; sends the head that was shown and nothing else */
+  approveChangeSet(changeId: string, input: ApproveInput): Promise<ChangeSet>
+  /** rejects with the note; the open review comments go with it. Refused as approve when it was superseded */
+  sendBackChangeSet(changeId: string, input: SendBackInput): Promise<ChangeSet>
 }
 
 export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeSet {
@@ -97,19 +101,10 @@ export function toReview(sessionId: string, c: Change): Review {
   return { sessionId, changeSetId: c.id, comments: c.comments.map(toComment), viewed: c.viewed_paths.map((path) => ({ path, headSha: c.head_sha })) }
 }
 
-const changeIds = new Map<string, string>()
-
-async function changeIdOf(sessionId: string): Promise<string> {
-  const known = changeIds.get(sessionId)
-  if (known) return known
-  return (await load(sessionId)).id
-}
-
 async function load(sessionId: string): Promise<Change> {
   const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: sessionId, cursor, limit: 200 } }).then((r) => r.data))
   const pick = list.find((c) => c.state === 'pending') ?? [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   if (!pick) throw new ApiError({ code: 'not_found', message: 'This session has no changes.', status: 404 })
-  changeIds.set(sessionId, pick.id)
   return pick as Change
 }
 
@@ -137,94 +132,85 @@ function withCurrent(e: unknown): never {
   throw e
 }
 
-async function decide(sessionId: string, body: { decision: 'approve' | 'reject'; expected_head?: string; comment?: string; acknowledge_hidden?: boolean }): Promise<ChangeSet> {
-  const id = await changeIdOf(sessionId)
-  const before = await get(id)
+async function withDecider(c: Change): Promise<ChangeSet> {
+  if (c.state === 'pending') return toChange(c)
+  const { data: a } = await approvalGet({ ...ok, path: { id: c.approval_id } })
+  return toChange(c, a.decided_by ? toActor(a.decided_by, a.decided_at ?? c.created_at) : undefined)
+}
+
+async function decide(changeId: string, body: { decision: 'approve' | 'reject'; expected_head?: string; comment?: string; acknowledge_hidden?: boolean }): Promise<ChangeSet> {
+  const before = await get(changeId)
   try {
     await approvalDecide({ ...ok, path: { id: before.approval_id }, body })
   } catch (e) {
     withCurrent(e)
   }
-  const after = await get(id)
-  const { data: a } = await approvalGet({ ...ok, path: { id: after.approval_id } })
-  return toChange(after, a.decided_by ? toActor(a.decided_by, a.decided_at ?? after.created_at) : undefined)
-}
-
-/**
- * Every file read goes through here. The server answers for the live head, so the head is read again after the
- * read: when it moved, the answer is thrown away and the caller gets the current change with a conflict.
- * When the server takes the head with the read, the parameter goes in at this one place.
- */
-async function readAtHead<T>(sessionId: string, headSha: string, read: (changeId: string) => Promise<T>): Promise<T> {
-  const id = await changeIdOf(sessionId)
-  const data = await read(id)
-  const now = await get(id)
-  if (now.head_sha !== headSha) {
-    throw new ApiError({ code: 'conflict', message: 'The agent added commits while this file was loading.', status: 409, current: toChange(now) })
-  }
-  return data
+  return withDecider(await get(changeId))
 }
 
 export const changesApi: ChangesApi = {
   async getChangeSet(sessionId) {
-    const c = await load(sessionId).then((x) => get(x.id))
-    if (c.state === 'pending') return toChange(c)
-    const { data: a } = await approvalGet({ ...ok, path: { id: c.approval_id } })
-    return toChange(c, a.decided_by ? toActor(a.decided_by, a.decided_at ?? c.created_at) : undefined)
+    return withDecider(await get((await load(sessionId)).id))
   },
 
-  async getFilePatch(sessionId, path, headSha) {
-    return readAtHead(sessionId, headSha, async (id) => {
-      const { data } = await changeFileGet({ ...ok, path: { id }, query: { path } })
-      const f = data.file
-      const diff = f.binary || f.too_large ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
-      return { path, oldPath: f.old_path ?? null, headSha, diff }
-    })
+  async getChange(changeId) {
+    return withDecider(await get(changeId))
   },
 
-  async getFileText(sessionId, path, side, headSha) {
-    return readAtHead(sessionId, headSha, async (id) => {
-      const { data } = await changeBlobGet({ ...ok, path: { id }, query: { path, side } })
-      return { path, side, headSha, text: data.text, truncated: data.truncated, binary: data.binary }
-    })
+  async getPendingChange(of) {
+    const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: of.sessionId, state: 'pending', cursor, limit: 200 } }).then((r) => r.data))
+    const hit = list.find((c) => c.repository === of.repository && c.ref.replace(/^refs\/heads\//, '') === of.branch && c.id !== of.id)
+    return hit ? toChange(hit as Change) : null
   },
 
-  async getReview(sessionId) {
-    return toReview(sessionId, await get(await changeIdOf(sessionId)))
+  async getFilePatch(changeId, path) {
+    const { data } = await changeFileGet({ ...ok, path: { id: changeId }, query: { path } })
+    const f = data.file
+    const diff = f.binary || f.too_large ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
+    return { path, oldPath: f.old_path ?? null, changeId, diff }
   },
 
-  async setFileViewed(sessionId, path, headSha, viewed) {
-    const id = await changeIdOf(sessionId)
+  async getFileText(changeId, path, side) {
+    const { data } = await changeBlobGet({ ...ok, path: { id: changeId }, query: { path, side } })
+    return { path, side, changeId, text: data.text, truncated: data.truncated, binary: data.binary }
+  },
+
+  async getReview(changeId) {
+    const c = await get(changeId)
+    return toReview(c.session_id, c)
+  },
+
+  async setFileViewed(changeId, path, headSha, viewed) {
     try {
-      await changeViewedSet({ ...ok, path: { id }, body: { path, head_sha: headSha, viewed } })
+      await changeViewedSet({ ...ok, path: { id: changeId }, body: { path, head_sha: headSha, viewed } })
     } catch (e) {
       withCurrent(e)
     }
-    return toReview(sessionId, await get(id))
+    const c = await get(changeId)
+    return toReview(c.session_id, c)
   },
 
-  async addReviewComment(sessionId, c) {
-    const id = await changeIdOf(sessionId)
+  async addReviewComment(changeId, c) {
     try {
-      const { data } = await changeCommentAdd({ ...ok, path: { id }, body: { path: c.path, side: c.side, line: c.line, body: c.body, head_sha: c.headSha } })
+      const { data } = await changeCommentAdd({ ...ok, path: { id: changeId }, body: { path: c.path, side: c.side, line: c.line, body: c.body, head_sha: c.headSha } })
       return toComment(data)
     } catch (e) {
       withCurrent(e)
     }
   },
 
-  async removeReviewComment(sessionId, commentId) {
-    const id = await changeIdOf(sessionId)
-    await changeCommentDelete({ ...ok, path: { id, comment_id: commentId } })
-    return toReview(sessionId, await get(id))
+  async removeReviewComment(changeId, commentId) {
+    await changeCommentDelete({ ...ok, path: { id: changeId, comment_id: commentId } })
+    const c = await get(changeId)
+    return toReview(c.session_id, c)
   },
 
-  approveChangeSet(sessionId, input) {
-    return decide(sessionId, { decision: 'approve', expected_head: input.headSha, ...(input.acknowledgeHidden ? { acknowledge_hidden: true } : {}) })
+  approveChangeSet(changeId, input) {
+    return decide(changeId, { decision: 'approve', expected_head: input.headSha, ...(input.acknowledgeHidden ? { acknowledge_hidden: true } : {}) })
   },
 
-  sendBackChangeSet(sessionId, input) {
-    return decide(sessionId, { decision: 'reject', expected_head: input.headSha, comment: input.note })
+  sendBackChangeSet(changeId, input) {
+    return decide(changeId, { decision: 'reject', expected_head: input.headSha, comment: input.note })
   },
 }
 

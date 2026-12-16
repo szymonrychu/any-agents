@@ -44,6 +44,8 @@ export interface Target {
   changeId: string | null
   /** it is decided or finished already: the place says so */
   settled: boolean
+  /** a newer push replaced this approval: the address says so and offers the newer one */
+  superseded: boolean
 }
 
 export interface SessionsApi {
@@ -317,14 +319,14 @@ export const sessionsApi: SessionsApi = {
 
   async getApprovalTarget(id) {
     const { data } = await approvalGet({ ...ok, path: { id } })
-    return { sessionId: data.session_id, changeId: data.kind === 'push' ? (data.change_id ?? null) : null, settled: data.state !== 'pending' }
+    return { sessionId: data.session_id, changeId: data.kind === 'push' ? (data.change_id ?? null) : null, settled: data.state !== 'pending', superseded: data.state === 'superseded' }
   },
 
   async getRunTarget(id) {
     const { data } = await runGet({ ...ok, path: { id } })
     const r = data.run
     const settled = ['succeeded', 'failed', 'cancelled'].includes(r.state)
-    return { sessionId: r.session_id ?? RUN_PREFIX + r.id, changeId: null, settled }
+    return { sessionId: r.session_id ?? RUN_PREFIX + r.id, changeId: null, settled, superseded: false }
   },
 }
 

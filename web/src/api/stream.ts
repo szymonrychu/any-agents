@@ -3,6 +3,7 @@ import type { StreamHandlers, StreamTransport } from './client'
 import { keys } from './keys'
 import type {
   AttentionItem,
+  ChangeSet,
   ConnectionState,
   Dashboard,
   Review,
@@ -122,10 +123,12 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, health: ev.parts } : d))
       return
     case 'changeset.update':
-      qc.setQueryData(keys.changeSet(ev.changeSet.sessionId), ev.changeSet)
+      qc.setQueryData(keys.change(ev.changeSet.id), ev.changeSet)
+      // the session shows the pending change; an old one that was superseded does not take its place
+      qc.setQueryData<ChangeSet>(keys.changeSet(ev.changeSet.sessionId), (cur) => (!cur || cur.id === ev.changeSet.id || ev.changeSet.state === 'pending' ? ev.changeSet : cur))
       return
     case 'review.update':
-      qc.setQueryData<Review>(keys.review(ev.review.sessionId), ev.review)
+      qc.setQueryData<Review>(keys.review(ev.review.changeSetId), ev.review)
       return
     case 'config.changed':
       void qc.invalidateQueries({ queryKey: keys.configObjects(ev.kind) })

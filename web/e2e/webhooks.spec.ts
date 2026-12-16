@@ -35,7 +35,7 @@ test.describe("webhooks", () => {
   test("a webhook kept in git is read only and points at its file", async ({ page }) => {
     await page.goto(frozen("/webhooks/gitlab"));
     const box = page.getByTestId("managed-box");
-    await expect(box).toContainText("read only");
+    await expect(box).toContainText("Read only");
     await expect(box.getByRole("link", { name: "Open the file" })).toHaveJSProperty("href", "https://git.example.com/example-org/deploy/blob/main/agents/webhooks/gitlab.yaml");
     await expect(page.getByRole("tab", { name: "YAML" })).toHaveCount(0);
   });

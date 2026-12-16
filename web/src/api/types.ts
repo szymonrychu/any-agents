@@ -402,7 +402,7 @@ export interface ChangeSet {
 export interface FilePatch {
   path: string
   oldPath: string | null
-  headSha: string
+  changeId: string
   /** unified diff text; null for binary or too large files */
   diff: string | null
 }
@@ -410,7 +410,7 @@ export interface FilePatch {
 export interface FileText {
   path: string
   side: 'old' | 'new'
-  headSha: string
+  changeId: string
   text: string
   /** the server cut the text */
   truncated: boolean

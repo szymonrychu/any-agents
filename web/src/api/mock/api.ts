@@ -36,7 +36,7 @@ import { descendants } from '../tree'
 import type { Core} from './core';
 import { SYSTEM_ACTOR, type Area } from './core'
 import { computeUsedBy, KIND_META, nextResourceVersion } from './fixtures/config'
-import { diffFor } from './fixtures/changes'
+import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
@@ -208,12 +208,12 @@ export class MockApi implements ConsoleApi {
   getApprovalTarget(id: string): Promise<Target> {
     return this.call('sessions', () => {
       const a = this.w.attention.find((x) => 'approvalId' in x && x.approvalId === id)
-      if (a && a.sessionId) return { sessionId: a.sessionId, changeId: a.kind === 'approve_push' ? a.changeSetId : null, settled: false }
+      if (a && a.sessionId) return { sessionId: a.sessionId, changeId: a.kind === 'approve_push' ? a.changeSetId : null, settled: false, superseded: false }
       for (const [sessionId, items] of this.w.transcripts) {
         const it = items.find((i) => (i.kind === 'question' || i.kind === 'approval_request') && i.approvalId === id)
-        if (it) return { sessionId, changeId: null, settled: true }
+        if (it) return { sessionId, changeId: null, settled: true, superseded: false }
       }
-      for (const cs of this.w.changeSets.values()) if (cs.approvalId === id) return { sessionId: cs.sessionId, changeId: cs.id, settled: cs.state !== 'pending' }
+      for (const cs of [...this.w.changeSets.values(), ...this.w.changes.values()]) if (cs.approvalId === id) return { sessionId: cs.sessionId, changeId: cs.id, settled: cs.state !== 'pending', superseded: cs.state === 'superseded' }
       throw new ApiError({ code: 'not_found', message: 'This approval does not exist.' })
     })
   }
@@ -221,7 +221,7 @@ export class MockApi implements ConsoleApi {
     return this.call('sessions', () => {
       const s = this.w.sessions.find((x) => x.id === id || `r-${x.id}` === id)
       if (!s) throw new ApiError({ code: 'not_found', message: 'This run does not exist.' })
-      return { sessionId: s.id, changeId: null, settled: ['done', 'failed', 'stopped'].includes(s.state) }
+      return { sessionId: s.id, changeId: null, settled: ['done', 'failed', 'stopped'].includes(s.state), superseded: false }
     })
   }
   markVisit(): Promise<void> {
@@ -309,90 +309,111 @@ export class MockApi implements ConsoleApi {
   }
 
   // ----- changes and review -----
-  private changeSet(sessionId: string): ChangeSet {
-    const cs = this.w.changeSets.get(sessionId)
-    if (!cs) throw new ApiError({ code: 'not_found', message: 'This session has no changes to review.' })
-    return cs
+  /** a change by id: the current one of its session, or one that a newer push superseded */
+  private change(changeId: string): ChangeSet {
+    for (const cs of this.w.changeSets.values()) if (cs.id === changeId) return cs
+    const old = this.w.changes.get(changeId)
+    if (!old) throw new ApiError({ code: 'not_found', message: 'This change does not exist.' })
+    return old
+  }
+  private filesOf(cs: ChangeSet): Map<string, FileVersions> | undefined {
+    return this.w.changeSets.get(cs.sessionId)?.id === cs.id ? this.w.fileVersions.get(cs.sessionId) : this.w.changeFiles.get(cs.id)
+  }
+  private store(cs: ChangeSet): void {
+    if (this.w.changeSets.get(cs.sessionId)?.id === cs.id) this.w.changeSets.set(cs.sessionId, cs)
+    else this.w.changes.set(cs.id, cs)
   }
   getChangeSet(sessionId: string): Promise<ChangeSet> {
-    return this.call('changes', () => clone(this.changeSet(sessionId)))
-  }
-  getFilePatch(sessionId: string, path: string): Promise<FilePatch> {
     return this.call('changes', () => {
-      const cs = this.changeSet(sessionId)
+      const cs = this.w.changeSets.get(sessionId)
+      if (!cs) throw new ApiError({ code: 'not_found', message: 'This session has no changes to review.' })
+      return clone(cs)
+    })
+  }
+  getChange(changeId: string): Promise<ChangeSet> {
+    return this.call('changes', () => clone(this.change(changeId)))
+  }
+  getPendingChange(of: ChangeSet): Promise<ChangeSet | null> {
+    return this.call('changes', () => {
+      const cur = this.w.changeSets.get(of.sessionId)
+      return cur && cur.id !== of.id && cur.state === 'pending' && cur.repository === of.repository && cur.branch === of.branch ? clone(cur) : null
+    })
+  }
+  getFilePatch(changeId: string, path: string): Promise<FilePatch> {
+    return this.call('changes', () => {
+      const cs = this.change(changeId)
       const f = cs.files.find((x) => x.path === path)
-      const v = this.w.fileVersions.get(sessionId)?.get(path)
+      const v = this.filesOf(cs)?.get(path)
       if (!f || !v) throw new ApiError({ code: 'not_found', message: 'This file is not in the change set.' })
-      return { path, oldPath: f.oldPath, headSha: cs.headSha, diff: f.binary || f.tooLarge ? null : diffFor(v) }
+      return { path, oldPath: f.oldPath, changeId, diff: f.binary || f.tooLarge ? null : diffFor(v) }
     })
   }
-  getFileText(sessionId: string, path: string, side: 'old' | 'new'): Promise<FileText> {
+  getFileText(changeId: string, path: string, side: 'old' | 'new'): Promise<FileText> {
     return this.call('changes', () => {
-      const cs = this.changeSet(sessionId)
-      const v = this.w.fileVersions.get(sessionId)?.get(path)
+      const v = this.filesOf(this.change(changeId))?.get(path)
       if (!v) throw new ApiError({ code: 'not_found', message: 'This file is not in the change set.' })
-      return { path, side, headSha: cs.headSha, text: side === 'old' ? v.oldText : v.newText, truncated: false, binary: false }
+      return { path, side, changeId, text: side === 'old' ? v.oldText : v.newText, truncated: false, binary: false }
     })
   }
-  private review(sessionId: string): Review {
-    const cs = this.changeSet(sessionId)
-    let r = this.w.reviews.get(sessionId)
+  private review(changeId: string): Review {
+    const cs = this.change(changeId)
+    let r = this.w.reviews.get(changeId)
     if (!r) {
-      r = { sessionId, changeSetId: cs.id, comments: [], viewed: [] }
-      this.w.reviews.set(sessionId, r)
+      r = { sessionId: cs.sessionId, changeSetId: cs.id, comments: [], viewed: [] }
+      this.w.reviews.set(changeId, r)
     }
     return r
   }
-  getReview(sessionId: string): Promise<Review> {
-    return this.call('changes', () => clone(this.review(sessionId)))
+  getReview(changeId: string): Promise<Review> {
+    return this.call('changes', () => clone(this.review(changeId)))
   }
-  setFileViewed(sessionId: string, path: string, headSha: string, viewed: boolean): Promise<Review> {
+  setFileViewed(changeId: string, path: string, headSha: string, viewed: boolean): Promise<Review> {
     return this.call('changes', () => {
-      const r = this.review(sessionId)
+      const r = this.review(changeId)
       const rest = r.viewed.filter((v) => !(v.path === path && v.headSha === headSha))
       const next = { ...r, viewed: viewed ? [...rest, { path, headSha }] : rest }
-      this.w.reviews.set(sessionId, next)
+      this.w.reviews.set(changeId, next)
       this.core.emit({ type: 'review.update', review: clone(next) }, this.core.person())
       return clone(next)
     })
   }
-  addReviewComment(sessionId: string, c: NewReviewComment): Promise<ReviewComment> {
+  addReviewComment(changeId: string, c: NewReviewComment): Promise<ReviewComment> {
     return this.call('changes', () => {
-      const cs = this.changeSet(sessionId)
-      if (c.headSha !== cs.headSha) throw conflict('The agent added commits. Show the new version before commenting.', clone(cs))
+      const cs = this.change(changeId)
+      if (cs.state === 'superseded') throw conflict('A newer version exists. Show it before commenting.', clone(cs))
       if (c.body.trim() === '') throw new ApiError({ code: 'validation', message: 'Write the comment first.' })
-      const r = this.review(sessionId)
+      const r = this.review(changeId)
       const comment: ReviewComment = { ...c, id: this.id('c'), author: 'You', createdAt: this.core.iso(), outdated: false }
       const next = { ...r, comments: [...r.comments, comment] }
-      this.w.reviews.set(sessionId, next)
+      this.w.reviews.set(changeId, next)
       this.core.emit({ type: 'review.update', review: clone(next) }, this.core.person())
       return clone(comment)
     })
   }
-  removeReviewComment(sessionId: string, commentId: string): Promise<Review> {
+  removeReviewComment(changeId: string, commentId: string): Promise<Review> {
     return this.call('changes', () => {
-      const r = this.review(sessionId)
+      const r = this.review(changeId)
       const next = { ...r, comments: r.comments.filter((c) => c.id !== commentId) }
-      this.w.reviews.set(sessionId, next)
+      this.w.reviews.set(changeId, next)
       this.core.emit({ type: 'review.update', review: clone(next) }, this.core.person())
       return clone(next)
     })
   }
-  private checkHead(sessionId: string, input: { headSha: string; version: number; acknowledgeHidden?: boolean }): ChangeSet {
-    const cs = this.changeSet(sessionId)
+  private checkHead(changeId: string, input: { headSha: string; version: number }): ChangeSet {
+    const cs = this.change(changeId)
+    if (cs.state === 'superseded') throw conflict('A newer version of this change exists. Review the new version.', clone(cs))
     if (cs.state !== 'pending') throw conflict('This change set was already decided.', clone(cs))
-    if (cs.headSha !== input.headSha || cs.version !== input.version) {
-      throw conflict('The agent added commits since you opened this. Review the new version.', clone(cs))
-    }
+    if (cs.headSha !== input.headSha || cs.version !== input.version) throw conflict('This is not the change you were shown.', clone(cs))
     return cs
   }
-  approveChangeSet(sessionId: string, input: ApproveInput): Promise<ChangeSet> {
+  approveChangeSet(changeId: string, input: ApproveInput): Promise<ChangeSet> {
     return this.call('changes', () => {
-      const cs = this.checkHead(sessionId, input)
+      const cs = this.checkHead(changeId, input)
       if (cs.hidden.count > 0 && !input.acknowledgeHidden) throw conflict('Parts of this change are hidden. Say you know.', clone(cs))
+      const sessionId = cs.sessionId
       const actor = this.core.person()
-      const done: ChangeSet = { ...cs, state: 'pushed', version: cs.version + 1, decidedBy: actor }
-      this.w.changeSets.set(sessionId, done)
+      const done: ChangeSet = { ...cs, state: 'pushed', decidedBy: actor }
+      this.store(done)
       this.core.emit({ type: 'changeset.update', changeSet: clone(done) }, actor)
       this.core.resolveAttention((a) => a.kind === 'approve_push' && a.sessionId === sessionId, actor)
       this.pushItem(sessionId, { id: this.id(`${sessionId}-p`), at: this.core.iso(), kind: 'agent_text', text: `Pushed ${cs.commits.length} commits to ${cs.repository}, branch ${cs.branch}.`, streaming: false })
@@ -400,18 +421,17 @@ export class MockApi implements ConsoleApi {
       return clone(done)
     })
   }
-  sendBackChangeSet(sessionId: string, input: SendBackInput): Promise<ChangeSet> {
+  sendBackChangeSet(changeId: string, input: SendBackInput): Promise<ChangeSet> {
     return this.call('changes', () => {
-      const cs = this.checkHead(sessionId, input)
+      const cs = this.checkHead(changeId, input)
+      const sessionId = cs.sessionId
       const actor = this.core.person()
-      const r = this.review(sessionId)
-      const next = r
-      this.core.emit({ type: 'review.update', review: clone(next) }, actor)
+      const r = this.review(changeId)
       const lines = r.comments.map((c) => `${c.path}:${c.line} (${c.side}): ${c.body}`)
       const text = [input.note.trim(), ...lines].filter(Boolean).join('\n') || 'Please look at this again.'
       this.pushItem(sessionId, { id: this.id(`${sessionId}-m`), at: this.core.iso(), kind: 'person_message', text, delivery: 'delivered', actor }, actor)
       const sent: ChangeSet = { ...cs, state: 'rejected', decidedBy: actor }
-      this.w.changeSets.set(sessionId, sent)
+      this.store(sent)
       this.core.emit({ type: 'changeset.update', changeSet: clone(sent) }, actor)
       this.core.resolveAttention((a) => a.kind === 'approve_push' && a.sessionId === sessionId, actor)
       this.core.touch(sessionId, actor, (s) => { s.state = 'working'; s.waitingFor = null; s.liveLine = 'Reading your comments' })

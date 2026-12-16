@@ -21,8 +21,6 @@ import {
   type ConfigObjectSummary,
   type ConnectionState,
   type Dashboard,
-  type FilePatch,
-  type FileText,
   type NewReviewComment,
   type Person,
   type Review,
@@ -203,29 +201,14 @@ export function useChangeSet(sessionId: string | undefined) {
   return useQuery<ChangeSet>({ queryKey: keys.changeSet(sessionId ?? ''), queryFn: () => api.getChangeSet(sessionId!), enabled: !!sessionId })
 }
 
-export function useFilePatch(sessionId: string | undefined, path: string | undefined, headSha: string | undefined, opts: { enabled?: boolean } = {}) {
+export function useChange(changeId: string | undefined) {
   const api = useApi()
-  return useQuery<FilePatch>({
-    queryKey: keys.filePatch(sessionId ?? '', headSha ?? '', path ?? ''),
-    queryFn: () => api.getFilePatch(sessionId!, path!, headSha!),
-    enabled: !!sessionId && !!path && !!headSha && (opts.enabled ?? true),
-    staleTime: Infinity,
-  })
+  return useQuery<ChangeSet>({ queryKey: keys.change(changeId ?? ''), queryFn: () => api.getChange(changeId!), enabled: !!changeId })
 }
 
-export function useFileText(sessionId: string | undefined, path: string | undefined, side: 'old' | 'new', headSha: string | undefined, opts: { enabled?: boolean } = {}) {
+export function useReview(changeId: string | undefined) {
   const api = useApi()
-  return useQuery<FileText>({
-    queryKey: keys.fileText(sessionId ?? '', headSha ?? '', side, path ?? ''),
-    queryFn: () => api.getFileText(sessionId!, path!, side, headSha!),
-    enabled: !!sessionId && !!path && !!headSha && (opts.enabled ?? false),
-    staleTime: Infinity,
-  })
-}
-
-export function useReview(sessionId: string | undefined) {
-  const api = useApi()
-  return useQuery<Review>({ queryKey: keys.review(sessionId ?? ''), queryFn: () => api.getReview(sessionId!), enabled: !!sessionId })
+  return useQuery<Review>({ queryKey: keys.review(changeId ?? ''), queryFn: () => api.getReview(changeId!), enabled: !!changeId })
 }
 
 export function useConfigKinds() {
@@ -311,7 +294,7 @@ function keepCurrentOnConflict<T>(qc: QueryClient, key: readonly unknown[], e: u
   if (isApiError(e) && e.code === 'conflict' && e.current && (!guard || guard(e.current))) qc.setQueryData(key, e.current)
 }
 
-const isChangeSet = (v: unknown): v is ChangeSet => typeof v === 'object' && v !== null && 'headSha' in v
+const isChangeSet = (v: unknown): v is ChangeSet => typeof v === 'object' && v !== null && 'headSha' in v && 'sessionId' in v
 const isConfigObject = (v: unknown): v is ConfigObject => typeof v === 'object' && v !== null && 'resourceVersion' in v
 
 function putSession(qc: QueryClient, s: Session) {
@@ -447,12 +430,17 @@ export function useDecideTool(sessionId: string) {
   })
 }
 
-export function useSetFileViewed(sessionId: string) {
+/** A refusal about a change carries the current one: it goes under its own id, so a superseded change says so and stays on screen. */
+function keepChange(qc: QueryClient, e: unknown) {
+  if (isApiError(e) && e.code === 'conflict' && isChangeSet(e.current)) qc.setQueryData(keys.change(e.current.id), e.current)
+}
+
+export function useSetFileViewed(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  const key = keys.review(sessionId)
+  const key = keys.review(changeId)
   return useMutation<Review, Error, { path: string; headSha: string; viewed: boolean }, { before?: Review }>({
-    mutationFn: (v) => api.setFileViewed(sessionId, v.path, v.headSha, v.viewed),
+    mutationFn: (v) => api.setFileViewed(changeId, v.path, v.headSha, v.viewed),
     onMutate: (v) => {
       const before = qc.getQueryData<Review>(key)
       qc.setQueryData<Review>(key, (r) => {
@@ -464,45 +452,50 @@ export function useSetFileViewed(sessionId: string) {
     },
     onError: (e, _v, ctx) => {
       if (ctx?.before) qc.setQueryData(key, ctx.before)
-      keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet)
+      keepChange(qc, e)
     },
     onSuccess: (r) => qc.setQueryData(key, r),
   })
 }
 
-export function useAddReviewComment(sessionId: string) {
+export function useAddReviewComment(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (c: NewReviewComment) => api.addReviewComment(sessionId, c),
-    onSuccess: (c) => qc.setQueryData<Review>(keys.review(sessionId), (r) => (r ? { ...r, comments: [...r.comments.filter((x) => x.id !== c.id), c] } : r)),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (c: NewReviewComment) => api.addReviewComment(changeId, c),
+    onSuccess: (c) => qc.setQueryData<Review>(keys.review(changeId), (r) => (r ? { ...r, comments: [...r.comments.filter((x) => x.id !== c.id), c] } : r)),
+    onError: (e) => keepChange(qc, e),
   })
 }
 
-export function useRemoveReviewComment(sessionId: string) {
+export function useRemoveReviewComment(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Review, Error, string>({ mutationFn: (id) => api.removeReviewComment(sessionId, id), onSuccess: (r) => qc.setQueryData(keys.review(sessionId), r) })
+  return useMutation<Review, Error, string>({ mutationFn: (id) => api.removeReviewComment(changeId, id), onSuccess: (r) => qc.setQueryData(keys.review(changeId), r) })
 }
 
-export function useApproveChangeSet(sessionId: string) {
+function decided(qc: QueryClient, cs: ChangeSet) {
+  qc.setQueryData(keys.change(cs.id), cs)
+  qc.setQueryData<ChangeSet>(keys.changeSet(cs.sessionId), (cur) => (!cur || cur.id === cs.id ? cs : cur))
+}
+
+export function useApproveChangeSet(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<ChangeSet, Error, ApproveInput>({
-    mutationFn: (v) => api.approveChangeSet(sessionId, v),
-    onSuccess: (cs) => qc.setQueryData(keys.changeSet(sessionId), cs),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (v) => api.approveChangeSet(changeId, v),
+    onSuccess: (cs) => decided(qc, cs),
+    onError: (e) => keepChange(qc, e),
   })
 }
 
-export function useSendBackChangeSet(sessionId: string) {
+export function useSendBackChangeSet(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<ChangeSet, Error, SendBackInput>({
-    mutationFn: (v) => api.sendBackChangeSet(sessionId, v),
-    onSuccess: (cs) => qc.setQueryData(keys.changeSet(sessionId), cs),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (v) => api.sendBackChangeSet(changeId, v),
+    onSuccess: (cs) => decided(qc, cs),
+    onError: (e) => keepChange(qc, e),
   })
 }
 

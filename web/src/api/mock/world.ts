@@ -35,8 +35,14 @@ export interface World {
   sessions: Session[]
   transcripts: Map<string, TranscriptItem[]>
   attention: AttentionItem[]
+  /** the current change of a session: the pending one, else the last */
   changeSets: Map<string, ChangeSet>
+  /** changes that are not current any more: a new push made a new change and superseded them */
+  changes: Map<string, ChangeSet>
   fileVersions: Map<string, Map<string, FileVersions>>
+  /** the files of changes that are not current, by change id */
+  changeFiles: Map<string, Map<string, FileVersions>>
+  /** by change id */
   reviews: Map<string, Review>
   health: HealthPart[]
   webhooks: Webhook[]
@@ -186,6 +192,8 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
 
   const transcripts = new Map<string, TranscriptItem[]>()
   const changeSets = new Map<string, ChangeSet>()
+  const changes = new Map<string, ChangeSet>()
+  const changeFiles = new Map<string, Map<string, FileVersions>>()
   const fileVersions = new Map<string, Map<string, FileVersions>>()
   const reviews = new Map<string, Review>()
   const attention: AttentionItem[] = []
@@ -198,7 +206,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
       if (calm) changeSet.state = 'pushed'
       changeSets.set(d.id, changeSet)
       fileVersions.set(d.id, built.versions)
-      reviews.set(d.id, { sessionId: d.id, changeSetId: changeSet.id, comments: [], viewed: [] })
+      reviews.set(changeSet.id, { sessionId: d.id, changeSetId: changeSet.id, comments: [], viewed: [] })
       if (!calm) attention.push({ id: 'at-registry', kind: 'approve_push', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 3 * min), expiresAt: null, changeSetId: changeSet.id, approvalId: changeSet.approvalId, headSha: changeSet.headSha, repository: changeSet.repository, branch: changeSet.branch, files: changeSet.files.length, additions: changeSet.additions, deletions: changeSet.deletions })
     } else if (d.id === 's-4k') {
       const b = new TranscriptBuilder(d.id, start)
@@ -256,7 +264,9 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
     transcripts,
     attention,
     changeSets,
+    changes,
     fileVersions,
+    changeFiles,
     reviews,
     health: buildHealth(nowMs, calm || empty),
     webhooks: tr.webhooks,

@@ -7,11 +7,13 @@ export const keys = {
   sessions: ['sessions'] as const,
   session: (id: string) => ['session', id] as const,
   transcript: (id: string) => ['transcript', id] as const,
+  /** the change of a session that waits for a decision, else its newest */
   changeSet: (sessionId: string) => ['changeset', sessionId] as const,
-  filePatch: (sessionId: string, headSha: string, path: string) => ['filepatch', sessionId, headSha, path] as const,
-  fileText: (sessionId: string, headSha: string, side: string, path: string) =>
-    ['filetext', sessionId, headSha, side, path] as const,
-  review: (sessionId: string) => ['review', sessionId] as const,
+  /** one change by its id: a change never moves, a new push makes a new one */
+  change: (changeId: string) => ['change', changeId] as const,
+  filePatch: (changeId: string, path: string) => ['filepatch', changeId, path] as const,
+  fileText: (changeId: string, side: string, path: string) => ['filetext', changeId, side, path] as const,
+  review: (changeId: string) => ['review', changeId] as const,
   configKinds: ['config', 'kinds'] as const,
   configSchema: (kind: string) => ['config', 'schema', kind] as const,
   configObjects: (kind: string) => ['config', 'objects', kind] as const,

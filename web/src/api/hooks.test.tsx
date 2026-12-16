@@ -6,7 +6,7 @@ import { MockBackend } from './mock/backend'
 import { ConsoleProvider, createQueryClient } from './provider'
 import {
   useApproveChangeSet,
-  useChangeSet,
+  useChange, useChangeSet,
   useConnection,
   useDashboard,
   useSendMessage,
@@ -34,7 +34,7 @@ describe('hooks on the mock', () => {
     expect(result.current.data!.attention.some((a) => a.kind === 'approve_push')).toBe(true)
     const cs = await backend.api.getChangeSet('s-registry')
     await act(async () => {
-      await backend.api.approveChangeSet('s-registry', { headSha: cs.headSha, version: cs.version })
+      await backend.api.approveChangeSet(cs.id, { headSha: cs.headSha, version: cs.version })
     })
     await waitFor(() => expect(result.current.data!.attention.some((a) => a.kind === 'approve_push')).toBe(false))
     expect(result.current.data!.counts.needs_you).toBe(1)
@@ -82,18 +82,21 @@ describe('hooks on the mock', () => {
     expect(mine[0]).toMatchObject({ delivery: 'after_turn' })
   })
 
-  it('a 409 on approve puts the current change set in the cache', async () => {
+  it('a superseded change stays in the cache as it was, the session shows the new one, and a 409 on it is kept', async () => {
     const { backend, wrapper } = setup()
-    const h = renderHook(() => ({ cs: useChangeSet('s-registry'), approve: useApproveChangeSet('s-registry') }), { wrapper })
-    await waitFor(() => expect(h.result.current.cs.data).toBeDefined())
-    const seen = h.result.current.cs.data!
-    backend.sim.addCommit('s-registry', 'git')
+    const seen = await backend.api.getChangeSet('s-registry')
+    const h = renderHook(() => ({ cs: useChangeSet('s-registry'), old: useChange(seen.id), approve: useApproveChangeSet(seen.id) }), { wrapper })
+    await waitFor(() => expect(h.result.current.old.data).toBeDefined())
+    act(() => backend.sim.addCommit('s-registry', 'git'))
+    await waitFor(() => expect(h.result.current.cs.data!.id).not.toBe(seen.id))
+    await waitFor(() => expect(h.result.current.old.data!.state).toBe('superseded'))
+    expect(h.result.current.old.data!.headSha).toBe(seen.headSha)
     await act(async () => {
       await h.result.current.approve.mutateAsync({ headSha: seen.headSha, version: seen.version }).catch((e) => {
         expect(isApiError(e) && e.status).toBe(409)
       })
     })
-    await waitFor(() => expect(h.result.current.cs.data!.headSha).not.toBe(seen.headSha))
+    expect(h.result.current.old.data!.state).toBe('superseded')
   })
 
   it('the connection goes live, then reconnecting with a next try time, and try now brings it back', async () => {

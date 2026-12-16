@@ -9,11 +9,24 @@ function Address({ title, query, to }: { title: string; query: { data?: Target; 
   const navigate = useNavigate();
   const data = query.data;
   useEffect(() => {
-    if (!data) return;
+    if (!data || data.superseded) return;
     const t = to(data);
     void navigate({ to: t.path, hash: t.hash, replace: true });
   }, [data, navigate, to]);
 
+  if (data?.superseded) {
+    const t = to(data);
+    return (
+      <Page title={title}>
+        <p className="type-body-large">This approval was replaced: the agent pushed a newer version.</p>
+        <div className="page__actions">
+          <Button variant="filled" onClick={() => void navigate({ to: t.path, hash: t.hash, replace: true })}>
+            Open the newer one
+          </Button>
+        </div>
+      </Page>
+    );
+  }
   if (!query.isError) return <Page title={title}>{null}</Page>;
   const gone = isApiError(query.error) && query.error.code === "not_found";
   return (

@@ -135,6 +135,9 @@ test.describe("review", () => {
 
     await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    // The old change stays on screen as it was, with its comment, until the person asks for the new one.
+    await expect(file(page, RUNBOOK)).toHaveAttribute("data-folded", "");
+    await expect(await progress(page)).toHaveText("2 of 6 viewed");
     await page.getByRole("button", { name: "Show new version" }).click();
     await expect(page.getByText(/The agent added 1 commit/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Approve and push" })).toBeEnabled();
@@ -142,9 +145,8 @@ test.describe("review", () => {
     await expect(await progress(page)).toHaveText("1 of 6 viewed");
     await expect(file(page, CI)).toHaveAttribute("data-folded", "");
     await expect(file(page, RUNBOOK)).not.toHaveAttribute("data-folded", "");
-    // The comment stays, marked, because its file changed.
-    await expect(page.getByText("This line changed in the new version")).toBeVisible();
-    await expect(page.getByRole("article")).toContainText("Mention the old token");
+    // Comments belong to the change they were made on; the runbook, which changed, is not viewed any more.
+    await expect(page.getByRole("article")).toHaveCount(0);
   });
 
   test("approve sends exactly the head on screen, hidden parts need the tick, a moved head is refused @main", async ({ page }) => {

@@ -1,5 +1,5 @@
-import type { ChangeSet, Review, Schedule, StartedRun, TranscriptItem } from '../types'
-import { buildChanges, type FileVersions } from './fixtures/changes'
+import type { ChangeSet, Schedule, StartedRun, TranscriptItem } from '../types'
+import { buildChanges } from './fixtures/changes'
 import { AGENT_SENTENCES, toolSample } from './fixtures/pools'
 import type { Core} from './core';
 import { SYSTEM_ACTOR } from './core'
@@ -141,8 +141,6 @@ export class Simulation {
         s.liveLine = null
       })
       const cs = c.world.changeSets.get(sid)!
-      c.world.changeSets.set(sid, { ...cs, state: 'pending' })
-      c.emit({ type: 'changeset.update', changeSet: c.world.changeSets.get(sid)! }, sys)
       const s = c.session(sid)
       c.raiseAttention({ id: `at-${sid}`, kind: 'approve_push', sessionId: sid, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: cs.id, approvalId: cs.approvalId, headSha: cs.headSha, repository: cs.repository, branch: cs.branch, files: cs.files.length, additions: cs.additions, deletions: cs.deletions }, sys)
     } else {
@@ -155,39 +153,49 @@ export class Simulation {
     c.emitQueue(sys)
   }
 
-  /** The agent adds a commit: changes the notes file, moves head and bumps the version. */
+  /** A new push to the same branch: a new change (new id, version + 1); a pending one before it is superseded. */
   addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0): void {
     const c = this.core
     const cs = c.world.changeSets.get(sid)
     const versions = c.world.fileVersions.get(sid)
     if (!cs || !versions) return
     const path = 'docs/runbooks/registry-robot-rotation.md'
+    // what the old change shows stays as it was
+    c.world.changeFiles.set(cs.id, new Map(versions))
+    const next = new Map(versions)
     const f = versions.get(path)
-    if (f) {
-      const next: FileVersions = { ...f, newText: f.newText + '\nAfter the rotation, delete the previous token in Registry so it cannot be used again.\n' }
-      versions.set(path, next)
-    }
-    const built = buildChanges([...versions.values()])
+    if (f) next.set(path, { ...f, newText: f.newText + '\nAfter the rotation, delete the previous token in Registry so it cannot be used again.\n' })
+    const built = buildChanges([...next.values()])
     const sha = Array.from({ length: 40 }, () => c.rng.int(0, 15).toString(16)).join('')
+    const n = cs.version
+    const base = cs.id.replace(/-v\d+$/, '')
     const updated: ChangeSet = {
       ...cs,
-      version: cs.version + 1,
+      id: `${base}-v${n + 1}`,
+      approvalId: `${cs.approvalId.replace(/-v\d+$/, '')}-v${n + 1}`,
+      state: 'pending',
+      version: n + 1,
       headSha: sha,
       files: built.files,
       additions: built.additions,
       deletions: built.deletions,
       hidden: hiddenParts > 0 ? { count: hiddenParts, places: [{ kind: 'secret', characters: 40, path: 'deploy/registry/values/robot-ci.yaml', line: 12, commit: null, size: null }] } : { count: 0, places: [] },
-      commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: who === 'git' ? 'infra-coder' : 'infra-coder', at: c.iso() }],
+      commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: 'infra-coder', at: c.iso() }],
     }
+    const actor = c.actor(who === 'git' ? 'git' : 'system', who === 'git' ? 'push to agents/rotate-registry-robot' : 'kagent')
+    if (cs.state === 'pending') {
+      const old: ChangeSet = { ...cs, state: 'superseded' }
+      c.world.changes.set(old.id, old)
+      c.emit({ type: 'changeset.update', changeSet: old }, actor)
+    } else {
+      c.world.changes.set(cs.id, cs)
+    }
+    c.world.fileVersions.set(sid, next)
     c.world.changeSets.set(sid, updated)
-    // comments on lines of a file that changed are marked outdated
-    const review = c.world.reviews.get(sid)
-    if (review) {
-      const r: Review = { ...review, comments: review.comments.map((cm) => (cm.path === path ? { ...cm, outdated: true } : cm)) }
-      c.world.reviews.set(sid, r)
-      c.emit({ type: 'review.update', review: r })
-    }
-    c.emit({ type: 'changeset.update', changeSet: updated }, c.actor(who === 'git' ? 'git' : 'system', who === 'git' ? 'push to agents/rotate-registry-robot' : 'kagent'))
+    c.world.reviews.set(updated.id, { sessionId: sid, changeSetId: updated.id, comments: [], viewed: [] })
+    const existing = c.world.attention.find((a) => a.kind === 'approve_push' && a.sessionId === sid)
+    if (existing && existing.kind === 'approve_push') c.raiseAttention({ ...existing, changeSetId: updated.id, approvalId: updated.approvalId, headSha: sha }, actor)
+    c.emit({ type: 'changeset.update', changeSet: updated }, actor)
   }
 
   private advanceQueue(): void {
