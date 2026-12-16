@@ -36,10 +36,8 @@ var severity = []contract.WarningCode{contract.WarnCI, contract.WarnSecret, cont
 // later commit removed again, and at the messages. It refuses LFS pointers.
 func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entry, blobs []blob, messages []string) error {
 	s := &scanner{a: a, inDiff: map[string]bool{}, kinds: map[contract.WarningCode]*kind{}}
-	binary := map[string]bool{}
 	for i, e := range entries {
 		s.inDiff[e.path], s.inDiff[e.oldPath] = true, true
-		binary[e.path] = a.files[i].Binary
 		s.modes(e, a.files[i])
 		if e.status != 'D' {
 			s.hide(hiddenLines(e.path), contract.HiddenPlace{Path: showPath(e.path)})
@@ -65,9 +63,7 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		case b.size <= maxPointer:
 		case b.size > maxScanFile || b.size > left:
 			s.warn(contract.ChangeWarning{Code: contract.WarnNotScanned, Path: showPath(b.path), Message: "this file is too large to be searched for secrets and hidden characters"})
-			if !binary[b.path] { // the content of a binary file is never shown, and the views say so
-				s.place(contract.HiddenPlace{Kind: string(contract.WarnNotScanned), Path: showPath(b.path), Commit: b.onlyIn()})
-			}
+			s.place(contract.HiddenPlace{Kind: string(contract.WarnNotScanned), Path: showPath(b.path), Commit: b.commit})
 			continue
 		}
 		left -= b.size

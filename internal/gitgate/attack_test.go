@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,7 +126,27 @@ func TestChange_HiddenPartsThatDoNotCount(t *testing.T) {
 	}
 	w.commit("large", map[string]string{"large.txt": strings.Repeat("some text\n", 200000), "large.bin": "\x00" + noise(2<<20)})
 	c := e.change(w.held("HEAD:" + branch)[0])
-	if c.Hidden.Count != 1 || c.Hidden.Places[0] != (contract.HiddenPlace{Kind: "not_scanned", Path: "large.txt"}) {
+	sha := c.Commits[len(c.Commits)-1].SHA
+	want := []contract.HiddenPlace{{Kind: "not_scanned", Path: "large.bin", Commit: sha}, {Kind: "not_scanned", Path: "large.txt", Commit: sha}}
+	if got := slices.SortedFunc(slices.Values(c.Hidden.Places), func(a, b contract.HiddenPlace) int { return strings.Compare(a.Path, b.Path) }); !slices.Equal(got, want) {
+		t.Errorf("hidden %+v", c.Hidden)
+	}
+}
+
+// A blob is judged on its own: a large text that a later commit replaces by a binary is still not searched.
+func TestAttack_ReplacedBlobsCountOneByOne(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.clone("implementor", "s1")
+	w.commit("text", map[string]string{"big.txt": strings.Repeat("some text\n", 200000)})
+	w.commit("binary", map[string]string{"big.txt": "\x00small"})
+	c := e.change(w.held("HEAD:" + branch)[0])
+	var first string
+	for _, p := range c.Hidden.Places {
+		if p.Kind == "not_scanned" && p.Path == "big.txt" {
+			first = p.Commit
+		}
+	}
+	if first == "" || first == c.Commits[len(c.Commits)-1].SHA {
 		t.Errorf("hidden %+v", c.Hidden)
 	}
 }
