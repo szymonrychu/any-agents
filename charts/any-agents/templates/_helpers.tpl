@@ -65,7 +65,30 @@ app.kubernetes.io/component: {{ .component }}
   "ANY_AGENTS_RETENTION_AUDIT" $v.retention.audit
   "ANY_AGENTS_RETENTION_KEYS" $v.retention.keys
   "ANY_AGENTS_RETENTION_VISITS" $v.retention.visits
-  "ANY_AGENTS_RETENTION_QUOTAS" $v.retention.quotas -}}
+  "ANY_AGENTS_RETENTION_QUOTAS" $v.retention.quotas
+  "ANY_AGENTS_RETENTION_DELIVERIES" $v.retention.deliveries
+  "ANY_AGENTS_PUBLIC_URL" $v.publicUrl
+  "ANY_AGENTS_WEBHOOK_PUBLIC_URL" $v.webhook.publicUrl
+  "ANY_AGENTS_AUTH_MODE" $v.auth.mode
+  "ANY_AGENTS_AUTH_ISSUER" $v.auth.issuer
+  "ANY_AGENTS_AUTH_CLIENT_ID" $v.auth.clientId
+  "ANY_AGENTS_AUTH_AUDIENCES" (join "," $v.auth.audiences)
+  "ANY_AGENTS_AUTH_CLIENTS" (join "," $v.auth.clients)
+  "ANY_AGENTS_AUTH_SERVICE_ACCOUNTS" (join "," $v.auth.serviceAccounts)
+  "ANY_AGENTS_AUTH_GROUPS_CLAIM" $v.auth.groupsClaim
+  "ANY_AGENTS_AUTH_VIEWER_GROUPS" (join "," $v.auth.viewerGroups)
+  "ANY_AGENTS_AUTH_OPERATOR_GROUPS" (join "," $v.auth.operatorGroups)
+  "ANY_AGENTS_AUTH_ADMIN_GROUPS" (join "," $v.auth.adminGroups)
+  "ANY_AGENTS_AUTH_AGENT_AUDIENCE" $v.auth.agentAudience
+  "ANY_AGENTS_AUTH_TRUSTED_ORIGINS" (join "," $v.auth.trustedOrigins)
+  "ANY_AGENTS_MATRIX_URL" $v.matrix.url
+  "ANY_AGENTS_MATRIX_AGENTS" (join "," $v.matrix.agents) -}}
+{{- if $v.matrix.url }}
+{{- $_ := set $opt "ANY_AGENTS_MATRIX_TOKEN_FILE" "/var/run/secrets/matrix-connector/token" }}
+{{- end }}
+{{- if $v.startPaused }}
+{{- $_ := set $opt "ANY_AGENTS_START_PAUSED" "true" }}
+{{- end }}
 {{- if $v.agents }}
 {{- $_ := set $opt "ANY_AGENTS_AGENTS" (toJson $v.agents) }}
 {{- end }}

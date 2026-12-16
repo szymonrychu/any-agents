@@ -21,12 +21,12 @@ func newServeCmd(d *deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the API, the MCP endpoint and the health probes",
-		Long: "Serve /api/v1, /mcp, /healthz and /readyz; /metrics is on its own listener (METRICS_LISTEN, default 127.0.0.1:9090, empty switches it off).\n\n" +
-			"Without authentication every loopback caller acts as a local administrator, so a listen address that is not loopback is refused.\n\n" +
-			"The service needs Postgres and kagent, set through the environment (" + brand.EnvPrefix + " prefix) because some of it is secret:\n" +
-			"  DATABASE_URL or DATABASE_FILE (a file that holds the URL), KAGENT_URL, KAGENT_CA, OWNER_ISSUER, OWNER_SUBJECT,\n" +
-			"  AGENTS (JSON: agent to template and pool) or AGENTSFILE, LIMITS_* and RETENTION_*.\n" +
-			"Without a database it refuses to start.",
+		Long: "Serve /api/v1, /mcp, the web files, /healthz and /readyz; webhooks (WEBHOOK_LISTEN) and /metrics (METRICS_LISTEN) have listeners of their own.\n\n" +
+			"AUTH_MODE is loopback (the default: every caller on this host is an administrator, so other listen addresses are refused) or oidc.\n\n" +
+			"The service needs Postgres and kagent. Everything is set through the environment (" + brand.EnvPrefix + " prefix); the README has the table:\n" +
+			"  DATABASE_URL or DATABASE_FILE, KAGENT_URL, KAGENT_CA, OWNER_ISSUER, OWNER_SUBJECT, AGENTS or AGENTSFILE, PUBLIC_URL,\n" +
+			"  AUTH_*, WEBHOOK_LISTEN, KUBECONFIG, NAMESPACE, AGENT_NAMESPACE, MATRIX_*, START_PAUSED, LIMITS_* and RETENTION_*.\n" +
+			"Wrong settings stop the start.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			flags := map[string]string{}

@@ -33,6 +33,19 @@ spec:
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.http | quote }}
             - name: ANY_AGENTS_METRICS_LISTEN
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.metrics | quote }}
+            - name: ANY_AGENTS_WEBHOOK_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.webhook | quote }}
+            - name: ANY_AGENTS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ANY_AGENTS_AGENT_NAMESPACE
+              value: {{ .Values.rbac.kagentNamespace | quote }}
+            {{- with .Values.auth.sessionKey.existingSecret.name }}
+            - name: ANY_AGENTS_AUTH_SESSION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.auth.sessionKey.existingSecret.key }}
+            {{- end }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
             {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
@@ -57,11 +70,20 @@ spec:
             {{- toYaml .Values.server.resources | nindent 12 }}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            {{- if .Values.matrix.url }}
+            - {name: matrix-token, mountPath: /var/run/secrets/matrix-connector, readOnly: true}
+            {{- end }}
             {{- with .Values.server.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - {name: tmp, emptyDir: {}}
+        {{- if .Values.matrix.url }}
+        - name: matrix-token
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, audience: {{ .Values.matrix.tokenAudience }}, expirationSeconds: 3600}
+        {{- end }}
         {{- with .Values.server.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

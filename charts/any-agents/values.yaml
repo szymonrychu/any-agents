@@ -36,6 +36,46 @@ owner:
   issuer: ""
   subject: ""
 
+# Where browsers, MCP clients and links in alerts reach the service: https://agents.example.com
+publicUrl: ""
+
+# Sign-in (ANY_AGENTS_AUTH_*). The pod listens on every address, so the service starts with oidc only.
+auth:
+  mode: oidc
+  issuer: ""
+  clientId: ""
+  # A bearer token passes with one of these audiences or one of these clients (azp).
+  audiences: []
+  clients: []
+  # Clients whose service account tokens pass.
+  serviceAccounts: []
+  groupsClaim: ""
+  viewerGroups: []
+  operatorGroups: []
+  adminGroups: []
+  # The audience of the tokens agents use here, never kagent-agent-info. Empty means any-agents.
+  agentAudience: ""
+  trustedOrigins: []
+  # The Secret key that holds 32 random characters or more. It seals the logins.
+  sessionKey:
+    existingSecret:
+      name: ""
+      key: key
+
+webhook:
+  # The base of /hooks/{name} when it is not publicUrl.
+  publicUrl: ""
+
+# The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
+matrix:
+  url: ""
+  # Agents (namespace/name) that may use the Matrix operations.
+  agents: []
+  tokenAudience: kagent-matrix-connector-api
+
+# Pause everything on the very first start of an empty database.
+startPaused: false
+
 # Agent (namespace/name) to {template: namespace/name, pool: name}. Or the path of a JSON file.
 agents: {}
 agentsFile: ""
@@ -60,6 +100,7 @@ retention:
   keys: ""
   visits: ""
   quotas: ""
+  deliveries: ""
 
 server:
   # More than one is safe: the leader election of the service keeps the background loops single.
@@ -140,7 +181,8 @@ gateKey:
     name: ""
     key: key
 
-# The settings role (kagent and console kinds, no Secrets) is bound in the own namespace and in each of these.
+# The settings role (kagent and console kinds, no Secrets) is bound in the own namespace and in this one,
+# which is also where the service looks for the agents (ANY_AGENTS_AGENT_NAMESPACE).
 rbac:
   kagentNamespace: kagent
 
@@ -185,7 +227,7 @@ networkPolicy:
       ports: [{port: 443}]
     matrix:
       to: []
-      ports: [{port: 8080}]
+      ports: [{port: 8082}]
     forges:
       to: []
       ports: [{port: 443}, {port: 22}]
