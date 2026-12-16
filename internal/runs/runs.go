@@ -1,0 +1,519 @@
+// Package runs serves contract.Runs and contract.Queue over internal/queue: runs, the queue with its
+// wait reasons, and the quotas. New returns a *Service that implements both interfaces.
+//
+// It has no loop of its own: the dispatcher is internal/queue's and runs under the leader (see
+// internal/app). Purge is called by the retention loop.
+package runs
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/ttl"
+)
+
+// Options configure New.
+type Options struct {
+	Queue *queue.Service
+	Pool  *pgxpool.Pool
+	Clock *store.Clock
+	// Mask hides secrets in text that came from outside before it is shown.
+	Mask func(string) string
+	// Slots reports the slot use per worker pool for the queue state; nil, or an error, shows none.
+	Slots func(ctx context.Context) ([]contract.PoolSlots, error)
+}
+
+// Service implements contract.Runs and contract.Queue.
+type Service struct {
+	o          Options
+	queueEvent ttl.Cache[contract.QueueState]
+}
+
+var (
+	_ contract.Runs  = (*Service)(nil)
+	_ contract.Queue = (*Service)(nil)
+)
+
+// New returns the service. Queue, Pool and Mask are required.
+func New(o Options) *Service {
+	if o.Queue == nil || o.Pool == nil || o.Mask == nil {
+		panic("runs: Queue, Pool and Mask are required")
+	}
+	s := &Service{o: o}
+	s.queueEvent.TTL = time.Second
+	return s
+}
+
+// DB is the database the service reads.
+func (s *Service) DB() *pgxpool.Pool { return s.o.Pool }
+
+// Purge removes what is past its retention: events, audit rows, idempotency keys (24 h), visits, quotas.
+func (s *Service) Purge(ctx context.Context, r store.Retention) (store.Purged, error) {
+	now, err := s.o.Clock.Now(ctx, s.o.Pool)
+	if err != nil {
+		return store.Purged{}, err
+	}
+	return store.Purge(ctx, s.o.Pool, now, r)
+}
+
+func mapErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, queue.ErrNotFound):
+		return ops.NotFound("run not found")
+	case errors.Is(err, queue.ErrConflict):
+		return ops.Conflict(err.Error(), nil)
+	case errors.Is(err, queue.ErrInvalid):
+		return ops.Invalid("%s", err.Error())
+	}
+	return err
+}
+
+func runID(id string) (int64, error) {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n < 1 {
+		return 0, ops.NotFound("run not found")
+	}
+	return n, nil
+}
+
+func agentRef(s string) contract.AgentRef {
+	ns, name, _ := strings.Cut(s, "/")
+	return contract.AgentRef{Namespace: ns, Name: name}
+}
+
+func agentString(a contract.AgentRef) string { return a.Namespace + "/" + a.Name }
+
+func actorOfSubject(subject string) contract.Actor {
+	kind := ops.ActorPerson
+	if subject == store.System.Subject || strings.HasPrefix(subject, "webhook/") || strings.HasPrefix(subject, "schedule/") {
+		kind = ops.ActorSystem
+	}
+	return contract.Actor{Subject: subject, Name: subject, Kind: kind}
+}
+
+// ToRun converts a stored run to the contract; text that can hold a secret goes through mask.
+func ToRun(r queue.Run, mask func(string) string) contract.Run {
+	out := contract.Run{
+		ID: strconv.FormatInt(r.ID, 10), Title: mask(r.Title), Agent: agentRef(r.Agent), Source: contract.RunSource(r.Source), SourceRef: r.SourceRef,
+		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, Prompt: mask(r.Prompt),
+		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
+		CreatedBy: actorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,
+	}
+	if out.Project == "" {
+		out.Project = r.Source
+	}
+	if r.ParentRunID != nil {
+		out.ParentRunID = strconv.FormatInt(*r.ParentRunID, 10)
+	}
+	if w := r.WaitReason; w != nil {
+		out.WaitReason = waitReason(*w, mask)
+	}
+	if o := r.Outcome; o != nil {
+		out.Outcome = &contract.Outcome{Code: o.Code, Message: mask(o.Message), Cause: contract.Cause(o.Cause)}
+	}
+	return out
+}
+
+func waitReason(w queue.WaitReason, mask func(string) string) *contract.WaitReason {
+	out := &contract.WaitReason{Code: contract.WaitCode(w.Code), Message: mask(w.Message), Since: w.Since, Until: w.Until}
+	if len(w.Details) > 0 {
+		_ = json.Unmarshal(w.Details, &out.Details)
+		if text, ok := out.Details["last_refusal"].(string); ok {
+			out.Details["last_refusal"] = mask(text)
+		}
+	}
+	return out
+}
+
+func (s *Service) toRun(r queue.Run) contract.Run { return ToRun(r, s.o.Mask) }
+
+// RunList implements contract.Runs.
+func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[contract.Run], error) {
+	f := queue.ListFilter{Agent: in.Agent, GroupKey: in.GroupKey, Source: string(in.Source), SourceRef: in.SourceRef, SessionID: in.SessionID,
+		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor}
+	if in.State != "" {
+		f.States = []queue.State{queue.State(in.State)}
+	}
+	page, err := s.o.Queue.List(ctx, f)
+	if err != nil {
+		return ops.List[contract.Run]{}, mapErr(err)
+	}
+	out := ops.List[contract.Run]{NextCursor: page.Next}
+	for _, r := range page.Runs {
+		out.Items = append(out.Items, s.toRun(r))
+	}
+	return out, nil
+}
+
+// RunGet implements contract.Runs.
+func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.RunDetail, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.RunDetail{}, err
+	}
+	r, err := s.o.Queue.Get(ctx, id)
+	if err != nil {
+		return contract.RunDetail{}, mapErr(err)
+	}
+	d := contract.RunDetail{Run: s.toRun(r)}
+	attempts, err := s.o.Queue.Attempts(ctx, id)
+	if err != nil {
+		return d, err
+	}
+	for _, a := range attempts {
+		d.Attempts = append(d.Attempts, contract.Attempt{Number: a.Number, Kind: contract.AttemptKind(a.Kind), SessionID: a.SessionID, TurnID: a.TurnID,
+			StartedAt: startedOr(a), EndedAt: a.EndedAt, EndReason: a.EndReason, Cause: contract.Cause(a.Cause), Detail: s.o.Mask(a.Detail)})
+	}
+	if d.Deliveries, err = s.deliveries(ctx, r); err != nil {
+		return d, err
+	}
+	quotas, err := s.quotas(ctx)
+	if err != nil {
+		return d, err
+	}
+	for _, q := range quotas {
+		if q.Agent != nil && agentString(*q.Agent) == r.Agent && q.group == r.GroupKey && q.Limit > 0 {
+			d.Quota = append(d.Quota, q.Quota)
+		}
+	}
+	return d, nil
+}
+
+func startedOr(a queue.Attempt) time.Time {
+	if a.StartedAt != nil {
+		return *a.StartedAt
+	}
+	return time.Time{}
+}
+
+type deliveryRow struct {
+	ID         int64     `db:"id"`
+	Webhook    string    `db:"webhook"`
+	Event      string    `db:"event"`
+	Outcome    string    `db:"outcome"`
+	Reason     string    `db:"reason"`
+	ReceivedAt time.Time `db:"received_at"`
+}
+
+func (s *Service) deliveries(ctx context.Context, r queue.Run) ([]contract.Delivery, error) {
+	rows, err := store.Many[deliveryRow](ctx, s.o.Pool, `SELECT d.id, d.webhook, d.event, d.outcome, d.reason, d.received_at FROM deliveries d
+		WHERE d.id IN (SELECT delivery_id FROM run_events WHERE run_id = $1 AND delivery_id IS NOT NULL) ORDER BY d.id`, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []contract.Delivery
+	for _, d := range rows {
+		out = append(out, contract.Delivery{ID: strconv.FormatInt(d.ID, 10), Webhook: d.Webhook, ReceivedAt: d.ReceivedAt, Event: s.o.Mask(d.Event),
+			Outcome: contract.DeliveryOutcome(d.Outcome), Reason: s.o.Mask(d.Reason), GroupKey: r.GroupKey, RunID: strconv.FormatInt(r.ID, 10)})
+	}
+	return out, nil
+}
+
+func idemKey(actor ops.Actor, key string) string {
+	if key == "" {
+		return ""
+	}
+	return "run:" + actor.Subject + ":" + key
+}
+
+func firstLine(s string, n int) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// RunCreate implements contract.Runs.
+func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contract.Run, error) {
+	actor, _ := ops.ActorFrom(ctx)
+	if _, err := kagent.ParseAgentRef(agentString(in.Agent)); err != nil {
+		return contract.Run{}, ops.Invalid("agent must be a namespace and a name, as Kubernetes names them")
+	}
+	if strings.TrimSpace(in.Prompt) == "" {
+		return contract.Run{}, ops.Invalid("prompt must not be empty")
+	}
+	source := contract.SourceManual
+	if in.ParentSessionID != "" {
+		source = contract.SourceSession
+	}
+	in2 := queue.EnqueueInput{
+		IdempotencyKey: idemKey(actor, in.IdempotencyKey), Title: in.Title, Agent: agentString(in.Agent), Source: string(source), SourceRef: actor.Subject,
+		Prompt: in.Prompt, Project: in.Project, Priority: in.Priority, ParentSessionID: in.ParentSessionID,
+	}
+	if in2.Title == "" {
+		in2.Title = firstLine(in.Prompt, 80)
+	}
+	if !in.NotBefore.IsZero() {
+		in2.NotBefore = &in.NotBefore
+	}
+	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), in2)
+	if err != nil {
+		return contract.Run{}, mapErr(err)
+	}
+	if res.Duplicate && (res.Run.Agent != in2.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project) {
+		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
+	}
+	return s.toRun(res.Run), nil
+}
+
+// RunCancel implements contract.Runs.
+func (s *Service) RunCancel(ctx context.Context, in contract.RunCancelIn) (contract.Run, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	r, err := s.o.Queue.Cancel(ctx, store.ActorFrom(ctx), id)
+	return s.toRun(r), mapErr(err)
+}
+
+// RunRetry implements contract.Runs.
+func (s *Service) RunRetry(ctx context.Context, in contract.RunCancelIn) (contract.Run, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	r, err := s.o.Queue.Retry(ctx, store.ActorFrom(ctx), id)
+	return s.toRun(r), mapErr(err)
+}
+
+// RunRelease implements contract.Runs.
+func (s *Service) RunRelease(ctx context.Context, in contract.RunCancelIn) (contract.Run, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	r, err := s.o.Queue.Release(ctx, store.ActorFrom(ctx), id)
+	return s.toRun(r), mapErr(err)
+}
+
+// RunMove implements contract.Runs.
+func (s *Service) RunMove(ctx context.Context, in contract.RunMoveIn) (contract.Run, error) {
+	id, err := runID(in.ID)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	r, err := s.o.Queue.SetPriority(ctx, store.ActorFrom(ctx), id, in.Priority)
+	return s.toRun(r), mapErr(err)
+}
+
+// QueueGet implements contract.Queue.
+func (s *Service) QueueGet(ctx context.Context, _ contract.None) (contract.QueueState, error) {
+	return s.queueState(ctx)
+}
+
+func (s *Service) queueState(ctx context.Context) (contract.QueueState, error) {
+	snap, err := s.o.Queue.Snapshot(ctx)
+	if err != nil {
+		return contract.QueueState{}, err
+	}
+	pauses, err := s.o.Queue.Pauses(ctx)
+	if err != nil {
+		return contract.QueueState{}, err
+	}
+	st := contract.QueueState{Counts: map[string]int{}}
+	for state, n := range snap.Counts {
+		st.Counts[string(state)] = n
+	}
+	for _, p := range pauses {
+		if p.Agent == "" {
+			st.Paused, st.PauseReason = true, s.o.Mask(p.Reason)
+			continue
+		}
+		st.PausedAgents = append(st.PausedAgents, agentRef(p.Agent))
+	}
+	for _, w := range snap.Waiting {
+		item := contract.QueueItem{Position: w.Position, RunID: strconv.FormatInt(w.RunID, 10), Title: s.o.Mask(w.Title), Agent: agentRef(w.Agent),
+			Priority: w.Priority, QueuedAt: w.QueuedAt}
+		if w.Reason != nil {
+			item.WaitReason = waitReason(*w.Reason, s.o.Mask)
+		}
+		st.Waiting = append(st.Waiting, item)
+	}
+	if s.o.Slots != nil {
+		if slots, err := s.o.Slots(ctx); err == nil {
+			st.Slots = slots
+		}
+	}
+	return st, nil
+}
+
+func pauseAgent(a *contract.AgentRef) (string, error) {
+	if a == nil {
+		return "", nil
+	}
+	if _, err := kagent.ParseAgentRef(agentString(*a)); err != nil {
+		return "", ops.Invalid("agent must be a namespace and a name, as Kubernetes names them")
+	}
+	return agentString(*a), nil
+}
+
+// QueuePause implements contract.Queue.
+func (s *Service) QueuePause(ctx context.Context, in contract.QueuePauseIn) (contract.QueueState, error) {
+	agent, err := pauseAgent(in.Agent)
+	if err != nil {
+		return contract.QueueState{}, err
+	}
+	if err := s.o.Queue.Pause(ctx, store.ActorFrom(ctx), agent, in.Reason); err != nil {
+		return contract.QueueState{}, mapErr(err)
+	}
+	return s.queueState(ctx)
+}
+
+// QueueResume implements contract.Queue.
+func (s *Service) QueueResume(ctx context.Context, in contract.QueueResumeIn) (contract.QueueState, error) {
+	agent, err := pauseAgent(in.Agent)
+	if err != nil {
+		return contract.QueueState{}, err
+	}
+	if err := s.o.Queue.Resume(ctx, store.ActorFrom(ctx), agent); err != nil {
+		return contract.QueueState{}, mapErr(err)
+	}
+	return s.queueState(ctx)
+}
+
+// QuotaKey is the key of the quota of one group of one agent: opaque and safe in a path.
+func QuotaKey(agent, group string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(agent + "\n" + group))
+}
+
+func splitQuotaKey(key string) (agent, group string, err error) {
+	raw, err := base64.RawURLEncoding.DecodeString(key)
+	agent, group, ok := strings.Cut(string(raw), "\n")
+	if err != nil || !ok || agent == "" {
+		return "", "", ops.Invalid("quota key is not one this service gave out")
+	}
+	return agent, group, nil
+}
+
+type quotaRow struct {
+	contract.Quota
+	group string
+}
+
+func (s *Service) toQuota(u queue.QuotaUsage) quotaRow {
+	q := contract.Quota{Key: QuotaKey(u.Agent, u.GroupKey), Window: u.Window.String(), Limit: u.Limit, Used: u.Used, Exhausted: u.Exhausted}
+	a := agentRef(u.Agent)
+	q.Agent = &a
+	if u.ResetsAt != nil {
+		q.ResetsAt = *u.ResetsAt
+	}
+	return quotaRow{Quota: q, group: u.GroupKey}
+}
+
+func (s *Service) quotas(ctx context.Context) ([]quotaRow, error) {
+	usage, err := s.o.Queue.Quotas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]quotaRow, len(usage))
+	for i, u := range usage {
+		out[i] = s.toQuota(u)
+	}
+	return out, nil
+}
+
+// Exhausted lists the quotas that are used up, for the dashboard.
+func (s *Service) Exhausted(ctx context.Context) ([]contract.Quota, error) {
+	rows, err := s.quotas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []contract.Quota{}
+	for _, r := range rows {
+		if r.Exhausted {
+			out = append(out, r.Quota)
+		}
+	}
+	return out, nil
+}
+
+// QuotaList implements contract.Queue.
+func (s *Service) QuotaList(ctx context.Context, in contract.QuotaListIn) (ops.List[contract.Quota], error) {
+	rows, err := s.quotas(ctx)
+	if err != nil {
+		return ops.List[contract.Quota]{}, err
+	}
+	from := 0
+	if in.Cursor != "" {
+		raw, derr := base64.RawURLEncoding.DecodeString(in.Cursor)
+		n, aerr := strconv.Atoi(string(raw))
+		if derr != nil || aerr != nil || n < 0 {
+			return ops.List[contract.Quota]{}, ops.Invalid("cursor is not one this service gave out")
+		}
+		from = n
+	}
+	limit := in.Limit.Or(ops.DefaultLimit)
+	out := ops.List[contract.Quota]{}
+	for i := from; i < len(rows) && i < from+limit; i++ {
+		out.Items = append(out.Items, rows[i].Quota)
+	}
+	if from+limit < len(rows) {
+		out.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(from + limit)))
+	}
+	return out, nil
+}
+
+// QuotaReset implements contract.Queue.
+func (s *Service) QuotaReset(ctx context.Context, in contract.QuotaResetIn) (contract.Quota, error) {
+	agent, group, err := splitQuotaKey(in.Key)
+	if err != nil {
+		return contract.Quota{}, err
+	}
+	n, err := s.o.Queue.ResetQuota(ctx, store.ActorFrom(ctx), agent, group)
+	if err != nil {
+		return contract.Quota{}, mapErr(err)
+	}
+	pol := s.o.Queue.Policy()
+	limit, window := pol.Quotas[agent].Max, pol.Quotas[agent].Window
+	if n == 0 && limit == 0 {
+		return contract.Quota{}, ops.NotFound("no quota usage under this key")
+	}
+	if window == 0 {
+		window = 24 * time.Hour
+	}
+	now, err := s.o.Clock.Now(ctx, s.o.Pool)
+	if err != nil {
+		return contract.Quota{}, err
+	}
+	a := agentRef(agent)
+	return contract.Quota{Key: in.Key, Agent: &a, Window: window.String(), Limit: limit, ResetsAt: now.Add(window)}, nil
+}
+
+// Rewrite turns the payload of a stored run or queue event into the contract's: the queue writes its
+// own types, the streams and event_list show the contract's.
+func (s *Service) Rewrite(ctx context.Context, e store.Event) (json.RawMessage, error) {
+	switch {
+	case strings.HasPrefix(e.Type, "run."):
+		var r queue.Run
+		if err := json.Unmarshal(e.Data, &r); err != nil {
+			return nil, fmt.Errorf("event %d: %w", e.ID, err)
+		}
+		return json.Marshal(s.toRun(r))
+	case e.Type == "queue.updated":
+		// Every client of the stream asks for it: one value per second serves them all.
+		st, err := s.queueEvent.Get(ctx, s.queueState)
+		if err != nil {
+			return nil, events.Transient(err) // the state of the queue could not be read: the event is fine
+		}
+		return json.Marshal(st)
+	}
+	return e.Data, nil
+}

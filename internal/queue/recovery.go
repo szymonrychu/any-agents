@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -27,6 +28,9 @@ type Observation struct {
 	Now time.Time
 	// LastActivity is the time of the last event of the session; the zero time counts as silent.
 	LastActivity time.Time
+	// Unreachable is how much of the time since LastActivity the agent platform could not be
+	// reached: it is nobody's silence.
+	Unreachable  time.Duration
 	Actor        ActorState
 	CrashMessage string
 	// Attempts is the number of attempts made so far, the running one included.
@@ -49,7 +53,8 @@ type Decision struct {
 // once; a worker that is alive, or of which nothing is known, is cancelled when it has been silent
 // for the policy's SilentAfter. When no attempt is left, the run is given up with the cause.
 func Decide(in Observation) Decision {
-	silent := in.LastActivity.IsZero() || in.Now.Sub(in.LastActivity) >= in.Policy.SilentAfter
+	silence := in.Now.Sub(in.LastActivity) - in.Unreachable
+	silent := in.LastActivity.IsZero() || silence >= in.Policy.SilentAfter
 	var action Action
 	var cause Cause
 	var reason string
@@ -69,7 +74,7 @@ func Decide(in Observation) Decision {
 		if in.Actor != ActorAlive {
 			cause = CauseUnknown
 		}
-		reason = fmt.Sprintf("no event for %s (limit %s)", in.Now.Sub(in.LastActivity).Round(time.Second), in.Policy.SilentAfter)
+		reason = fmt.Sprintf("no event for %s (limit %s)", silence.Round(time.Second), in.Policy.SilentAfter)
 		if in.LastActivity.IsZero() {
 			reason = "no event was ever seen from the session"
 		}
@@ -148,6 +153,11 @@ type RecoverInput struct {
 	CrashMessage string
 	// LastTool is the last tool call seen, as text for the continue message.
 	LastTool string
+	// SessionFailing says that for longer than the policy allows the agent platform has answered about
+	// other sessions, but with errors about this one. It lets a run that waits for a person be
+	// recovered: nobody can answer the question of a session that cannot be read. A platform that
+	// does not answer at all is an outage, and an outage never comes here.
+	SessionFailing bool
 }
 
 // Recover decides what to do with a running run and stores it. For a continue action the run
@@ -158,10 +168,23 @@ func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in R
 	var dec Decision
 	in.CrashMessage, in.LastTool = s.safe(in.CrashMessage), s.safe(in.LastTool)
 	_, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
-		if r.State != StateRunning {
+		waiting := r.State == StateWaitingInput || r.State == StateWaitingApproval
+		// A run that waits for a person is silent by nature: only a lost session, or one that cannot
+		// be read, can recover it. One that is being cancelled is the dispatcher's to stop: giving it
+		// up for its silence would free the slot of an agent that may still work.
+		lost := in.Actor == ActorGone || in.Actor == ActorCrashed
+		if (r.State != StateRunning && (!waiting || !lost && !in.SessionFailing)) || (r.CancelRequestedAt != nil && !lost) {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
-		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Actor: in.Actor, CrashMessage: in.CrashMessage,
+		var unreachable time.Duration
+		if !in.LastActivity.IsZero() {
+			reachable, err := reach.Since(ctx, tx, in.LastActivity, now)
+			if err != nil {
+				return err
+			}
+			unreachable = now.Sub(in.LastActivity) - reachable
+		}
+		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Unreachable: unreachable, Actor: in.Actor, CrashMessage: in.CrashMessage,
 			Attempts: r.Attempt, Policy: s.policy.Recovery})
 		if dec.Action == ActionNone {
 			return errNoChange
@@ -198,7 +221,7 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
 		if r.CancelRequestedAt != nil {
-			return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled", Message: "cancelled on request while it was recovering"}, now)
+			return finishStopped(ctx, tx, r, Outcome{Code: "cancelled", Message: "cancelled on request while it was recovering"}, now)
 		}
 		_, err := tx.Exec(ctx, `UPDATE runs SET state = 'queued', retry_until = $2, retry_code = 'retry_backoff', wait_reason = NULL,
 			lease_owner = '', lease_until = NULL, slot_until = NULL, updated_at = $3 WHERE id = $1`, id, r.Recovery.RetryAt, now)
@@ -208,4 +231,80 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 		s.Notify(ctx)
 	}
 	return run, err
+}
+
+// Reopen gives a recovering run the turn of its attempt back, for the watcher to call when it finds,
+// before it reverts or cancels anything, that the turn has ended or asks a person after all.
+func (s *Service) Reopen(ctx context.Context, actor store.Actor, id int64) (Run, error) {
+	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.State != StateRecovering {
+			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE run_attempts SET state = 'started', ended_at = NULL, end_reason = '', cause = '', detail = ''
+			WHERE run_id = $1 AND number = $2`, id, r.Attempt); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE runs SET state = 'running', recovery = NULL, continue_message = '', updated_at = $2 WHERE id = $1", id, now)
+		return err
+	})
+}
+
+// RecoverFailed records that the revert or cancel of a recovering run failed, with an answer of the
+// agent platform: a try that could not reach it is no try and does not come here. The tries get
+// longer pauses, and when the policy's tries or its reachable time are used up the run fails with the
+// cause of the recovery and the last error. gaveUp is true then. The run does not end at once: nothing
+// confirmed that the session stopped, so it goes to the state of an unconfirmed stop, keeps its slot,
+// and the dispatcher ends it failed (recovery_failed) when a stop is confirmed. A run that is being
+// cancelled is never given up here, because its session may still work: the dispatcher ends it.
+func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64, cause error) (gaveUp bool, err error) {
+	text := cut(s.safe(cause.Error()), 500)
+	_, err = s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.State != StateRecovering || r.Recovery == nil {
+			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
+		}
+		rec := *r.Recovery
+		p := s.policy.Recovery
+		rec.Tries++
+		rec.LastError = text
+		spent, err := reach.Since(ctx, tx, rec.At, now)
+		if err != nil {
+			return err
+		}
+		if r.CancelRequestedAt == nil && (rec.Tries >= p.SideTries || spent >= p.SideFor) {
+			gaveUp = true
+			msg := fmt.Sprintf("the session could not be %s after %d tries over %s (cause: %s); last error: %s",
+				sideWord(rec.Action), rec.Tries, spent.Round(time.Second), rec.Cause, text)
+			rec.Failed = &Outcome{Code: "recovery_failed", Message: msg, Cause: rec.Cause}
+			reason := &WaitReason{Code: WaitStopNotConfirmed, Since: now, Message: "Stop not confirmed: " + msg +
+				". The session may still be running, so the run keeps its slot until the agent platform says that the session is gone or its turn is over, or until an admin releases the run"}
+			_, err = tx.Exec(ctx, `UPDATE runs SET recovery = $2, cancel_requested_at = $3, last_stop_error = $4, stop_failing_since = $3, stop_failures = 0,
+				stop_retry_until = NULL, wait_reason = $5, updated_at = $3 WHERE id = $1`, id, jsonArg(&rec), now, text, jsonArg(reason))
+			return err
+		}
+		pause := p.SideBackoff
+		for i := 1; i < rec.Tries && pause < p.SideBackoffMax; i++ {
+			pause *= 2
+		}
+		next := now.Add(min(pause, p.SideBackoffMax))
+		rec.NextTry = &next
+		_, err = tx.Exec(ctx, "UPDATE runs SET recovery = $2, updated_at = $3 WHERE id = $1", id, jsonArg(&rec), now)
+		return err
+	})
+	return gaveUp, err
+}
+
+func sideWord(a Action) string {
+	if a == ActionRevertAndContinue {
+		return "reverted"
+	}
+	return "cancelled"
+}
+
+// finishStopped ends a run whose session is confirmed stopped: cancelled, as the cancel is the reason,
+// or failed with the outcome that the recovery gave up with.
+func finishStopped(ctx context.Context, tx pgx.Tx, r Run, cancelled Outcome, now time.Time) error {
+	if r.Recovery != nil && r.Recovery.Failed != nil {
+		return finish(ctx, tx, r.ID, StateFailed, *r.Recovery.Failed, now)
+	}
+	return finish(ctx, tx, r.ID, StateCancelled, cancelled, now)
 }

@@ -108,7 +108,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -406,7 +407,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -700,7 +702,8 @@
                 "quota",
                 "group_busy",
                 "kagent_unavailable",
-                "retry_backoff"
+                "retry_backoff",
+                "stop_not_confirmed"
               ]
             },
             "details": {
@@ -2928,7 +2931,9 @@
             "answer_question",
             "failed_run",
             "failed_trigger",
-            "connector_login"
+            "connector_login",
+            "stop_not_confirmed",
+            "kagent_unavailable"
           ]
         },
         "resource": {

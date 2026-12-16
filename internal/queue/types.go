@@ -57,6 +57,9 @@ const (
 	WaitGroupBusy         WaitCode = "group_busy"
 	WaitKagentUnavailable WaitCode = "kagent_unavailable"
 	WaitRetryBackoff      WaitCode = "retry_backoff"
+	// WaitStopNotConfirmed: a cancelled run keeps its slot, because stopping its session has failed for
+	// too long and the agent may still work. It needs a person.
+	WaitStopNotConfirmed WaitCode = "stop_not_confirmed"
 )
 
 // CheckOrder is the order in which the dispatcher checks a run; the first failure is stored.
@@ -99,6 +102,13 @@ type Recovery struct {
 	Cause   Cause      `json:"cause"`
 	At      time.Time  `json:"at"`
 	RetryAt *time.Time `json:"retry_at,omitempty"`
+	// Tries counts the failed tries of the revert or cancel; LastError is the masked error of the
+	// last one and NextTry when the watcher may try again.
+	Tries     int        `json:"tries,omitempty"`
+	LastError string     `json:"last_error,omitempty"`
+	NextTry   *time.Time `json:"next_try,omitempty"`
+	// Failed is set when the tries are used up: the run waits for a confirmed stop and then ends with it.
+	Failed *Outcome `json:"failed,omitempty"`
 }
 
 // Run is one piece of agent work.
@@ -112,6 +122,7 @@ type Run struct {
 	Priority          int         `json:"priority" db:"priority"`
 	GroupKey          string      `json:"group_key" db:"group_key"`
 	Prompt            string      `json:"prompt" db:"prompt"`
+	Project           string      `json:"project,omitempty" db:"project"`
 	WaitReason        *WaitReason `json:"wait_reason,omitempty" db:"wait_reason"`
 	SessionID         string      `json:"session_id,omitempty" db:"session_id"`
 	ParentRunID       *int64      `json:"parent_run_id,omitempty" db:"parent_run_id"`
@@ -143,13 +154,14 @@ type Run struct {
 	StopFailures      int         `json:"-" db:"stop_failures"`
 	StopRetryUntil    *time.Time  `json:"-" db:"stop_retry_until"`
 	LastStopError     string      `json:"-" db:"last_stop_error"`
+	StopFailingSince  *time.Time  `json:"-" db:"stop_failing_since"`
 	UpdatedAt         time.Time   `json:"-" db:"updated_at"`
 }
 
 const runCols = `id, title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason, session_id,
 	parent_run_id, parent_session_id, continue_session_id, continue_message, attempt, max_attempts, created_by,
 	created_at, queued_at, started_at, finished_at, outcome, event_count, hold_until, hold_max_until, not_before,
-	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, updated_at`
+	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, stop_failing_since, project, updated_at`
 
 // RunEvent is one thing that joined a run: the first event, and every later one of its group.
 type RunEvent struct {

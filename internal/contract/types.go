@@ -63,6 +63,7 @@ const (
 	WaitGroupBusy         WaitCode = "group_busy"
 	WaitKagentUnavailable WaitCode = "kagent_unavailable"
 	WaitRetryBackoff      WaitCode = "retry_backoff"
+	WaitStopNotConfirmed  WaitCode = "stop_not_confirmed"
 )
 
 // WaitReason is why a run is not running yet.

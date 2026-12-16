@@ -16,6 +16,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/cli"
+	"github.com/szymonrychu/any-agents/internal/store/storetest"
 )
 
 func TestVersionPrintsNameAndVersion(t *testing.T) {
@@ -28,6 +29,51 @@ func TestVersionPrintsNameAndVersion(t *testing.T) {
 	}
 	if got := strings.TrimSpace(out.String()); got != brand.Name+" "+brand.Version {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// configure gives serve what it needs: a real database and the addresses of kagent and its owner.
+func configure(t *testing.T) {
+	t.Helper()
+	t.Setenv(brand.EnvPrefix+"DATABASE_URL", storetest.EmptyURL(t))
+	t.Setenv(brand.EnvPrefix+"KAGENT_URL", "http://kagent.example.com:8083")
+	t.Setenv(brand.EnvPrefix+"OWNER_ISSUER", "https://id.example.com")
+	t.Setenv(brand.EnvPrefix+"METRICS_LISTEN", "127.0.0.1:0")
+	t.Setenv(brand.EnvPrefix+"OWNER_SUBJECT", "owner")
+}
+
+func TestServeRefusesToStartWithoutADatabase(t *testing.T) {
+	t.Setenv(brand.EnvPrefix+"DATABASE_URL", "")
+	cmd := cli.NewRootCmd(cli.WithOnListen(func(net.Addr) { t.Error("must not listen") }))
+	cmd.SetArgs([]string{"serve", "--listen", "127.0.0.1:0"})
+	cmd.SetErr(io.Discard)
+	err := cmd.Execute()
+	var ce *cli.ConfigError
+	if !errors.As(err, &ce) || cli.ExitCode(err) != 78 || !strings.Contains(err.Error(), brand.EnvPrefix+"DATABASE_URL") {
+		t.Fatalf("err = %v, exit %d", err, cli.ExitCode(err))
+	}
+}
+
+func TestServeHelpAndErrorsNeverShowTheDatabasePassword(t *testing.T) {
+	t.Setenv(brand.EnvPrefix+"DATABASE_URL", "postgres://console:hunter2-canary@127.0.0.1:1/console?connect_timeout=1")
+	t.Setenv(brand.EnvPrefix+"KAGENT_URL", "http://kagent.example.com:8083")
+	t.Setenv(brand.EnvPrefix+"OWNER_ISSUER", "https://id.example.com")
+	t.Setenv(brand.EnvPrefix+"METRICS_LISTEN", "127.0.0.1:0")
+	t.Setenv(brand.EnvPrefix+"OWNER_SUBJECT", "owner")
+	var help bytes.Buffer
+	cmd := cli.NewRootCmd()
+	cmd.SetOut(&help)
+	cmd.SetArgs([]string{"serve", "--help"})
+	if err := cmd.Execute(); err != nil || strings.Contains(help.String(), "hunter2-canary") {
+		t.Fatalf("help %v: %s", err, help.String())
+	}
+	var stderr bytes.Buffer
+	cmd = cli.NewRootCmd()
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"serve", "--listen", "127.0.0.1:0"})
+	err := cmd.Execute()
+	if err == nil || strings.Contains(err.Error()+stderr.String(), "hunter2-canary") {
+		t.Fatalf("err = %v, stderr %s", err, stderr.String())
 	}
 }
 
@@ -56,6 +102,7 @@ func TestUnknownFlagIsAUsageError(t *testing.T) {
 func start(t *testing.T, args ...string) (string, func() error) {
 	t.Helper()
 	addr := make(chan net.Addr, 1)
+	configure(t)
 	cmd := cli.NewRootCmd(cli.WithOnListen(func(a net.Addr) { addr <- a }))
 	cmd.SetArgs(append([]string{"serve", "--listen", "127.0.0.1:0"}, args...))
 	cmd.SetErr(io.Discard)
@@ -78,7 +125,7 @@ func start(t *testing.T, args ...string) (string, func() error) {
 		return "http://" + a.String(), stop
 	case err := <-done:
 		t.Fatalf("serve returned early: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second): // serve migrates a fresh database before it listens
 		t.Fatal("serve did not listen")
 	}
 	return "", nil
@@ -105,14 +152,17 @@ func TestServeAnswersHealthAPIAndMCPThenStopsCleanly(t *testing.T) {
 		t.Fatalf("readyz = %d", code)
 	}
 
-	// The API is mounted and every operation says it is not built yet.
-	code, body := get(t, base+"/api/v1/system")
+	// The API is mounted; an area that no part has plugged in yet says it is not built yet.
+	if code, body := get(t, base+"/api/v1/system"); code != 200 || !strings.Contains(body, `"name":"any-agents"`) {
+		t.Fatalf("system_get = %d %s", code, body)
+	}
+	code, body := get(t, base+"/api/v1/webhooks")
 	var env struct {
 		Error struct{ Code, Message string }
 	}
 	_ = json.Unmarshal([]byte(body), &env)
 	if code != 503 || env.Error.Code != "unavailable" || env.Error.Message != "not built yet" {
-		t.Fatalf("system_get = %d %s", code, body)
+		t.Fatalf("webhook_list = %d %s", code, body)
 	}
 	if code, _ := get(t, base+"/api/v1/nowhere"); code != 404 {
 		t.Fatalf("unknown api path = %d", code)
@@ -126,7 +176,7 @@ func TestServeAnswersHealthAPIAndMCPThenStopsCleanly(t *testing.T) {
 	}
 	tools, err := cs.ListTools(context.Background(), nil)
 	_ = cs.Close()
-	if err != nil || len(tools.Tools) != 72 {
+	if err != nil || len(tools.Tools) != 73 {
 		t.Fatalf("tools = %d, err %v", len(tools.Tools), err)
 	}
 

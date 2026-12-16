@@ -24,6 +24,7 @@ type Runs interface {
 	RunCreate(ctx context.Context, in RunCreateIn) (Run, error)
 	RunCancel(ctx context.Context, in RunCancelIn) (Run, error)
 	RunRetry(ctx context.Context, in RunCancelIn) (Run, error)
+	RunRelease(ctx context.Context, in RunCancelIn) (Run, error)
 	RunMove(ctx context.Context, in RunMoveIn) (Run, error)
 }
 

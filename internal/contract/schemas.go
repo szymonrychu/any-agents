@@ -19,7 +19,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ops.CodeInvalid, ops.CodeUnauthenticated, ops.CodeForbidden, ops.CodeNotFound, ops.CodeConflict,
 		ops.CodeManagedByCode, ops.CodePreconditionFailed, ops.CodeLimitReached, ops.CodeUnavailable, ops.CodeInternal)
 	ops.EnumOf(r, WaitHeldGrouping, WaitNotBefore, WaitPaused, WaitAgentNotReady, WaitNoSlot, WaitSessionTooLarge,
-		WaitAgentLimit, WaitQuota, WaitGroupBusy, WaitKagentUnavailable, WaitRetryBackoff)
+		WaitAgentLimit, WaitQuota, WaitGroupBusy, WaitKagentUnavailable, WaitRetryBackoff, WaitStopNotConfirmed)
 	ops.EnumOf(r, CauseMemoryLimit, CauseCrashed, CauseSilent, CauseWorkerLost, CauseTimeout, CauseUnknown)
 	ops.EnumOf(r, ManagedGit, ManagedHelm, ManagedConsole, ManagedUnknown)
 	ops.EnumOf(r, SourceManual, SourceWebhook, SourceSchedule, SourceSession, SourceMatrix)
@@ -45,7 +45,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ModuleRAG, ModuleSkills, ModuleSpecs)
 	ops.EnumOf(r, ModulePlaceholder, ModuleExternal, ModuleNative)
 	ops.EnumOf(r, AttentionApprovePush, AttentionApproveTool, AttentionAnswerQuestion, AttentionFailedRun,
-		AttentionFailedTrigger, AttentionConnectorLogin)
+		AttentionFailedTrigger, AttentionConnectorLogin, AttentionStopNotConfirmed, AttentionKagentUnavailable)
 	ops.EnumOf(r, MatrixChatsNeedYou, MatrixChatsInvited, MatrixChatsAll)
 	ops.EnumOf(r, MatrixTriggerAll, MatrixTriggerMention)
 	ops.EnumOf(r, MatrixRequestsWaiting, MatrixRequestsRunning, MatrixRequestsFinished, MatrixRequestsAll)

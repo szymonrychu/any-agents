@@ -236,3 +236,177 @@ func TestRecover_OnlyARunningRunCanBeRecovered(t *testing.T) {
 		t.Fatalf("missing run: %v", err)
 	}
 }
+
+func TestRecover_ARunThatWaitsForAPersonIsRecoveredOnlyWhenItsSessionIsLostOrKagentFailsAboutItAlone(t *testing.T) {
+	for _, state := range []queue.State{queue.StateWaitingInput, queue.StateWaitingApproval} {
+		for _, tc := range []struct {
+			name    string
+			in      queue.RecoverInput
+			recover bool
+		}{
+			{"silent but alive", queue.RecoverInput{Actor: queue.ActorAlive}, false},
+			{"actor unknown", queue.RecoverInput{Actor: queue.ActorUnknown}, false},
+			{"session gone", queue.RecoverInput{Actor: queue.ActorGone}, true},
+			{"crashed", queue.RecoverInput{Actor: queue.ActorCrashed, CrashMessage: "exit status 1"}, true},
+			{"kagent answers about others but not about it", queue.RecoverInput{Actor: queue.ActorUnknown, SessionFailing: true}, true},
+		} {
+			t.Run(string(state)+"/"+tc.name, func(t *testing.T) {
+				e := newEnv(t, queue.Policy{})
+				run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+				e.force(t, run.ID, state, run.SessionID)
+				_, err := e.svc.Recover(t.Context(), actor, run.ID, tc.in)
+				got := e.get(t, run.ID)
+				if tc.recover {
+					if err != nil || got.State != queue.StateRecovering {
+						t.Fatalf("run = %+v, err %v", got, err)
+					}
+					return
+				}
+				if !errors.Is(err, queue.ErrConflict) || got.State != state {
+					t.Fatalf("run = %+v, err %v", got, err)
+				}
+			})
+		}
+	}
+}
+
+func TestRecoverFailed_TriesGetLongerPausesThenTheRunWaitsForAConfirmedStopAndEndsFailed(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	starter := newStarter()
+	d := e.dispatcher(&fakeCapacity{}, starter)
+	run := startRun(t, e, d)
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t), Actor: queue.ActorCrashed, CrashMessage: "OOMKilled"}); err != nil {
+		t.Fatal(err)
+	}
+	last := time.Duration(0)
+	for try := 1; try < 5; try++ {
+		gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
+		got := e.get(t, run.ID)
+		if err != nil || gaveUp || got.State != queue.StateRecovering || got.Recovery.Tries != try || got.Recovery.NextTry == nil {
+			t.Fatalf("try %d: run %+v, gaveUp %v, err %v", try, got, gaveUp, err)
+		}
+		pause := got.Recovery.NextTry.Sub(e.dbNow(t))
+		if pause <= last {
+			t.Fatalf("try %d: pause %s did not grow from %s", try, pause, last)
+		}
+		last = pause
+	}
+	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
+	got := e.get(t, run.ID)
+	if err != nil || !gaveUp || got.State != queue.StateRecovering || got.CancelRequestedAt == nil || got.Outcome != nil ||
+		got.WaitReason == nil || got.WaitReason.Code != queue.WaitStopNotConfirmed || !strings.Contains(got.WaitReason.Message, "kagent unavailable") ||
+		!strings.Contains(got.WaitReason.Message, "reverted") || got.LastStopError == "" {
+		t.Fatalf("run = %+v", got)
+	}
+	starter.stopErr = errBoom
+	e.step(t, d)
+	if got := e.get(t, run.ID); got.State != queue.StateRecovering || got.Outcome != nil {
+		t.Fatalf("a stop that failed must keep the run and its slot: %+v", got)
+	}
+	starter.stopErr = nil
+	e.clock.Advance(time.Hour)
+	e.step(t, d)
+	got = e.get(t, run.ID)
+	if got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" || got.Outcome.Cause != queue.CauseMemoryLimit ||
+		!strings.Contains(got.Outcome.Message, "kagent unavailable") || !strings.Contains(got.Outcome.Message, "reverted") {
+		t.Fatalf("after the stop was confirmed: %+v", got)
+	}
+}
+
+func TestRecoverFailed_OnlyReachableTimeEndsItAndThenEvenWithFewTries(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t), Actor: queue.ActorGone}); err != nil {
+		t.Fatal(err)
+	}
+	k := e.kagent(t)
+	k.outage(t, 72*time.Hour)
+	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent says no"))
+	if got := e.get(t, run.ID); err != nil || gaveUp || got.State != queue.StateRecovering || got.CancelRequestedAt != nil {
+		t.Fatalf("after three days without kagent: run = %+v, err %v", got, err)
+	}
+	e.clock.Advance(queue.DefaultPolicy().Recovery.SideFor + time.Second)
+	gaveUp, err = e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent says no"))
+	if got := e.get(t, run.ID); err != nil || !gaveUp || got.CancelRequestedAt == nil || got.WaitReason == nil || got.WaitReason.Code != queue.WaitStopNotConfirmed {
+		t.Fatalf("run = %+v, err %v", got, err)
+	}
+}
+
+func TestRecoverFailed_NeverEndsARunWhoseCancelIsNotConfirmed(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t).Add(-time.Hour), Actor: queue.ActorAlive}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Cancel(t.Context(), actor, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range queue.DefaultPolicy().Recovery.SideTries + 2 {
+		e.clock.Advance(time.Hour)
+		if gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errBoom); err != nil || gaveUp {
+			t.Fatalf("gave up %v, %v: the dispatcher owns the stop of a cancelled run", gaveUp, err)
+		}
+	}
+}
+
+func TestRecover_SilenceCountsReachableTimeOnly(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	k := e.kagent(t)
+	last := e.dbNow(t)
+	look := func() queue.Decision {
+		t.Helper()
+		dec, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: last, Actor: queue.ActorAlive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dec
+	}
+	e.clock.Advance(10 * time.Minute)
+	k.see(t, false) // the leader looked all the time
+	k.outage(t, 72*time.Hour)
+	if dec := look(); dec.Action != queue.ActionNone {
+		t.Fatalf("after the outage = %+v", dec)
+	}
+	e.clock.Advance(9 * time.Minute)
+	if dec := look(); dec.Action != queue.ActionNone {
+		t.Fatalf("after 19 reachable minutes = %+v", dec)
+	}
+	e.clock.Advance(2 * time.Minute)
+	if dec := look(); dec.Action != queue.ActionCancelAndContinue || dec.Cause != queue.CauseSilent || !strings.Contains(dec.Reason, "21m") {
+		t.Fatalf("after 21 reachable minutes = %+v", dec)
+	}
+}
+
+func TestRecover_ACancelledRunIsNotRecoveredForItsSilence(t *testing.T) {
+	e := newEnv(t, queue.Policy{Recovery: queue.RecoveryPolicy{MaxAttempts: 1}})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Cancel(t.Context(), actor, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t).Add(-time.Hour), Actor: queue.ActorAlive}); !errors.Is(err, queue.ErrConflict) {
+		t.Fatalf("recover = %v", err)
+	}
+	if got := e.get(t, run.ID); got.State != queue.StateRunning {
+		t.Fatalf("run = %+v: giving up would free the slot of an agent that may still work", got)
+	}
+}
+
+func TestReopen_GivesARecoveringRunItsTurnBack(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Reopen(t.Context(), actor, run.ID); !errors.Is(err, queue.ErrConflict) {
+		t.Fatalf("reopen of a running run = %v", err)
+	}
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t).Add(-time.Hour), Actor: queue.ActorAlive}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.Reopen(t.Context(), actor, run.ID)
+	if err != nil || got.State != queue.StateRunning || got.Recovery != nil || got.ContinueMessage != "" || got.Attempt != 1 {
+		t.Fatalf("run = %+v, %v", got, err)
+	}
+	atts, _ := e.svc.Attempts(t.Context(), run.ID)
+	if len(atts) != 1 || atts[0].State != "started" || atts[0].EndedAt != nil || atts[0].Cause != "" {
+		t.Fatalf("attempts = %+v", atts)
+	}
+}

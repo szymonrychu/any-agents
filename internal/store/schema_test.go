@@ -12,7 +12,7 @@ import (
 var tables = []string{
 	"runs", "run_attempts", "run_events", "deliveries", "quotas", "queue_pauses", "sessions", "session_items",
 	"changes", "change_files", "change_comments", "change_views", "approvals", "events", "audit", "visits",
-	"idempotency_keys", "schedule_fires", "delivery_keys", "logins",
+	"idempotency_keys", "schedule_fires", "delivery_keys", "kagent_reach", "kagent_gaps", "logins",
 }
 
 func TestSchema_EveryTableNamesItsWriter(t *testing.T) {
