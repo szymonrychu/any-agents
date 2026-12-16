@@ -150,6 +150,21 @@ async function decide(sessionId: string, body: { decision: 'approve' | 'reject';
   return toChange(after, a.decided_by ? toActor(a.decided_by, a.decided_at ?? after.created_at) : undefined)
 }
 
+/**
+ * Every file read goes through here. The server answers for the live head, so the head is read again after the
+ * read: when it moved, the answer is thrown away and the caller gets the current change with a conflict.
+ * When the server takes the head with the read, the parameter goes in at this one place.
+ */
+async function readAtHead<T>(sessionId: string, headSha: string, read: (changeId: string) => Promise<T>): Promise<T> {
+  const id = await changeIdOf(sessionId)
+  const data = await read(id)
+  const now = await get(id)
+  if (now.head_sha !== headSha) {
+    throw new ApiError({ code: 'conflict', message: 'The agent added commits while this file was loading.', status: 409, current: toChange(now) })
+  }
+  return data
+}
+
 export const changesApi: ChangesApi = {
   async getChangeSet(sessionId) {
     const c = await load(sessionId).then((x) => get(x.id))
@@ -159,17 +174,19 @@ export const changesApi: ChangesApi = {
   },
 
   async getFilePatch(sessionId, path, headSha) {
-    const id = await changeIdOf(sessionId)
-    const { data } = await changeFileGet({ ...ok, path: { id }, query: { path } })
-    const f = data.file
-    const diff = f.binary || f.too_large ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
-    return { path, oldPath: f.old_path ?? null, headSha, diff }
+    return readAtHead(sessionId, headSha, async (id) => {
+      const { data } = await changeFileGet({ ...ok, path: { id }, query: { path } })
+      const f = data.file
+      const diff = f.binary || f.too_large ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
+      return { path, oldPath: f.old_path ?? null, headSha, diff }
+    })
   },
 
   async getFileText(sessionId, path, side, headSha) {
-    const id = await changeIdOf(sessionId)
-    const { data } = await changeBlobGet({ ...ok, path: { id }, query: { path, side } })
-    return { path, side, headSha, text: data.text, truncated: data.truncated }
+    return readAtHead(sessionId, headSha, async (id) => {
+      const { data } = await changeBlobGet({ ...ok, path: { id }, query: { path, side } })
+      return { path, side, headSha, text: data.text, truncated: data.truncated, binary: data.binary }
+    })
   },
 
   async getReview(sessionId) {

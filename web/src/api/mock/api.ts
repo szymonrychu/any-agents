@@ -331,7 +331,7 @@ export class MockApi implements ConsoleApi {
       const cs = this.changeSet(sessionId)
       const v = this.w.fileVersions.get(sessionId)?.get(path)
       if (!v) throw new ApiError({ code: 'not_found', message: 'This file is not in the change set.' })
-      return { path, side, headSha: cs.headSha, text: side === 'old' ? v.oldText : v.newText, truncated: false }
+      return { path, side, headSha: cs.headSha, text: side === 'old' ? v.oldText : v.newText, truncated: false, binary: false }
     })
   }
   private review(sessionId: string): Review {

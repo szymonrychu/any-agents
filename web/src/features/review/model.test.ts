@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttentionItem, ChangeSet } from "@/api";
-import { ago, decidedSentence, isFolded, newCommits, nextAfter, nextDecision, plural, progressText, sendBackLabel, targetTitle, targetWords, viewedPaths } from "./model";
+import { sameRead, ago, decidedSentence, isFolded, newCommits, nextAfter, nextDecision, plural, progressText, sendBackLabel, targetTitle, targetWords, viewedPaths } from "./model";
 
 const cs = (over: Partial<ChangeSet> = {}): ChangeSet => ({
   id: "cs", sessionId: "s", version: 2, repository: "example-org/deploy", branch: "rotate-registry", targetBranch: "main", title: "t",
@@ -92,5 +92,14 @@ describe("range", () => {
   it("titles", () => {
     expect(targetTitle(t)).toBe("line 10");
     expect(targetTitle({ ...t, side: "old" })).toBe("removed line 10");
+  });
+});
+
+describe("viewed on a new head", () => {
+  it("carries over only a file whose patch was read before and is equal", () => {
+    expect(sameRead("a", "a")).toBe(true);
+    expect(sameRead("a", "b")).toBe(false);
+    expect(sameRead(undefined, "a")).toBe(false);
+    expect(sameRead(null, null)).toBe(false);
   });
 });

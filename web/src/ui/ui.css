@@ -210,3 +210,7 @@ m3e-button-group {
   width: fit-content;
   max-width: 100%;
 }
+
+.isolate {
+  unicode-bidi: isolate;
+}

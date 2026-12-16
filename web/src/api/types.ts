@@ -414,6 +414,8 @@ export interface FileText {
   text: string
   /** the server cut the text */
   truncated: boolean
+  /** the file is not text */
+  binary: boolean
 }
 
 export interface ReviewComment {

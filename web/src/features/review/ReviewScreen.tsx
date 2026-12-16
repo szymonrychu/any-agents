@@ -40,6 +40,7 @@ import {
   nextDecision,
   plural,
   progressText,
+  sameRead,
   targetWords,
   toDiffComment,
   toDiffFile,
@@ -136,19 +137,27 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const unviewed = shown.files.length - viewedCount;
 
   // ----- data access for the diff -----
+  // A read that found the head moved is refused with the current change: it goes to the cache, the screen says "new commits".
+  const headMoved = useCallback(
+    (e: unknown): never => {
+      if (isApiError(e) && e.code === "conflict" && e.current) qc.setQueryData(keys.changeSet(sessionId), e.current);
+      throw e;
+    },
+    [qc, sessionId],
+  );
   const loadDiff = useCallback(
     (file: DiffFile) =>
       qc
         .fetchQuery({ queryKey: keys.filePatch(sessionId, shown.headSha, file.path), queryFn: () => api.getFilePatch(sessionId, file.path, shown.headSha), staleTime: Infinity })
-        .then((p) => p.diff),
-    [qc, api, sessionId, shown.headSha],
+        .then((p) => p.diff, headMoved),
+    [qc, api, sessionId, shown.headSha, headMoved],
   );
   const loadSource = useCallback(
     (file: DiffFile) =>
       qc
         .fetchQuery({ queryKey: keys.fileText(sessionId, shown.headSha, "old", file.path), queryFn: () => api.getFileText(sessionId, file.path, "old", shown.headSha), staleTime: Infinity })
-        .then((t) => t.text),
-    [qc, api, sessionId, shown.headSha],
+        .then((t) => ({ text: t.text, cut: t.binary ? ("binary" as const) : t.truncated ? ("truncated" as const) : null }), headMoved),
+    [qc, api, sessionId, shown.headSha, headMoved],
   );
 
   const quoteOf = useCallback(
@@ -383,9 +392,11 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
     for (const path of wasViewed) {
       if (!next.files.some((f) => f.path === path)) continue;
       try {
-        const patch = (h: string) => qc.fetchQuery({ queryKey: keys.filePatch(sessionId, h, path), queryFn: () => api.getFilePatch(sessionId, path, h), staleTime: Infinity });
-        const [a, b] = await Promise.all([patch(oldHead), patch(next.headSha)]);
-        if (a.diff === b.diff) setViewed.mutate({ path, headSha: next.headSha, viewed: true });
+        // Only a patch that was read under the old head counts; the old one is never fetched now, the server would answer for the new head.
+        const before = qc.getQueryData<{ diff: string | null }>(keys.filePatch(sessionId, oldHead, path));
+        if (!before) continue;
+        const after = await qc.fetchQuery({ queryKey: keys.filePatch(sessionId, next.headSha, path), queryFn: () => api.getFilePatch(sessionId, path, next.headSha), staleTime: Infinity });
+        if (sameRead(before.diff, after.diff)) setViewed.mutate({ path, headSha: next.headSha, viewed: true });
       } catch {
         /* not carried over: the file shows as not viewed */
       }

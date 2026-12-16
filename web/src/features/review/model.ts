@@ -136,3 +136,8 @@ export function hiddenPlaceText(p: { kind: string; path: string | null; line: nu
 export function acknowledgeLabel(count: number): string {
   return `I know ${plural(count, "part")} ${count === 1 ? "is" : "are"} hidden`;
 }
+
+/** A viewed file stays viewed on a new head only when both patches were read and are the same text. */
+export function sameRead(before: string | null | undefined, after: string | null | undefined): boolean {
+  return typeof before === "string" && typeof after === "string" && before === after;
+}
