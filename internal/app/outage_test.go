@@ -187,8 +187,13 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 				}
 			}},
 		{name: "starting", state: "starting", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { w.fake.SetDown(true); close(w.down); until(w.ctx, w.done); tn.Finish() },
-			after:  func(t *testing.T, w *world2) { finish(w); w.r.pass(t, time.Minute) }},
+			script: func(w *world2, tn fakekagent.Turn) {
+				w.fake.SetDown(true)
+				close(w.down)
+				until(w.ctx, w.done)
+				tn.Finish()
+			},
+			after: func(t *testing.T, w *world2) { finish(w); w.r.pass(t, time.Minute) }},
 		{name: "recovering", state: "recovering", end: "succeeded", attempt: 2, turns: 2,
 			script: func(_ *world2, tn fakekagent.Turn) {
 				if strings.Contains(tn.Text, "interrupted") {
