@@ -17,6 +17,8 @@ import (
 // Config is the whole configuration.
 type Config struct {
 	Listen string `koanf:"listen"`
+	// AgentsListen is the listener the agents reach the API and MCP on; empty switches it off.
+	AgentsListen string `koanf:"agents_listen"`
 	Log    Log    `koanf:"log"`
 	Auth   Auth   `koanf:"auth"`
 	// Metrics is where /metrics is served: a listener of its own, never the public one.
@@ -146,6 +148,15 @@ func list(s string) []string {
 func (c *Config) validate() error {
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
+	}
+	if c.AgentsListen != "" {
+		_, port, err := net.SplitHostPort(c.AgentsListen)
+		if err != nil {
+			return fmt.Errorf("agents_listen %q: %w", c.AgentsListen, err)
+		}
+		if port != "0" && (c.AgentsListen == c.Listen || c.AgentsListen == c.Metrics.Listen || c.AgentsListen == c.Webhook.Listen) {
+			return fmt.Errorf("agents_listen %q is taken: agents get a listener of their own", c.AgentsListen)
+		}
 	}
 	if c.Metrics.Listen != "" {
 		_, port, err := net.SplitHostPort(c.Metrics.Listen)

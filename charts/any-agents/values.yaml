@@ -113,6 +113,8 @@ server:
   ports:
     # UI and API.
     http: 8080
+    # The agents listener: API and MCP for the sessions of the agents, the only one that accepts their identity.
+    agents: 8085
     # The webhook listener.
     webhook: 8081
     metrics: 9090
@@ -208,7 +210,7 @@ networkPolicy:
     metrics:
       - namespaceSelector:
           matchLabels: {kubernetes.io/metadata.name: monitoring}
-    # Who reaches the git port: the sandboxes of the agents. Nobody until you list them.
+    # Who reaches the git port and the agents port: the sandboxes of the agents. Nobody until you list them.
     sandboxes: []
   egress:
     dns:

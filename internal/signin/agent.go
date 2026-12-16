@@ -48,6 +48,15 @@ func isActorToken(tok string) bool {
 	return strings.HasPrefix(sub, actorSubjectPrefix)
 }
 
+type publicKey struct{}
+
+// Public marks the requests of the public listener: an agent identity is refused there, before kagent is asked.
+func Public(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), publicKey{}, true)))
+	})
+}
+
 // SessionOf returns the kagent session an agent actor stands for.
 func SessionOf(a ops.Actor) (string, bool) {
 	if a.Kind != ops.ActorAgent {
@@ -68,7 +77,7 @@ func AgentOf(a ops.Actor) string {
 }
 
 func (a *Auth) identifyAgent(r *http.Request, tok string) (identity, error) {
-	if a.agents == nil {
+	if a.agents == nil || r.Context().Value(publicKey{}) != nil {
 		return identity{}, a.challenge(r, ops.Unauthenticated("agent identities are not accepted here"), true)
 	}
 	id, err := a.agents.Resolve(r.Context(), tok)

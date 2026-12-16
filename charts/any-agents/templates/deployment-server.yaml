@@ -31,6 +31,8 @@ spec:
           env:
             - name: ANY_AGENTS_LISTEN
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.http | quote }}
+            - name: ANY_AGENTS_AGENTS_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.agents | quote }}
             - name: ANY_AGENTS_METRICS_LISTEN
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.metrics | quote }}
             - name: ANY_AGENTS_WEBHOOK_LISTEN
@@ -54,6 +56,7 @@ spec:
             {{- end }}
           ports:
             - {name: http, containerPort: {{ .Values.server.ports.http }}}
+            - {name: agents, containerPort: {{ .Values.server.ports.agents }}}
             - {name: webhook, containerPort: {{ .Values.server.ports.webhook }}}
             - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
           livenessProbe:

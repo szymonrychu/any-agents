@@ -74,6 +74,7 @@ type App struct {
 	done   chan struct{}
 	closes []func()
 	wrap   func(http.Handler) http.Handler
+	public func(http.Handler) http.Handler
 }
 
 // New connects to the database, migrates it, and composes the areas. It does not start the loops
@@ -137,7 +138,11 @@ func (a *App) currentLoops() []Loop {
 // OnClose registers f to run, last registered first, when the App is closed.
 func (a *App) OnClose(f func()) { a.closes = append(a.closes, f) }
 
+// Handler serves every identity: it is the one of the agents listener.
 func (a *App) Handler() http.Handler { return a.wrap(a.Server.Handler()) }
+
+// PublicHandler is Handler for the public listener, which refuses an agent identity.
+func (a *App) PublicHandler() http.Handler { return a.public(a.wrap(a.Server.Handler())) }
 
 // Start begins to contest the leadership; the loops run on the replica that holds it. It returns at
 // once. Stop ends it.
