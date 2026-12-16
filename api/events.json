@@ -1,0 +1,3277 @@
+[
+  {
+    "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "Outcome": {
+          "properties": {
+            "cause": {
+              "description": "why it ended badly, when it did",
+              "type": "string",
+              "x-extensible-enum": [
+                "memory_limit",
+                "crashed",
+                "silent",
+                "worker_lost",
+                "timeout",
+                "unknown"
+              ]
+            },
+            "code": {
+              "description": "machine-readable outcome",
+              "type": "string"
+            },
+            "message": {
+              "description": "the outcome for a person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "WaitReason": {
+          "properties": {
+            "code": {
+              "description": "machine-readable reason",
+              "type": "string",
+              "x-extensible-enum": [
+                "held_grouping",
+                "not_before",
+                "paused",
+                "agent_not_ready",
+                "no_slot",
+                "session_too_large",
+                "agent_limit",
+                "quota",
+                "group_busy",
+                "kagent_unavailable",
+                "retry_backoff"
+              ]
+            },
+            "details": {
+              "additionalProperties": true,
+              "description": "reason-specific data",
+              "type": "object"
+            },
+            "message": {
+              "description": "the reason for a person",
+              "type": "string"
+            },
+            "since": {
+              "description": "when the run started waiting for this",
+              "format": "date-time",
+              "type": "string"
+            },
+            "until": {
+              "description": "when the wait is expected to end, if known",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "since"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent that does the work"
+        },
+        "attempt": {
+          "description": "number of the current attempt",
+          "type": "integer"
+        },
+        "cancel_requested_at": {
+          "description": "when someone asked to cancel; the run is still settling",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created the run"
+        },
+        "event_count": {
+          "description": "number of events in the session so far",
+          "type": "integer"
+        },
+        "finished_at": {
+          "description": "when it ended",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "group_key": {
+          "description": "runs with the same key never run at the same time",
+          "type": "string"
+        },
+        "id": {
+          "description": "run id",
+          "type": "string"
+        },
+        "max_attempts": {
+          "description": "attempts allowed",
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "how it ended"
+        },
+        "parent_run_id": {
+          "description": "the run that asked for this one",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this run",
+          "type": "string"
+        },
+        "priority": {
+          "description": "higher runs first among queued runs",
+          "type": "integer"
+        },
+        "project": {
+          "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "prompt": {
+          "description": "what the agent is asked to do",
+          "type": "string"
+        },
+        "queued_at": {
+          "description": "when it entered the queue",
+          "format": "date-time",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the kagent session, once it started",
+          "type": "string"
+        },
+        "source": {
+          "description": "what created the run",
+          "type": "string",
+          "x-extensible-enum": [
+            "manual",
+            "webhook",
+            "schedule",
+            "session",
+            "matrix"
+          ]
+        },
+        "source_ref": {
+          "description": "the webhook, schedule or person that created it",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "when it started",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "state": {
+          "description": "where the run is in its life",
+          "type": "string",
+          "x-extensible-enum": [
+            "held",
+            "queued",
+            "starting",
+            "running",
+            "waiting_approval",
+            "waiting_input",
+            "recovering",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "title": {
+          "description": "short title",
+          "type": "string"
+        },
+        "wait_reason": {
+          "$ref": "#/$defs/WaitReason",
+          "description": "why it is not running, while it waits"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "agent",
+        "source",
+        "source_ref",
+        "state",
+        "priority",
+        "group_key",
+        "project",
+        "prompt",
+        "attempt",
+        "max_attempts",
+        "created_by",
+        "created_at",
+        "queued_at",
+        "event_count"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A run was created.",
+    "type": "run.created"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "Outcome": {
+          "properties": {
+            "cause": {
+              "description": "why it ended badly, when it did",
+              "type": "string",
+              "x-extensible-enum": [
+                "memory_limit",
+                "crashed",
+                "silent",
+                "worker_lost",
+                "timeout",
+                "unknown"
+              ]
+            },
+            "code": {
+              "description": "machine-readable outcome",
+              "type": "string"
+            },
+            "message": {
+              "description": "the outcome for a person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "WaitReason": {
+          "properties": {
+            "code": {
+              "description": "machine-readable reason",
+              "type": "string",
+              "x-extensible-enum": [
+                "held_grouping",
+                "not_before",
+                "paused",
+                "agent_not_ready",
+                "no_slot",
+                "session_too_large",
+                "agent_limit",
+                "quota",
+                "group_busy",
+                "kagent_unavailable",
+                "retry_backoff"
+              ]
+            },
+            "details": {
+              "additionalProperties": true,
+              "description": "reason-specific data",
+              "type": "object"
+            },
+            "message": {
+              "description": "the reason for a person",
+              "type": "string"
+            },
+            "since": {
+              "description": "when the run started waiting for this",
+              "format": "date-time",
+              "type": "string"
+            },
+            "until": {
+              "description": "when the wait is expected to end, if known",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "since"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent that does the work"
+        },
+        "attempt": {
+          "description": "number of the current attempt",
+          "type": "integer"
+        },
+        "cancel_requested_at": {
+          "description": "when someone asked to cancel; the run is still settling",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created the run"
+        },
+        "event_count": {
+          "description": "number of events in the session so far",
+          "type": "integer"
+        },
+        "finished_at": {
+          "description": "when it ended",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "group_key": {
+          "description": "runs with the same key never run at the same time",
+          "type": "string"
+        },
+        "id": {
+          "description": "run id",
+          "type": "string"
+        },
+        "max_attempts": {
+          "description": "attempts allowed",
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "how it ended"
+        },
+        "parent_run_id": {
+          "description": "the run that asked for this one",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this run",
+          "type": "string"
+        },
+        "priority": {
+          "description": "higher runs first among queued runs",
+          "type": "integer"
+        },
+        "project": {
+          "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "prompt": {
+          "description": "what the agent is asked to do",
+          "type": "string"
+        },
+        "queued_at": {
+          "description": "when it entered the queue",
+          "format": "date-time",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the kagent session, once it started",
+          "type": "string"
+        },
+        "source": {
+          "description": "what created the run",
+          "type": "string",
+          "x-extensible-enum": [
+            "manual",
+            "webhook",
+            "schedule",
+            "session",
+            "matrix"
+          ]
+        },
+        "source_ref": {
+          "description": "the webhook, schedule or person that created it",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "when it started",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "state": {
+          "description": "where the run is in its life",
+          "type": "string",
+          "x-extensible-enum": [
+            "held",
+            "queued",
+            "starting",
+            "running",
+            "waiting_approval",
+            "waiting_input",
+            "recovering",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "title": {
+          "description": "short title",
+          "type": "string"
+        },
+        "wait_reason": {
+          "$ref": "#/$defs/WaitReason",
+          "description": "why it is not running, while it waits"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "agent",
+        "source",
+        "source_ref",
+        "state",
+        "priority",
+        "group_key",
+        "project",
+        "prompt",
+        "attempt",
+        "max_attempts",
+        "created_by",
+        "created_at",
+        "queued_at",
+        "event_count"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A run changed state or got a wait reason.",
+    "type": "run.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "PoolSlots": {
+          "properties": {
+            "name": {
+              "description": "name of the pool",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "namespace of the pool",
+              "type": "string"
+            },
+            "slots_total": {
+              "description": "sessions the pool can host",
+              "type": "integer"
+            },
+            "slots_used": {
+              "description": "sessions it hosts",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "namespace",
+            "name",
+            "slots_total",
+            "slots_used"
+          ],
+          "type": "object"
+        },
+        "QueueItem": {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentRef",
+              "description": "its agent"
+            },
+            "position": {
+              "description": "1-based place in the order the runs will start",
+              "type": "integer"
+            },
+            "priority": {
+              "description": "its priority",
+              "type": "integer"
+            },
+            "queued_at": {
+              "description": "when it entered the queue",
+              "format": "date-time",
+              "type": "string"
+            },
+            "run_id": {
+              "description": "the run",
+              "type": "string"
+            },
+            "title": {
+              "description": "its title",
+              "type": "string"
+            },
+            "wait_reason": {
+              "$ref": "#/$defs/WaitReason",
+              "description": "why it waits, when something other than the order holds it"
+            }
+          },
+          "required": [
+            "position",
+            "run_id",
+            "title",
+            "agent",
+            "priority",
+            "queued_at"
+          ],
+          "type": "object"
+        },
+        "WaitReason": {
+          "properties": {
+            "code": {
+              "description": "machine-readable reason",
+              "type": "string",
+              "x-extensible-enum": [
+                "held_grouping",
+                "not_before",
+                "paused",
+                "agent_not_ready",
+                "no_slot",
+                "session_too_large",
+                "agent_limit",
+                "quota",
+                "group_busy",
+                "kagent_unavailable",
+                "retry_backoff"
+              ]
+            },
+            "details": {
+              "additionalProperties": true,
+              "description": "reason-specific data",
+              "type": "object"
+            },
+            "message": {
+              "description": "the reason for a person",
+              "type": "string"
+            },
+            "since": {
+              "description": "when the run started waiting for this",
+              "format": "date-time",
+              "type": "string"
+            },
+            "until": {
+              "description": "when the wait is expected to end, if known",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "since"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "number of runs per run state",
+          "type": "object"
+        },
+        "pause_reason": {
+          "description": "why the queue was paused",
+          "type": "string"
+        },
+        "paused": {
+          "description": "the whole queue is paused",
+          "type": "boolean"
+        },
+        "paused_agents": {
+          "description": "agents whose runs are held back",
+          "items": {
+            "$ref": "#/$defs/AgentRef"
+          },
+          "type": "array"
+        },
+        "slots": {
+          "description": "slot use per worker pool",
+          "items": {
+            "$ref": "#/$defs/PoolSlots"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "description": "the runs that wait, in the order they will start",
+          "items": {
+            "$ref": "#/$defs/QueueItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "paused",
+        "paused_agents",
+        "counts",
+        "waiting",
+        "slots"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "The queue was paused, resumed or reordered.",
+    "type": "queue.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Activity": {
+          "properties": {
+            "kind": {
+              "description": "thinking, writing or tool",
+              "type": "string"
+            },
+            "since": {
+              "description": "when it began",
+              "format": "date-time",
+              "type": "string"
+            },
+            "text": {
+              "description": "a short text of the activity",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool being run",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "since"
+          ],
+          "type": "object"
+        },
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent of the session"
+        },
+        "archived": {
+          "description": "hidden from the default lists",
+          "type": "boolean"
+        },
+        "cause": {
+          "description": "why it crashed or failed",
+          "type": "string",
+          "x-extensible-enum": [
+            "memory_limit",
+            "crashed",
+            "silent",
+            "worker_lost",
+            "timeout",
+            "unknown"
+          ]
+        },
+        "changes": {
+          "description": "changes it proposed",
+          "type": "integer"
+        },
+        "child_count": {
+          "description": "sessions it started",
+          "type": "integer"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "creator": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created it"
+        },
+        "current_activity": {
+          "$ref": "#/$defs/Activity",
+          "description": "what it is doing now, while working"
+        },
+        "id": {
+          "description": "session id",
+          "type": "string"
+        },
+        "last_activity_at": {
+          "description": "last time anything happened in it",
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "description": "display name, editable",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this one",
+          "type": "string"
+        },
+        "pending_approvals": {
+          "description": "approvals that wait for a person",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "root_session_id": {
+          "description": "the top of its tree; its own id for a root",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run that started it",
+          "type": "string"
+        },
+        "state": {
+          "description": "what the session is doing",
+          "type": "string",
+          "x-extensible-enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "waiting_approval",
+            "stalled",
+            "crashed",
+            "failed",
+            "deleted"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "agent",
+        "state",
+        "root_session_id",
+        "creator",
+        "created_at",
+        "last_activity_at",
+        "pending_approvals",
+        "changes",
+        "child_count",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A session started.",
+    "type": "session.created"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Activity": {
+          "properties": {
+            "kind": {
+              "description": "thinking, writing or tool",
+              "type": "string"
+            },
+            "since": {
+              "description": "when it began",
+              "format": "date-time",
+              "type": "string"
+            },
+            "text": {
+              "description": "a short text of the activity",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool being run",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "since"
+          ],
+          "type": "object"
+        },
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent of the session"
+        },
+        "archived": {
+          "description": "hidden from the default lists",
+          "type": "boolean"
+        },
+        "cause": {
+          "description": "why it crashed or failed",
+          "type": "string",
+          "x-extensible-enum": [
+            "memory_limit",
+            "crashed",
+            "silent",
+            "worker_lost",
+            "timeout",
+            "unknown"
+          ]
+        },
+        "changes": {
+          "description": "changes it proposed",
+          "type": "integer"
+        },
+        "child_count": {
+          "description": "sessions it started",
+          "type": "integer"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "creator": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created it"
+        },
+        "current_activity": {
+          "$ref": "#/$defs/Activity",
+          "description": "what it is doing now, while working"
+        },
+        "id": {
+          "description": "session id",
+          "type": "string"
+        },
+        "last_activity_at": {
+          "description": "last time anything happened in it",
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "description": "display name, editable",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this one",
+          "type": "string"
+        },
+        "pending_approvals": {
+          "description": "approvals that wait for a person",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "root_session_id": {
+          "description": "the top of its tree; its own id for a root",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run that started it",
+          "type": "string"
+        },
+        "state": {
+          "description": "what the session is doing",
+          "type": "string",
+          "x-extensible-enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "waiting_approval",
+            "stalled",
+            "crashed",
+            "failed",
+            "deleted"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "agent",
+        "state",
+        "root_session_id",
+        "creator",
+        "created_at",
+        "last_activity_at",
+        "pending_approvals",
+        "changes",
+        "child_count",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A session changed.",
+    "type": "session.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Activity": {
+          "properties": {
+            "kind": {
+              "description": "thinking, writing or tool",
+              "type": "string"
+            },
+            "since": {
+              "description": "when it began",
+              "format": "date-time",
+              "type": "string"
+            },
+            "text": {
+              "description": "a short text of the activity",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool being run",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "since"
+          ],
+          "type": "object"
+        },
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent of the session"
+        },
+        "archived": {
+          "description": "hidden from the default lists",
+          "type": "boolean"
+        },
+        "cause": {
+          "description": "why it crashed or failed",
+          "type": "string",
+          "x-extensible-enum": [
+            "memory_limit",
+            "crashed",
+            "silent",
+            "worker_lost",
+            "timeout",
+            "unknown"
+          ]
+        },
+        "changes": {
+          "description": "changes it proposed",
+          "type": "integer"
+        },
+        "child_count": {
+          "description": "sessions it started",
+          "type": "integer"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "creator": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created it"
+        },
+        "current_activity": {
+          "$ref": "#/$defs/Activity",
+          "description": "what it is doing now, while working"
+        },
+        "id": {
+          "description": "session id",
+          "type": "string"
+        },
+        "last_activity_at": {
+          "description": "last time anything happened in it",
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "description": "display name, editable",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this one",
+          "type": "string"
+        },
+        "pending_approvals": {
+          "description": "approvals that wait for a person",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "root_session_id": {
+          "description": "the top of its tree; its own id for a root",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run that started it",
+          "type": "string"
+        },
+        "state": {
+          "description": "what the session is doing",
+          "type": "string",
+          "x-extensible-enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "waiting_approval",
+            "stalled",
+            "crashed",
+            "failed",
+            "deleted"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "agent",
+        "state",
+        "root_session_id",
+        "creator",
+        "created_at",
+        "last_activity_at",
+        "pending_approvals",
+        "changes",
+        "child_count",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A session was deleted.",
+    "type": "session.deleted"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "Question": {
+          "properties": {
+            "id": {
+              "description": "question id, used in the answers",
+              "type": "string"
+            },
+            "multiple": {
+              "description": "more than one option may be chosen",
+              "type": "boolean"
+            },
+            "options": {
+              "description": "suggested answers",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "text": {
+              "description": "the question",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "multiple"
+          ],
+          "type": "object"
+        },
+        "ToolRequest": {
+          "properties": {
+            "input": {
+              "additionalProperties": true,
+              "description": "arguments of the call",
+              "type": "object"
+            },
+            "name": {
+              "description": "tool name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "change_id": {
+          "description": "the change, for a push",
+          "type": "string"
+        },
+        "comment": {
+          "description": "the comment given with the decision",
+          "type": "string"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "decided_at": {
+          "description": "when it was decided",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "decided_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who decided"
+        },
+        "id": {
+          "description": "approval id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "push, tool or question",
+          "type": "string",
+          "x-extensible-enum": [
+            "push",
+            "tool",
+            "question"
+          ]
+        },
+        "questions": {
+          "description": "the questions, for a question",
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "type": "array"
+        },
+        "run_id": {
+          "description": "the run of the session",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the session that asks",
+          "type": "string"
+        },
+        "state": {
+          "description": "where it is",
+          "type": "string",
+          "x-extensible-enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "expired",
+            "superseded"
+          ]
+        },
+        "title": {
+          "description": "what is asked",
+          "type": "string"
+        },
+        "tools": {
+          "description": "the calls, for a tool approval",
+          "items": {
+            "$ref": "#/$defs/ToolRequest"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "state",
+        "session_id",
+        "title",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "An approval waits for a person.",
+    "type": "approval.created"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "Question": {
+          "properties": {
+            "id": {
+              "description": "question id, used in the answers",
+              "type": "string"
+            },
+            "multiple": {
+              "description": "more than one option may be chosen",
+              "type": "boolean"
+            },
+            "options": {
+              "description": "suggested answers",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "text": {
+              "description": "the question",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "multiple"
+          ],
+          "type": "object"
+        },
+        "ToolRequest": {
+          "properties": {
+            "input": {
+              "additionalProperties": true,
+              "description": "arguments of the call",
+              "type": "object"
+            },
+            "name": {
+              "description": "tool name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "change_id": {
+          "description": "the change, for a push",
+          "type": "string"
+        },
+        "comment": {
+          "description": "the comment given with the decision",
+          "type": "string"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "decided_at": {
+          "description": "when it was decided",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "decided_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who decided"
+        },
+        "id": {
+          "description": "approval id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "push, tool or question",
+          "type": "string",
+          "x-extensible-enum": [
+            "push",
+            "tool",
+            "question"
+          ]
+        },
+        "questions": {
+          "description": "the questions, for a question",
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "type": "array"
+        },
+        "run_id": {
+          "description": "the run of the session",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the session that asks",
+          "type": "string"
+        },
+        "state": {
+          "description": "where it is",
+          "type": "string",
+          "x-extensible-enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "expired",
+            "superseded"
+          ]
+        },
+        "title": {
+          "description": "what is asked",
+          "type": "string"
+        },
+        "tools": {
+          "description": "the calls, for a tool approval",
+          "items": {
+            "$ref": "#/$defs/ToolRequest"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "state",
+        "session_id",
+        "title",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "An approval was decided or expired.",
+    "type": "approval.decided"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "ChangeFile": {
+          "properties": {
+            "additions": {
+              "description": "lines added",
+              "type": "integer"
+            },
+            "binary": {
+              "description": "the file is binary: no hunks",
+              "type": "boolean"
+            },
+            "deletions": {
+              "description": "lines deleted",
+              "type": "integer"
+            },
+            "generated": {
+              "description": "the file is generated: collapsed by default",
+              "type": "boolean"
+            },
+            "old_path": {
+              "description": "path before a rename",
+              "type": "string"
+            },
+            "path": {
+              "description": "path in the new tree",
+              "type": "string"
+            },
+            "status": {
+              "description": "what happened to the file",
+              "type": "string",
+              "x-extensible-enum": [
+                "added",
+                "modified",
+                "deleted",
+                "renamed"
+              ]
+            },
+            "too_large": {
+              "description": "the diff is too large to show: no hunks",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "status",
+            "additions",
+            "deletions",
+            "binary",
+            "generated",
+            "too_large"
+          ],
+          "type": "object"
+        },
+        "Check": {
+          "properties": {
+            "name": {
+              "description": "check name",
+              "type": "string"
+            },
+            "state": {
+              "description": "pending, success, failure or neutral",
+              "type": "string"
+            },
+            "url": {
+              "description": "link to the check",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "state"
+          ],
+          "type": "object"
+        },
+        "Commit": {
+          "properties": {
+            "at": {
+              "description": "commit time",
+              "format": "date-time",
+              "type": "string"
+            },
+            "author": {
+              "description": "author name",
+              "type": "string"
+            },
+            "sha": {
+              "description": "commit id",
+              "type": "string"
+            },
+            "subject": {
+              "description": "first line of the message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sha",
+            "subject",
+            "author",
+            "at"
+          ],
+          "type": "object"
+        },
+        "ReviewComment": {
+          "properties": {
+            "author": {
+              "$ref": "#/$defs/Actor",
+              "description": "who wrote it"
+            },
+            "body": {
+              "description": "the comment",
+              "type": "string"
+            },
+            "created_at": {
+              "description": "when it was written",
+              "format": "date-time",
+              "type": "string"
+            },
+            "head_sha": {
+              "description": "the head the comment was made on",
+              "type": "string"
+            },
+            "id": {
+              "description": "comment id",
+              "type": "string"
+            },
+            "line": {
+              "description": "line number on that side",
+              "type": "integer"
+            },
+            "outdated": {
+              "description": "the head moved since",
+              "type": "boolean"
+            },
+            "path": {
+              "description": "file the comment is on",
+              "type": "string"
+            },
+            "side": {
+              "description": "old or new side of the diff",
+              "type": "string",
+              "x-extensible-enum": [
+                "old",
+                "new"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "path",
+            "side",
+            "line",
+            "body",
+            "head_sha",
+            "outdated",
+            "author",
+            "created_at"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "additions": {
+          "description": "lines added in total",
+          "type": "integer"
+        },
+        "approval_id": {
+          "description": "the approval that decides it",
+          "type": "string"
+        },
+        "base_sha": {
+          "description": "the commit it builds on",
+          "type": "string"
+        },
+        "checks": {
+          "description": "CI checks",
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "type": "array"
+        },
+        "comments": {
+          "description": "review comments",
+          "items": {
+            "$ref": "#/$defs/ReviewComment"
+          },
+          "type": "array"
+        },
+        "commits": {
+          "description": "its commits, oldest first",
+          "items": {
+            "$ref": "#/$defs/Commit"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "deletions": {
+          "description": "lines deleted in total",
+          "type": "integer"
+        },
+        "files": {
+          "description": "its files with stats",
+          "items": {
+            "$ref": "#/$defs/ChangeFile"
+          },
+          "type": "array"
+        },
+        "force": {
+          "description": "the push rewrites the ref",
+          "type": "boolean"
+        },
+        "head_sha": {
+          "description": "the commit to push",
+          "type": "string"
+        },
+        "id": {
+          "description": "change id",
+          "type": "string"
+        },
+        "push_error": {
+          "description": "why the push failed",
+          "type": "string"
+        },
+        "pushed_at": {
+          "description": "when it was pushed",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "ref": {
+          "description": "the ref to push to",
+          "type": "string"
+        },
+        "repository": {
+          "description": "repository, e.g. owner/name",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run of the session",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the session that made it",
+          "type": "string"
+        },
+        "state": {
+          "description": "where it is",
+          "type": "string",
+          "x-extensible-enum": [
+            "pending",
+            "approved",
+            "pushing",
+            "pushed",
+            "rejected",
+            "superseded",
+            "stale",
+            "failed"
+          ]
+        },
+        "target_branch": {
+          "description": "the branch it is meant to land on",
+          "type": "string"
+        },
+        "title": {
+          "description": "what it does",
+          "type": "string"
+        },
+        "upstream_sha": {
+          "description": "the ref as the host has it now",
+          "type": "string"
+        },
+        "version": {
+          "description": "grows with every new push to the same ref while it waits",
+          "type": "integer"
+        },
+        "viewed_paths": {
+          "description": "files the caller marked viewed at this head",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "approval_id",
+        "session_id",
+        "repository",
+        "ref",
+        "target_branch",
+        "base_sha",
+        "head_sha",
+        "upstream_sha",
+        "force",
+        "state",
+        "title",
+        "commits",
+        "files",
+        "checks",
+        "comments",
+        "viewed_paths",
+        "additions",
+        "deletions",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A change was proposed, got a new head, or moved state.",
+    "type": "change.updated"
+  },
+  {
+    "payload": {
+      "properties": {
+        "event": {
+          "description": "the event type the sender named",
+          "type": "string"
+        },
+        "group_key": {
+          "description": "the group key the rule gave it",
+          "type": "string"
+        },
+        "id": {
+          "description": "delivery id",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "what became of it",
+          "type": "string",
+          "x-extensible-enum": [
+            "accepted",
+            "ignored",
+            "rejected",
+            "failed"
+          ]
+        },
+        "payload": {
+          "additionalProperties": true,
+          "description": "the body, only on delivery_get",
+          "type": "object"
+        },
+        "reason": {
+          "description": "why it was ignored, rejected or failed",
+          "type": "string"
+        },
+        "received_at": {
+          "description": "when it was received",
+          "format": "date-time",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run it started or joined",
+          "type": "string"
+        },
+        "webhook": {
+          "description": "the webhook it came to",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "webhook",
+        "received_at",
+        "event",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A webhook delivery was received.",
+    "type": "delivery.received"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Condition": {
+          "properties": {
+            "last_transition_time": {
+              "description": "when the status last changed",
+              "format": "date-time",
+              "type": "string"
+            },
+            "message": {
+              "description": "human-readable message",
+              "type": "string"
+            },
+            "reason": {
+              "description": "machine-readable reason",
+              "type": "string"
+            },
+            "status": {
+              "description": "True, False or Unknown",
+              "type": "string"
+            },
+            "type": {
+              "description": "condition type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "status",
+            "last_transition_time"
+          ],
+          "type": "object"
+        },
+        "DeliveryRef": {
+          "properties": {
+            "at": {
+              "description": "when it was received",
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "description": "delivery id",
+              "type": "string"
+            },
+            "outcome": {
+              "description": "what became of it",
+              "type": "string",
+              "x-extensible-enum": [
+                "accepted",
+                "ignored",
+                "rejected",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "ManagedBy": {
+          "properties": {
+            "path": {
+              "description": "the path in the repository",
+              "type": "string"
+            },
+            "reason": {
+              "description": "why it is not writable",
+              "type": "string"
+            },
+            "repository": {
+              "description": "the repository that holds it, for git",
+              "type": "string"
+            },
+            "source": {
+              "description": "git, helm, console or unknown",
+              "type": "string",
+              "x-extensible-enum": [
+                "git",
+                "helm",
+                "console",
+                "unknown"
+              ]
+            },
+            "web_url": {
+              "description": "link to the file in the git host",
+              "type": "string"
+            },
+            "writable": {
+              "description": "false when a write here is refused with managed_by_code",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "source",
+            "writable"
+          ],
+          "type": "object"
+        },
+        "SecretRef": {
+          "properties": {
+            "key": {
+              "description": "key inside the Secret",
+              "type": "string"
+            },
+            "name": {
+              "description": "name of the Secret",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "key"
+          ],
+          "type": "object"
+        },
+        "SignatureView": {
+          "properties": {
+            "configured": {
+              "description": "the Secret and key exist",
+              "type": "boolean"
+            },
+            "secret_ref": {
+              "$ref": "#/$defs/SecretRef",
+              "description": "the Secret and key that hold the shared secret"
+            },
+            "type": {
+              "description": "hmac-sha256, token or none",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "secret_ref",
+            "configured"
+          ],
+          "type": "object"
+        },
+        "Variable": {
+          "properties": {
+            "description": {
+              "description": "what it holds",
+              "type": "string"
+            },
+            "example": {
+              "description": "an example value",
+              "type": "string"
+            },
+            "name": {
+              "description": "variable name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "description"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "conditions": {
+          "description": "status conditions",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "description": "deliveries are accepted",
+          "type": "boolean"
+        },
+        "last_delivery": {
+          "$ref": "#/$defs/DeliveryRef",
+          "description": "the latest delivery"
+        },
+        "managed_by": {
+          "$ref": "#/$defs/ManagedBy",
+          "description": "where the object comes from and whether it can be written"
+        },
+        "name": {
+          "description": "object name",
+          "type": "string"
+        },
+        "signature": {
+          "$ref": "#/$defs/SignatureView",
+          "description": "how callers are verified"
+        },
+        "spec": {
+          "additionalProperties": true,
+          "description": "the spec of the object as stored",
+          "type": "object"
+        },
+        "url": {
+          "description": "the URL a sender posts to",
+          "type": "string"
+        },
+        "variables": {
+          "description": "names the prompt template can use",
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "opaque; send it back with a write, a stale one is a conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "enabled",
+        "signature",
+        "variables",
+        "spec",
+        "managed_by",
+        "version"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A webhook changed.",
+    "type": "webhook.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Condition": {
+          "properties": {
+            "last_transition_time": {
+              "description": "when the status last changed",
+              "format": "date-time",
+              "type": "string"
+            },
+            "message": {
+              "description": "human-readable message",
+              "type": "string"
+            },
+            "reason": {
+              "description": "machine-readable reason",
+              "type": "string"
+            },
+            "status": {
+              "description": "True, False or Unknown",
+              "type": "string"
+            },
+            "type": {
+              "description": "condition type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "status",
+            "last_transition_time"
+          ],
+          "type": "object"
+        },
+        "ManagedBy": {
+          "properties": {
+            "path": {
+              "description": "the path in the repository",
+              "type": "string"
+            },
+            "reason": {
+              "description": "why it is not writable",
+              "type": "string"
+            },
+            "repository": {
+              "description": "the repository that holds it, for git",
+              "type": "string"
+            },
+            "source": {
+              "description": "git, helm, console or unknown",
+              "type": "string",
+              "x-extensible-enum": [
+                "git",
+                "helm",
+                "console",
+                "unknown"
+              ]
+            },
+            "web_url": {
+              "description": "link to the file in the git host",
+              "type": "string"
+            },
+            "writable": {
+              "description": "false when a write here is refused with managed_by_code",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "source",
+            "writable"
+          ],
+          "type": "object"
+        },
+        "ScheduleRun": {
+          "properties": {
+            "at": {
+              "description": "when it was started",
+              "format": "date-time",
+              "type": "string"
+            },
+            "run_id": {
+              "description": "the run",
+              "type": "string"
+            },
+            "state": {
+              "description": "its state now",
+              "type": "string",
+              "x-extensible-enum": [
+                "held",
+                "queued",
+                "starting",
+                "running",
+                "waiting_approval",
+                "waiting_input",
+                "recovering",
+                "succeeded",
+                "failed",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "run_id",
+            "at",
+            "state"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "conditions": {
+          "description": "status conditions",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "type": "array"
+        },
+        "cron": {
+          "description": "cron expression",
+          "type": "string"
+        },
+        "last_run": {
+          "$ref": "#/$defs/ScheduleRun",
+          "description": "the latest run it started"
+        },
+        "managed_by": {
+          "$ref": "#/$defs/ManagedBy",
+          "description": "where the object comes from and whether it can be written"
+        },
+        "name": {
+          "description": "object name",
+          "type": "string"
+        },
+        "next_runs": {
+          "description": "the next three start times",
+          "items": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "paused": {
+          "description": "no runs are started",
+          "type": "boolean"
+        },
+        "spec": {
+          "additionalProperties": true,
+          "description": "the spec of the object as stored",
+          "type": "object"
+        },
+        "time_zone": {
+          "description": "IANA time zone the cron is read in",
+          "type": "string"
+        },
+        "version": {
+          "description": "opaque; send it back with a write, a stale one is a conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "cron",
+        "time_zone",
+        "paused",
+        "next_runs",
+        "spec",
+        "managed_by",
+        "version"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A schedule changed or fired.",
+    "type": "schedule.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "ObjectRef": {
+          "properties": {
+            "kind": {
+              "description": "resource kind id, e.g. agents",
+              "type": "string"
+            },
+            "name": {
+              "description": "object name",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "namespace; empty for a cluster-scoped object",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "deleted": {
+          "description": "the object is gone",
+          "type": "boolean"
+        },
+        "resource": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "the object that changed"
+        },
+        "version": {
+          "description": "the new resourceVersion; empty after a delete",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resource",
+        "version",
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A Kubernetes object the console shows changed.",
+    "type": "resource.updated"
+  },
+  {
+    "payload": {
+      "properties": {
+        "checked_at": {
+          "description": "when it was checked",
+          "format": "date-time",
+          "type": "string"
+        },
+        "component": {
+          "description": "component name",
+          "type": "string"
+        },
+        "message": {
+          "description": "what is wrong",
+          "type": "string"
+        },
+        "status": {
+          "description": "ok, degraded, down or unknown",
+          "type": "string",
+          "x-extensible-enum": [
+            "ok",
+            "degraded",
+            "down",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "status",
+        "checked_at"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A component changed health.",
+    "type": "health.updated"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "ObjectRef": {
+          "properties": {
+            "kind": {
+              "description": "resource kind id, e.g. agents",
+              "type": "string"
+            },
+            "name": {
+              "description": "object name",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "namespace; empty for a cluster-scoped object",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent concerned"
+        },
+        "approval_id": {
+          "description": "the approval to decide",
+          "type": "string"
+        },
+        "change_id": {
+          "description": "the change to review",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "when it stops waiting",
+          "format": "date-time",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "id": {
+          "description": "attention id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "what is needed",
+          "type": "string",
+          "x-extensible-enum": [
+            "approve_push",
+            "approve_tool",
+            "answer_question",
+            "failed_run",
+            "failed_trigger",
+            "connector_login"
+          ]
+        },
+        "resource": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "the object concerned"
+        },
+        "run_id": {
+          "description": "the run concerned",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "the session concerned",
+          "type": "string"
+        },
+        "since": {
+          "description": "since when it waits",
+          "format": "date-time",
+          "type": "string"
+        },
+        "title": {
+          "description": "what is asked",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "since"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "Something waits for a person.",
+    "type": "attention.created"
+  },
+  {
+    "payload": {
+      "properties": {
+        "id": {
+          "description": "id of the attention that was resolved",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "Something no longer waits for a person.",
+    "type": "attention.resolved"
+  },
+  {
+    "payload": {
+      "properties": {
+        "expires_in": {
+          "description": "seconds the identity may still be used; 0 when there is no known end",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expires_in"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "The login lifetime, when the stream opens and after each renewal. Not a kagent session.",
+    "type": "session"
+  },
+  {
+    "payload": {
+      "properties": {
+        "reason": {
+          "description": "paused: nobody renewed the login in time or the identity provider is unreachable, reconnect when the page is visible; ended: the login is over, sign in; forbidden: access was removed, do not reconnect",
+          "type": "string",
+          "x-extensible-enum": [
+            "paused",
+            "ended",
+            "forbidden"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "The server is about to close the stream, and why.",
+    "type": "close"
+  },
+  {
+    "payload": {
+      "properties": {
+        "reason": {
+          "description": "cursor_too_old",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "The position is too old: reload a snapshot and start again.",
+    "type": "reset"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "ToolCall": {
+          "properties": {
+            "call_id": {
+              "description": "id that ties a result to its call",
+              "type": "string"
+            },
+            "input": {
+              "additionalProperties": true,
+              "description": "arguments of the call",
+              "type": "object"
+            },
+            "is_error": {
+              "description": "the call failed",
+              "type": "boolean"
+            },
+            "name": {
+              "description": "tool name",
+              "type": "string"
+            },
+            "output": {
+              "description": "the result as text",
+              "type": "string"
+            },
+            "title": {
+              "description": "short description of the call",
+              "type": "string"
+            }
+          },
+          "required": [
+            "call_id",
+            "name",
+            "is_error"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "at": {
+          "description": "when it happened",
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "description": "item id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "what it is",
+          "type": "string",
+          "x-extensible-enum": [
+            "text",
+            "thought",
+            "tool_call",
+            "tool_result",
+            "status",
+            "error"
+          ]
+        },
+        "parent_item_id": {
+          "description": "the item this one belongs under",
+          "type": "string"
+        },
+        "role": {
+          "description": "who it is from",
+          "type": "string",
+          "x-extensible-enum": [
+            "user",
+            "agent",
+            "system"
+          ]
+        },
+        "seq": {
+          "description": "position in the transcript, grows by one",
+          "type": "integer"
+        },
+        "subagent_id": {
+          "description": "the subagent that produced it",
+          "type": "string"
+        },
+        "text": {
+          "description": "the text, for text, thought, status and error",
+          "type": "string"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolCall",
+          "description": "the call, for tool_call and tool_result"
+        },
+        "truncated": {
+          "description": "the text or output was cut",
+          "type": "boolean"
+        },
+        "turn_id": {
+          "description": "the turn it belongs to",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "id",
+        "turn_id",
+        "at",
+        "role",
+        "kind",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "A stored transcript item; id is its seq.",
+    "type": "item"
+  },
+  {
+    "payload": {
+      "properties": {
+        "item_id": {
+          "description": "the item being written",
+          "type": "string"
+        },
+        "text": {
+          "description": "the text to append",
+          "type": "string"
+        },
+        "turn_id": {
+          "description": "the turn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "item_id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "A streamed piece of an item that is not stored.",
+    "type": "delta"
+  },
+  {
+    "payload": {
+      "$defs": {
+        "Activity": {
+          "properties": {
+            "kind": {
+              "description": "thinking, writing or tool",
+              "type": "string"
+            },
+            "since": {
+              "description": "when it began",
+              "format": "date-time",
+              "type": "string"
+            },
+            "text": {
+              "description": "a short text of the activity",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool being run",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "since"
+          ],
+          "type": "object"
+        },
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentRef",
+          "description": "the agent of the session"
+        },
+        "archived": {
+          "description": "hidden from the default lists",
+          "type": "boolean"
+        },
+        "cause": {
+          "description": "why it crashed or failed",
+          "type": "string",
+          "x-extensible-enum": [
+            "memory_limit",
+            "crashed",
+            "silent",
+            "worker_lost",
+            "timeout",
+            "unknown"
+          ]
+        },
+        "changes": {
+          "description": "changes it proposed",
+          "type": "integer"
+        },
+        "child_count": {
+          "description": "sessions it started",
+          "type": "integer"
+        },
+        "created_at": {
+          "description": "creation time",
+          "format": "date-time",
+          "type": "string"
+        },
+        "creator": {
+          "$ref": "#/$defs/Actor",
+          "description": "who created it"
+        },
+        "current_activity": {
+          "$ref": "#/$defs/Activity",
+          "description": "what it is doing now, while working"
+        },
+        "id": {
+          "description": "session id",
+          "type": "string"
+        },
+        "last_activity_at": {
+          "description": "last time anything happened in it",
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "description": "display name, editable",
+          "type": "string"
+        },
+        "parent_session_id": {
+          "description": "the session that asked for this one",
+          "type": "string"
+        },
+        "pending_approvals": {
+          "description": "approvals that wait for a person",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "root_session_id": {
+          "description": "the top of its tree; its own id for a root",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "the run that started it",
+          "type": "string"
+        },
+        "state": {
+          "description": "what the session is doing",
+          "type": "string",
+          "x-extensible-enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "waiting_approval",
+            "stalled",
+            "crashed",
+            "failed",
+            "deleted"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "agent",
+        "state",
+        "root_session_id",
+        "creator",
+        "created_at",
+        "last_activity_at",
+        "pending_approvals",
+        "changes",
+        "child_count",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "The kagent session changed.",
+    "type": "state"
+  },
+  {
+    "payload": {
+      "properties": {
+        "reason": {
+          "description": "why the stream ended: closed, deleted or shutdown",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "The stream ended.",
+    "type": "end"
+  },
+  {
+    "payload": {
+      "properties": {
+        "expires_in": {
+          "description": "seconds the identity may still be used; 0 when there is no known end",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expires_in"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "The login lifetime, when the stream opens and after each renewal. Not a kagent session.",
+    "type": "session"
+  },
+  {
+    "payload": {
+      "properties": {
+        "reason": {
+          "description": "paused: nobody renewed the login in time or the identity provider is unreachable, reconnect when the page is visible; ended: the login is over, sign in; forbidden: access was removed, do not reconnect",
+          "type": "string",
+          "x-extensible-enum": [
+            "paused",
+            "ended",
+            "forbidden"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "The server is about to close the stream, and why.",
+    "type": "close"
+  },
+  {
+    "payload": {
+      "properties": {
+        "reason": {
+          "description": "cursor_too_old",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "stream": "session",
+    "summary": "The position is too old: reload a snapshot and start again.",
+    "type": "reset"
+  }
+]

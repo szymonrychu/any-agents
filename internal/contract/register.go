@@ -1,0 +1,204 @@
+package contract
+
+import (
+	"github.com/szymonrychu/any-agents/internal/ops"
+)
+
+const (
+	get    = "GET"
+	post   = "POST"
+	put    = "PUT"
+	patch  = "PATCH"
+	del    = "DELETE"
+	read   = ops.KindRead
+	write  = ops.KindWrite
+	destr  = ops.KindDestructive
+	viewer = ops.RoleViewer
+	oper   = ops.RoleOperator
+	admin  = ops.RoleAdmin
+)
+
+// Register adds every operation of the API to reg, served by svc. It returns
+// the registry's accumulated error: nil when every operation was accepted.
+func Register(reg *ops.Registry, svc Service) error {
+	registerEnums(reg)
+	registerComponents(reg)
+	if err := registerRecursive(reg); err != nil {
+		return err
+	}
+	registerSystem(reg, svc)
+	registerRuns(reg, svc)
+	registerQueue(reg, svc)
+	registerAgents(reg, svc)
+	registerSessions(reg, svc)
+	registerApprovals(reg, svc)
+	registerChanges(reg, svc)
+	registerWebhooks(reg, svc)
+	registerSchedules(reg, svc)
+	registerResources(reg, svc)
+	registerMatrix(reg, svc)
+	return reg.Err()
+}
+
+func registerSystem(r *ops.Registry, s System) {
+	const tag = "system"
+	ops.Add(r, ops.Op{Name: "system_get", Summary: "Describe the service", Description: "Name, version, whether kagent is reachable, feature switches and the modules with where each lives.",
+		Method: get, Path: "/system", Kind: read, Role: viewer, Tag: tag}, s.SystemGet)
+	ops.Add(r, ops.Op{Name: "me_get", Summary: "Describe the caller", Description: "The actor, its roles, the operations it may call, its login session and its last marked visit.",
+		Method: get, Path: "/me", Kind: read, Role: viewer, Tag: tag}, s.MeGet)
+	ops.Add(r, ops.Op{Name: "visit_mark", Summary: "Mark a visit", Description: "Keeps the time of the caller's last visit on the server, per person.",
+		Method: post, Path: "/me/visit", Kind: write, Role: viewer, Tag: tag}, s.VisitMark)
+	ops.Add(r, ops.Op{Name: "attention_list", Summary: "List what waits for a person", Description: "Approvals, questions, failed runs and failed triggers, oldest first.",
+		Method: get, Path: "/attention", Kind: read, Role: viewer, Tag: tag}, s.AttentionList)
+	ops.Add(r, ops.Op{Name: "dashboard_get", Summary: "Get the dashboard", Description: "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
+		Method: get, Path: "/dashboard", Kind: read, Role: viewer, Tag: tag}, s.DashboardGet)
+	ops.Add(r, ops.Op{Name: "audit_list", Summary: "List the audit trail", Description: "Every write and destructive call, refused ones included, newest first.",
+		Method: get, Path: "/audit", Kind: read, Role: oper, Tag: tag}, s.AuditList)
+	ops.Add(r, ops.Op{Name: "event_list", Summary: "Read the event log", Description: "The same data as the /events stream, as a page; with wait it long polls up to 30s for news.",
+		Method: get, Path: "/event-log", Kind: read, Role: viewer, Tag: tag}, s.EventList)
+}
+
+func registerRuns(r *ops.Registry, s Runs) {
+	const tag = "runs"
+	ops.Add(r, ops.Op{Name: "run_list", Summary: "List runs", Description: "Runs, newest first; filter by state, agent, source, group key, session or source_ref.",
+		Method: get, Path: "/runs", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.RunList)
+	ops.Add(r, ops.Op{Name: "run_get", Summary: "Get a run", Description: "A run with its attempts, the deliveries joined into it and its quota usage.",
+		Method: get, Path: "/runs/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.RunGet)
+	ops.Add(r, ops.Op{Name: "run_create", Summary: "Create a run", Description: "Queues one piece of agent work. The same idempotency_key and input gives the same run for 24 hours.",
+		Method: post, Path: "/runs", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.RunCreate)
+	ops.Add(r, ops.Op{Name: "run_cancel", Summary: "Cancel a run", Description: "Removes a waiting run from the queue or stops a running one. On a run that is starting or running it answers at once with the run and cancel_requested_at set, while the run settles; it is cancelled when its state says so.",
+		Method: post, Path: "/runs/{id}/cancel", Kind: destr, Role: oper, Tag: tag}, s.RunCancel)
+	ops.Add(r, ops.Op{Name: "run_retry", Summary: "Retry a run", Description: "Starts a failed or cancelled run again as a new attempt.",
+		Method: post, Path: "/runs/{id}/retry", Kind: write, Role: oper, Tag: tag}, s.RunRetry)
+	ops.Add(r, ops.Op{Name: "run_move", Summary: "Change the priority of a run", Description: "Moves a queued run up or down the queue.",
+		Method: post, Path: "/runs/{id}/priority", Kind: write, Role: oper, Tag: tag}, s.RunMove)
+}
+
+func registerQueue(r *ops.Registry, s Queue) {
+	const tag = "queue"
+	ops.Add(r, ops.Op{Name: "queue_get", Summary: "Get the queue", Description: "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
+		Method: get, Path: "/queue", Kind: read, Role: viewer, Tag: tag}, s.QueueGet)
+	ops.Add(r, ops.Op{Name: "queue_pause", Summary: "Pause the queue", Description: "Holds back new starts, for one agent or for all. Running work continues.",
+		Method: post, Path: "/queue/pause", Kind: write, Role: oper, Tag: tag}, s.QueuePause)
+	ops.Add(r, ops.Op{Name: "queue_resume", Summary: "Resume the queue", Description: "Lets held runs start again, for one agent or for all.",
+		Method: post, Path: "/queue/resume", Kind: write, Role: oper, Tag: tag}, s.QueueResume)
+	ops.Add(r, ops.Op{Name: "quota_list", Summary: "List quotas", Description: "Run quotas with their usage in the current window.",
+		Method: get, Path: "/quotas", Kind: read, Role: viewer, Tag: tag}, s.QuotaList)
+	ops.Add(r, ops.Op{Name: "quota_reset", Summary: "Reset a quota", Description: "Sets the usage of a quota back to zero.",
+		Method: post, Path: "/quotas/{key}/reset", Kind: write, Role: admin, Tag: tag}, s.QuotaReset)
+}
+
+func registerAgents(r *ops.Registry, s Agents) {
+	ops.Add(r, ops.Op{Name: "agent_list", Summary: "List agents", Description: "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
+		Method: get, Path: "/agents", Kind: read, Role: viewer, Tag: "agents"}, s.AgentList)
+}
+
+func registerSessions(r *ops.Registry, s Sessions) {
+	const tag = "sessions"
+	ops.Add(r, ops.Op{Name: "session_list", Summary: "List sessions", Description: "Sessions, most recently active first.",
+		Method: get, Path: "/sessions", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionList)
+	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
+		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)
+	ops.Add(r, ops.Op{Name: "session_get", Summary: "Get a session", Method: get, Path: "/sessions/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionGet)
+	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items after a cursor; with wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
+		Method: get, Path: "/sessions/{id}/items", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionItems)
+	ops.Add(r, ops.Op{Name: "session_send", Summary: "Send a message to a session", Description: "Delivered now, after the current turn, or queued as a new run; the answer says which.",
+		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, Tag: tag}, s.SessionSend)
+	ops.Add(r, ops.Op{Name: "session_interrupt", Summary: "Interrupt a session", Description: "Cancels the active turn and answers the sessions that were stopped. kagent has no pause: stop plus a new message continues the session.",
+		Method: post, Path: "/sessions/{id}/interrupt", Kind: destr, Role: oper, Tag: tag}, s.SessionInterrupt)
+	ops.Add(r, ops.Op{Name: "session_archive", Summary: "Archive or restore a session", Description: "Hides it from the default lists; deletes nothing.",
+		Method: post, Path: "/sessions/{id}/archive", Kind: write, Role: oper, Tag: tag}, s.SessionArchive)
+	ops.Add(r, ops.Op{Name: "session_recover", Summary: "Recover a crashed session", Description: "Reverts a crashed runtime and continues the session.",
+		Method: post, Path: "/sessions/{id}/recover", Kind: write, Role: oper, Tag: tag}, s.SessionRecover)
+	ops.Add(r, ops.Op{Name: "session_rename", Summary: "Rename a session", Method: patch, Path: "/sessions/{id}", Kind: write, Role: oper, Tag: tag}, s.SessionRename)
+	ops.Add(r, ops.Op{Name: "session_delete", Summary: "Delete a session", Description: "Deletes the session and its transcript. A working session or one with children needs force.",
+		Method: del, Path: "/sessions/{id}", Kind: destr, Role: oper, Tag: tag}, s.SessionDelete)
+}
+
+func registerApprovals(r *ops.Registry, s Approvals) {
+	const tag = "approvals"
+	ops.Add(r, ops.Op{Name: "approval_list", Summary: "List approvals", Method: get, Path: "/approvals", Kind: read, Role: viewer, Tag: tag}, s.ApprovalList)
+	ops.Add(r, ops.Op{Name: "approval_get", Summary: "Get an approval", Method: get, Path: "/approvals/{id}", Kind: read, Role: viewer, Tag: tag}, s.ApprovalGet)
+	ops.Add(r, ops.Op{Name: "approval_decide", Summary: "Decide an approval", Description: "Approve or reject. A push approval needs expected_head equal to the change's head_sha, else conflict. A reject sends the comment and the open review comments of the change back to the agent.",
+		Method: post, Path: "/approvals/{id}/decision", Kind: write, Role: oper, Tag: tag}, s.ApprovalDecide)
+}
+
+func registerChanges(r *ops.Registry, s Changes) {
+	const tag = "changes"
+	ops.Add(r, ops.Op{Name: "change_list", Summary: "List changes", Method: get, Path: "/changes", Kind: read, Role: viewer, Tag: tag}, s.ChangeList)
+	ops.Add(r, ops.Op{Name: "change_get", Summary: "Get a change", Description: "Commits, files with stats and checks.",
+		Method: get, Path: "/changes/{id}", Kind: read, Role: viewer, Tag: tag}, s.ChangeGet)
+	ops.Add(r, ops.Op{Name: "change_file_get", Summary: "Get the diff of one file", Description: "Structured hunks of one file of the change.",
+		Method: get, Path: "/changes/{id}/file", Kind: read, Role: viewer, Tag: tag}, s.ChangeFileGet)
+	ops.Add(r, ops.Op{Name: "change_blob_get", Summary: "Get one side of a file", Description: "The full text of the old or new side of a file, to open context around a hunk.",
+		Method: get, Path: "/changes/{id}/blob", Kind: read, Role: viewer, Tag: tag}, s.ChangeBlobGet)
+	ops.Add(r, ops.Op{Name: "change_comment_add", Summary: "Comment on a line of a change",
+		Method: post, Path: "/changes/{id}/comments", Kind: write, Role: oper, Tag: tag}, s.ChangeCommentAdd)
+	ops.Add(r, ops.Op{Name: "change_comment_list", Summary: "List the review comments of a change",
+		Method: get, Path: "/changes/{id}/comments", Kind: read, Role: viewer, Tag: tag}, s.ChangeCommentList)
+	ops.Add(r, ops.Op{Name: "change_comment_delete", Summary: "Delete a review comment",
+		Method: del, Path: "/changes/{id}/comments/{comment_id}", Kind: destr, Role: oper, Tag: tag}, s.ChangeCommentDelete)
+	ops.Add(r, ops.Op{Name: "change_viewed_set", Summary: "Mark a file viewed", Description: "Per person; a new head of the change resets the marks.",
+		Method: put, Path: "/changes/{id}/viewed", Kind: write, Role: viewer, Tag: tag}, s.ChangeViewedSet)
+	ops.Add(r, ops.Op{Name: "change_patch_get", Summary: "Get the whole patch", Description: "The unified diff of the change as text, cut at a limit with truncated set.",
+		Method: get, Path: "/changes/{id}/patch", Kind: read, Role: viewer, Tag: tag}, s.ChangePatchGet)
+}
+
+func registerWebhooks(r *ops.Registry, s Webhooks) {
+	const tag = "webhooks"
+	ops.Add(r, ops.Op{Name: "webhook_list", Summary: "List webhooks", Method: get, Path: "/webhooks", Kind: read, Role: viewer, Tag: tag}, s.WebhookList)
+	ops.Add(r, ops.Op{Name: "webhook_get", Summary: "Get a webhook", Method: get, Path: "/webhooks/{name}", Kind: read, Role: viewer, Tag: tag}, s.WebhookGet)
+	ops.Add(r, ops.Op{Name: "webhook_put", Summary: "Create or replace a webhook", Description: "Writes the Webhook object. A webhook names a Secret and key for its signature; secret values are never accepted or returned.",
+		Method: put, Path: "/webhooks/{name}", Kind: write, Role: admin, Tag: tag}, s.WebhookPut)
+	ops.Add(r, ops.Op{Name: "webhook_delete", Summary: "Delete a webhook", Method: del, Path: "/webhooks/{name}", Kind: destr, Role: admin, Tag: tag}, s.WebhookDelete)
+	ops.Add(r, ops.Op{Name: "webhook_test", Summary: "Test a webhook against a sample event", Description: "Renders and shows the rule, group key and prompt. Starts nothing.",
+		Method: post, Path: "/webhooks/{name}/test", Kind: read, Role: oper, Tag: tag}, s.WebhookTest)
+	ops.Add(r, ops.Op{Name: "delivery_list", Summary: "List deliveries", Method: get, Path: "/deliveries", Kind: read, Role: viewer, Tag: tag}, s.DeliveryList)
+	ops.Add(r, ops.Op{Name: "delivery_get", Summary: "Get a delivery", Method: get, Path: "/deliveries/{id}", Kind: read, Role: viewer, Tag: tag}, s.DeliveryGet)
+	ops.Add(r, ops.Op{Name: "delivery_replay", Summary: "Replay a delivery", Description: "Runs the delivery through the webhook rules again.",
+		Method: post, Path: "/deliveries/{id}/replay", Kind: write, Role: oper, Tag: tag}, s.DeliveryReplay)
+}
+
+func registerSchedules(r *ops.Registry, s Schedules) {
+	const tag = "schedules"
+	ops.Add(r, ops.Op{Name: "schedule_list", Summary: "List schedules", Method: get, Path: "/schedules", Kind: read, Role: viewer, Tag: tag}, s.ScheduleList)
+	ops.Add(r, ops.Op{Name: "schedule_get", Summary: "Get a schedule", Method: get, Path: "/schedules/{name}", Kind: read, Role: viewer, Tag: tag}, s.ScheduleGet)
+	ops.Add(r, ops.Op{Name: "schedule_put", Summary: "Create or replace a schedule", Method: put, Path: "/schedules/{name}", Kind: write, Role: admin, Tag: tag}, s.SchedulePut)
+	ops.Add(r, ops.Op{Name: "schedule_delete", Summary: "Delete a schedule", Method: del, Path: "/schedules/{name}", Kind: destr, Role: admin, Tag: tag}, s.ScheduleDelete)
+	ops.Add(r, ops.Op{Name: "schedule_run", Summary: "Run a schedule now", Description: "Starts the run the schedule would start at its next time, now.",
+		Method: post, Path: "/schedules/{name}/run", Kind: write, Role: oper, Tag: tag}, s.ScheduleRun)
+	ops.Add(r, ops.Op{Name: "schedule_set_paused", Summary: "Pause or resume a schedule", Method: post, Path: "/schedules/{name}/paused", Kind: write, Role: oper, Tag: tag}, s.ScheduleSetPaused)
+	ops.Add(r, ops.Op{Name: "schedule_preview", Summary: "Preview a cron", Description: "The next start times of a cron expression in a time zone.",
+		Method: post, Path: "/schedule-preview", Kind: read, Role: viewer, Tag: tag}, s.SchedulePreview)
+}
+
+func registerResources(r *ops.Registry, s Resources) {
+	const tag = "resources"
+	ops.Add(r, ops.Op{Name: "resource_kind_list", Summary: "List the supported kinds", Description: "Kubernetes kinds the settings can show: id, group, version, kind, title, section, writable and namespaced.",
+		Method: get, Path: "/resource-kinds", Kind: read, Role: viewer, Tag: tag}, s.ResourceKindList)
+	ops.Add(r, ops.Op{Name: "resource_schema_get", Summary: "Get the schema of a kind", Description: "The OpenAPI v3 schema of the CRD as the cluster serves it.",
+		Method: get, Path: "/resource-kinds/{kind}/schema", Kind: read, Role: viewer, Tag: tag}, s.ResourceSchemaGet)
+	ops.Add(r, ops.Op{Name: "resource_list", Summary: "List the objects of a kind", Method: get, Path: "/resources/{kind}", Kind: read, Role: viewer, Tag: tag}, s.ResourceList)
+	ops.Add(r, ops.Op{Name: "resource_get", Summary: "Get an object", Description: "The complete object, its YAML, conditions, the objects that use it and where it is managed. Secret values are never returned.",
+		Method: get, Path: "/resources/{kind}/{namespace}/{name}", Kind: read, Role: viewer, Tag: tag}, s.ResourceGet)
+	ops.Add(r, ops.Op{Name: "resource_apply", Summary: "Create or replace an object", Description: "Takes object or yaml. A stale resource_version is a conflict, an object managed by git or helm is managed_by_code, field errors come back in details.fields.",
+		Method: put, Path: "/resources/{kind}/{namespace}/{name}", Kind: write, Role: admin, Tag: tag}, s.ResourceApply)
+	ops.Add(r, ops.Op{Name: "resource_delete", Summary: "Delete an object", Method: del, Path: "/resources/{kind}/{namespace}/{name}", Kind: destr, Role: admin, Tag: tag}, s.ResourceDelete)
+}
+
+func registerMatrix(r *ops.Registry, s Matrix) {
+	const tag = "matrix"
+	ops.Add(r, ops.Op{Name: "matrix_chat_list", Summary: "List Matrix chats", Description: "Chats of the Matrix connector, by default the ones that wait for a person. Passed through; names are chosen by strangers and are never stored here.",
+		Method: get, Path: "/matrix/chats", Kind: read, Role: viewer, Tag: tag}, s.MatrixChatList)
+	ops.Add(r, ops.Op{Name: "matrix_chat_get", Summary: "Get a Matrix chat", Method: get, Path: "/matrix/chats/{room_id}", Kind: read, Role: viewer, Tag: tag}, s.MatrixChatGet)
+	ops.Add(r, ops.Op{Name: "matrix_chat_allow", Summary: "Allow a Matrix chat", Description: "Lets the chat talk to agents and accepts its invite or message request. Send the seen value of the chat as it was shown; a changed chat is a conflict.",
+		Method: post, Path: "/matrix/chats/{room_id}/allow", Kind: write, Role: admin, Tag: tag}, s.MatrixChatAllow)
+	ops.Add(r, ops.Op{Name: "matrix_chat_block", Summary: "Block a Matrix chat", Description: "Adds the deny rule for the chat.",
+		Method: post, Path: "/matrix/chats/{room_id}/block", Kind: write, Role: oper, Tag: tag}, s.MatrixChatBlock)
+	ops.Add(r, ops.Op{Name: "matrix_request_list", Summary: "List Matrix requests", Description: "Requests of agents to open, invite to or accept chats, by default the ones that wait.",
+		Method: get, Path: "/matrix/requests", Kind: read, Role: viewer, Tag: tag}, s.MatrixRequestList)
+	ops.Add(r, ops.Op{Name: "matrix_request_get", Summary: "Get a Matrix request", Method: get, Path: "/matrix/requests/{id}", Kind: read, Role: viewer, Tag: tag}, s.MatrixRequestGet)
+	ops.Add(r, ops.Op{Name: "matrix_request_approve", Summary: "Approve a Matrix request", Description: "Lets the connector carry the request out in the background. In state Candidates send the pick of the chosen candidate.",
+		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, Tag: tag}, s.MatrixRequestApprove)
+	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, Tag: tag}, s.MatrixRequestReject)
+}

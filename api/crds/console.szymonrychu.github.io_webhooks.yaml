@@ -1,0 +1,587 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.22.0
+  name: webhooks.console.szymonrychu.github.io
+spec:
+  group: console.szymonrychu.github.io
+  names:
+    kind: Webhook
+    listKind: WebhookList
+    plural: webhooks
+    singular: webhook
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.provider
+      name: Provider
+      type: string
+    - jsonPath: .spec.enabled
+      name: Enabled
+      type: boolean
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Webhook receives the deliveries of one forge at /hooks/{name}.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              WebhookSpec describes the deliveries of one forge that start agent work. The
+              delivery URL is /hooks/{metadata.name}.
+
+              A delivery is checked in this order: signature over the raw body, the scope
+              of this object (repositories or projects, senders, authors, commenters),
+              then every rule. Each rule that matches makes one piece of work.
+            properties:
+              authors:
+                description: |-
+                  Authors lists who may have opened the pull request or merge request
+                  that a delivery is about. Anyone else is ignored.
+                properties:
+                  ids:
+                    description: |-
+                      IDs are numeric user ids. GitLab payloads carry them as numbers; text
+                      that looks like a number is not an id.
+                    items:
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  logins:
+                    description: Logins are user names, compared exactly.
+                    items:
+                      pattern: ^[A-Za-z0-9_.-]{1,255}$
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                type: object
+                x-kubernetes-validations:
+                - message: at least one of the fields in [logins ids] must be set
+                  rule: has(self.logins)||has(self.ids)
+              commenters:
+                description: |-
+                  Commenters lists who may have written the comment, review or note of a
+                  delivery that carries one. Absent means that only senders and authors
+                  are checked.
+                properties:
+                  ids:
+                    description: |-
+                      IDs are numeric user ids. GitLab payloads carry them as numbers; text
+                      that looks like a number is not an id.
+                    items:
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  logins:
+                    description: Logins are user names, compared exactly.
+                    items:
+                      pattern: ^[A-Za-z0-9_.-]{1,255}$
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                type: object
+                x-kubernetes-validations:
+                - message: at least one of the fields in [logins ids] must be set
+                  rule: has(self.logins)||has(self.ids)
+              enabled:
+                default: true
+                description: |-
+                  Enabled switches the receiver for this object on or off. A disabled
+                  webhook answers 404. Absent means true.
+                type: boolean
+              projects:
+                description: |-
+                  Projects lists the GitLab projects by numeric id. Only the id is
+                  trusted; the path is a label for prompts and is never compared.
+                items:
+                  description: GitLabProject is one listed GitLab project.
+                  properties:
+                    id:
+                      description: ID is the numeric project id.
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    path:
+                      description: Path is the project path for prompts, for example
+                        example-owner/gl-app-a.
+                      maxLength: 255
+                      pattern: ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$
+                      type: string
+                  required:
+                  - id
+                  type: object
+                maxItems: 256
+                minItems: 1
+                type: array
+                x-kubernetes-list-map-keys:
+                - id
+                x-kubernetes-list-type: map
+              provider:
+                description: Provider is the forge that sends the deliveries.
+                enum:
+                - GitHub
+                - GitLab
+                type: string
+              repositories:
+                description: |-
+                  Repositories lists the GitHub repositories as owner/name. A delivery
+                  from any other repository is ignored.
+                items:
+                  maxLength: 200
+                  pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
+                  type: string
+                maxItems: 256
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: set
+              rules:
+                description: Rules say which deliveries start which agent and with
+                  what prompt.
+                items:
+                  description: |-
+                    WebhookRule starts one agent for deliveries that pass all of its filters.
+                    A filter that is absent is not applied; a filter on a value the delivery
+                    does not carry does not match.
+                  properties:
+                    agent:
+                      description: Agent is the name of the kagent agent that does
+                        the work.
+                      maxLength: 63
+                      minLength: 1
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    baseBranches:
+                      description: BaseBranches are patterns for the branch the change
+                        targets.
+                      items:
+                        maxLength: 255
+                        pattern: ^[A-Za-z0-9._/*-]+$
+                        type: string
+                      maxItems: 16
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                    draft:
+                      description: Draft matches the draft flag exactly. A delivery
+                        without the flag does not match.
+                      type: boolean
+                    events:
+                      description: Events lists the deliveries the rule listens to.
+                      items:
+                        description: EventSelector picks one kind of delivery and,
+                          optionally, its actions.
+                        properties:
+                          actions:
+                            description: |-
+                              Actions lists the normalised actions: opened, reopened, synchronize,
+                              ready_for_review, closed, merged, created, submitted, edited, and the
+                              forge's own other action names in lower case. GitLab "open" is opened,
+                              "reopen" is reopened, an "update" with a new commit is synchronize and
+                              an "update" that takes the draft flag off is ready_for_review. Absent
+                              means every action.
+                            items:
+                              pattern: ^[a-z_]{1,40}$
+                              type: string
+                            maxItems: 16
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: set
+                          name:
+                            description: Name is the delivery kind.
+                            enum:
+                            - pull_request
+                            - pull_request_review_comment
+                            - pull_request_review
+                            - issue_comment
+                            - merge_request
+                            - note
+                            type: string
+                        required:
+                        - name
+                        type: object
+                      maxItems: 8
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-map-keys:
+                      - name
+                      x-kubernetes-list-type: map
+                    excludeReviewStates:
+                      description: ExcludeReviewStates lists review states that never
+                        match.
+                      items:
+                        description: ReviewState is the state of a pull request review,
+                          in lower case.
+                        enum:
+                        - approved
+                        - changes_requested
+                        - commented
+                        - dismissed
+                        - pending
+                        type: string
+                      maxItems: 5
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                    fork:
+                      description: |-
+                        Fork matches whether the head lives in another repository than the base.
+                        A delivery that cannot tell does not match.
+                      type: boolean
+                    grouping:
+                      description: Grouping decides which deliveries join one piece
+                        of work.
+                      properties:
+                        acrossRepositories:
+                          description: |-
+                            AcrossRepositories says that a key without RepositoryID is meant:
+                            deliveries of different repositories may share a group. Absent means false.
+                          type: boolean
+                        key:
+                          description: |-
+                            Key is a template over the same fields as the prompt, without the text
+                            fields. The agent name is always appended. Absent means
+                            {{.Provider}}/{{.RepositoryID}}/{{.Number}}. A key that renders empty
+                            means no grouping. RepositoryID is the GitHub repository as verified, or
+                            the GitLab project id; a key that does not read it is refused unless
+                            acrossRepositories is true, because deliveries of different repositories
+                            would then share a group.
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                        window:
+                          description: |-
+                            Window is how long the work is held after the last delivery of its
+                            group. Absent means the holdWindow of the policy.
+                          maxLength: 32
+                          pattern: ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$
+                          type: string
+                      type: object
+                    headBranches:
+                      description: |-
+                        HeadBranches are patterns for the branch the change comes from. A
+                        delivery that does not carry the head branch (a GitHub issue_comment)
+                        never matches a rule that lists them.
+                      items:
+                        maxLength: 255
+                        pattern: ^[A-Za-z0-9._/*-]+$
+                        type: string
+                      maxItems: 16
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                    markers:
+                      description: Markers refuses text that carries a marker.
+                      properties:
+                        deny:
+                          description: Deny lists the strings that refuse a delivery,
+                            for example "<!-- kagent:".
+                          items:
+                            maxLength: 200
+                            minLength: 1
+                            type: string
+                          maxItems: 16
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: set
+                        except:
+                          description: Except lists the strings that do not count.
+                          items:
+                            maxLength: 200
+                            minLength: 1
+                            type: string
+                          maxItems: 16
+                          type: array
+                          x-kubernetes-list-type: set
+                      required:
+                      - deny
+                      type: object
+                    name:
+                      description: Name identifies the rule inside the webhook.
+                      maxLength: 63
+                      minLength: 1
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    policyRef:
+                      description: PolicyRef is the RunPolicy for the work. Absent
+                        means the service defaults.
+                      properties:
+                        name:
+                          description: Name is the name of the RunPolicy.
+                          maxLength: 253
+                          minLength: 1
+                          pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    prompt:
+                      description: |-
+                        Prompt is a Go text/template for the first message to the agent. It
+                        reads ids and links by default: .Provider .Event .Name .Action
+                        .Repository .RepositoryID .ProjectID .Number .HeadSHA .CommentID .CommentURL. The
+                        fields .Title .Body and .Comment exist only when listed in textFields.
+                        A field outside this list is refused when the webhook is validated.
+                      maxLength: 8192
+                      minLength: 1
+                      type: string
+                    requireBody:
+                      description: RequireBody refuses a comment, review or note whose
+                        text is blank.
+                      type: boolean
+                    reviewStates:
+                      description: ReviewStates lists the allowed states of a review.
+                      items:
+                        description: ReviewState is the state of a pull request review,
+                          in lower case.
+                        enum:
+                        - approved
+                        - changes_requested
+                        - commented
+                        - dismissed
+                        - pending
+                        type: string
+                      maxItems: 5
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                    states:
+                      description: States lists the allowed states of the pull request
+                        or merge request.
+                      items:
+                        description: EventState is the state of the pull request or
+                          merge request.
+                        enum:
+                        - open
+                        - closed
+                        - merged
+                        - locked
+                        type: string
+                      maxItems: 4
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                    textFields:
+                      description: |-
+                        TextFields opts in to text written by someone else. Each listed field
+                        reaches the prompt inside a block marked as data, with a random
+                        boundary that does not occur in the text, cut to textLimit.
+                      items:
+                        description: TextField is a field of the event that holds
+                          text written by someone else.
+                        enum:
+                        - title
+                        - body
+                        - comment
+                        type: string
+                      maxItems: 3
+                      type: array
+                      x-kubernetes-list-type: set
+                    textLimit:
+                      default: 2000
+                      description: TextLimit is the most characters of each text field.
+                        Absent means 2000.
+                      format: int32
+                      maximum: 20000
+                      minimum: 100
+                      type: integer
+                  required:
+                  - agent
+                  - events
+                  - name
+                  - prompt
+                  type: object
+                maxItems: 32
+                minItems: 1
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+              senders:
+                description: Senders lists who may cause a delivery. Anyone else is
+                  ignored.
+                properties:
+                  ids:
+                    description: |-
+                      IDs are numeric user ids. GitLab payloads carry them as numbers; text
+                      that looks like a number is not an id.
+                    items:
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  logins:
+                    description: Logins are user names, compared exactly.
+                    items:
+                      pattern: ^[A-Za-z0-9_.-]{1,255}$
+                      type: string
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                type: object
+                x-kubernetes-validations:
+                - message: at least one of the fields in [logins ids] must be set
+                  rule: has(self.logins)||has(self.ids)
+              signature:
+                description: Signature says how a delivery is authenticated.
+                properties:
+                  secretRef:
+                    description: SecretRef is the Secret key with the shared secret.
+                    properties:
+                      key:
+                        description: Key is the key inside the Secret.
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[-._a-zA-Z0-9]+$
+                        type: string
+                      name:
+                        description: Name is the name of the Secret.
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                        type: string
+                    required:
+                    - key
+                    - name
+                    type: object
+                  type:
+                    description: Type is github-hmac-sha256 or gitlab-token.
+                    enum:
+                    - github-hmac-sha256
+                    - gitlab-token
+                    type: string
+                required:
+                - secretRef
+                - type
+                type: object
+            required:
+            - authors
+            - provider
+            - rules
+            - senders
+            - signature
+            type: object
+            x-kubernetes-validations:
+            - message: 'signature type must fit the provider: github-hmac-sha256 for
+                GitHub, gitlab-token for GitLab'
+              rule: 'self.provider == ''GitHub'' ? self.signature.type == ''github-hmac-sha256''
+                : self.signature.type == ''gitlab-token'''
+            - message: GitHub webhooks list repositories and no projects, GitLab webhooks
+                list projects and no repositories
+              rule: 'self.provider == ''GitHub'' ? (has(self.repositories) && !has(self.projects))
+                : (has(self.projects) && !has(self.repositories))'
+          status:
+            description: WebhookStatus is what the controller observed.
+            properties:
+              conditions:
+                description: 'Conditions report whether the webhook is usable: Ready.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: ObservedGeneration is the generation of the spec that
+                  conditions describe.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

@@ -1,0 +1,227 @@
+package contract
+
+import (
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/ops"
+)
+
+// ChangeState is where a proposed change is.
+type ChangeState string
+
+// The change states.
+const (
+	ChangePending    ChangeState = "pending"
+	ChangeApproved   ChangeState = "approved"
+	ChangePushing    ChangeState = "pushing"
+	ChangePushed     ChangeState = "pushed"
+	ChangeRejected   ChangeState = "rejected"
+	ChangeSuperseded ChangeState = "superseded"
+	ChangeStale      ChangeState = "stale"
+	ChangeFailed     ChangeState = "failed"
+)
+
+// FileStatus is what happened to a file.
+type FileStatus string
+
+// The file statuses.
+const (
+	FileAdded    FileStatus = "added"
+	FileModified FileStatus = "modified"
+	FileDeleted  FileStatus = "deleted"
+	FileRenamed  FileStatus = "renamed"
+)
+
+// Side is a side of a diff.
+type Side string
+
+// The sides.
+const (
+	SideOld Side = "old"
+	SideNew Side = "new"
+)
+
+// LineKind is the kind of a diff line.
+type LineKind string
+
+// The line kinds.
+const (
+	LineContext LineKind = "context"
+	LineAdd     LineKind = "add"
+	LineDel     LineKind = "del"
+)
+
+// Commit is one commit of a change.
+type Commit struct {
+	SHA     string    `json:"sha" jsonschema:"commit id"`
+	Subject string    `json:"subject" jsonschema:"first line of the message"`
+	Author  string    `json:"author" jsonschema:"author name"`
+	At      time.Time `json:"at" jsonschema:"commit time"`
+}
+
+// ChangeFile is one file of a change.
+type ChangeFile struct {
+	Path      string     `json:"path" jsonschema:"path in the new tree"`
+	OldPath   string     `json:"old_path,omitempty" jsonschema:"path before a rename"`
+	Status    FileStatus `json:"status" jsonschema:"what happened to the file"`
+	Additions int        `json:"additions" jsonschema:"lines added"`
+	Deletions int        `json:"deletions" jsonschema:"lines deleted"`
+	Binary    bool       `json:"binary" jsonschema:"the file is binary: no hunks"`
+	Generated bool       `json:"generated" jsonschema:"the file is generated: collapsed by default"`
+	TooLarge  bool       `json:"too_large" jsonschema:"the diff is too large to show: no hunks"`
+}
+
+// Check is a CI check of a change.
+type Check struct {
+	Name  string `json:"name" jsonschema:"check name"`
+	State string `json:"state" jsonschema:"pending, success, failure or neutral"`
+	URL   string `json:"url,omitempty" jsonschema:"link to the check"`
+}
+
+// ReviewComment is a comment on a line of a change.
+type ReviewComment struct {
+	ID        string    `json:"id" jsonschema:"comment id"`
+	Path      string    `json:"path" jsonschema:"file the comment is on"`
+	Side      Side      `json:"side" jsonschema:"old or new side of the diff"`
+	Line      int       `json:"line" jsonschema:"line number on that side"`
+	Body      string    `json:"body" jsonschema:"the comment"`
+	HeadSHA   string    `json:"head_sha" jsonschema:"the head the comment was made on"`
+	Outdated  bool      `json:"outdated" jsonschema:"the head moved since"`
+	Author    Actor     `json:"author" jsonschema:"who wrote it"`
+	CreatedAt time.Time `json:"created_at" jsonschema:"when it was written"`
+}
+
+// Change is a set of commits an agent wants to push.
+type Change struct {
+	ID           string          `json:"id" jsonschema:"change id"`
+	Version      int             `json:"version" jsonschema:"grows with every new push to the same ref while it waits"`
+	ApprovalID   string          `json:"approval_id" jsonschema:"the approval that decides it"`
+	SessionID    string          `json:"session_id" jsonschema:"the session that made it"`
+	RunID        string          `json:"run_id,omitempty" jsonschema:"the run of the session"`
+	Repository   string          `json:"repository" jsonschema:"repository, e.g. owner/name"`
+	Ref          string          `json:"ref" jsonschema:"the ref to push to"`
+	TargetBranch string          `json:"target_branch" jsonschema:"the branch it is meant to land on"`
+	BaseSHA      string          `json:"base_sha" jsonschema:"the commit it builds on"`
+	HeadSHA      string          `json:"head_sha" jsonschema:"the commit to push"`
+	UpstreamSHA  string          `json:"upstream_sha" jsonschema:"the ref as the host has it now"`
+	Force        bool            `json:"force" jsonschema:"the push rewrites the ref"`
+	State        ChangeState     `json:"state" jsonschema:"where it is"`
+	Title        string          `json:"title" jsonschema:"what it does"`
+	Commits      []Commit        `json:"commits" jsonschema:"its commits, oldest first"`
+	Files        []ChangeFile    `json:"files" jsonschema:"its files with stats"`
+	Checks       []Check         `json:"checks" jsonschema:"CI checks"`
+	Comments     []ReviewComment `json:"comments" jsonschema:"review comments"`
+	ViewedPaths  []string        `json:"viewed_paths" jsonschema:"files the caller marked viewed at this head"`
+	Additions    int             `json:"additions" jsonschema:"lines added in total"`
+	Deletions    int             `json:"deletions" jsonschema:"lines deleted in total"`
+	CreatedAt    time.Time       `json:"created_at" jsonschema:"creation time"`
+	PushedAt     *time.Time      `json:"pushed_at,omitempty" jsonschema:"when it was pushed"`
+	PushError    string          `json:"push_error,omitempty" jsonschema:"why the push failed"`
+}
+
+// HunkLine is one line of a hunk.
+type HunkLine struct {
+	Kind    LineKind `json:"kind" jsonschema:"context, add or del"`
+	OldLine int      `json:"old_line,omitempty" jsonschema:"line number on the old side"`
+	NewLine int      `json:"new_line,omitempty" jsonschema:"line number on the new side"`
+	Text    string   `json:"text" jsonschema:"the line without its leading marker"`
+}
+
+// Hunk is a contiguous part of a diff.
+type Hunk struct {
+	Header   string     `json:"header" jsonschema:"the @@ header"`
+	OldStart int        `json:"old_start" jsonschema:"first line on the old side"`
+	OldLines int        `json:"old_lines" jsonschema:"lines on the old side"`
+	NewStart int        `json:"new_start" jsonschema:"first line on the new side"`
+	NewLines int        `json:"new_lines" jsonschema:"lines on the new side"`
+	Lines    []HunkLine `json:"lines" jsonschema:"the lines"`
+}
+
+// FileDiff is the structured diff of one file.
+type FileDiff struct {
+	File  ChangeFile `json:"file" jsonschema:"the file with its stats"`
+	Hunks []Hunk     `json:"hunks" jsonschema:"the hunks, in order"`
+}
+
+// Blob is the full text of one side of a file.
+type Blob struct {
+	Path      string `json:"path" jsonschema:"path of the file"`
+	Side      Side   `json:"side" jsonschema:"old or new"`
+	Text      string `json:"text" jsonschema:"the whole file"`
+	Binary    bool   `json:"binary" jsonschema:"the file is binary: no text"`
+	Truncated bool   `json:"truncated" jsonschema:"the text was cut at the limit"`
+}
+
+// Patch is the whole unified diff of a change.
+type Patch struct {
+	Patch     string `json:"patch" jsonschema:"the unified diff"`
+	Truncated bool   `json:"truncated" jsonschema:"the diff was cut at the limit"`
+}
+
+// ChangeListIn filters changes.
+type ChangeListIn struct {
+	ops.Page
+	State      ChangeState `json:"state,omitempty" jsonschema:"only changes in this state"`
+	Repository string      `json:"repository,omitempty" jsonschema:"only changes to this repository"`
+	SessionID  string      `json:"session_id,omitempty" jsonschema:"only changes of this session"`
+}
+
+// ChangeIDIn addresses one change.
+type ChangeIDIn struct {
+	ID string `json:"id" jsonschema:"change id"`
+}
+
+// ChangeFileIn addresses one file of a change.
+type ChangeFileIn struct {
+	ID   string `json:"id" jsonschema:"change id"`
+	Path string `json:"path" jsonschema:"path of the file in the new tree"`
+}
+
+// ChangeBlobIn addresses one side of a file.
+type ChangeBlobIn struct {
+	ID   string `json:"id" jsonschema:"change id"`
+	Path string `json:"path" jsonschema:"path of the file"`
+	Side Side   `json:"side" jsonschema:"old or new"`
+}
+
+// ChangeCommentAddIn adds a review comment.
+type ChangeCommentAddIn struct {
+	ID      string `json:"id" jsonschema:"change id"`
+	Path    string `json:"path" jsonschema:"file to comment on"`
+	Side    Side   `json:"side" jsonschema:"old or new side of the diff"`
+	Line    int    `json:"line" jsonschema:"line number on that side"`
+	Body    string `json:"body" jsonschema:"the comment"`
+	HeadSHA string `json:"head_sha" jsonschema:"the head being reviewed; a moved head is a conflict"`
+}
+
+// ChangeCommentListIn lists review comments.
+type ChangeCommentListIn struct {
+	ops.Page
+	ID   string `json:"id" jsonschema:"change id"`
+	Path string `json:"path,omitempty" jsonschema:"only comments on this file"`
+}
+
+// ChangeCommentDeleteIn deletes a review comment.
+type ChangeCommentDeleteIn struct {
+	ID        string `json:"id" jsonschema:"change id"`
+	CommentID string `json:"comment_id" jsonschema:"comment id"`
+}
+
+// ChangeViewedSetIn marks a file viewed or not, for the caller.
+type ChangeViewedSetIn struct {
+	ID      string `json:"id" jsonschema:"change id"`
+	Path    string `json:"path" jsonschema:"file path"`
+	HeadSHA string `json:"head_sha" jsonschema:"the head that was viewed; a new head resets the marks"`
+	Viewed  bool   `json:"viewed" jsonschema:"true marks it viewed, false clears the mark"`
+}
+
+// Viewed is the files the caller has marked viewed.
+type Viewed struct {
+	ViewedPaths []string `json:"viewed_paths" jsonschema:"files marked viewed at this head"`
+}
+
+// ChangePatchIn reads the whole diff.
+type ChangePatchIn struct {
+	ID         string `json:"id" jsonschema:"change id"`
+	LimitBytes int    `json:"limit_bytes,omitempty" jsonschema:"cut the diff at this many bytes (server default when absent)"`
+}

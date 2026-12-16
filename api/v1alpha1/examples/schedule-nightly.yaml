@@ -1,0 +1,14 @@
+# Every weekday at 09:00 Warsaw time. A run still going makes the next fire
+# time wait its turn; after downtime one catch-up run is made.
+apiVersion: console.szymonrychu.github.io/v1alpha1
+kind: Schedule
+metadata:
+  name: weekday-review
+spec:
+  schedule: "0 9 * * 1-5"
+  timeZone: Europe/Warsaw
+  agent: reviewer
+  prompt: Review the open pull requests of the repositories you can see and report what is stuck.
+  overlap: Queue
+  missed: RunOnce
+  policyRef: {name: reviewer-limits}

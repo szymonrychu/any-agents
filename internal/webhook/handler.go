@@ -1,0 +1,446 @@
+package webhook
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/szymonrychu/any-agents/api/v1alpha1"
+)
+
+const (
+	// DefaultMaxBody is the largest body the handler reads: 1 MiB.
+	DefaultMaxBody int64 = 1 << 20
+	// DefaultRequestTimeout is how long one request may take to arrive.
+	DefaultRequestTimeout = 15 * time.Second
+	// DefaultMaxConnections is how many connections are served at once.
+	DefaultMaxConnections = 32
+
+	maxReasonLength = 300
+)
+
+var (
+	deliveryID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+	eventName  = regexp.MustCompile(`^[A-Za-z_ ]{1,40}$`)
+	decimal    = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// Hook is a Webhook object with the shared secret its signature needs, read by
+// the caller from the Secret the object names.
+type Hook struct {
+	Webhook v1alpha1.Webhook
+	Secret  []byte
+}
+
+// Source finds the enabled hook that serves /hooks/{name}.
+type Source interface {
+	Lookup(name string) (Hook, bool)
+}
+
+// Registry is a Source over a fixed set of hooks.
+type Registry struct{ hooks map[string]Hook }
+
+// NewRegistry checks every hook and refuses the whole set when one is bad: a
+// spec that does not validate, a name that is used twice, or, for an enabled
+// hook, a secret under 32 bytes (an empty secret would accept any delivery).
+// Disabled hooks are checked but not served.
+func NewRegistry(hooks ...Hook) (*Registry, error) {
+	r := &Registry{hooks: map[string]Hook{}}
+	var errs []error
+	seen := map[string]bool{}
+	for _, h := range hooks {
+		name := h.Webhook.Name
+		if seen[name] {
+			errs = append(errs, fmt.Errorf("webhook %s is listed twice", name))
+			continue
+		}
+		seen[name] = true
+		if err := Validate(h.Webhook.Spec); err != nil {
+			errs = append(errs, fmt.Errorf("webhook %s: %w", name, err))
+		}
+		enabled := h.Webhook.Spec.Enabled == nil || *h.Webhook.Spec.Enabled
+		if !enabled {
+			continue
+		}
+		if len(h.Secret) < SecretMinLength {
+			errs = append(errs, fmt.Errorf("webhook %s: the shared secret must be at least %d bytes long, it has %d", name, SecretMinLength, len(h.Secret)))
+		}
+		r.hooks[name] = h
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// Lookup returns the enabled hook of that name.
+func (r *Registry) Lookup(name string) (Hook, bool) {
+	h, ok := r.hooks[name]
+	return h, ok
+}
+
+// Work is one piece of agent work that a delivery makes: one per matching rule.
+type Work struct {
+	Rule   string
+	Agent  string
+	Group  string
+	Prompt string
+	// Policy is the name of the RunPolicy, empty for the service defaults.
+	Policy string
+	// Window is the hold window of the group; zero means the policy decides.
+	Window time.Duration
+}
+
+// Delivery is an accepted delivery: authentic, well formed and taken by at
+// least one rule.
+type Delivery struct {
+	// Hook is the name of the Webhook object.
+	Hook string
+	// ID is the delivery id of the forge (X-GitHub-Delivery or Idempotency-Key).
+	// The id header is not covered by the signature, so it alone cannot tell a
+	// redelivery from a replay: see IDKey and BodyKey.
+	ID string
+	// BodyDigest is the SHA-256 of the hook name, a zero byte and the raw
+	// body, in hex. The body is covered by the signature, so a replay of a
+	// captured delivery under a new id has the same digest.
+	BodyDigest string
+	// IDKey and BodyKey are the two keys to store, ready to use as unique keys:
+	// "<hook>/id/<ID>" and "<hook>/body/<BodyDigest>".
+	IDKey   string
+	BodyKey string
+	// EventName is the event header as the forge sent it.
+	EventName  string
+	Provider   v1alpha1.Provider
+	Event      Event
+	Work       []Work
+	ReceivedAt time.Time
+}
+
+// Sink stores accepted deliveries. A delivery is a duplicate when its IDKey OR
+// its BodyKey was already seen: the same id with another body is a duplicate
+// (a forge redelivers with the same id) and the same body with another id is a
+// duplicate (a replay with a forged header). Both keys of a stored delivery are
+// remembered. Store returns nil only when the delivery is durable, and also nil
+// for a duplicate, which it does not store again; Tracker implements the rule. The handler answers 202
+// after that, and 503 on any error, so the forge sends the delivery again.
+type Sink interface {
+	Store(ctx context.Context, d Delivery) error
+}
+
+// BodyKey is the key of a body digest for a hook.
+func BodyKey(hook, digest string) string { return hook + "/body/" + digest }
+
+// Tracker remembers the keys of deliveries in memory and applies the duplicate
+// rule of Sink. The zero value is ready to use and safe for concurrent use.
+type Tracker struct {
+	mu   sync.Mutex
+	seen map[string]struct{}
+}
+
+// Seen reports whether the id or the body of d was seen before, and remembers both.
+func (t *Tracker) Seen(d Delivery) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.seen == nil {
+		t.seen = map[string]struct{}{}
+	}
+	_, byID := t.seen[d.IDKey]
+	_, byBody := t.seen[d.BodyKey]
+	t.seen[d.IDKey], t.seen[d.BodyKey] = struct{}{}, struct{}{}
+	return byID || byBody
+}
+
+// Options configures NewHandler.
+type Options struct {
+	Hooks Source
+	Sink  Sink
+	// Log receives one line per delivery: delivery, event and decision. Nil logs nothing.
+	Log *slog.Logger
+	// MaxBody is the largest body in bytes; zero means DefaultMaxBody.
+	MaxBody int64
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+}
+
+type handler struct {
+	Options
+	// nobody stands in for an unknown hook: it never authenticates anything.
+	nobody Hook
+}
+
+// NewHandler returns the receiver: POST /hooks/{name} and GET /healthz.
+//
+// A delivery is judged in this order: path, method, Content-Length (411,
+// 413), signature over the raw body in constant time (401), delivery id and
+// event headers (400), then the body is parsed (an ignored delivery is 204).
+// An accepted one is stored by the Sink before the answer, 202, or 503.
+func NewHandler(o Options) (http.Handler, error) {
+	if o.Hooks == nil || o.Sink == nil {
+		return nil, errors.New("webhook handler needs hooks and a sink")
+	}
+	if o.MaxBody <= 0 {
+		o.MaxBody = DefaultMaxBody
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	secret := make([]byte, SecretMinLength)
+	if _, err := rand.Read(secret); err != nil {
+		return nil, fmt.Errorf("random secret: %w", err)
+	}
+	nobody := Hook{Webhook: v1alpha1.Webhook{Spec: v1alpha1.WebhookSpec{Provider: v1alpha1.ProviderGitHub}}, Secret: secret}
+	return &handler{Options: o, nobody: nobody}, nil
+}
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/healthz" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			h.fail(w, http.StatusMethodNotAllowed, "GET only")
+			return
+		}
+		answer(w, http.StatusOK, []byte("{}"))
+		return
+	}
+	name, ok := strings.CutPrefix(r.URL.Path, "/hooks/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		h.fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	// From here on a sender sees one answer, 401, for an unknown or disabled
+	// hook, a wrong method and a bad signature alike, so hook names cannot be
+	// probed. The real reason goes to the log. An unknown hook still runs the
+	// whole path against a secret nobody has, so its timing and its 411 and
+	// 413 answers are those of a known one.
+	if r.Method != http.MethodPost {
+		h.Log.Info("webhook", "decision", "refused: method not allowed")
+		h.fail(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	hook, ok := h.Hooks.Lookup(name)
+	refusal := "bad signature"
+	if !ok {
+		hook, refusal = h.nobody, "unknown hook"
+	}
+	h.receive(w, r, hook, refusal)
+}
+
+func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, refusal string) {
+	length := r.Header.Get("Content-Length")
+	if len(r.TransferEncoding) > 0 || !decimal.MatchString(length) {
+		h.fail(w, http.StatusLengthRequired, "Content-Length required")
+		return
+	}
+	if n, err := strconv.ParseInt(length, 10, 64); err != nil || n > h.MaxBody {
+		h.fail(w, http.StatusRequestEntityTooLarge, "too large")
+		return
+	}
+	body := make([]byte, r.ContentLength)
+	if _, err := io.ReadFull(r.Body, body); err != nil {
+		h.fail(w, http.StatusBadRequest, "short body")
+		return
+	}
+
+	provider := hook.Webhook.Spec.Provider
+	idHeader, eventHeader := "X-GitHub-Delivery", "X-GitHub-Event"
+	if provider == v1alpha1.ProviderGitLab {
+		// Idempotency-Key is the one id GitLab keeps across retries.
+		idHeader, eventHeader = "Idempotency-Key", "X-Gitlab-Event"
+	}
+	if !authentic(hook, r.Header, body) {
+		h.Log.Info("webhook", "decision", "refused: "+refusal)
+		h.fail(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	id, event := r.Header.Get(idHeader), r.Header.Get(eventHeader)
+	if !deliveryID.MatchString(id) || !eventName.MatchString(event) {
+		h.Log.Info("webhook", "decision", "refused: bad headers")
+		h.fail(w, http.StatusBadRequest, idHeader+" and "+eventHeader+" required")
+		return
+	}
+	decide := func(decision string) { h.Log.Info("webhook", "delivery", id, "event", event, "decision", decision) }
+
+	ev, err := Normalise(provider, r.Header, body)
+	var skip *IgnoredError
+	if errors.As(err, &skip) {
+		decide("ignored: " + skip.Reason)
+		answer(w, http.StatusNoContent, nil)
+		return
+	}
+	if err != nil {
+		decide("failed: unusable delivery")
+		h.fail(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	matches, non := Match([]v1alpha1.Webhook{hook.Webhook}, ev)
+	if len(matches) == 0 {
+		reasons := make([]string, len(non))
+		for i, n := range non {
+			reasons[i] = n.String()
+		}
+		decide(truncate("ignored: " + strings.Join(reasons, "; ")))
+		answer(w, http.StatusNoContent, nil)
+		return
+	}
+	digest := sha256.Sum256(append([]byte(hook.Webhook.Name+"\x00"), body...))
+	bodyDigest := hex.EncodeToString(digest[:])
+	d := Delivery{Hook: hook.Webhook.Name, ID: id, BodyDigest: bodyDigest, IDKey: hook.Webhook.Name + "/id/" + id, BodyKey: BodyKey(hook.Webhook.Name, bodyDigest), EventName: event, Provider: provider, Event: matches[0].Event, ReceivedAt: h.Now()}
+	agents := make([]string, 0, len(matches))
+	for _, m := range matches {
+		work, err := workOf(m)
+		if err != nil {
+			decide("failed: a rule could not build its work")
+			h.fail(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		d.Work = append(d.Work, work)
+		agents = append(agents, m.Rule.Agent)
+	}
+	if err := h.Sink.Store(r.Context(), d); err != nil {
+		decide("unavailable: the delivery was not stored")
+		w.Header().Set("Retry-After", "30")
+		h.fail(w, http.StatusServiceUnavailable, "try again")
+		return
+	}
+	decide("accepted: " + strings.Join(agents, ","))
+	answer(w, http.StatusAccepted, nil)
+}
+
+func workOf(m Matched) (Work, error) {
+	group, err := GroupKey(m.Rule, m.Event)
+	if err != nil {
+		return Work{}, err
+	}
+	prompt, err := Render(m.Rule, m.Event)
+	if err != nil {
+		return Work{}, err
+	}
+	window, err := Window(m.Rule)
+	if err != nil {
+		return Work{}, err
+	}
+	w := Work{Rule: m.Rule.Name, Agent: m.Rule.Agent, Group: group, Prompt: prompt, Window: window}
+	if m.Rule.PolicyRef != nil {
+		w.Policy = m.Rule.PolicyRef.Name
+	}
+	return w, nil
+}
+
+func truncate(s string) string {
+	if len(s) > maxReasonLength {
+		return s[:maxReasonLength]
+	}
+	return s
+}
+
+// authentic checks the proof of origin over the raw body, before anything is
+// parsed. Each provider has its own proof and its own secret: a hook never
+// accepts the proof of the other forge.
+func authentic(hook Hook, header http.Header, body []byte) bool {
+	if len(hook.Secret) == 0 {
+		return false
+	}
+	switch hook.Webhook.Spec.Provider {
+	case v1alpha1.ProviderGitHub:
+		mac := hmac.New(sha256.New, hook.Secret)
+		mac.Write(body)
+		return equal("sha256="+hex.EncodeToString(mac.Sum(nil)), header.Get("X-Hub-Signature-256"))
+	case v1alpha1.ProviderGitLab:
+		return equal(string(hook.Secret), header.Get("X-Gitlab-Token"))
+	}
+	return false
+}
+
+// equal compares in constant time, also for strings of different length: both
+// are hashed first, so the comparison always sees 32 bytes.
+func equal(a, b string) bool {
+	x, y := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
+}
+
+func answer(w http.ResponseWriter, status int, body []byte) {
+	if len(body) > 0 {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+// fail answers with a short error and closes the connection, so a client that
+// sent a bad request cannot keep it open.
+func (h *handler) fail(w http.ResponseWriter, status int, text string) {
+	w.Header().Set("Connection", "close")
+	body, _ := json.Marshal(map[string]string{"error": text})
+	answer(w, status, body)
+}
+
+// NewServer wraps a handler in a server that cuts a request that takes longer
+// than the timeout to arrive, headers and body together. Zero means
+// DefaultRequestTimeout.
+func NewServer(h http.Handler, timeout time.Duration) *http.Server {
+	if timeout <= 0 {
+		timeout = DefaultRequestTimeout
+	}
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: timeout,
+		ReadTimeout:       timeout,
+		WriteTimeout:      2 * timeout,
+		IdleTimeout:       2 * timeout,
+	}
+}
+
+// LimitListener closes a connection at once when max connections are already
+// being served, so slow clients cannot take every slot.
+func LimitListener(l net.Listener, max int) net.Listener {
+	return &limited{Listener: l, slots: make(chan struct{}, max)}
+}
+
+type limited struct {
+	net.Listener
+	slots chan struct{}
+}
+
+func (l *limited) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case l.slots <- struct{}{}:
+			return &slotConn{Conn: c, release: func() { <-l.slots }}, nil
+		default:
+			_ = c.Close()
+		}
+	}
+}
+
+type slotConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (c *slotConn) Close() error {
+	c.once.Do(c.release)
+	return c.Conn.Close()
+}

@@ -1,0 +1,66 @@
+[tools]
+go = "1.27.4"
+golangci-lint = "2.15.0"
+gitleaks = "8.30.1"
+"go:github.com/google/go-licenses/v2" = "2.0.1"
+helm = "3.19.0"
+# The Postgres of the store tests (internal/store/storetest). CI sets MISE_DISABLE_TOOLS=postgres and uses a service container instead.
+postgres = "18.4"
+
+[env]
+CGO_ENABLED = "0"
+
+[tasks.install]
+description = "Download Go module dependencies"
+run = "go mod download"
+
+[tasks.test]
+description = "Run all tests"
+run = "go test ./..."
+
+[tasks."test:postgres"]
+description = "Run the tests that use storetest (found from the import graph) one package at a time; fails when none is found or none ran"
+run = "scripts/test-postgres.sh"
+
+[tasks.licenses]
+description = "Fail when a dependency has a license outside the allowlist"
+# segmentio/asm is MIT-0 (license file not detected by go-licenses).
+run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
+
+[tasks."docker:build"]
+description = "Build the image from a prebuilt linux binary without pushing it"
+run = """
+ctx=$(mktemp -d)
+mkdir -p "$ctx/linux/amd64"
+GOOS=linux GOARCH=amd64 go build -o "$ctx/linux/amd64/any-agents" ./cmd/any-agents
+cp Dockerfile "$ctx/"
+docker build --platform linux/amd64 -t any-agents:ci "$ctx"
+"""
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run ./..."
+
+[tasks.fmt]
+description = "Format Go sources"
+run = "golangci-lint fmt ./..."
+
+[tasks.generate]
+description = "Regenerate api/openapi.json, api/operations.json and api/events.json from the operation registry"
+run = "go run ./tools/gen"
+
+[tasks."generate:crds"]
+description = "Regenerate the deepcopy code of api/v1alpha1 and the CRDs in api/crds (controller-gen 0.22.0)"
+run = """
+go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.22.0 object paths=./api/v1alpha1/...
+go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.22.0 crd paths=./api/v1alpha1/... output:crd:artifacts:config=api/crds
+"""
+
+[tasks.check]
+description = "Everything CI runs locally: tests, lint, and a generate that must leave api/ unchanged"
+run = """
+go test ./...
+golangci-lint run ./...
+go run ./tools/gen
+test -z "$(git status --porcelain -- api)" || { echo "api/ is stale: run mise run generate and commit" >&2; exit 1; }
+"""

@@ -1,0 +1,43 @@
+{
+  "action": "opened",
+  "number": 7,
+  "pull_request": {
+    "url": "https://api.github.com/repos/example-owner/app-a/pulls/7",
+    "id": 1934120071,
+    "node_id": "PR_kwDOLx0uUs5zH5SH",
+    "html_url": "https://github.com/example-owner/app-a/pull/7",
+    "number": 7,
+    "state": "open",
+    "locked": false,
+    "draft": false,
+    "title": "Add the queue lease",
+    "user": {"login": "example-owner", "id": 1111111, "type": "User", "site_admin": false},
+    "body": "Adds the lease so a restart loses nothing.",
+    "created_at": "2026-12-10T08:11:02Z",
+    "updated_at": "2026-12-10T08:11:02Z",
+    "merged": false,
+    "labels": [],
+    "head": {
+      "label": "example-owner:kagent/queue-lease",
+      "ref": "kagent/queue-lease",
+      "sha": "9f2b6c1d0e8a47b35c61f0a2d4e7b8c9a1d3e5f7",
+      "user": {"login": "example-owner", "id": 1111111},
+      "repo": {"id": 770001001, "full_name": "example-owner/app-a", "private": false, "fork": false}
+    },
+    "base": {
+      "label": "example-owner:main",
+      "ref": "main",
+      "sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+      "user": {"login": "example-owner", "id": 1111111},
+      "repo": {"id": 770001001, "full_name": "example-owner/app-a", "private": false, "fork": false}
+    },
+    "author_association": "OWNER",
+    "mergeable_state": "unknown",
+    "commits": 2,
+    "additions": 120,
+    "deletions": 4,
+    "changed_files": 5
+  },
+  "repository": {"id": 770001001, "name": "app-a", "full_name": "example-owner/app-a", "private": false, "owner": {"login": "example-owner", "id": 1111111}, "html_url": "https://github.com/example-owner/app-a", "default_branch": "main"},
+  "sender": {"login": "example-owner", "id": 1111111, "type": "User", "site_admin": false}
+}

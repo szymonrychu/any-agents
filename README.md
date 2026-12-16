@@ -1,0 +1,42 @@
+# any-agents
+
+A console for kagent: one Go service with a JSON API, an MCP server and SSE
+streams, all driven by one operation registry. The name any-agents is final and
+the code is public at github.com/szymonrychu/any-agents (Apache-2.0). `scripts/rename.sh`
+exists for forks: it renames module, name and API group everywhere.
+
+## What is built
+
+- `internal/ops`, `internal/contract`, `internal/httpapi`, `internal/mcpserver`,
+  `internal/server`: the registry (70 operations), both transports, the parity
+  test, the generated contract in `api/` (`openapi.json`, `operations.json`,
+  `events.json`).
+- `internal/store`: Postgres schema, migrations, event log and purge.
+- `internal/queue`: the run queue and dispatcher. `internal/kagent`: the kagent client.
+  `internal/transcript`, `internal/webhook`, `internal/schedule`, `api/v1alpha1`
+  (CRDs in `api/crds`).
+- `serve` runs the API, `/mcp`, `/healthz` and `/readyz` for a loopback caller.
+
+## What is not wired yet
+
+Every operation still answers `unavailable` ("not built yet"): `serve` uses
+`contract.Unimplemented` and no store, queue or kagent client is connected to it.
+The audit trail goes to the log. Only the loopback development authenticator
+exists. Nothing is deployed.
+
+## Run the tests
+
+    mise install
+    env -u GOROOT mise run check     # test, lint, generate drift
+    env -u GOROOT mise run test:postgres
+
+The store tests need a Postgres: `mise install` provides one (tool `postgres`),
+or set `ANY_AGENTS_TEST_POSTGRES_URL`. `test:postgres` finds the packages that
+use `internal/store/storetest` from the import graph and fails when it finds none
+or when no test ran. Run the plain Go tool the same way: `env -u GOROOT go test ./...`.
+
+**GOROOT trap:** a shell that exports an old `GOROOT` breaks the toolchain
+(`mise exec go@1.27.4 -- sh -c 'unset GOROOT; go ...'` or `env -u GOROOT`).
+Run the linter through mise too: `mise exec golangci-lint -- golangci-lint run ./...`.
+
+Run it: `go run ./cmd/any-agents serve` listens on 127.0.0.1:8080.

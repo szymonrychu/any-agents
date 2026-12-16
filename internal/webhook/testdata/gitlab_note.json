@@ -1,0 +1,35 @@
+{
+  "object_kind": "note",
+  "event_type": "note",
+  "user": {"id": 1001, "name": "Owner", "username": "example-owner", "email": "[REDACTED]"},
+  "project_id": 2001,
+  "project": {"id": 2001, "name": "gl-app-a", "web_url": "https://gitlab.com/example-owner/gl-app-a", "path_with_namespace": "example-owner/gl-app-a", "default_branch": "main"},
+  "object_attributes": {
+    "attachment": null,
+    "author_id": 1001,
+    "created_at": "2026-12-10 09:00:00 UTC",
+    "id": 99,
+    "note": "Please pin the version.",
+    "noteable_id": 400000123,
+    "noteable_type": "MergeRequest",
+    "system": false,
+    "updated_at": "2026-12-10 09:00:00 UTC",
+    "url": "https://gitlab.com/example-owner/gl-app-a/-/merge_requests/7#note_99"
+  },
+  "merge_request": {
+    "author_id": 1001,
+    "created_at": "2026-12-10 08:11:02 UTC",
+    "description": "Bumps the chart.",
+    "draft": false,
+    "id": 400000123,
+    "iid": 7,
+    "last_commit": {"id": "9f2b6c1d0e8a47b35c61f0a2d4e7b8c9a1d3e5f7", "message": "bump chart\n"},
+    "source_branch": "kagent/bump-chart",
+    "source_project_id": 2001,
+    "state": "opened",
+    "target_branch": "main",
+    "target_project_id": 2001,
+    "title": "Bump the chart",
+    "url": "https://gitlab.com/example-owner/gl-app-a/-/merge_requests/7"
+  }
+}

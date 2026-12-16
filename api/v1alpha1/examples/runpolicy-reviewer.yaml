@@ -1,0 +1,16 @@
+# At most 8 reviewer runs per pull request or merge request in 24 hours, and
+# one at a time per group. A run over the quota waits with the reason "quota".
+apiVersion: console.szymonrychu.github.io/v1alpha1
+kind: RunPolicy
+metadata:
+  name: reviewer-limits
+spec:
+  concurrency: {perAgent: 3, perGroup: 1}
+  quotas:
+  - {scope: Group, max: 8, per: 24h}
+  holdWindow: 60s
+  holdMaxWait: 5m
+  retry: {backoff: 30s, maxBackoff: 10m}
+  silentAfter: 20m
+  maxAttempts: 3
+  priority: 10

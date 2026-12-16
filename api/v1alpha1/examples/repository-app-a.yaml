@@ -1,0 +1,17 @@
+# Pushes of the agents go through the gate: the agents' own branches are held
+# for approval, main and tags are refused, anything else is held by default.
+apiVersion: console.szymonrychu.github.io/v1alpha1
+kind: Repository
+metadata:
+  name: app-a
+spec:
+  forge: GitHub
+  url: https://github.com/example-owner/app-a
+  readCredentialRef: {name: github-read, key: token}
+  writeCredentialRef: {name: github-write, key: token}
+  gate:
+  - refs: [refs/heads/main, "refs/tags/*"]
+    action: Refuse
+  - refs: ["refs/heads/kagent/*"]
+    requesterAgents: [implementor]
+    action: Hold

@@ -1,0 +1,34 @@
+{
+  "action": "created",
+  "issue": {
+    "url": "https://api.github.com/repos/example-owner/app-a/issues/7",
+    "html_url": "https://github.com/example-owner/app-a/pull/7",
+    "id": 1934120071,
+    "number": 7,
+    "title": "Add the queue lease",
+    "user": {"login": "example-owner", "id": 1111111, "type": "User"},
+    "state": "open",
+    "locked": false,
+    "labels": [],
+    "comments": 1,
+    "pull_request": {
+      "url": "https://api.github.com/repos/example-owner/app-a/pulls/7",
+      "html_url": "https://github.com/example-owner/app-a/pull/7",
+      "merged_at": null
+    },
+    "body": "Adds the lease so a restart loses nothing."
+  },
+  "comment": {
+    "url": "https://api.github.com/repos/example-owner/app-a/issues/comments/3000000099",
+    "html_url": "https://github.com/example-owner/app-a/pull/7#issuecomment-3000000099",
+    "issue_url": "https://api.github.com/repos/example-owner/app-a/issues/7",
+    "id": 3000000099,
+    "node_id": "IC_kwDOLx0uUs6nQ1Cj",
+    "user": {"login": "example-owner", "id": 1111111, "type": "User"},
+    "created_at": "2026-12-10T10:00:00Z",
+    "author_association": "OWNER",
+    "body": "Please also cover the restart case."
+  },
+  "repository": {"id": 770001001, "name": "app-a", "full_name": "example-owner/app-a", "private": false},
+  "sender": {"login": "example-owner", "id": 1111111, "type": "User"}
+}

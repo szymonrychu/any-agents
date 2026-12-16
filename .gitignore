@@ -1,0 +1,6 @@
+/dist/
+/bin/
+/any-agents
+*.test
+*.out
+.env

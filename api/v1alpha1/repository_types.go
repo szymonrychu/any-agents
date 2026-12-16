@@ -1,0 +1,116 @@
+package v1alpha1
+
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+)
+
+// GateAction is what the push gate does with a push.
+// +kubebuilder:validation:Enum=Hold;Allow;Refuse
+type GateAction string
+
+const (
+	// GateHold stores the push as a change and waits for a person. This is the default.
+	GateHold GateAction = "Hold"
+	// GateAllow pushes at once.
+	GateAllow GateAction = "Allow"
+	// GateRefuse rejects the push.
+	GateRefuse GateAction = "Refuse"
+)
+
+// RepositorySpec describes one repository that agents clone and push to.
+type RepositorySpec struct {
+	// Forge is GitHub or GitLab.
+	// +required
+	Forge Provider `json:"forge"`
+	// URL is the https address of the repository.
+	// +required
+	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:Pattern=`^https://[^\s/]+(/[^\s/]+)+$`
+	URL string `json:"url"`
+	// ReadCredentialRef is the Secret key with a read-only token. Fetches and
+	// clones through the gate use it.
+	// +required
+	ReadCredentialRef SecretKeyReference `json:"readCredentialRef"`
+	// WriteCredentialRef is the Secret key with the token that only the gate
+	// holds. Absent means no push can ever leave through the gate.
+	// +optional
+	WriteCredentialRef *SecretKeyReference `json:"writeCredentialRef,omitempty"`
+	// Gate says what happens to a push. Rules are read in order and the first
+	// that matches decides; a push that matches none is held.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=64
+	Gate []GateRule `json:"gate,omitempty"`
+}
+
+// GateRule decides pushes to some refs by some agents.
+type GateRule struct {
+	// Refs are patterns for the pushed ref, for example refs/heads/kagent/*.
+	// A star matches any run of characters, including a slash.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MaxLength=255
+	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9._/*-]+$`
+	Refs []string `json:"refs"`
+	// RequesterAgents lists the agents the rule applies to. Absent means every agent.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MaxLength=63
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	RequesterAgents []string `json:"requesterAgents,omitempty"`
+	// Action is Hold, Allow or Refuse. Absent means Hold.
+	// +optional
+	// +kubebuilder:default=Hold
+	Action *GateAction `json:"action,omitempty"`
+}
+
+// RepositoryStatus is what the controller observed.
+type RepositoryStatus struct {
+	// ObservedGeneration is the generation of the spec that conditions describe.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Conditions report whether the repository is usable: Ready.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
+// +kubebuilder:resource:path=repositories,singular=repository,scope=Namespaced
+// +kubebuilder:printcolumn:name="Forge",type=string,JSONPath=`.spec.forge`
+// +kubebuilder:printcolumn:name="URL",type=string,JSONPath=`.spec.url`
+// +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
+
+// Repository names a repository and the rules of the push gate for it.
+type Repository struct {
+	metav1.TypeMeta `json:",inline"`
+	// +optional
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	// +required
+	Spec RepositorySpec `json:"spec"`
+	// +optional
+	Status RepositoryStatus `json:"status,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+
+// RepositoryList contains Repository resources.
+type RepositoryList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []Repository `json:"items"`
+}
+
+func init() {
+	SchemeBuilder.Register(func(s *runtime.Scheme) error {
+		s.AddKnownTypes(GroupVersion, &Repository{}, &RepositoryList{})
+		return nil
+	})
+}

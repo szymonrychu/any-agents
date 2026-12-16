@@ -1,0 +1,13 @@
+# At most 5 implementor runs per pull request or merge request in 24 hours.
+apiVersion: console.szymonrychu.github.io/v1alpha1
+kind: RunPolicy
+metadata:
+  name: implementor-limits
+spec:
+  concurrency: {perAgent: 2, perGroup: 1}
+  quotas:
+  - {scope: Group, max: 5, per: 24h}
+  holdWindow: 60s
+  holdMaxWait: 5m
+  silentAfter: 20m
+  maxAttempts: 3

@@ -1,0 +1,110 @@
+// Package config loads the service configuration with koanf: defaults, then
+// environment variables (prefixed by brand.EnvPrefix), then flags; later wins.
+package config
+
+import (
+	"fmt"
+	"net"
+	"strings"
+
+	"github.com/knadh/koanf/providers/confmap"
+	"github.com/knadh/koanf/providers/structs"
+	"github.com/knadh/koanf/v2"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
+)
+
+// Config is the whole configuration.
+type Config struct {
+	Listen string `koanf:"listen"`
+	Log    Log    `koanf:"log"`
+	Auth   Auth   `koanf:"auth"`
+}
+
+// Log configures logging.
+type Log struct {
+	Level  string `koanf:"level"`
+	Format string `koanf:"format"`
+}
+
+// Auth selects the authenticator. Empty is the loopback development one; no
+// other mode is built yet.
+type Auth struct {
+	Mode string `koanf:"mode"`
+}
+
+// FlagKeys maps flag names to config keys.
+var FlagKeys = map[string]string{
+	"listen":     "listen",
+	"log-level":  "log.level",
+	"log-format": "log.format",
+}
+
+// Default is the configuration with nothing set.
+func Default() Config {
+	return Config{Listen: "127.0.0.1:8080", Log: Log{Level: "info", Format: "text"}}
+}
+
+// Load merges defaults, env (a list of KEY=value) and flags (by flag name, see
+// FlagKeys) and validates the result. Environment variables with the prefix that
+// are not config keys are ignored.
+func Load(env []string, flags map[string]string) (*Config, error) {
+	k := koanf.New(".")
+	defaults, err := structs.Provider(Default(), "koanf").Read()
+	if err != nil {
+		return nil, err
+	}
+	if err := k.Load(confmap.Provider(defaults, "."), nil); err != nil {
+		return nil, err
+	}
+	fromEnv := map[string]any{}
+	for _, kv := range env {
+		name, val, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(name, brand.EnvPrefix) {
+			continue
+		}
+		key := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, brand.EnvPrefix)), "_", ".")
+		if k.Exists(key) {
+			fromEnv[key] = val
+		}
+	}
+	if err := k.Load(confmap.Provider(fromEnv, "."), nil); err != nil {
+		return nil, err
+	}
+	fromFlags := map[string]any{}
+	for flag, val := range flags {
+		key, ok := FlagKeys[flag]
+		if !ok {
+			return nil, fmt.Errorf("unknown flag %q", flag)
+		}
+		fromFlags[key] = val
+	}
+	if err := k.Load(confmap.Provider(fromFlags, "."), nil); err != nil {
+		return nil, err
+	}
+	var c Config
+	if err := k.Unmarshal("", &c); err != nil {
+		return nil, err
+	}
+	return &c, c.validate()
+}
+
+func (c *Config) validate() error {
+	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+		return fmt.Errorf("listen %q: %w", c.Listen, err)
+	}
+	switch c.Log.Level {
+	case "debug", "info", "warn", "error":
+	default:
+		return fmt.Errorf("log.level %q is not debug, info, warn or error", c.Log.Level)
+	}
+	switch c.Log.Format {
+	case "text", "json":
+	default:
+		return fmt.Errorf("log.format %q is not text or json", c.Log.Format)
+	}
+	if c.Auth.Mode != "" {
+		return fmt.Errorf("auth.mode %q is not built yet: only the loopback development mode (empty) exists", c.Auth.Mode)
+	}
+	return nil
+}

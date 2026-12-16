@@ -1,0 +1,211 @@
+package queue
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/szymonrychu/any-agents/internal/store"
+)
+
+// ActorState is what the watcher found out about the worker that runs the session.
+type ActorState string
+
+// The actor states.
+const (
+	ActorAlive   ActorState = "alive"
+	ActorCrashed ActorState = "crashed"
+	ActorGone    ActorState = "gone" // the worker is not there any more
+	ActorUnknown ActorState = "unknown"
+)
+
+// Observation is the input of Decide.
+type Observation struct {
+	Now time.Time
+	// LastActivity is the time of the last event of the session; the zero time counts as silent.
+	LastActivity time.Time
+	Actor        ActorState
+	CrashMessage string
+	// Attempts is the number of attempts made so far, the running one included.
+	Attempts int
+	Policy   RecoveryPolicy
+}
+
+// Decision is the output of Decide.
+type Decision struct {
+	Action Action
+	// Cause is set when Action is not none.
+	Cause Cause
+	// RetryAfter is how long to wait before the next attempt, for the two continue actions.
+	RetryAfter time.Duration
+	// Reason is the decision in words for a person.
+	Reason string
+}
+
+// Decide is the recovery state machine as a pure function. A crashed or lost worker is reverted at
+// once; a worker that is alive, or of which nothing is known, is cancelled when it has been silent
+// for the policy's SilentAfter. When no attempt is left, the run is given up with the cause.
+func Decide(in Observation) Decision {
+	silent := in.LastActivity.IsZero() || in.Now.Sub(in.LastActivity) >= in.Policy.SilentAfter
+	var action Action
+	var cause Cause
+	var reason string
+	switch in.Actor {
+	case ActorCrashed:
+		action, cause, reason = ActionRevertAndContinue, crashCause(in.CrashMessage), "the session crashed"
+		if in.CrashMessage != "" {
+			reason += ": " + in.CrashMessage
+		}
+	case ActorGone:
+		action, cause, reason = ActionRevertAndContinue, CauseWorkerLost, "the worker of the session is gone"
+	default:
+		if !silent {
+			return Decision{Action: ActionNone}
+		}
+		action, cause = ActionCancelAndContinue, CauseSilent
+		if in.Actor != ActorAlive {
+			cause = CauseUnknown
+		}
+		reason = fmt.Sprintf("no event for %s (limit %s)", in.Now.Sub(in.LastActivity).Round(time.Second), in.Policy.SilentAfter)
+		if in.LastActivity.IsZero() {
+			reason = "no event was ever seen from the session"
+		}
+	}
+	if in.Attempts >= in.Policy.MaxAttempts {
+		return Decision{Action: ActionGiveUp, Cause: cause, Reason: fmt.Sprintf("%s; %d of %d attempts used", reason, in.Attempts, in.Policy.MaxAttempts)}
+	}
+	return Decision{Action: action, Cause: cause, RetryAfter: in.Policy.Backoff * time.Duration(in.Attempts), Reason: reason}
+}
+
+// crashCause is memory_limit only when the text proves a memory kill.
+func crashCause(text string) Cause {
+	lower := strings.ToLower(text)
+	for _, proof := range []string{"oomkilled", "out of memory", "oom-kill"} {
+		if strings.Contains(lower, proof) {
+			return CauseMemoryLimit
+		}
+	}
+	return CauseCrashed
+}
+
+// ContinueInfo is what the continue message tells the agent.
+type ContinueInfo struct {
+	Cause        Cause
+	Attempt      int // the number of the attempt that was interrupted
+	CrashMessage string
+	LastTool     string
+}
+
+var causeText = map[Cause]string{
+	CauseMemoryLimit: "the session hit its memory limit",
+	CauseCrashed:     "the session crashed",
+	CauseSilent:      "the session went silent and was cancelled",
+	CauseWorkerLost:  "the worker that ran the session was lost",
+	CauseTimeout:     "the session ran out of time",
+	CauseUnknown:     "the session stopped for a reason that is not known",
+}
+
+// ContinueMessage is the text that continues an interrupted session: what happened, the likely
+// cause, the last tool call seen, to check the files first, and not to repeat what is done.
+func ContinueMessage(in ContinueInfo) string {
+	cause, ok := causeText[in.Cause]
+	if !ok {
+		cause = causeText[CauseUnknown]
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Your previous attempt (attempt %d) was interrupted before it finished. Likely cause: %s.", max(in.Attempt, 1), cause)
+	if in.CrashMessage != "" {
+		fmt.Fprintf(&b, " Evidence: %s.", cut(in.CrashMessage, 500))
+	}
+	if in.LastTool != "" {
+		fmt.Fprintf(&b, "\n\nThe last tool call seen was: %s", cut(in.LastTool, 500))
+	} else {
+		b.WriteString("\n\nThere was no tool call to see before the interruption.")
+	}
+	b.WriteString("\n\nBefore you go on, check the state of the files in your workspace (git status, git log, git diff) and what already exists " +
+		"on the forge, because the last step may or may not have finished. Do not repeat outward actions that are already " +
+		"finished, such as a push, a pull request, a comment or a review: look first and do only what is missing. Then continue with the task.")
+	return b.String()
+}
+
+func cut(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit] + "..."
+}
+
+// RecoverInput is what the watcher saw of a running run.
+type RecoverInput struct {
+	LastActivity time.Time
+	Actor        ActorState
+	CrashMessage string
+	// LastTool is the last tool call seen, as text for the continue message.
+	LastTool string
+}
+
+// Recover decides what to do with a running run and stores it. For a continue action the run
+// becomes recovering, its attempt ends with the cause, and the continue message is stored; the
+// watcher then reverts or cancels the session and calls Recovered. When the attempts are used up
+// the run fails with the cause and shows under "needs you". With nothing to do it writes nothing.
+func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in RecoverInput) (Decision, error) {
+	var dec Decision
+	in.CrashMessage, in.LastTool = s.safe(in.CrashMessage), s.safe(in.LastTool)
+	_, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.State != StateRunning {
+			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
+		}
+		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Actor: in.Actor, CrashMessage: in.CrashMessage,
+			Attempts: r.Attempt, Policy: s.policy.Recovery})
+		if dec.Action == ActionNone {
+			return errNoChange
+		}
+		if _, err := tx.Exec(ctx, "UPDATE run_attempts SET cause = $3, detail = $4 WHERE run_id = $1 AND number = $2",
+			id, r.Attempt, string(dec.Cause), cut(strings.TrimSpace(in.CrashMessage+" "+dec.Reason), 2000)); err != nil {
+			return err
+		}
+		if dec.Action == ActionGiveUp {
+			return finish(ctx, tx, id, StateFailed, Outcome{Code: "gave_up", Message: dec.Reason, Cause: dec.Cause}, now)
+		}
+		if _, err := tx.Exec(ctx, "UPDATE run_attempts SET state = 'ended', ended_at = $3, end_reason = $4 WHERE run_id = $1 AND number = $2",
+			id, r.Attempt, now, string(dec.Action)); err != nil {
+			return err
+		}
+		retry := now.Add(dec.RetryAfter)
+		rec := Recovery{Action: dec.Action, Cause: dec.Cause, At: now, RetryAt: &retry}
+		msg := ContinueMessage(ContinueInfo{Cause: dec.Cause, Attempt: r.Attempt, CrashMessage: in.CrashMessage, LastTool: in.LastTool})
+		_, err := tx.Exec(ctx, `UPDATE runs SET state = 'recovering', recovery = $2, continue_message = $3, continue_session_id = session_id,
+			updated_at = $4 WHERE id = $1`, id, jsonArg(&rec), msg, now)
+		return err
+	})
+	if err == errNoChange {
+		return dec, nil
+	}
+	return dec, err
+}
+
+// Recovered puts a recovering run back in the queue, for the watcher to call after it has reverted
+// or cancelled the session. The dispatcher continues the same session once the backoff is over.
+func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (Run, error) {
+	run, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.State != StateRecovering || r.Recovery == nil {
+			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
+		}
+		if r.CancelRequestedAt != nil {
+			return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled", Message: "cancelled on request while it was recovering"}, now)
+		}
+		_, err := tx.Exec(ctx, `UPDATE runs SET state = 'queued', retry_until = $2, retry_code = 'retry_backoff', wait_reason = NULL,
+			lease_owner = '', lease_until = NULL, slot_until = NULL, updated_at = $3 WHERE id = $1`, id, r.Recovery.RetryAt, now)
+		return err
+	})
+	if err == nil {
+		s.notify(ctx)
+	}
+	return run, err
+}

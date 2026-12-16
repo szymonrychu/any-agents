@@ -1,0 +1,243 @@
+package contract
+
+import (
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/ops"
+)
+
+// SessionState is what a session is doing.
+type SessionState string
+
+// The session states.
+const (
+	SessionIdle            SessionState = "idle"
+	SessionWorking         SessionState = "working"
+	SessionWaitingInput    SessionState = "waiting_input"
+	SessionWaitingApproval SessionState = "waiting_approval"
+	SessionStalled         SessionState = "stalled"
+	SessionCrashed         SessionState = "crashed"
+	SessionFailed          SessionState = "failed"
+	SessionDeleted         SessionState = "deleted"
+)
+
+// ItemRole says who an item is from.
+type ItemRole string
+
+// The item roles.
+const (
+	ItemFromUser   ItemRole = "user"
+	ItemFromAgent  ItemRole = "agent"
+	ItemFromSystem ItemRole = "system"
+)
+
+// ItemKind says what an item is.
+type ItemKind string
+
+// The item kinds.
+const (
+	ItemText       ItemKind = "text"
+	ItemThought    ItemKind = "thought"
+	ItemToolCall   ItemKind = "tool_call"
+	ItemToolResult ItemKind = "tool_result"
+	ItemStatus     ItemKind = "status"
+	ItemError      ItemKind = "error"
+)
+
+// Disposition says what happened to a message sent to a session.
+type Disposition string
+
+// The dispositions.
+const (
+	Delivered  Disposition = "delivered"
+	AfterTurn  Disposition = "after_turn"
+	QueuedSend Disposition = "queued"
+)
+
+// Activity is what a working session is doing right now.
+type Activity struct {
+	Kind  string    `json:"kind" jsonschema:"thinking, writing or tool"`
+	Text  string    `json:"text,omitempty" jsonschema:"a short text of the activity"`
+	Tool  string    `json:"tool,omitempty" jsonschema:"the tool being run"`
+	Since time.Time `json:"since" jsonschema:"when it began"`
+}
+
+// Session is one kagent session.
+type Session struct {
+	ID               string       `json:"id" jsonschema:"session id"`
+	Name             string       `json:"name" jsonschema:"display name, editable"`
+	Agent            AgentRef     `json:"agent" jsonschema:"the agent of the session"`
+	State            SessionState `json:"state" jsonschema:"what the session is doing"`
+	RunID            string       `json:"run_id,omitempty" jsonschema:"the run that started it"`
+	ParentSessionID  string       `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this one"`
+	RootSessionID    string       `json:"root_session_id" jsonschema:"the top of its tree; its own id for a root"`
+	Project          string       `json:"project,omitempty" jsonschema:"the project it is grouped under"`
+	Creator          Actor        `json:"creator" jsonschema:"who created it"`
+	CreatedAt        time.Time    `json:"created_at" jsonschema:"creation time"`
+	LastActivityAt   time.Time    `json:"last_activity_at" jsonschema:"last time anything happened in it"`
+	CurrentActivity  *Activity    `json:"current_activity,omitempty" jsonschema:"what it is doing now, while working"`
+	PendingApprovals int          `json:"pending_approvals" jsonschema:"approvals that wait for a person"`
+	Changes          int          `json:"changes" jsonschema:"changes it proposed"`
+	ChildCount       int          `json:"child_count" jsonschema:"sessions it started"`
+	Archived         bool         `json:"archived" jsonschema:"hidden from the default lists"`
+	Cause            Cause        `json:"cause,omitempty" jsonschema:"why it crashed or failed"`
+}
+
+// Subagent is a subagent run inside a session.
+type Subagent struct {
+	ID        string     `json:"id" jsonschema:"subagent id"`
+	Name      string     `json:"name" jsonschema:"subagent name"`
+	State     string     `json:"state" jsonschema:"running or done"`
+	StartedAt time.Time  `json:"started_at" jsonschema:"start time"`
+	EndedAt   *time.Time `json:"ended_at,omitempty" jsonschema:"end time"`
+}
+
+// SessionNode is a session with the sessions it started. Its schema is
+// recursive and is defined by hand in schemas.go.
+type SessionNode struct {
+	Session
+	Children  []SessionNode `json:"children,omitempty" jsonschema:"the sessions it started"`
+	Subagents []Subagent    `json:"subagents" jsonschema:"its subagents"`
+}
+
+// SessionGroup is one group of the session tree.
+type SessionGroup struct {
+	Key      string        `json:"key" jsonschema:"the project, else the agent, that groups the sessions"`
+	Kind     string        `json:"kind" jsonschema:"project or agent"`
+	Sessions []SessionNode `json:"sessions" jsonschema:"the root sessions of the group"`
+}
+
+// ToolCall is the tool part of an item.
+type ToolCall struct {
+	CallID  string         `json:"call_id" jsonschema:"id that ties a result to its call"`
+	Name    string         `json:"name" jsonschema:"tool name"`
+	Title   string         `json:"title,omitempty" jsonschema:"short description of the call"`
+	Input   map[string]any `json:"input,omitempty" jsonschema:"arguments of the call"`
+	Output  string         `json:"output,omitempty" jsonschema:"the result as text"`
+	IsError bool           `json:"is_error" jsonschema:"the call failed"`
+}
+
+// Item is one entry of a session transcript.
+type Item struct {
+	Seq          int64     `json:"seq" jsonschema:"position in the transcript, grows by one"`
+	ID           string    `json:"id" jsonschema:"item id"`
+	TurnID       string    `json:"turn_id" jsonschema:"the turn it belongs to"`
+	At           time.Time `json:"at" jsonschema:"when it happened"`
+	Role         ItemRole  `json:"role" jsonschema:"who it is from"`
+	Kind         ItemKind  `json:"kind" jsonschema:"what it is"`
+	Text         string    `json:"text,omitempty" jsonschema:"the text, for text, thought, status and error"`
+	Tool         *ToolCall `json:"tool,omitempty" jsonschema:"the call, for tool_call and tool_result"`
+	ParentItemID string    `json:"parent_item_id,omitempty" jsonschema:"the item this one belongs under"`
+	SubagentID   string    `json:"subagent_id,omitempty" jsonschema:"the subagent that produced it"`
+	Truncated    bool      `json:"truncated" jsonschema:"the text or output was cut"`
+}
+
+// Delta is a streamed piece of an item that is not stored.
+type Delta struct {
+	TurnID string `json:"turn_id" jsonschema:"the turn"`
+	ItemID string `json:"item_id" jsonschema:"the item being written"`
+	Text   string `json:"text" jsonschema:"the text to append"`
+}
+
+// Agent is a kagent Agent as the console sees it.
+type Agent struct {
+	Namespace string    `json:"namespace" jsonschema:"Kubernetes namespace of the Agent"`
+	Name      string    `json:"name" jsonschema:"name of the Agent"`
+	Ready     bool      `json:"ready" jsonschema:"the Agent is ready to take work"`
+	Reason    string    `json:"reason,omitempty" jsonschema:"why it is not ready"`
+	Harness   string    `json:"harness,omitempty" jsonschema:"the harness it runs on"`
+	Pool      string    `json:"pool,omitempty" jsonschema:"the worker pool it runs in"`
+	Model     string    `json:"model,omitempty" jsonschema:"the model config it uses"`
+	Warnings  []string  `json:"warnings" jsonschema:"things that are likely to go wrong with it"`
+	Live      AgentLive `json:"live" jsonschema:"what it does right now"`
+}
+
+// AgentLive counts what an agent does now.
+type AgentLive struct {
+	Sessions int `json:"sessions" jsonschema:"live sessions"`
+	Running  int `json:"running" jsonschema:"runs running"`
+	Queued   int `json:"queued" jsonschema:"runs queued"`
+}
+
+// AgentListIn lists agents.
+type AgentListIn struct {
+	ops.Page
+}
+
+// SessionListIn filters sessions.
+type SessionListIn struct {
+	ops.Page
+	Agent    string       `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	State    SessionState `json:"state,omitempty" jsonschema:"only sessions in this state"`
+	RootOnly bool         `json:"root_only,omitempty" jsonschema:"only sessions that no other session started"`
+	Archived bool         `json:"archived,omitempty" jsonschema:"include archived sessions"`
+	Since    time.Time    `json:"since,omitempty" jsonschema:"only sessions with activity at or after this time"`
+}
+
+// SessionTreeIn selects the session tree.
+type SessionTreeIn struct {
+	Agent  string `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Active bool   `json:"active,omitempty" jsonschema:"only trees that have a session that is not idle"`
+}
+
+// SessionTree is the nested sessions in groups.
+type SessionTree struct {
+	Groups []SessionGroup `json:"groups" jsonschema:"groups by project, else by agent"`
+}
+
+// SessionIDIn addresses one session.
+type SessionIDIn struct {
+	ID string `json:"id" jsonschema:"session id"`
+}
+
+// SessionItemsIn reads a transcript.
+type SessionItemsIn struct {
+	ID    string    `json:"id" jsonschema:"session id"`
+	After string    `json:"after,omitempty" jsonschema:"return items after this seq (the next_cursor of the previous call)"`
+	Limit ops.Limit `json:"limit,omitempty" jsonschema:"page size, 1 to 200 (default 50)"`
+	Wait  string    `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) for a new item"`
+}
+
+// SessionSendIn sends a message to a session.
+type SessionSendIn struct {
+	ID             string `json:"id" jsonschema:"session id"`
+	Text           string `json:"text" jsonschema:"the message"`
+	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"client generated; kept 24 h, the same key and input sends once"`
+}
+
+// SessionSendOut says what happened to the message.
+type SessionSendOut struct {
+	Disposition Disposition `json:"disposition" jsonschema:"delivered now, after the current turn, or queued as a new run"`
+	RunID       string      `json:"run_id,omitempty" jsonschema:"the run that carries the message, when it was queued"`
+}
+
+// SessionInterruptIn cancels the active turn.
+type SessionInterruptIn struct {
+	ID              string `json:"id" jsonschema:"session id"`
+	IncludeChildren bool   `json:"include_children,omitempty" jsonschema:"also stop the sessions it started"`
+	Why
+}
+
+// SessionInterruptOut lists what was stopped.
+type SessionInterruptOut struct {
+	Stopped []string `json:"stopped" jsonschema:"ids of the sessions whose turn was cancelled"`
+}
+
+// SessionArchiveIn hides or shows a session.
+type SessionArchiveIn struct {
+	ID       string `json:"id" jsonschema:"session id"`
+	Archived bool   `json:"archived" jsonschema:"true hides it from the default lists, false shows it again"`
+}
+
+// SessionRenameIn renames a session.
+type SessionRenameIn struct {
+	ID   string `json:"id" jsonschema:"session id"`
+	Name string `json:"name" jsonschema:"the new display name"`
+}
+
+// SessionDeleteIn deletes a session.
+type SessionDeleteIn struct {
+	ID    string `json:"id" jsonschema:"session id"`
+	Force bool   `json:"force,omitempty" jsonschema:"delete even when the session is working or has children"`
+	Why
+}
