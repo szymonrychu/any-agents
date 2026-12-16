@@ -99,7 +99,7 @@ func decode(op *ops.Operation, r *http.Request, maxBody int64, w http.ResponseWr
 			// UseNumber keeps the digits of an integer above 2^53 until the operation reads them.
 			dec := json.NewDecoder(bytes.NewReader(b))
 			dec.UseNumber()
-			if err := dec.Decode(&input); err != nil || input == nil || dec.More() {
+			if err := dec.Decode(&input); err != nil || input == nil || dec.Decode(&struct{}{}) != io.EOF {
 				return nil, ops.Invalid("request body must be a JSON object")
 			}
 		}
