@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Session } from "@/api";
 import { useAgents, useSessions } from "@/api";
@@ -107,6 +107,92 @@ function RowView({ row, session, count, selected, active, now, unknown, onToggle
   );
 }
 
+interface StateChipsProps {
+  filters: ListFilters;
+  moreOpen: boolean;
+  onMore: () => void;
+  onState: (id: StateFilter, on: boolean) => void;
+  onClear: () => void;
+  /** Receives the state chips that do not fit the row, to show them in the more-filters panel. */
+  onOverflow: (ids: StateFilter[]) => void;
+}
+
+/** One row as wide as the search field: the state chips that fit, then "More filters". The rest move into the panel. */
+function StateChips({ filters, moreOpen, onMore, onState, onClear, onOverflow }: StateChipsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const widths = useRef(new Map<string, number>());
+  const [fit, setFit] = useState(STATE_FILTERS.length);
+  const [tick, remeasure] = useState(0);
+  const filtering = isFiltering(filters);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || el.clientWidth === 0) return;
+    const chips = [...el.querySelectorAll<HTMLElement>("m3e-filter-chip, m3e-assist-chip")];
+    chips.forEach((c, i) => {
+      const key = i < fit ? STATE_FILTERS[i]!.id : i === fit ? "more" : "clear";
+      if (c.offsetWidth > 0) widths.current.set(key, c.offsetWidth);
+    });
+    if (STATE_FILTERS.some((f) => !widths.current.has(f.id)) || !widths.current.has("more")) return;
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    const avail = el.clientWidth - (widths.current.get("more") ?? 0) - (filtering ? gap + (widths.current.get("clear") ?? 0) : 0) - gap;
+    let used = 0;
+    let n = 0;
+    for (const f of STATE_FILTERS) {
+      const w = widths.current.get(f.id);
+      if (w === undefined || used + w > avail) break;
+      used += w + gap;
+      n += 1;
+    }
+    if (n !== fit) setFit(n);
+  }, [fit, filtering, tick]);
+
+  // Chips change width after a render (a selected one gains a check mark, fonts load) and the row itself resizes.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => remeasure((t) => t + 1));
+    });
+    ro.observe(el);
+    el.querySelectorAll("m3e-filter-chip, m3e-assist-chip").forEach((c) => ro.observe(c));
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  });
+  useEffect(() => {
+    void document.fonts?.ready.then(() => setFit(STATE_FILTERS.length));
+  }, []);
+  useEffect(() => {
+    onOverflow(STATE_FILTERS.slice(fit).map((f) => f.id));
+  }, [fit, onOverflow]);
+
+  return (
+    <div className="agents-chips" ref={ref}>
+      {fit > 0 && (
+        <FilterChipSet label="Show only">
+          {STATE_FILTERS.slice(0, fit).map((f) => (
+            <FilterChip key={f.id} selected={filters.states.includes(f.id)} onSelectedChange={(on) => onState(f.id, on)}>
+              {f.label}
+            </FilterChip>
+          ))}
+        </FilterChipSet>
+      )}
+      <AssistChip icon="filter_list" aria-expanded={moreOpen} aria-controls="agents-more" onClick={onMore}>
+        {moreOpen ? "Fewer filters" : "More filters"}
+      </AssistChip>
+      {filtering && (
+        <AssistChip icon="close" onClick={onClear}>
+          Clear filters
+        </AssistChip>
+      )}
+    </div>
+  );
+}
+
 /** The agents tree: groups, parents and children, filters, keyboard arrows, new rows behind "N new". */
 export function AgentsList({ selectedId, onStart }: { selectedId: string | null; onStart: () => void }) {
   const navigate = useNavigate();
@@ -118,6 +204,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [overflow, setOverflow] = useState<StateFilter[]>([]);
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<GroupId>>(() => new Set());
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -313,25 +400,25 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
     <div className="agents-pane" ref={wrapRef}>
       <div className="agents-filters">
         <SearchField label="Search agents" value={filters.search} onChange={(search) => setFilters((f) => ({ ...f, search }))} />
-        <div className="agents-chips">
-          <FilterChipSet label="Show only">
-            {STATE_FILTERS.map((f) => (
-              <FilterChip key={f.id} selected={filters.states.includes(f.id)} onSelectedChange={(on) => setState(f.id, on)}>
-                {f.label}
-              </FilterChip>
-            ))}
-          </FilterChipSet>
-          <AssistChip icon="filter_list" aria-expanded={moreOpen} aria-controls="agents-more" onClick={() => setMoreOpen((o) => !o)}>
-            {moreOpen ? "Fewer filters" : "More filters"}
-          </AssistChip>
-          {isFiltering(filters) && (
-            <AssistChip icon="close" onClick={() => setFilters(NO_FILTERS)}>
-              Clear filters
-            </AssistChip>
-          )}
-        </div>
+        <StateChips
+          filters={filters}
+          moreOpen={moreOpen}
+          onMore={() => setMoreOpen((o) => !o)}
+          onState={setState}
+          onClear={() => setFilters(NO_FILTERS)}
+          onOverflow={setOverflow}
+        />
         {moreOpen && (
           <div className="agents-more" id="agents-more">
+            {overflow.length > 0 && (
+              <FilterChipSet label="Show only, more">
+                {STATE_FILTERS.filter((f) => overflow.includes(f.id)).map((f) => (
+                  <FilterChip key={f.id} selected={filters.states.includes(f.id)} onSelectedChange={(on) => setState(f.id, on)}>
+                    {f.label}
+                  </FilterChip>
+                ))}
+              </FilterChipSet>
+            )}
             <Select label="Agent" value={filters.agent} onChange={(agent) => setFilters((f) => ({ ...f, agent }))} options={agentOptions} />
             <Select label="Started by" value={filters.startedBy} onChange={(startedBy) => setFilters((f) => ({ ...f, startedBy }))} options={STARTED_BY} />
           </div>

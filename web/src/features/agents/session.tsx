@@ -115,11 +115,13 @@ function SessionBody({ session }: { session: Session }) {
     </>
   );
 
+  const subtitle = `${session.agent}, started by ${startedByText(session.startedBy)}, ${age(session.createdAt, now)}`;
+
   return (
     <div className="session" ref={rootRef} data-wide={wide ? "" : undefined}>
       <PaneHeader
         title={session.title}
-        subtitle={`${session.agent}, started by ${startedByText(session.startedBy)}, ${age(session.createdAt, now)}`}
+        subtitle={subtitle}
         actions={
           canStop ? (
             compact ? (
