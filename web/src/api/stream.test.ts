@@ -171,14 +171,46 @@ describe('StreamController connection', () => {
     expect(tr.connects[tr.connects.length - 1]).toBe('7')
   })
 
-  it('a reset reloads every snapshot and starts again from now', () => {
+  it('a reset starts again from now and reloads every snapshot once the new connection is open', async () => {
     const spy = vi.spyOn(qc, 'invalidateQueries')
     ctl.start()
     tr.handlers!.onOpen()
+    expect(spy).toHaveBeenCalledTimes(1)
     tr.handlers!.onEvent(text(7, 'a'), '7')
     tr.handlers!.onReset()
     expect(spy).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(0)
     expect(tr.connects).toEqual([null, null])
+    tr.handlers!.onOpen()
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('resets in a row back off', async () => {
+    ctl.start()
+    tr.handlers!.onOpen()
+    tr.handlers!.onReset()
+    await vi.advanceTimersByTimeAsync(0)
+    tr.handlers!.onReset()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(tr.connects.length).toBe(2)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(tr.connects.length).toBe(3)
+  })
+
+  it('a failed renew of the session stream is tried again like the main one', async () => {
+    const renew = vi.fn(async () => {
+      throw new Error('down')
+    })
+    const c = new StreamController({ transport: tr, queryClient: qc, renew, backoff: { baseMs: 1000, maxMs: 8000 } })
+    c.start()
+    tr.handlers!.onOpen()
+    c.watchSession('s1')
+    const n = tr.sessionConnects.length
+    tr.sessionHandlers!.onClose('paused')
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(tr.sessionConnects.length).toBeGreaterThan(n)
+    c.stop()
   })
 
   it('a stream paused for want of a renewal renews the login and reconnects', async () => {

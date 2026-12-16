@@ -181,6 +181,8 @@ class Channel {
   private conn: { close(): void } | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   attempt = 0
+  /** resets in a row without an event in between: they back off like failures */
+  private resets = 0
   running = false
 
   constructor(
@@ -230,13 +232,19 @@ class Channel {
         this.handlers.onOpen()
       },
       onEvent: (ev, cursor) => {
+        this.resets = 0
         if (cursor !== null) this.cursor = cursor
         this.handlers.onEvent(ev)
       },
       onReset: () => {
         this.cursor = null
+        this.shut()
         this.handlers.onReset()
-        this.open()
+        this.resets += 1
+        const { baseMs, maxMs } = this.backoff
+        const delay = this.resets === 1 ? 0 : Math.min(maxMs, baseMs * 2 ** (this.resets - 2))
+        if (this.retryTimer) clearTimeout(this.retryTimer)
+        this.retryTimer = setTimeout(() => this.open(), delay)
       },
       onClose: (reason) => {
         this.shut()
@@ -279,6 +287,8 @@ export class StreamController {
   private running = false
   private renewTimer: ReturnType<typeof setTimeout> | null = null
   private renewing = false
+  /** the next open reloads every snapshot: the first one, and the one after a reset */
+  private refresh = true
 
   constructor(o: StreamControllerOptions) {
     this.transport = o.transport
@@ -289,7 +299,9 @@ export class StreamController {
     this.main = new Channel((after, h) => this.transport.connect(after, h), this.backoff, {
       onOpen: () => this.opened(),
       onEvent: (ev) => applyEvent(this.qc, ev),
-      onReset: () => void this.qc.invalidateQueries(),
+      onReset: () => {
+        this.refresh = true
+      },
       onClose: (reason) => this.closed(reason),
       onSession: (n) => this.scheduleRenew(n),
       onFailed: (reason, delay) => this.failed(reason, delay),
@@ -350,16 +362,21 @@ export class StreamController {
     const connect = this.transport.connectSession
     if (!connect || !this.running) return () => {}
     this.session?.channel.stop()
+    let refresh = true
     const channel = new Channel((after, h) => connect.call(this.transport, id, after, h), this.backoff, {
-      onOpen: () => {},
-      onEvent: (ev) => applyEvent(this.qc, ev),
-      onReset: () => {
+      onOpen: () => {
+        if (!refresh) return
+        refresh = false
         void this.qc.invalidateQueries({ queryKey: keys.transcript(id) })
         void this.qc.invalidateQueries({ queryKey: keys.session(id) })
       },
+      onEvent: (ev) => applyEvent(this.qc, ev),
+      onReset: () => {
+        refresh = true
+      },
       onClose: (reason) => {
         if (reason !== 'paused') this.closed(reason)
-        else void this.renewThen(() => channel.open())
+        else void this.renewThen(channel, () => channel.open())
       },
       onSession: () => {},
       onFailed: (reason) => {
@@ -379,7 +396,10 @@ export class StreamController {
     const wasDown = this.offlineSince !== null || this.state.state !== 'live'
     this.offlineSince = null
     this.set({ state: 'live', since: new Date().toISOString() })
-    if (wasDown) void this.qc.invalidateQueries()
+    if (wasDown || this.refresh) {
+      this.refresh = false
+      void this.qc.invalidateQueries()
+    }
   }
 
   private failed(reason: FailReason, delayMs: number) {
@@ -400,16 +420,16 @@ export class StreamController {
     const since = new Date().toISOString()
     if (reason === 'ended') this.set({ state: 'signed_out', since })
     else if (reason === 'forbidden') this.set({ state: 'forbidden', since })
-    else void this.renewThen(() => this.main.open())
+    else void this.renewThen(this.main, () => this.main.open())
   }
 
   /** The server paused the stream because nobody renewed the login: renew, then go on. */
-  private async renewThen(go: () => void) {
+  private async renewThen(channel: Channel, go: () => void) {
     try {
       await this.renew()
       go()
     } catch (e) {
-      this.main.fail(isApiError(e) && e.code === 'unauthenticated' ? 'unauthenticated' : 'unavailable', isApiError(e) ? (e.retryAfterMs ?? 0) : 0)
+      channel.fail(isApiError(e) && e.code === 'unauthenticated' ? 'unauthenticated' : 'unavailable', isApiError(e) ? (e.retryAfterMs ?? 0) : 0)
     }
   }
 
