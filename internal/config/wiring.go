@@ -102,6 +102,7 @@ func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
 	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
+	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
 	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
 	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
 		Deliveries: 30 * 24 * time.Hour}
@@ -195,7 +196,7 @@ func (c *Config) validateWiring() error {
 	if c.Limits.Poll == 0 {
 		return errors.New("limits.poll must be positive")
 	}
-	return nil
+	return c.validateGate()
 }
 
 // Require refuses a configuration that cannot run the service, and names every missing setting.
@@ -210,6 +211,13 @@ func (c *Config) Require() error {
 	if c.Owner.Issuer == "" || c.Owner.Subject == "" {
 		missing = append(missing, "the owner identity (set "+brand.EnvPrefix+"OWNER_ISSUER and "+brand.EnvPrefix+"OWNER_SUBJECT)")
 	}
+	if c.Gate.URL != "" && c.Gate.Key == "" {
+		missing = append(missing, "the key of the push gate (set "+brand.EnvPrefix+"GATE_KEY)")
+	}
+	return notConfigured(missing)
+}
+
+func notConfigured(missing []string) error {
 	if len(missing) > 0 {
 		return errors.New("not configured: " + strings.Join(missing, "; "))
 	}
@@ -292,7 +300,7 @@ func (c *Config) StoreRetention() store.Retention {
 
 // Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.
 func (c *Config) Scrub(text string) string {
-	for _, s := range []Secret{c.Database.URL, c.Auth.SessionKey} {
+	for _, s := range []Secret{c.Database.URL, c.Auth.SessionKey, c.Gate.Key} {
 		if v := s.Plain(); v != "" {
 			text = strings.ReplaceAll(text, v, redacted)
 		}

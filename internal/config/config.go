@@ -41,6 +41,7 @@ type Config struct {
 	Webhook        Webhook `koanf:"webhook"`
 	Matrix         Matrix  `koanf:"matrix"`
 	StartPaused    bool    `koanf:"start_paused"`
+	Gate           Gate    `koanf:"gate"`
 }
 
 // Log configures logging.

@@ -15,6 +15,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/gatelink"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -121,6 +122,12 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
 		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
+
+	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}
+	if g := a.Config.Gate; g.URL != "" {
+		changes.Gate = &gatelink.Client{URL: g.URL, Key: g.Key.Plain()}
+	}
+	a.Services.Changes = changes
 
 	if err := a.composeKubernetes(o); err != nil {
 		return err

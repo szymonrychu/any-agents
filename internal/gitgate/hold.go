@@ -223,7 +223,7 @@ func nonNil[T any](list []T) []T {
 
 // Decide implements approval.Decider: it records the decision. Run, or whoever
 // comes first, then carries it out from the record.
-func (g *Gate) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in contract.ApprovalDecideIn) error {
+func (g *Records) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in contract.ApprovalDecideIn) error {
 	actor, _ := ops.ActorFrom(ctx)
 	if actor.Kind != ops.ActorPerson && actor.Kind != ops.ActorHelper { // the approval service checked it; a push is worth a second look
 		return ops.Forbidden("only a person or their helper may decide a push")

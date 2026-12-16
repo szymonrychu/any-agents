@@ -176,7 +176,7 @@ func cursor(s string) (int64, error) {
 }
 
 // ChangeList implements contract.Changes, newest first.
-func (g *Gate) ChangeList(ctx context.Context, in contract.ChangeListIn) (ops.List[contract.Change], error) {
+func (g *Records) ChangeList(ctx context.Context, in contract.ChangeListIn) (ops.List[contract.Change], error) {
 	var out ops.List[contract.Change]
 	before, err := cursor(in.Cursor)
 	if err != nil {
@@ -193,11 +193,11 @@ func (g *Gate) ChangeList(ctx context.Context, in contract.ChangeListIn) (ops.Li
 }
 
 // ChangeGet implements contract.Changes.
-func (g *Gate) ChangeGet(ctx context.Context, in contract.ChangeIDIn) (contract.Change, error) {
+func (g *Records) ChangeGet(ctx context.Context, in contract.ChangeIDIn) (contract.Change, error) {
 	return g.get(ctx, g.o.Pool, in.ID)
 }
 
-func (g *Gate) get(ctx context.Context, db store.DB, id string) (contract.Change, error) {
+func (g *Records) get(ctx context.Context, db store.DB, id string) (contract.Change, error) {
 	list, err := load(ctx, db, viewer(ctx), "c.id = $1", parseID(id))
 	if err != nil {
 		return contract.Change{}, err
@@ -371,7 +371,7 @@ func (g *Gate) ChangePatchGet(ctx context.Context, in contract.ChangePatchIn) (c
 }
 
 // edit runs f on a change of which the comments and marks may be changed.
-func (g *Gate) edit(ctx context.Context, id string, f func(tx pgx.Tx, c contract.Change, by ops.Actor, now time.Time) error) error {
+func (g *Records) edit(ctx context.Context, id string, f func(tx pgx.Tx, c contract.Change, by ops.Actor, now time.Time) error) error {
 	by, ok := ops.ActorFrom(ctx)
 	if !ok {
 		return ops.Unauthenticated("no authenticated actor")
@@ -398,7 +398,7 @@ func hasFile(c contract.Change, path string) bool {
 
 // ChangeCommentAdd implements contract.Changes. Comments go to the agent with a
 // reject, so a change that is decided takes none.
-func (g *Gate) ChangeCommentAdd(ctx context.Context, in contract.ChangeCommentAddIn) (contract.ReviewComment, error) {
+func (g *Records) ChangeCommentAdd(ctx context.Context, in contract.ChangeCommentAddIn) (contract.ReviewComment, error) {
 	var out contract.ReviewComment
 	if strings.TrimSpace(in.Body) == "" || len(in.Body) > maxBody || strings.ContainsRune(in.Body, 0) {
 		return out, ops.Invalid("body must be text of 1 to %d bytes", maxBody)
@@ -435,7 +435,7 @@ func (g *Gate) ChangeCommentAdd(ctx context.Context, in contract.ChangeCommentAd
 
 // ChangeCommentList implements contract.Changes, oldest first, with the comments
 // on earlier versions of the change.
-func (g *Gate) ChangeCommentList(ctx context.Context, in contract.ChangeCommentListIn) (ops.List[contract.ReviewComment], error) {
+func (g *Records) ChangeCommentList(ctx context.Context, in contract.ChangeCommentListIn) (ops.List[contract.ReviewComment], error) {
 	var out ops.List[contract.ReviewComment]
 	after, err := cursor(in.Cursor)
 	if err != nil {
@@ -460,7 +460,7 @@ func (g *Gate) ChangeCommentList(ctx context.Context, in contract.ChangeCommentL
 }
 
 // ChangeCommentDelete implements contract.Changes.
-func (g *Gate) ChangeCommentDelete(ctx context.Context, in contract.ChangeCommentDeleteIn) (contract.Ack, error) {
+func (g *Records) ChangeCommentDelete(ctx context.Context, in contract.ChangeCommentDeleteIn) (contract.Ack, error) {
 	err := g.edit(ctx, in.ID, func(tx pgx.Tx, c contract.Change, by ops.Actor, now time.Time) error {
 		if !slices.ContainsFunc(c.Comments, func(m contract.ReviewComment) bool { return m.ID == in.CommentID }) {
 			return ops.NotFound("the change has no such comment")
@@ -475,7 +475,7 @@ func (g *Gate) ChangeCommentDelete(ctx context.Context, in contract.ChangeCommen
 
 // ChangeViewedSet implements contract.Changes. The marks belong to one person
 // and one head; they are nobody else's news, so they write no event.
-func (g *Gate) ChangeViewedSet(ctx context.Context, in contract.ChangeViewedSetIn) (contract.Viewed, error) {
+func (g *Records) ChangeViewedSet(ctx context.Context, in contract.ChangeViewedSetIn) (contract.Viewed, error) {
 	var out contract.Viewed
 	err := g.edit(ctx, in.ID, func(tx pgx.Tx, c contract.Change, by ops.Actor, now time.Time) error {
 		if in.HeadSHA != c.HeadSHA {
