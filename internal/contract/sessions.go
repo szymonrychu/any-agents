@@ -192,10 +192,12 @@ type SessionIDIn struct {
 
 // SessionItemsIn reads a transcript.
 type SessionItemsIn struct {
-	ID    string    `json:"id" jsonschema:"session id"`
-	After string    `json:"after,omitempty" jsonschema:"return items after this seq (the next_cursor of the previous call)"`
-	Limit ops.Limit `json:"limit,omitempty" jsonschema:"page size, 1 to 200 (default 50)"`
-	Wait  string    `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) for a new item"`
+	ID     string    `json:"id" jsonschema:"session id"`
+	After  string    `json:"after,omitempty" jsonschema:"return items after this seq, oldest first (the next_cursor of the previous call); an empty page gives back this value"`
+	Before string    `json:"before,omitempty" jsonschema:"return the newest items before this seq, oldest first; ask the older page with the seq of the first item returned; fewer items than limit means the start is reached"`
+	Tail   bool      `json:"tail,omitempty" jsonschema:"return the newest page, oldest first; on an empty transcript next_cursor is 0, so after works from there"`
+	Limit  ops.Limit `json:"limit,omitempty" jsonschema:"page size, 1 to 200 (default 50)"`
+	Wait   string    `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) for a new item; only with after or with none of after, before and tail"`
 }
 
 // SessionSendIn sends a message to a session.

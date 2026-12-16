@@ -9,9 +9,11 @@ spec:
   url: https://github.com/example-owner/app-a
   readCredentialRef: {name: github-read, key: token}
   writeCredentialRef: {name: github-write, key: token}
+  # Only these agents may fetch and push; "*" is every agent, none is nobody.
+  agents: [kagent/implementor, kagent/reviewer]
   gate:
   - refs: [refs/heads/main, "refs/tags/*"]
     action: Refuse
   - refs: ["refs/heads/kagent/*"]
-    requesterAgents: [implementor]
+    requesterAgents: [kagent/implementor]
     action: Hold
