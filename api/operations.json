@@ -1214,6 +1214,10 @@
               "$ref": "#/$defs/AgentRef",
               "description": "the agent that does the work"
             },
+            "approval_id": {
+              "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+              "type": "string"
+            },
             "attempt": {
               "description": "number of the current attempt",
               "type": "integer"
@@ -1716,6 +1720,10 @@
               "$ref": "#/$defs/AgentRef",
               "description": "the agent that does the work"
             },
+            "approval_id": {
+              "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+              "type": "string"
+            },
             "attempt": {
               "description": "number of the current attempt",
               "type": "integer"
@@ -2169,6 +2177,10 @@
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
         },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
+        },
         "attempt": {
           "description": "number of the current attempt",
           "type": "integer"
@@ -2490,6 +2502,10 @@
         "agent": {
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
+        },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
         },
         "attempt": {
           "description": "number of the current attempt",
@@ -2813,6 +2829,10 @@
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
         },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
+        },
         "attempt": {
           "description": "number of the current attempt",
           "type": "integer"
@@ -3134,6 +3154,10 @@
         "agent": {
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
+        },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
         },
         "attempt": {
           "description": "number of the current attempt",
@@ -3461,6 +3485,10 @@
         "agent": {
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
+        },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
         },
         "attempt": {
           "description": "number of the current attempt",
@@ -10654,6 +10682,10 @@
         "agent": {
           "$ref": "#/$defs/AgentRef",
           "description": "the agent that does the work"
+        },
+        "approval_id": {
+          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+          "type": "string"
         },
         "attempt": {
           "description": "number of the current attempt",

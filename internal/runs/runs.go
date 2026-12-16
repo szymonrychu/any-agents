@@ -159,7 +159,31 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	for _, r := range page.Runs {
 		out.Items = append(out.Items, s.toRun(r))
 	}
-	return out, nil
+	return out, s.link(ctx, out.Items)
+}
+
+// link names the open approval of each run that waits for a person.
+func (s *Service) link(ctx context.Context, list []contract.Run) error {
+	waiting := map[string]int{}
+	ids := []int64{}
+	for i, r := range list {
+		if r.State == contract.RunWaitingApproval || r.State == contract.RunWaitingInput {
+			id, _ := strconv.ParseInt(r.ID, 10, 64)
+			waiting[r.ID], ids = i, append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := store.Many[struct {
+		RunID string `db:"run_id"`
+		ID    string `db:"id"`
+	}](ctx, s.o.Pool, `SELECT run_id::text AS run_id, max(id)::text AS id FROM approvals
+		WHERE state = 'pending' AND kind IN ('tool', 'question') AND run_id = ANY($1) GROUP BY run_id`, ids)
+	for _, r := range rows {
+		list[waiting[r.RunID]].ApprovalID = r.ID
+	}
+	return err
 }
 
 // RunGet implements contract.Runs.
@@ -172,7 +196,11 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	d := contract.RunDetail{Run: s.toRun(r)}
+	one := []contract.Run{s.toRun(r)}
+	if err := s.link(ctx, one); err != nil {
+		return contract.RunDetail{}, err
+	}
+	d := contract.RunDetail{Run: one[0]}
 	attempts, err := s.o.Queue.Attempts(ctx, id)
 	if err != nil {
 		return d, err
