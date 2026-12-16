@@ -1,0 +1,148 @@
+import type { AttentionItem, HealthPart } from "@/api";
+import { plural } from "@/features/agents/lib/format";
+import { orderDecisions } from "@/features/decisions/order";
+
+// Where a person came from, so that "back" in the session returns to the dashboard.
+declare module "@tanstack/history" {
+  interface HistoryState {
+    from?: "dashboard";
+  }
+}
+
+/** The one sentence at the top of the dashboard. */
+export function headline(needYou: number, reachable: boolean): string {
+  if (!reachable) return "Cannot reach the server";
+  if (needYou === 0) return "Nothing needs you";
+  return needYou === 1 ? "1 thing needs you" : `${needYou} things need you`;
+}
+
+/** Tab title: the state first, so a pinned tab says it too. */
+export function pageTitle(needYou: number, reachable: boolean): string {
+  if (!reachable) return "No connection - Dashboard";
+  if (needYou === 0) return "Dashboard";
+  return `${headline(needYou, true)} - Dashboard`;
+}
+
+/** The exact place a decision lives. `hash` tells the session which part to focus. */
+export interface Target {
+  path: string;
+  hash?: string;
+}
+
+export function hrefOf(t: Target): string {
+  return t.hash ? `${t.path}#${t.hash}` : t.path;
+}
+
+export interface Decision {
+  id: string;
+  kindLabel: string;
+  /** What the decision is about, one line. */
+  summary: string;
+  /** Present for a push: the numbers shown with plus and minus signs. */
+  diff: { files: number; additions: number; deletions: number } | null;
+  meta: string;
+  action: string;
+  /** A failure (failed shape, error color) or something that holds an agent up (the sun). */
+  failure: boolean;
+  /** null when the kind is unknown: nothing to open. */
+  target: Target | null;
+}
+
+const sessionPath = (id: string) => `/agents/${encodeURIComponent(id)}`;
+
+export function targetOf(item: AttentionItem): Target | null {
+  switch (item.kind) {
+    case "approve_push":
+      return item.sessionId ? { path: `${sessionPath(item.sessionId)}/review` } : null;
+    case "approve_tool":
+    case "answer_question":
+      return item.sessionId ? { path: sessionPath(item.sessionId), hash: "decision" } : null;
+    case "failed_session":
+      return item.sessionId ? { path: sessionPath(item.sessionId), hash: "error" } : null;
+    case "failed_trigger":
+      return { path: `/${item.triggerKind === "webhook" ? "webhooks" : "schedules"}/${encodeURIComponent(item.triggerId)}` };
+    case "connector_login":
+      return { path: `/settings/RemoteMCPServer/${encodeURIComponent(item.connector)}` };
+    default:
+      return item.sessionId ? { path: sessionPath(item.sessionId) } : null;
+  }
+}
+
+/** Time left until `iso`, in words, or null when it is far away or past. */
+export function expiresIn(iso: string | null, now: number): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const h = Math.round(ms / 3600_000);
+  if (h >= 48) return null;
+  if (h >= 1) return `expires in ${h} h`;
+  return `expires in ${Math.max(1, Math.round(ms / 60_000))} min`;
+}
+
+export function isFailure(item: AttentionItem): boolean {
+  return item.kind === "failed_session" || item.kind === "failed_trigger";
+}
+
+export function decisionOf(item: AttentionItem, ageText: string, now: number): Decision {
+  const expiry = expiresIn(item.expiresAt, now);
+  const meta = [item.agent, ageText, expiry].filter(Boolean).join(", ");
+  const base = { id: item.id, meta, target: targetOf(item), diff: null, failure: isFailure(item) };
+  switch (item.kind) {
+    case "approve_push":
+      return { ...base, kindLabel: "Approve push", summary: `${item.title}, ${plural(item.files, "file")}`, diff: { files: item.files, additions: item.additions, deletions: item.deletions }, action: "Review changes" };
+    case "approve_tool":
+      return { ...base, kindLabel: "Approve a tool call", summary: `${item.title}: wants to use ${item.tools.join(", ")}`, action: "Review" };
+    case "answer_question":
+      return { ...base, kindLabel: "Answer a question", summary: `"${item.question}"`, action: "Answer" };
+    case "failed_session":
+      return { ...base, kindLabel: "Run failed", summary: `${item.title}: ${item.reason}`, action: "Open run" };
+    case "failed_trigger":
+      return { ...base, kindLabel: item.triggerKind === "webhook" ? "Webhook failed" : "Schedule failed", summary: item.message || item.title, action: "Open" };
+    case "connector_login":
+      return { ...base, kindLabel: `Sign in to ${item.connector}`, summary: item.message, action: "Open" };
+    default:
+      return { ...base, kindLabel: "Needs you", summary: item.title, action: "Open" };
+  }
+}
+
+/** Words for the snackbar that names what is next: "answer media-agent". */
+export function nextPhrase(item: AttentionItem): string {
+  switch (item.kind) {
+    case "approve_push":
+      return `approve push from ${item.agent}`;
+    case "approve_tool":
+      return `approve a tool call from ${item.agent}`;
+    case "answer_question":
+      return `answer ${item.agent}`;
+    case "failed_session":
+      return `look at the failed run of ${item.agent}`;
+    case "failed_trigger":
+      return `look at ${item.title}`;
+    case "connector_login":
+      return `sign in to ${item.connector}`;
+    default:
+      return item.title;
+  }
+}
+
+/** The next open decision after `resolvedId` has gone, in the order of the dashboard, or null. */
+export function nextDecision(attention: readonly AttentionItem[], resolvedId?: string | null): AttentionItem | null {
+  return orderDecisions(attention).find((a) => a.id !== resolvedId && a.kind !== "unknown") ?? null;
+}
+
+export interface SystemSummary {
+  ok: boolean;
+  total: number;
+  /** parts that are not fine, worst first */
+  broken: HealthPart[];
+}
+
+export function summariseHealth(parts: readonly HealthPart[]): SystemSummary {
+  const broken = parts.filter((p) => p.state !== "ok").sort((a, b) => (a.state === "down" ? 0 : 1) - (b.state === "down" ? 0 : 1));
+  return { ok: broken.length === 0, total: parts.length, broken };
+}
+
+export function queueLine(q: { waiting: number; running: number; limit: number }): string {
+  if (q.waiting === 0) return `Nothing waits. ${q.running} of ${q.limit} places in use.`;
+  return `${q.waiting} waiting, ${q.running} of ${q.limit} places in use.`;
+}

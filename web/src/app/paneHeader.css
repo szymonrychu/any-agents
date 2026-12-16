@@ -1,0 +1,59 @@
+.pane-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: var(--app-app-bar-height);
+  padding: var(--app-space-2) var(--app-margin);
+  background: var(--pane-color, var(--md-sys-color-surface));
+  transition: background-color var(--md-sys-motion-spring-default-effects);
+}
+
+/*
+ * With a subtitle the title still starts where a lone title of the list pane starts, so two panes
+ * side by side share one line. Actions stay centered on the title line.
+ */
+.pane-header:has(.pane-header__subtitle) {
+  align-items: flex-start;
+  padding-top: calc((var(--app-app-bar-height) - var(--md-sys-typescale-title-large-line-height)) / 2);
+}
+
+.pane-header:has(.pane-header__subtitle) > :is(m3e-icon-button, .pane-header__actions) {
+  margin-top: calc((var(--md-sys-typescale-title-large-line-height) - 2.5rem) / 2);
+}
+
+.pane-header[data-scrolled] {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.pane-header:has(> m3e-icon-button:first-child) {
+  padding-left: calc(var(--app-margin) - 0.75rem);
+}
+
+.pane-header__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pane-header__title {
+  overflow-wrap: anywhere;
+}
+
+.pane-header__title:focus {
+  outline: none;
+}
+
+.pane-header__subtitle {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.pane-header__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--app-space-2);
+}

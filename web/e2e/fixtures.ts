@@ -1,0 +1,50 @@
+import { expect, test as base } from "@playwright/test";
+
+declare global {
+  interface Window {
+    __csp?: string[];
+  }
+}
+
+/** Every test fails on a console error, a page error or a content security policy violation. */
+export const test = base.extend({
+  page: async ({ page }, provide) => {
+    const problems: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") problems.push(`console: ${m.text()}`);
+    });
+    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        (window.__csp ??= []).push(`${e.violatedDirective} ${e.blockedURI}`);
+      });
+    });
+    await provide(page);
+    const csp = await page.evaluate(() => window.__csp ?? []).catch(() => []);
+    expect(csp, "CSP violations").toEqual([]);
+    expect(problems, "console problems").toEqual([]);
+  },
+});
+
+export { expect };
+
+export const ROUTES = [
+  "/",
+  "/agents",
+  "/agents/sample-1",
+  "/agents/sample-1/review",
+  "/webhooks",
+  "/webhooks/sample-1",
+  "/schedules",
+  "/schedules/sample-1",
+  "/rag",
+  "/skills",
+  "/specifications",
+  "/settings",
+  "/settings/models",
+  "/settings/models/claude-opus",
+  "/settings/appearance",
+];
+
+export const ENTRIES = ["Dashboard", "Agents", "Webhooks", "Schedules", "RAG", "Skills", "Specifications", "Settings"] as const;
+export const BAR_ENTRIES = ["Dashboard", "Agents", "Webhooks", "Schedules"];

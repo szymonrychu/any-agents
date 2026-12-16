@@ -1,0 +1,212 @@
+/* Styles for the pieces of src/ui that are written by hand, on the same tokens. */
+
+.ui-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  min-height: var(--app-touch-target);
+  cursor: pointer;
+  font-size: var(--md-sys-typescale-body-large-font-size);
+}
+
+.ui-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-margin);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.ui-banner__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ui-banner__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--app-space-2);
+}
+
+.ui-banner--warning {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.ui-banner--error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.ui-banner--offline {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.ui-banner--needs-you {
+  background: var(--app-color-needs-you-container);
+  color: var(--app-color-on-needs-you-container);
+}
+
+.ui-snackbar {
+  position: fixed;
+  z-index: 40;
+  inset-inline: var(--app-margin);
+  bottom: calc(max(var(--app-safe-bottom) + var(--app-snackbar-lift, 0px), var(--app-snackbar-dock, 0px)) + var(--app-space-4));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  width: fit-content;
+  min-width: min(20rem, calc(100% - 2 * var(--app-margin)));
+  max-width: min(35.5rem, calc(100% - 2 * var(--app-margin)));
+  min-height: 3rem;
+  margin-inline: auto;
+  padding: var(--app-space-1) var(--app-space-2) var(--app-space-1) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  box-shadow: var(--md-sys-elevation-level3);
+  animation: ui-snackbar-in var(--md-sys-motion-spring-default-spatial);
+}
+
+/* Text and action on one line when they fit; otherwise the text takes the first line and the action the second, at the end. */
+.ui-snackbar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: var(--app-space-2);
+}
+
+.ui-snackbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  margin-inline-start: auto;
+}
+
+.ui-snackbar__action {
+  --m3e-button-label-text-color: var(--md-sys-color-inverse-primary);
+  --m3e-text-button-label-text-color: var(--md-sys-color-inverse-primary);
+  color: var(--md-sys-color-inverse-primary);
+}
+
+.ui-snackbar__close {
+  --m3e-icon-button-icon-color: var(--md-sys-color-inverse-on-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+}
+
+@keyframes ui-snackbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.ui-toolbar-docked {
+  display: flex;
+  width: 100%;
+}
+
+/* State shapes */
+.state-shape {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.state-shape__fill {
+  fill: var(--_shape-fill);
+}
+
+.state-shape__glyph {
+  fill: var(--_shape-glyph);
+}
+
+.state-shape__stroke {
+  fill: none;
+  stroke: var(--_shape-glyph);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.state-shape__outlined {
+  stroke: var(--_shape-edge);
+  stroke-width: 1;
+}
+
+.state-shape__ring,
+.state-shape__dashed {
+  fill: none;
+  stroke: var(--_shape-edge);
+  stroke-width: 2;
+}
+
+.state-shape__dashed {
+  stroke-dasharray: 3.2 3.4;
+  stroke-linecap: round;
+}
+
+.state-shape--working {
+  --_shape-fill: var(--md-sys-color-primary);
+}
+
+.state-shape--needs-you {
+  --_shape-fill: var(--app-color-needs-you);
+  --_shape-glyph: var(--app-color-on-needs-you);
+}
+
+.state-shape--queued {
+  --_shape-edge: var(--md-sys-color-outline);
+}
+
+.state-shape--paused {
+  --_shape-fill: var(--md-sys-color-secondary-container);
+  --_shape-edge: var(--md-sys-color-outline);
+}
+
+.state-shape--done {
+  --_shape-fill: var(--md-sys-color-secondary-container);
+  --_shape-edge: var(--md-sys-color-outline);
+  --_shape-glyph: var(--md-sys-color-on-secondary-container);
+}
+
+.state-shape--failed {
+  --_shape-fill: var(--md-sys-color-error-container);
+  --_shape-edge: var(--md-sys-color-error);
+  --_shape-glyph: var(--md-sys-color-on-error-container);
+}
+
+.state-shape--stopped {
+  --_shape-fill: var(--md-sys-color-surface-variant);
+  --_shape-edge: var(--md-sys-color-outline);
+}
+
+.state-shape--unknown {
+  --_shape-edge: var(--md-sys-color-outline);
+}
+
+/* One pulse on arrival, then still. */
+.state-shape--pulse {
+  animation: state-pulse var(--md-sys-motion-spring-slow-spatial) 1;
+  transform-origin: center;
+}
+
+@keyframes state-pulse {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+m3e-button-group {
+  width: fit-content;
+  max-width: 100%;
+}

@@ -1,0 +1,261 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const Q = "?clock=frozen";
+
+/** The CodeMirror line that holds some text. */
+const cmLine = (page: Page, text: string) => page.locator(".cm-line", { hasText: text }).first();
+
+async function outside(page: Page, kind: string, name: string, from: string, to: string, who = "helper session") {
+  await page.evaluate(
+    ([k, n, a, b, w]) => {
+      const mock = (window as unknown as { __anyAgentsMock: { editConfigOutside(k: string, n: string, f: (y: string) => string, w: string): void } }).__anyAgentsMock;
+      mock.editConfigOutside(k!, n!, (y) => y.replace(a!, b!), w!);
+    },
+    [kind, name, from, to, who],
+  );
+}
+
+/** Leaves the editor: the rail link on wide windows, the back arrow on narrow ones. */
+async function leave(page: Page) {
+  const wide = (page.viewportSize()?.width ?? 0) >= 840;
+  if (wide) await page.getByRole("link", { name: "Webhooks" }).first().click();
+  else await page.getByRole("button", { name: /Back to the list/ }).click();
+}
+
+test.describe("settings frame", () => {
+  test("lists the kinds in order and the objects of a kind", async ({ page }) => {
+    await page.goto(`/settings${Q}`);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    const text = await page.locator(".list-detail__list").innerText();
+    const order = ["Models", "Harnesses", "Agent templates", "Egress policies", "MCP servers", "Appearance"].map((n) => text.indexOf(n));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    await page.getByRole("link", { name: /^Models/ }).click();
+    await expect(page.getByRole("link", { name: /llama-local/ })).toBeVisible();
+    await page.goto(`/settings/agent-templates${Q}`);
+    await expect(page.getByRole("link", { name: /^implementor/ }).first()).toBeVisible();
+    await expect(page.getByText("Agents", { exact: true }).first()).toBeVisible();
+  });
+});
+
+test("a focused form field draws one ring, not two", async ({ page }) => {
+  await page.goto(`/settings/models/llama-local${Q}`);
+  const model = page.getByRole("textbox", { name: /^Model/ });
+  await expect(model).toHaveValue("llm");
+  await page.keyboard.press("Tab");
+  await model.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(model).toBeFocused();
+  expect(await model.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+});
+
+test.describe("settings editor", () => {
+  test("form edit shows in YAML, YAML edit shows in the form, review, save @main", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    const model = page.getByRole("textbox", { name: /^Model/ });
+    await expect(model).toHaveValue("llm");
+    await model.fill("llm-two");
+    await model.blur();
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toContainText("1 change");
+
+    await page.getByRole("tab", { name: "YAML" }).click();
+    await expect(cmLine(page, "model: llm-two")).toBeVisible();
+    await cmLine(page, "maxTokens").click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("4096");
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toContainText("2 changes");
+
+    await page.getByRole("tab", { name: "Form" }).click();
+    await expect(page.getByRole("textbox", { name: /Max tokens/i })).toHaveValue("4096");
+
+    await page.getByRole("button", { name: "Review and save" }).click();
+    await expect(page.locator(".object-review")).toContainText("model: llm-two");
+    const save = page.getByRole("button", { name: /^Save$/ });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("llm-two");
+  });
+
+  test("a change made over MCP while saving asks which version to keep", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    const model = page.getByRole("textbox", { name: /^Model/ });
+    await model.fill("mine");
+    await model.blur();
+    await outside(page, "ModelConfig", "llama-local", "maxTokens: 2048", "maxTokens: 1024");
+    await expect(page.getByText(/Changed over MCP/)).toBeVisible();
+    await page.getByRole("button", { name: "Review and save" }).click();
+    await expect(page.getByRole("region", { name: "Their version" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your version" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep mine on top" }).click();
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toContainText("1 change");
+    await page.getByRole("tab", { name: "YAML" }).click();
+    await expect(cmLine(page, "model: mine")).toBeVisible();
+    await expect(cmLine(page, "maxTokens: 1024")).toBeVisible();
+    await page.getByRole("button", { name: "Review and save" }).click();
+    await page.getByRole("button", { name: /^Save$/ }).click();
+    await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
+  });
+
+  test("use theirs drops my edit and takes the other version", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    const model = page.getByRole("textbox", { name: /^Model/ });
+    await model.fill("mine");
+    await model.blur();
+    await outside(page, "ModelConfig", "llama-local", "model: llm", "model: theirs");
+    await page.getByRole("button", { name: "Review and save" }).click();
+    await page.getByRole("button", { name: "Use theirs" }).click();
+    await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("theirs");
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toHaveCount(0);
+  });
+
+  test("an outside change with no local edits updates in place", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("llm");
+    await outside(page, "ModelConfig", "llama-local", "model: llm", "model: elsewhere");
+    await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("elsewhere");
+    await expect(page.getByText(/Changed over MCP/)).toBeVisible();
+  });
+
+  test("an object managed from git is read only and can be copied", async ({ page }) => {
+    await page.goto(`/settings/models/claude-opus-5-5${Q}`);
+    await expect(page.getByText(/managed from git/i).first()).toBeVisible();
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByText("claude-opus-5-5", { exact: true }).last()).toBeVisible();
+    await expect(page.getByText(/Not set \(\d+\)/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Review and save/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /Copy as new/ }).first().click();
+    await expect(page).toHaveURL(/_new/);
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toBeVisible();
+  });
+
+  test("a field the schema does not know is listed and kept @main", async ({ page }) => {
+    await page.goto(`/settings/models/claude-fable-5-2${Q}`);
+    await expect(page.getByText(/Not in this form/)).toBeVisible();
+    await page.getByRole("button", { name: /Show in YAML/ }).first().click();
+    await expect(cmLine(page, "fallbackModel")).toBeVisible();
+    const before = await page.locator(".cm-content").innerText();
+    await page.getByRole("tab", { name: "Form" }).click();
+    await page.getByRole("textbox", { name: /^Model/ }).fill("claude-fable-5-3");
+    await page.getByRole("tab", { name: "YAML" }).click();
+    const after = await page.locator(".cm-content").innerText();
+    expect(after).toContain("fallbackModel");
+    expect(after.replace("claude-fable-5-3", "claude-fable-5-2").replace(/\s+/g, " ")).toBe(before.replace(/\s+/g, " "));
+  });
+
+  test("broken YAML says where and why and blocks the save", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.getByRole("tab", { name: "YAML" }).click();
+    await cmLine(page, "provider").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(": : [");
+    await expect(page.getByRole("region", { name: "Problems" })).toBeVisible();
+    await expect(page.getByText("Fix the YAML first.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Review and save" })).toBeDisabled();
+    await page.getByRole("tab", { name: "Form" }).click();
+    await expect(page.getByText(/line \d+/i).first()).toBeVisible();
+  });
+
+  test("leaving with changes asks once", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    const model = page.getByRole("textbox", { name: /^Model/ });
+    await model.fill("changed");
+    await model.blur();
+    await leave(page);
+    const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
+    await expect(dialog).toBeVisible();
+    await page.getByRole("button", { name: /Keep editing/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/settings\/models\/llama-local/);
+    await leave(page);
+    await page.getByRole("button", { name: /^Leave$/ }).click();
+    await expect(page).not.toHaveURL(/settings\/models\/llama-local/);
+  });
+
+  test("keyboard only: tab to a field, edit, undo, review", async ({ page }) => {
+    await page.goto(`/settings/models/llama-local${Q}`);
+    const model = page.getByRole("textbox", { name: /^Model/ });
+    await model.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("kb");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toContainText("1 change");
+    if ((page.viewportSize()?.width ?? 0) >= 840) {
+      await page.getByRole("button", { name: "Undo" }).focus();
+      await page.keyboard.press("Enter");
+    } else {
+      await page.getByRole("button", { name: /More actions/ }).click();
+      await page.getByRole("menuitem", { name: "Undo" }).click();
+    }
+    await expect(model).toHaveValue("llm");
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toHaveCount(0);
+    await model.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("kb2");
+    await page.getByRole("button", { name: "Review and save" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: /^Save$/ })).toBeVisible();
+  });
+
+  test("create a new object and delete it", async ({ page }) => {
+    await page.goto(`/settings/models${Q}`);
+    await page.getByRole("button", { name: "New model" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("fresh-model");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/_new/);
+    await page.getByRole("textbox", { name: /^Model/ }).fill("m-1");
+    await page.getByRole("button", { name: "Review and create" }).click();
+    await page.getByRole("button", { name: /^Create$/ }).click();
+    await expect(page).toHaveURL(/settings\/models\/fresh-model/);
+    await page.getByRole("button", { name: /More actions for fresh-model/ }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("button", { name: /^Delete$/ }).last().click();
+    await expect(page.getByRole("link", { name: /fresh-model/ })).toHaveCount(0);
+  });
+
+  test("the list says so when the server is unreachable", async ({ page }) => {
+    await page.goto(`/settings/models?scenario=errors&clock=frozen`);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  });
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`axe ${scheme}`, () => {
+    test.use({ colorScheme: scheme });
+    for (const [route, ready] of [
+      ["/settings/models/llama-local", "Model"],
+      ["/settings/models/claude-opus-5-5", "Model"],
+      ["/settings/agent-templates", "Agent templates"],
+    ] as const) {
+      test(route, async ({ page }) => {
+        await page.goto(`${route}${Q}`);
+        await expect(page.getByText(ready).first()).toBeVisible();
+        await page.waitForTimeout(400);
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+      });
+    }
+    test("yaml tab and review", async ({ page }) => {
+      await page.goto(`/settings/models/llama-local${Q}`);
+      await page.getByRole("tab", { name: "YAML" }).click();
+      await expect(page.locator(".cm-content")).toBeVisible();
+      let r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+      await cmLine(page, "provider").click();
+      await page.keyboard.press("End");
+      await page.keyboard.type("x");
+      await page.getByRole("button", { name: "Review and save" }).click();
+      await expect(page.locator(".object-review")).toBeVisible();
+      r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    });
+  });
+}
