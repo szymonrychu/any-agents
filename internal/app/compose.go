@@ -12,10 +12,12 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/system"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
@@ -92,6 +94,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
+
+	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
+		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
 	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, kagent.NewStarter(a.Kagent), o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {

@@ -123,7 +123,7 @@ func start(t *testing.T, args ...string) (string, func() error) {
 		return "http://" + a.String(), stop
 	case err := <-done:
 		t.Fatalf("serve returned early: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second): // serve migrates a fresh database before it listens
 		t.Fatal("serve did not listen")
 	}
 	return "", nil
@@ -150,14 +150,17 @@ func TestServeAnswersHealthAPIAndMCPThenStopsCleanly(t *testing.T) {
 		t.Fatalf("readyz = %d", code)
 	}
 
-	// The API is mounted and every operation says it is not built yet.
-	code, body := get(t, base+"/api/v1/system")
+	// The API is mounted; an area that no part has plugged in yet says it is not built yet.
+	if code, body := get(t, base+"/api/v1/system"); code != 200 || !strings.Contains(body, `"name":"any-agents"`) {
+		t.Fatalf("system_get = %d %s", code, body)
+	}
+	code, body := get(t, base+"/api/v1/webhooks")
 	var env struct {
 		Error struct{ Code, Message string }
 	}
 	_ = json.Unmarshal([]byte(body), &env)
 	if code != 503 || env.Error.Code != "unavailable" || env.Error.Message != "not built yet" {
-		t.Fatalf("system_get = %d %s", code, body)
+		t.Fatalf("webhook_list = %d %s", code, body)
 	}
 	if code, _ := get(t, base+"/api/v1/nowhere"); code != 404 {
 		t.Fatalf("unknown api path = %d", code)

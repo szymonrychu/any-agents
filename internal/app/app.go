@@ -21,6 +21,8 @@ import (
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/system"
+	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
 // Options are what the caller decides; everything else comes from the configuration.
@@ -84,7 +86,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		a.Close()
 		return nil, err
 	}
-	a.Registry = ops.NewRegistry(ops.Options{Logger: o.Log, Auditor: ops.NewSlogAuditor(o.Log)})
+	a.Registry = ops.NewRegistry(ops.Options{Logger: o.Log, Auditor: system.NewAuditor(pool, o.Log, transcript.Mask)})
 	if err := contract.Register(a.Registry, a.Services); err != nil {
 		a.Close()
 		return nil, err

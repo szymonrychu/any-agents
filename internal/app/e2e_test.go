@@ -541,13 +541,13 @@ func TestSessionOperationsOverHTTPAndTheAgentList(t *testing.T) {
 func (r *replica) everything(t *testing.T, session, run string) string {
 	t.Helper()
 	var all strings.Builder
-	for _, p := range []string{"/sessions/" + session, "/sessions/" + session + "/items", "/session-tree", "/sessions", "/runs/" + run, "/runs", "/queue", "/agents"} {
+	for _, p := range []string{"/sessions/" + session, "/sessions/" + session + "/items", "/session-tree", "/sessions", "/runs/" + run, "/runs", "/queue", "/agents", "/audit", "/dashboard", "/attention", "/me"} {
 		_, out := r.call("GET", p, nil)
 		b, _ := json.Marshal(out)
 		all.Write(b)
 	}
 	for name, args := range map[string]map[string]any{
-		"session_items": {"id": session}, "session_get": {"id": session}, "run_get": {"id": run},
+		"session_items": {"id": session}, "event_list": {}, "audit_list": {}, "dashboard_get": {}, "attention_list": {}, "session_get": {"id": session}, "run_get": {"id": run},
 	} {
 		b, _ := json.Marshal(r.tool(t, name, args))
 		all.Write(b)
@@ -565,7 +565,7 @@ func TestASecretInAgentOutputNeverReachesTheAPIMCPLogOrEvents(t *testing.T) {
 		tn.Fail("failed with " + canary)
 	})
 	r := w.start(t, nil)
-	id := createRun(t, r, "use the token")
+	id := createRun(t, r, "use the token "+canary)
 	run := r.waitRun(t, id, "failed")
 	session := str(run, "session_id")
 	eventually(t, "the session to settle", func() bool {
@@ -585,6 +585,10 @@ func TestASecretInAgentOutputNeverReachesTheAPIMCPLogOrEvents(t *testing.T) {
 	}
 	if stored != 0 {
 		t.Fatalf("%d rows hold the secret", stored)
+	}
+	var audited int
+	if err := r.Pool.QueryRow(t.Context(), "SELECT count(*) FROM audit WHERE detail::text LIKE '%' || $1 || '%' OR target LIKE '%' || $1 || '%'", canary).Scan(&audited); err != nil || audited != 0 {
+		t.Fatalf("%d audit rows hold the secret, err %v", audited, err)
 	}
 	if strings.Contains(w.log.String(), canary) {
 		t.Fatalf("the secret is in the log: %s", w.log.String())
@@ -715,5 +719,56 @@ func TestTheSessionStreamSendsItemsWithTheirSeqAndResumes(t *testing.T) {
 	}
 	if len(items) < 3 || items[0] != "2" || items[1] != "3" {
 		t.Fatalf("frames = %v", got)
+	}
+}
+
+func TestSystemDashboardAttentionAuditAndVisits(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Fail("boom") })
+	r := w.start(t, nil)
+	if got := r.must(t, "GET", "/system", nil); str(got, "name") != "any-agents" || got["kagent"].(map[string]any)["reachable"] != true {
+		t.Fatalf("system = %v", got)
+	}
+	me := r.must(t, "GET", "/me", nil)
+	if len(list(me, "operations")) < 50 || str(me, "actor", "subject") != "dev" {
+		t.Fatalf("me = %v", me)
+	}
+	id := createRun(t, r, "fail")
+	r.waitRun(t, id, "failed")
+	att := list(r.must(t, "GET", "/attention", nil), "items")
+	if len(att) != 1 || str(att[0].(map[string]any), "kind") != "failed_run" || str(att[0].(map[string]any), "run_id") != id {
+		t.Fatalf("attention = %v", att)
+	}
+	r.must(t, "POST", "/runs/"+id+"/retry", map[string]any{})
+	eventually(t, "the retry to take the failed run off the attention list", func() bool {
+		for _, a := range list(r.must(t, "GET", "/attention", nil), "items") {
+			if str(a.(map[string]any), "run_id") == id {
+				return false
+			}
+		}
+		return true
+	})
+	var dash map[string]any
+	eventually(t, "the dashboard to show healthy loops", func() bool {
+		dash = r.must(t, "GET", "/dashboard", nil)
+		ok := 0
+		for _, h := range list(dash, "health") {
+			if str(h.(map[string]any), "status") == "ok" {
+				ok++
+			}
+		}
+		return ok == 5
+	})
+	if dash["last_24h"].(map[string]any)["runs_failed"].(float64) < 1 || len(list(dash, "pools")) != 1 {
+		t.Fatalf("dashboard = %v", dash)
+	}
+	rec := list(r.must(t, "GET", "/audit?operation=run_retry", nil), "items")
+	if len(rec) != 1 || str(rec[0].(map[string]any), "outcome") != "ok" || str(rec[0].(map[string]any), "actor", "subject") != "dev" {
+		t.Fatalf("audit = %v", rec)
+	}
+	first := r.must(t, "POST", "/me/visit", map[string]any{"at": time.Now().Add(-time.Hour).Format(time.RFC3339)})
+	later := r.must(t, "POST", "/me/visit", map[string]any{"at": time.Now().Add(-2 * time.Hour).Format(time.RFC3339)})
+	if str(first, "last_visit_at") != str(later, "last_visit_at") {
+		t.Fatalf("the last visit moved back: %v then %v", first, later)
 	}
 }
