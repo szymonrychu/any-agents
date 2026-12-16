@@ -2,7 +2,7 @@ import { CI, REGISTRY, LEGACY, LOCK, RUNBOOK, SESSION, expect, file, firstChange
 import type { MockHandle } from "./review.fixtures";
 
 // The order of the tree: alphabetical, folders before the files of their parent.
-const ALL = [RUNBOOK, CI, REGISTRY, LEGACY, LOCK, "deploy/registry/deploy.yaml.gotmpl"];
+const ALL = [CI, LEGACY, REGISTRY, LOCK, "deploy/registry/deploy.yaml.gotmpl", RUNBOOK];
 
 test.describe("review", () => {
   // Playwright requires the destructuring pattern for the fixtures argument, even when no fixture is used.
@@ -50,7 +50,7 @@ test.describe("review", () => {
           const sc = document.querySelector(".review__scroll")!;
           const top = Math.abs(document.querySelector(`section.diff-file[data-path="${p}"]`)!.getBoundingClientRect().top - sc.getBoundingClientRect().top);
           return sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 2 ? 0 : top;
-        }, REGISTRY),
+        }, LEGACY),
       )
       .toBeLessThan(4);
   });
@@ -265,9 +265,9 @@ test.describe("review", () => {
     await page.getByRole("heading", { level: 1, name: "Review changes" }).focus();
     await page.keyboard.press("j");
     await settled(page);
-    await expect(file(page, CI).locator(".diff-file__path")).toBeFocused();
+    await expect(file(page, LEGACY).locator(".diff-file__path")).toBeFocused();
     await page.keyboard.press("k");
-    await expect(file(page, RUNBOOK).locator(".diff-file__path")).toBeFocused();
+    await expect(file(page, CI).locator(".diff-file__path")).toBeFocused();
     await page.keyboard.press("c");
     await expect(page.getByRole("form", { name: /^Comment on/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Comment" })).toBeFocused();

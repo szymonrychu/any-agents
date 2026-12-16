@@ -36,7 +36,7 @@ test.describe("webhooks", () => {
     await page.goto(frozen("/webhooks/gitlab"));
     const box = page.getByTestId("managed-box");
     await expect(box).toContainText("read only");
-    await expect(box.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", /git\.example\.com/);
+    await expect(box.getByRole("link", { name: "Open the file" })).toHaveJSProperty("href", "https://git.example.com/example-org/deploy/blob/main/agents/webhooks/gitlab.yaml");
     await expect(page.getByRole("tab", { name: "YAML" })).toHaveCount(0);
   });
 });

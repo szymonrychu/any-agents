@@ -44,6 +44,8 @@ test.describe("Matrix objects", () => {
     await expect(page.getByText("!hijklmn:example.com", { exact: true }).first()).toBeVisible();
     await page.getByRole("link", { name: /room-3f9a1c07be52/ }).click();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveAttribute("href", /^https:/);
+    const back = page.getByRole("button", { name: "Back to the list of objects" });
+    if (await back.isVisible()) await back.click();
     await page.getByRole("link", { name: /room-9b2d4e61a0c3/ }).click();
     await expect(page.getByText(/Not ready\. Paused: The chat is paused/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveCount(0);

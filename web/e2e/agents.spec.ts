@@ -170,7 +170,7 @@ test.describe("session", () => {
     await page.goto("/agents/s-history?clock=frozen");
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(page.getByRole("alertdialog", { name: "Stop this agent?" })).toBeVisible();
-    await expect(page.getByText(/also stops 1 child that is still running/)).toBeVisible();
+    await expect(page.getByText(/1 child is still running/)).toBeVisible();
     await page.getByRole("button", { name: "Stop", exact: true }).last().click();
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("Stopped");
   });
