@@ -2,6 +2,7 @@ package gitgate
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -25,7 +26,7 @@ const (
 
 // scan looks at every file version that the push brings, also those that a
 // later commit removed again, and at the messages. It refuses LFS pointers.
-func (g *Gate) scan(ctx context.Context, dir, head string, a *analysis, entries []entry, messages []string) error {
+func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entry, blobs []blob, messages []string) error {
 	s := &scanner{a: a, inDiff: map[string]bool{}}
 	for i, e := range entries {
 		s.inDiff[e.path], s.inDiff[e.oldPath] = true, true
@@ -36,19 +37,10 @@ func (g *Gate) scan(ctx context.Context, dir, head string, a *analysis, entries 
 			s.warn(contract.ChangeWarning{Code: f.code, Message: "the message of this commit holds " + f.what, Commit: a.commits[i].SHA})
 		}
 	}
-	blobs, err := g.newBlobs(ctx, dir, head)
-	if err != nil {
-		return err
-	}
-	final, err := g.blobsOf(ctx, dir, head)
-	if err != nil {
-		return err
-	}
 	left := int64(maxScan)
 	var read []blob
 	for _, b := range blobs {
-		gone := !final[b.sha]
-		if gone && !s.inDiff[b.path] {
+		if b.gone && !s.inDiff[b.path] {
 			s.lost = append(s.lost, b)
 		}
 		if ci(b.path) && !s.inDiff[b.path] {
@@ -63,7 +55,7 @@ func (g *Gate) scan(ctx context.Context, dir, head string, a *analysis, entries 
 		left -= b.size
 		read = append(read, b)
 	}
-	err = g.readBlobs(ctx, dir, read, func(b blob, text string) error {
+	err := g.readBlobs(ctx, dir, read, func(b blob, text string) error {
 		if pointer(text) {
 			a.refuse = "this push holds Git LFS pointers (" + showPath(b.path) + "), and LFS is not supported yet"
 			return errStop
@@ -79,13 +71,10 @@ func (g *Gate) scan(ctx context.Context, dir, head string, a *analysis, entries 
 		if before, err := g.output(ctx, dir, "cat-file", "blob", tree(a.base)+":"+b.path); err == nil {
 			found = findings(text, before)
 		}
-		commit := ""
-		if len(found) > 0 && !final[b.sha] {
-			commit = g.commitOf(ctx, dir, head, b.sha)
-		}
 		for _, f := range found {
-			m := "this file holds " + f.what
-			if commit != "" {
+			m, commit := "this file holds "+f.what, ""
+			if b.gone {
+				commit = b.commit
 				m = "a commit of this push holds " + f.what + ", a later one removes it; pushing publishes it all the same"
 			}
 			s.warn(contract.ChangeWarning{Code: f.code, Message: m, Path: showPath(b.path), Line: f.line, Commit: commit})
@@ -96,10 +85,7 @@ func (g *Gate) scan(ctx context.Context, dir, head string, a *analysis, entries 
 		return err
 	}
 	for _, b := range s.lost {
-		if len(a.warnings) >= maxWarnings {
-			break
-		}
-		s.warn(contract.ChangeWarning{Code: contract.WarnOnlyInCommit, Path: showPath(b.path), Commit: g.commitOf(ctx, dir, head, b.sha),
+		s.warn(contract.ChangeWarning{Code: contract.WarnOnlyInCommit, Path: showPath(b.path), Commit: b.commit,
 			Message: "only a commit of this push holds this file, the final state does not; pushing publishes it all the same"})
 	}
 	return nil
@@ -148,20 +134,25 @@ func (s *scanner) modes(e entry, f contract.ChangeFile) {
 type blob struct {
 	sha, path string
 	size      int64
+	commit    string // the first commit of the push that has it
+	gone      bool   // the pushed head does not have it
 }
 
 // newBlobs lists them, each with one path it has.
-func (g *Gate) newBlobs(ctx context.Context, dir, head string) ([]blob, error) {
+func (g *Gate) newBlobs(ctx context.Context, dir, head string, a *analysis) ([]blob, error) {
 	objects, err := g.output(ctx, dir, append([]string{"rev-list", "--objects", head}, published...)...)
-	if err != nil || objects == "" {
-		return nil, err
-	}
-	out, err := g.outputWith(ctx, command{dir: dir, args: []string{"cat-file", "--batch-check=%(objecttype) %(objectname) %(objectsize) %(rest)"},
-		stdin: strings.NewReader(objects + "\n")})
 	if err != nil {
 		return nil, err
 	}
+	out := ""
+	if objects != "" {
+		if out, err = g.outputWith(ctx, command{dir: dir, args: []string{"cat-file", "--batch-check=%(objecttype) %(objectname) %(objectsize) %(rest)"},
+			stdin: strings.NewReader(objects + "\n")}); err != nil {
+			return nil, err
+		}
+	}
 	var all []blob
+	at := map[string]int{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.SplitN(line, " ", 4)
 		if len(f) != 4 || f[0] != "blob" {
@@ -171,28 +162,80 @@ func (g *Gate) newBlobs(ctx context.Context, dir, head string) ([]blob, error) {
 		if err != nil {
 			return nil, fmt.Errorf("git cat-file: %w", err)
 		}
-		all = append(all, blob{sha: f[1], path: f[3], size: size})
+		if size > g.limits.PackBytes {
+			a.refuse = fmt.Sprintf("a file is larger than %d MiB: %s", g.limits.PackBytes>>20, cut(showPath(f[3]), maxSubject))
+			return nil, nil
+		}
+		at[f[1]] = len(all)
+		all = append(all, blob{sha: f[1], path: f[3], size: size, gone: true})
+	}
+
+	// Walk the files of every new commit, oldest first. Trees can refer to each
+	// other, so a few objects can stand for billions of files: the count ends that.
+	commits := []string{head}
+	if len(a.commits) > 0 {
+		commits = commits[:0]
+		for _, c := range a.commits {
+			commits = append(commits, c.SHA)
+		}
+	}
+	for _, commit := range commits {
+		many, err := g.walk(ctx, dir, commit, func(sha string) {
+			if i, ok := at[sha]; ok {
+				if all[i].commit == "" {
+					all[i].commit = commit
+				}
+				all[i].gone = all[i].gone && commit != head
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		if many {
+			a.refuse = fmt.Sprintf("a commit has too many files, at most %d", g.limits.TreeFiles)
+			return nil, nil
+		}
 	}
 	return all, nil
 }
 
-// blobsOf is the set of file versions in a commit.
-func (g *Gate) blobsOf(ctx context.Context, dir, commit string) (map[string]bool, error) {
-	out, err := g.output(ctx, dir, "ls-tree", "-r", "--format=%(objectname)", commit)
-	set := map[string]bool{}
-	for _, sha := range strings.Split(out, "\n") {
-		set[sha] = true
+// walk calls f with the object of every file of a commit. It stops and reports
+// many when there are more than the limit.
+func (g *Gate) walk(ctx context.Context, dir, commit string, f func(sha string)) (many bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	n := 0
+	w := &lineWriter{line: func(sha string) {
+		if n++; n > g.limits.TreeFiles {
+			many = true
+			cancel()
+			return
+		}
+		f(sha)
+	}}
+	err = g.git(ctx, command{dir: dir, args: []string{"ls-tree", "-r", "--format=%(objectname)", commit}, stdout: w})
+	if many {
+		return true, nil
 	}
-	return set, err
+	return false, err
 }
 
-// commitOf is the first commit of the push that brought a file version.
-func (g *Gate) commitOf(ctx context.Context, dir, head, sha string) string {
-	out, err := g.output(ctx, dir, append([]string{"log", "--topo-order", "--format=%H", "--diff-merges=separate", "--no-patch", "--find-object=" + sha, head}, published...)...)
-	if sha := out[strings.LastIndexByte(out, '\n')+1:]; err == nil && isSHA(sha) {
-		return sha
+// lineWriter calls line with every line written to it.
+type lineWriter struct {
+	rest []byte
+	line func(string)
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.rest = append(w.rest, p...)
+	for {
+		i := bytes.IndexByte(w.rest, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		w.line(string(w.rest[:i]))
+		w.rest = w.rest[i+1:]
 	}
-	return ""
 }
 
 var errStop = fmt.Errorf("stop")

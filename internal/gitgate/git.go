@@ -23,6 +23,7 @@ const (
 	emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 	maxStderr    = 64 << 10
+	maxOutput    = 128 << 20
 	maxErrorText = 500
 )
 
@@ -49,6 +50,7 @@ var baseConfig = [][2]string{
 	{"core.hooksPath", os.DevNull},
 	{"core.attributesFile", os.DevNull},
 	{"core.fsmonitor", "false"},
+	{"core.bigFileThreshold", "16m"}, // larger files are never read into memory to compare them
 	{"transfer.fsckObjects", "true"},
 	{"http.followRedirects", "false"},
 	{"http.lowSpeedLimit", "1000"},
@@ -132,9 +134,15 @@ func (g *Gate) output(ctx context.Context, dir string, args ...string) (string, 
 }
 
 func (g *Gate) outputWith(ctx context.Context, c command) (string, error) {
-	var out bytes.Buffer
-	c.stdout = &out
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	tooLong := false
+	out := &cutWriter{left: maxOutput, full: func() { tooLong = true; cancel() }}
+	c.stdout = out
 	err := g.git(ctx, c)
+	if tooLong {
+		err = errors.New("git " + c.args[0] + ": the output is too long")
+	}
 	return strings.TrimSuffix(out.String(), "\n"), err
 }
 

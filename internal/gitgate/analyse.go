@@ -85,11 +85,15 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 	if err != nil || a.refuse != "" {
 		return a, err
 	}
+	blobs, err := g.newBlobs(ctx, dir, u.New, a) // before any diff: it refuses what unfolds to too much
+	if err != nil || a.refuse != "" {
+		return a, err
+	}
 	entries, err := g.readFiles(ctx, dir, u.New, a)
 	if err != nil || a.refuse != "" {
 		return a, err
 	}
-	if err := g.scan(ctx, dir, u.New, a, entries, messages); err != nil {
+	if err := g.scan(ctx, dir, a, entries, blobs, messages); err != nil {
 		return nil, err
 	}
 	a.title = "New branch " + strings.TrimPrefix(u.Ref, "refs/heads/")

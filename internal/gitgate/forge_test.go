@@ -164,6 +164,18 @@ func (w *work) git(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// pipe runs git with an input.
+func (w *work) pipe(in string, args ...string) string {
+	w.t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env, cmd.Stdin = w.dir, w.env, strings.NewReader(in)
+	out, err := cmd.Output()
+	if err != nil {
+		w.t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func (w *work) ok(args ...string) string {
 	w.t.Helper()
 	out, err := w.git(args...)

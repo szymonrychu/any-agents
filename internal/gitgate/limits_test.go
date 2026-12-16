@@ -265,3 +265,49 @@ func TestServe_StopsWithItsContext(t *testing.T) {
 		t.Fatal("Serve did not stop")
 	}
 }
+
+// A few objects that unfold to ten billion files: no diff may start on them,
+// also when only a commit in the middle has them.
+func TestLimits_ATreeThatUnfolds(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		t.Run("removed again "+strconv.FormatBool(removed), func(t *testing.T) {
+			e := newEnv(t, nil)
+			before := e.forge.refs(app)
+			w := e.clone("implementor", "s1")
+			w.write(map[string]string{"blob": "ghp_" + strings.Repeat("a", 36) + "\n"})
+			entry := "100644 blob " + w.ok("hash-object", "-w", "blob")
+			for range 10 {
+				var tree strings.Builder
+				for i := range 10 {
+					tree.WriteString(entry + "\t" + strconv.Itoa(i) + "\n")
+				}
+				entry = "040000 tree " + w.pipe(tree.String(), "mktree")
+			}
+			sha := w.ok("commit-tree", "-p", "HEAD", "-m", "bomb", strings.Fields(entry)[2])
+			if removed {
+				sha = w.ok("commit-tree", "-p", sha, "-m", "fine again", "HEAD^{tree}")
+			}
+			began := time.Now()
+			out, err := w.git("push", "origin", sha+":"+branch)
+			if err == nil || !strings.Contains(out, "too many files") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if d := time.Since(began); d > 20*time.Second {
+				t.Errorf("it took %s", d)
+			}
+			e.untouched(before, sha)
+		})
+	}
+}
+
+// A file that packs well and is huge once it is unpacked.
+func TestLimits_AHugeFile(t *testing.T) {
+	e := newEnv(t, func(o *gitgate.Options) { o.Limits.PackBytes = 2 << 20 })
+	before := e.forge.refs(app)
+	w := e.clone("implementor", "s1")
+	sha := w.commit("zeros", map[string]string{"zeros": strings.Repeat("0", 30<<20)})
+	if out, err := w.git("push", "origin", "HEAD:"+branch); err == nil || !strings.Contains(out, "file is larger") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	e.untouched(before, sha)
+}

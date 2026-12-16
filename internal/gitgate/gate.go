@@ -92,11 +92,12 @@ type Sessions interface {
 
 // Limits bound what one push or repository may use. Zero fields take the default.
 type Limits struct {
-	PackBytes        int64         // size of one pushed pack, default 100 MiB
+	PackBytes        int64         // size of one pushed pack, and of one file in it, default 100 MiB
 	Objects          int           // objects in one push, default 50000
 	Refs             int           // refs in one push, default 20
 	Commits          int           // new commits on one ref, default 500
 	Files            int           // changed files of one ref, default 2000
+	TreeFiles        int           // all files of one commit, default 300000
 	DiskBytes        int64         // both directories of one repository, default 5 GiB
 	PushesPerSession int           // pushes of one session at the same time, default 2
 	Time             time.Duration // one clone, fetch or push, default 10 minutes
@@ -108,6 +109,7 @@ func (l Limits) withDefaults() Limits {
 	def(&l.Refs, 20)
 	def(&l.Commits, 500)
 	def(&l.Files, 2000)
+	def(&l.TreeFiles, 300000)
 	def(&l.DiskBytes, 5<<30)
 	def(&l.PushesPerSession, 2)
 	def(&l.Time, 10*time.Minute)
