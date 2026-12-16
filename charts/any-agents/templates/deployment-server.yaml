@@ -1,0 +1,78 @@
+{{- $sel := dict "root" . "component" "server" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "any-agents.fullname" . }}-server
+  labels:
+    {{- include "any-agents.labels" $sel | nindent 4 }}
+spec:
+  replicas: {{ .Values.server.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "any-agents.selectorLabels" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "any-agents.selectorLabels" $sel | nindent 8 }}
+    spec:
+      serviceAccountName: any-agents
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: any-agents
+          image: {{ include "any-agents.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve]
+          env:
+            - name: ANY_AGENTS_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.http | quote }}
+            - name: ANY_AGENTS_METRICS_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.metrics | quote }}
+            {{- include "any-agents.commonEnv" . | nindent 12 }}
+            {{- include "any-agents.serverEnv" . | nindent 12 }}
+            {{- with .Values.server.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: {{ .Values.server.ports.http }}}
+            - {name: webhook, containerPort: {{ .Values.server.ports.webhook }}}
+            - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
+          livenessProbe:
+            httpGet: {path: {{ .Values.server.probes.liveness.path }}, port: http}
+            initialDelaySeconds: {{ .Values.server.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.server.probes.liveness.periodSeconds }}
+          readinessProbe:
+            httpGet: {path: {{ .Values.server.probes.readiness.path }}, port: http}
+            initialDelaySeconds: {{ .Values.server.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.server.probes.readiness.periodSeconds }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- with .Values.server.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        {{- with .Values.server.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

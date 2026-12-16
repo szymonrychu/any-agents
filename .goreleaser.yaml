@@ -1,0 +1,33 @@
+version: 2
+project_name: any-agents
+
+builds:
+  - id: any-agents
+    main: ./cmd/any-agents
+    binary: any-agents
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/szymonrychu/any-agents/internal/brand.Version={{ .Version }}
+
+dockers_v2:
+  - id: image
+    ids: [any-agents]
+    dockerfile: Dockerfile
+    platforms: [linux/amd64, linux/arm64]
+    images:
+      - ghcr.io/szymonrychu/any-agents
+    tags:
+      - "{{ .Version }}"
+    labels:
+      org.opencontainers.image.source: "https://github.com/szymonrychu/any-agents"
+      org.opencontainers.image.licenses: Apache-2.0
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+
+release:
+  disable: true

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "any-agents.fullname" . }}-gate
+  labels:
+    {{- include "any-agents.labels" (dict "root" . "component" "gate") | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.gate.persistence.accessModes | nindent 4 }}
+  {{- with .Values.gate.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.gate.persistence.size }}

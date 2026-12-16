@@ -62,10 +62,10 @@ func TestGeneratedFilesMatchTheTypes(t *testing.T) {
 		t.Fatalf("generated CRDs: %v %v", files, err)
 	}
 	for _, f := range files {
-		same(f, filepath.Join("..", "crds", filepath.Base(f)))
+		same(f, filepath.Join("..", "..", "charts", "any-agents", "crds", filepath.Base(f)))
 	}
-	committed, _ := filepath.Glob(filepath.Join("..", "crds", "*.yaml"))
+	committed, _ := filepath.Glob(filepath.Join("..", "..", "charts", "any-agents", "crds", "*.yaml"))
 	if len(committed) != len(files) {
-		t.Errorf("api/crds holds %d files, the types make %d: remove the stale ones", len(committed), len(files))
+		t.Errorf("charts/any-agents/crds holds %d files, the types make %d: remove the stale ones", len(committed), len(files))
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -24,24 +24,16 @@ type rules struct {
 	rules       []rbacv1.PolicyRule
 }
 
-func load(dir string) ([]rules, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+func load() ([]rules, error) {
+	cmd := exec.Command("helm", "template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml")
+	cmd.Env = append(os.Environ(), "HELM_PLUGINS=/nonexistent")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	raw, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("helm template (mise install provides helm): %w: %s", err, stderr.String())
 	}
-	var out []rules
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			return nil, err
-		}
-		out2, err := parse(filepath.Base(f), raw)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, out2...)
-	}
-	return out, nil
+	return parse("templates/rbac.yaml", raw)
 }
 
 func parse(file string, raw []byte) ([]rules, error) {
@@ -66,7 +58,7 @@ func parse(file string, raw []byte) ([]rules, error) {
 			out = append(out, rules{from: file + " " + head.Kind + "/" + head.Metadata.Name, clusterRole: head.Kind == "ClusterRole", rules: head.Rules})
 		case "", "ServiceAccount", "RoleBinding", "ClusterRoleBinding":
 		default:
-			return nil, fmt.Errorf("%s: %s is not RBAC: this directory holds nothing else", file, head.Kind)
+			return nil, fmt.Errorf("%s: %s is not RBAC: templates/rbac.yaml holds nothing else", file, head.Kind)
 		}
 	}
 }
@@ -166,12 +158,12 @@ func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.P
 }
 
 func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *testing.T) {
-	all, err := load(".")
+	all, err := load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(all) == 0 {
-		t.Fatal("no Role or ClusterRole found in deploy/rbac")
+		t.Fatal("no Role or ClusterRole in templates/rbac.yaml")
 	}
 	if bad := check(all); len(bad) > 0 {
 		t.Fatalf("the manifests are too wide:\n%s", strings.Join(bad, "\n"))
@@ -179,7 +171,7 @@ func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *tes
 }
 
 func TestEveryKindOfTheAllowListIsReachableAndSecretsAreReadOnly(t *testing.T) {
-	all, err := load(".")
+	all, err := load()
 	if err != nil {
 		t.Fatal(err)
 	}

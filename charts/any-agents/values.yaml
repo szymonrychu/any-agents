@@ -1,0 +1,175 @@
+# any-agents chart. No secret values live here: secrets are referenced by the name of a Secret you
+# create yourself. One image runs two Deployments: server (UI and API, webhooks, metrics) and
+# gate (the git gate between the agents and the forges).
+
+image:
+  repository: ghcr.io/szymonrychu/any-agents
+  # Empty means the chart appVersion, which the OCI-published chart sets to the release version.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+log:
+  level: info
+  format: json
+
+# Postgres: the Secret key that holds the URL (ANY_AGENTS_DATABASE_URL), or the path of a file
+# that holds it (ANY_AGENTS_DATABASE_FILE, mounted through server.extraVolumes). Set one.
+database:
+  existingSecret:
+    name: ""
+    key: url
+  file: ""
+
+kagent:
+  url: ""
+  # Path of a CA bundle inside the pod (mount it through server.extraVolumes).
+  ca: ""
+
+# Who owns the service in kagent (ANY_AGENTS_OWNER_*).
+owner:
+  issuer: ""
+  subject: ""
+
+# Agent (namespace/name) to {template: namespace/name, pool: name}. Or the path of a JSON file.
+agents: {}
+agentsFile: ""
+
+# Empty means the service default. Durations are Go durations ("90s").
+limits:
+  quiet: ""
+  max: ""
+  silent: ""
+  backoff: ""
+  attempts: ""
+  lease: ""
+  start: ""
+  poll: ""
+  # Agent to a number of runs at once, and agent to {max, window}.
+  agent: {}
+  quota: {}
+
+retention:
+  events: ""
+  audit: ""
+  keys: ""
+  visits: ""
+  quotas: ""
+
+server:
+  # More than one is safe: the leader election of the service keeps the background loops single.
+  replicaCount: 1
+  ports:
+    # UI and API.
+    http: 8080
+    # The webhook listener.
+    webhook: 8081
+    metrics: 9090
+  service:
+    type: ClusterIP
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  probes:
+    liveness: {path: /healthz, initialDelaySeconds: 5, periodSeconds: 10}
+    readiness: {path: /readyz, initialDelaySeconds: 3, periodSeconds: 5}
+  extraEnv: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+gate:
+  # The gate holds one data directory and one process may use it: exactly one replica, Recreate.
+  args: [gate]
+  ports:
+    git: 8082
+  persistence:
+    size: 10Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+  # The Secret that holds the forge token, mounted read-only at /etc/any-agents/forge (one file
+  # per key). Only the gate gets it.
+  forgeToken:
+    secretName: ""
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 1Gi}
+  probes:
+    liveness: {initialDelaySeconds: 10, periodSeconds: 10}
+    readiness: {initialDelaySeconds: 5, periodSeconds: 5}
+  extraEnv: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# The RBAC of the server: the settings role is bound in the own namespace and in each of these.
+rbac:
+  kagentNamespace: kagent
+
+# Plain NetworkPolicies, default deny both ways. A peer is a standard NetworkPolicyPeer
+# (namespaceSelector, podSelector, ipBlock). In egress, an empty "to" allows any destination on
+# that rule's ports only: fill in "to" to narrow it.
+networkPolicy:
+  enabled: true
+  ingress:
+    # Who reaches the UI and API port.
+    ui:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: gateway}
+    # Who reaches the webhook port.
+    webhook:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: gateway}
+    metrics:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: monitoring}
+    # Who reaches the git port: the sandboxes of the agents. Nobody until you list them.
+    sandboxes: []
+  egress:
+    dns:
+      to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    postgres:
+      to: []
+      ports: [{port: 5432}]
+    kagent:
+      to: []
+      ports: [{port: 8083}]
+    kubernetesApi:
+      to: []
+      ports: [{port: 443}, {port: 6443}]
+    oidc:
+      to: []
+      ports: [{port: 443}]
+    matrix:
+      to: []
+      ports: [{port: 8080}]
+    forges:
+      to: []
+      ports: [{port: 443}, {port: 22}]

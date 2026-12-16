@@ -53,7 +53,7 @@ func (k Kind) CRDName() string { return k.ID + "." + k.Group }
 
 // Kinds is the allow list, in the order the UI shows it. Every kind is writable; the console
 // refuses a write only to an object that git or helm manages. Anything else is not here, and
-// RBAC (deploy/rbac) is held to this list by a test.
+// RBAC (charts/any-agents/templates/rbac.yaml) is held to this list by a test.
 var Kinds = []Kind{
 	{ID: "agents", Group: GroupKagent, Kind: "Agent", Title: "Agents", Section: SectionAgents, Namespaced: true},
 	{ID: "agenttemplates", Group: GroupKagent, Kind: "AgentTemplate", Title: "Agent templates", Section: SectionAgents, Namespaced: true},

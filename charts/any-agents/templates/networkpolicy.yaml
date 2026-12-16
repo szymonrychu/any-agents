@@ -1,0 +1,46 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $srv := .Values.server.ports }}
+{{- range $c := list "server" "gate" }}
+{{- $sel := dict "root" $ "component" $c }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "any-agents.fullname" $ }}-{{ $c }}
+  labels:
+    {{- include "any-agents.labels" $sel | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "any-agents.selectorLabels" $sel | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- if or (eq $c "server") $np.ingress.sandboxes }}
+  ingress:
+    {{- if eq $c "server" }}
+    {{- range $rule := list (dict "peers" $np.ingress.ui "port" $srv.http) (dict "peers" $np.ingress.webhook "port" $srv.webhook) (dict "peers" $np.ingress.metrics "port" $srv.metrics) }}
+    {{- with $rule.peers }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $rule.port }}}
+    {{- end }}
+    {{- end }}
+    {{- else }}
+    {{- with $np.ingress.sandboxes }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $.Values.gate.ports.git }}}
+    {{- end }}
+    {{- end }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress:
+    {{- $names := ternary (list "dns" "postgres" "kagent" "kubernetesApi" "oidc" "matrix") (list "dns" "postgres" "kubernetesApi" "forges") (eq $c "server") }}
+    {{- range $n := $names }}
+    {{- include "any-agents.egressRule" (get $np.egress $n) | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}
