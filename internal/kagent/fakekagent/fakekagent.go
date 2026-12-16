@@ -11,7 +11,6 @@
 package fakekagent
 
 import (
-	"sync/atomic"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
