@@ -14,7 +14,7 @@ export function groupKinds(kinds: readonly ConfigKind[]): KindGroup[] {
   const groups: KindGroup[] = [
     { title: "kagent", kinds: kagent },
     { title: "This service", kinds: by((k) => k.section === "console" && k.id !== SECRETS) },
-    { title: "Matrix connector", kinds: by((k) => k.section === "matrix") },
+    { title: "Matrix", kinds: by((k) => k.section === "matrix") },
     { title: "Secrets", kinds: by((k) => k.id === SECRETS) },
   ];
   const known = new Set(groups.flatMap((g) => g.kinds.map((k) => k.id)));
@@ -24,6 +24,22 @@ export function groupKinds(kinds: readonly ConfigKind[]): KindGroup[] {
 }
 
 export const SECRETS = "secrets";
+
+/** What a kind is for, in one short sentence. A kind that is not here has none: the title says enough. */
+export const KIND_BLURBS: Record<string, string> = {
+  agents: "What runs your work",
+  agenttemplates: "A starting point for new agents",
+  modelconfigs: "Which model answers and how to reach it",
+  remotemcpservers: "Tools that agents may call",
+  egresspolicies: "Where agents may connect to",
+  harnesses: "The program an agent runs in",
+  repositories: "Code the agents may work on",
+  runpolicies: "How many runs, and when",
+  matrixconnectors: "The connection to Matrix",
+  matrixrooms: "Chats the agents answer in",
+  matrixaccessrules: "Who may talk to the agents",
+  secrets: "Names and keys only, never values",
+};
 
 /** The pages of Settings that are not kinds. A kind id never equals one of these. */
 export const PAGES = ["appearance", "alerts", "matrix"] as const;

@@ -4,8 +4,9 @@ import { isApiError, useActiveRuns, useCan, useConfigObjects, useMoveRun, usePau
 import type { AgentRef, Quota, QueueEntry } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
-import { Banner, Button, Dialog, IconButton, List, ListItem, Select, Skeleton, TextField, useSnackbar } from "@/ui";
-import { priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import { Banner, Button, Dialog, Icon, IconButton, Select, Skeleton, TextField, useSnackbar } from "@/ui";
+import { agentLabel, quotaAfter, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import "../matrix/rows.css";
 import "./queue.css";
 
 const ref = (a: AgentRef): string => `${a.namespace}/${a.name}`;
@@ -15,8 +16,9 @@ export default function QueuePage() {
   const active = useActiveRuns();
   const quotas = useQuotas();
   const canAudit = useCan("audit_list");
+  const hideNs = sameNamespace([...(active.data ?? []).map((r) => r.agent), ...(q.data?.waiting ?? []).map((w) => w.agent), ...(q.data?.pausedAgents ?? [])]);
   return (
-    <Page title="Queue" subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
+    <Page title="Queue" back={{ to: "/settings", label: "Back to settings" }} subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
       {q.isPending && <Skeleton className="editor-loading__a" />}
       {q.isError && (
         <Banner tone="error" title="Could not load the queue" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
@@ -25,23 +27,32 @@ export default function QueuePage() {
       )}
       {q.data && (
         <div className="queue">
-          <PauseBar state={q.data} />
+          <PauseBar state={q.data} hideNs={hideNs} />
           <section aria-label="Running now" className="queue__section">
             <h2 className="type-title-medium">Running now ({active.data?.length ?? 0})</h2>
             {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
             {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
             {active.data && active.data.length > 0 && (
-              <List label="Running now">
+              <div className="rows">
                 {active.data.map((r) => (
-                  <ListItem key={r.id} supporting={`${ref(r.agent)}${r.startedAt ? `, started ${when(r.startedAt)}` : ""}`}>
-                    <PlainName>{r.title}</PlainName>
-                  </ListItem>
+                  <div key={r.id} className="row queue__row">
+                    <span className="queue__lead"><Icon name="play_arrow" size="medium" /></span>
+                    <div className="queue__what">
+                      <p className="type-body-large">
+                        <PlainName>{r.title}</PlainName>
+                      </p>
+                      <p className="type-body-small queue__line">
+                        {agentLabel(r.agent, hideNs)}
+                        {r.startedAt ? `, started ${when(r.startedAt)}` : ""}
+                      </p>
+                    </div>
+                  </div>
                 ))}
-              </List>
+              </div>
             )}
           </section>
-          <Waiting entries={q.data.waiting} />
-          <Limits slots={q.data.slots} quotas={quotas.data} error={quotas.isError ? quotas.error.message : undefined} />
+          <Waiting entries={q.data.waiting} hideNs={hideNs} />
+          <Limits slots={q.data.slots} quotas={quotas.data} hideNs={hideNs} error={quotas.isError ? quotas.error.message : undefined} />
           {canAudit && (
             <p className="type-body-medium">
               <Link to="/activity">See who did what in the activity log</Link>
@@ -53,7 +64,7 @@ export default function QueuePage() {
   );
 }
 
-function PauseBar({ state }: { state: NonNullable<ReturnType<typeof useQueue>["data"]> }) {
+function PauseBar({ state, hideNs }: { state: NonNullable<ReturnType<typeof useQueue>["data"]>; hideNs: boolean }) {
   const canPause = useCan("queue_pause");
   const canResume = useCan("queue_resume");
   const pause = usePauseQueue();
@@ -74,9 +85,9 @@ function PauseBar({ state }: { state: NonNullable<ReturnType<typeof useQueue>["d
         <ul className="queue__paused">
           {state.pausedAgents.map((a) => (
             <li key={ref(a)} className="type-body-medium">
-              <span>{ref(a)} is paused.</span>
+              <span>{agentLabel(a, hideNs)} is paused.</span>
               {canResume && (
-                <Button variant="text" size="small" disabled={resume.isPending} onClick={() => resume.mutate({ agent: a }, { onSuccess: () => snackbar.show({ message: `Resumed ${a.name}` }), onError: fail })}>
+                <Button variant="text" size="medium" disabled={resume.isPending} onClick={() => resume.mutate({ agent: a }, { onSuccess: () => snackbar.show({ message: `Resumed ${a.name}` }), onError: fail })}>
                   Resume {a.name}
                 </Button>
               )}
@@ -86,7 +97,7 @@ function PauseBar({ state }: { state: NonNullable<ReturnType<typeof useQueue>["d
       )}
       {canPause && (
         <div className="page__actions">
-          <Button variant="tonal" onClick={() => setAsking(true)}>
+          <Button variant="tonal" size="medium" onClick={() => setAsking(true)}>
             {state.paused ? "Pause one agent too" : "Pause"}
           </Button>
         </div>
@@ -141,7 +152,7 @@ function PauseDialog({ busy, allowAll, onCancel, onPause }: { busy: boolean; all
   );
 }
 
-function Waiting({ entries }: { entries: QueueEntry[] }) {
+function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }) {
   const canMove = useCan("run_move");
   const canRelease = useCan("run_release");
   const move = useMoveRun();
@@ -153,45 +164,45 @@ function Waiting({ entries }: { entries: QueueEntry[] }) {
       <h2 className="type-title-medium">Waiting ({entries.length})</h2>
       {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
       {entries.length > 0 && (
-        <ol className="queue__waiting">
+        <div className="rows">
           {entries.map((e, i) => {
             const up = priorityToMoveUp(entries, i);
             const down = priorityToMoveDown(entries, i);
             return (
-              <li key={e.runId} className="queue__item">
-                <span className="queue__pos type-label-large">{e.position}</span>
+              <div key={e.runId} className="row queue__row">
+                <span className="queue__lead type-title-medium">{e.position}</span>
                 <div className="queue__what">
                   <p className="type-body-large">
                     <PlainName>{e.title}</PlainName>
                   </p>
-                  <p className="type-body-small">
-                    {ref(e.agent)}, priority {e.priority}, waiting since {when(e.queuedAt)}
+                  <p className="type-body-small queue__line">
+                    {agentLabel(e.agent, hideNs)}, waiting since {when(e.queuedAt)}
                   </p>
                   <p className="type-body-medium">{e.waitReason ? e.waitReason.message : i === 0 ? "Next in line." : "Waits for its turn."}</p>
                 </div>
                 <div className="queue__buttons">
                   {canMove && (
                     <>
-                      <IconButton icon="expand_less" label={`Move ${e.title} up`} disabled={up === null || move.isPending} onClick={() => up !== null && move.mutate({ id: e.runId, priority: up }, { onError: fail })} />
-                      <IconButton icon="expand_more" label={`Move ${e.title} down`} disabled={down === null || move.isPending} onClick={() => down !== null && move.mutate({ id: e.runId, priority: down }, { onError: fail })} />
+                      <IconButton size="medium" icon="expand_less" label={`Move ${e.title} up`} disabled={up === null || move.isPending} onClick={() => up !== null && move.mutate({ id: e.runId, priority: up }, { onError: fail })} />
+                      <IconButton size="medium" icon="expand_more" label={`Move ${e.title} down`} disabled={down === null || move.isPending} onClick={() => down !== null && move.mutate({ id: e.runId, priority: down }, { onError: fail })} />
                     </>
                   )}
                   {canRelease && e.waitReason?.code === "stop_not_confirmed" && (
-                    <Button variant="outlined" size="small" disabled={release.isPending} onClick={() => release.mutate(e.runId, { onSuccess: () => snackbar.show({ message: "Released" }), onError: fail })}>
+                    <Button variant="tonal" size="medium" disabled={release.isPending} onClick={() => release.mutate(e.runId, { onSuccess: () => snackbar.show({ message: "Released" }), onError: fail })}>
                       Release
                     </Button>
                   )}
                 </div>
-              </li>
+              </div>
             );
           })}
-        </ol>
+        </div>
       )}
     </section>
   );
 }
 
-function Limits({ slots, quotas, error }: { slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]; quotas: Quota[] | undefined; error?: string }) {
+function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]; quotas: Quota[] | undefined; error?: string }) {
   const canReset = useCan("quota_reset");
   const reset = useResetQuota();
   const snackbar = useSnackbar();
@@ -199,25 +210,27 @@ function Limits({ slots, quotas, error }: { slots: { name: string; namespace: st
   return (
     <section aria-label="Limits" className="queue__section">
       <h2 className="type-title-medium">Limits</h2>
-      {slots.map((s) => (
-        <p key={`${s.namespace}/${s.name}`} className="type-body-medium">
-          Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
-        </p>
-      ))}
+      <div className="rows">
+        {slots.map((s) => (
+          <p key={`${s.namespace}/${s.name}`} className="row type-body-medium queue__slots">
+            Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
+          </p>
+        ))}
       {error && <p className="type-body-medium">Could not load the quotas. {error}</p>}
       {quotas?.length === 0 && <p className="type-body-medium queue__empty">No quota is set.</p>}
       {quotas?.map((q) => (
-        <div key={q.key} className="queue__quota">
-          <p className="type-body-medium">
-            {q.agent ? ref(q.agent) : q.key}: {q.used} of {q.limit} used in {q.window}. {q.exhausted ? `Used up, it counts again ${when(q.resetsAt)}.` : `Counts again ${when(q.resetsAt)}.`}
+        <div key={q.key} className="row queue__quota">
+          <p className="type-body-medium queue__quota-text">
+            {q.agent ? agentLabel(q.agent, hideNs) : q.key}: {q.used} of {q.limit} used in {q.window}.{quotaAfter(q)}
           </p>
           {canReset && (
-            <Button variant="outlined" size="small" onClick={() => setAsking(q)}>
+            <Button variant="tonal" size="medium" onClick={() => setAsking(q)}>
               Reset
             </Button>
           )}
         </div>
       ))}
+      </div>
       {asking && (
         <Dialog
           open

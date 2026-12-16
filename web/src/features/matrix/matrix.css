@@ -14,8 +14,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--app-space-3);
-  padding: var(--app-space-4);
+}
+
+.matrix__pick {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+}
+
+.matrix__pick .ui-choice {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 3rem;
+}
+
+.matrix__pick .ui-choice span {
   min-inline-size: 0;
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
 }
 
 .matrix__body {
@@ -74,4 +91,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--app-space-2);
+}
+
+@media (max-width: 30rem) {
+  .matrix__names {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .matrix__names dd {
+    margin-block-end: var(--app-space-2);
+  }
 }

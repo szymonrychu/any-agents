@@ -11,7 +11,7 @@ describe("kinds", () => {
     expect(g.map((x) => [x.title, x.kinds.map((k) => k.id)])).toEqual([
       ["kagent", ["agents", "modelconfigs"]],
       ["This service", ["webhooks"]],
-      ["Matrix connector", ["matrixrooms"]],
+      ["Matrix", ["matrixrooms"]],
       ["Secrets", ["secrets"]],
     ]);
   });

@@ -54,11 +54,11 @@ test.describe("Alerts", () => {
   test("changes the settings and saves them", async ({ page }) => {
     await page.goto(`/settings/alerts${Q}`);
     const delay = page.getByRole("spinbutton", { name: /Wait before the first message/ });
-    await expect(delay).toHaveValue("30");
-    await delay.fill("90");
+    await expect(delay).toHaveValue("0.5");
+    await delay.fill("2");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
-    await expect(delay).toHaveValue("90");
+    await expect(delay).toHaveValue("2");
   });
 });
 
@@ -81,9 +81,9 @@ test.describe("Queue", () => {
   test("moves a run and releases one whose stop was not confirmed", async ({ page }) => {
     await page.goto(`/queue${Q}`);
     const waiting = page.getByRole("region", { name: "Waiting" });
-    await expect(waiting.locator(".queue__item").first()).toContainText("Check chart consumers");
+    await expect(waiting.locator(".queue__row").first()).toContainText("Check chart consumers");
     await waiting.getByRole("button", { name: /Move Check chart consumers.* down/ }).click();
-    await expect(waiting.locator(".queue__item").nth(1)).toContainText("Check chart consumers");
+    await expect(waiting.locator(".queue__row").nth(1)).toContainText("Check chart consumers");
     await waiting.getByRole("button", { name: "Release" }).click();
     await expect(page.getByTestId("snackbar-live")).toContainText("Released");
     await expect(waiting.getByText("Rotate the Registry robot token")).toHaveCount(0);
@@ -103,10 +103,10 @@ test.describe("Activity", () => {
   test("lists who did what and filters by operation", async ({ page }) => {
     await page.goto(`/activity${Q}`);
     const log = page.getByRole("list", { name: "Activity" });
-    await expect(log.locator("li").first()).toContainText("changed an object");
+    await expect(log.locator("li").first()).toContainText("changed");
     await page.getByRole("combobox", { name: "What was done" }).click();
     await page.getByRole("option", { name: "paused the queue" }).click();
     await expect(log.locator("li").first()).toContainText("paused the queue");
-    await expect(log.getByText("changed an object")).toHaveCount(0);
+    await expect(log.getByText("changed the model")).toHaveCount(0);
   });
 });

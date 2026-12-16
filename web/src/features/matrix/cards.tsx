@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAllowChat, useApproveRequest, useBlockChat, useConfigObjects, useRejectRequest } from "@/api";
 import type { AgentRef, MatrixChat, MatrixRequest, MatrixTrigger } from "@/api";
-import { Button, Card, Dialog, RadioGroup, Select } from "@/ui";
+import { Button, Dialog, RadioGroup, Select } from "@/ui";
 import { PlainName } from "./PlainName";
 import { actionWords, chatResultWords, failureWords, needsWords, requestResultWords, triggerWords } from "./model";
 
@@ -55,7 +55,7 @@ function Names({ chat }: { chat: MatrixChat }) {
   );
 }
 
-export function ChatCard({ chat, canAllow, canBlock, onSaid }: { chat: MatrixChat; canAllow: boolean; canBlock: boolean; onSaid: Said }) {
+export function ChatCard({ chat, canAllow, canBlock, primary = false, onSaid }: { chat: MatrixChat; canAllow: boolean; canBlock: boolean; primary?: boolean; onSaid: Said }) {
   const allow = useAllowChat(chat.roomId);
   const block = useBlockChat(chat.roomId);
   const [asking, setAsking] = useState(false);
@@ -63,7 +63,7 @@ export function ChatCard({ chat, canAllow, canBlock, onSaid }: { chat: MatrixCha
   const blocked = !chat.access.allowed && !waiting;
   const busy = allow.isPending || block.isPending;
   return (
-    <Card variant="outlined" className="matrix__card">
+    <div className="row matrix__card">
       <div className="matrix__body">
         <p className="type-title-small">{chat.kind === "Direct" ? "Direct chat" : chat.kind === "Group" ? `Group of ${chat.memberCount}` : `${chat.kind} chat`}</p>
         <Names chat={chat} />
@@ -71,17 +71,17 @@ export function ChatCard({ chat, canAllow, canBlock, onSaid }: { chat: MatrixCha
         {!waiting && chat.agent && <p className="type-body-medium">Answered by {chat.agent.namespace}/{chat.agent.name}.</p>}
         {blocked && <p className="type-body-medium">{chat.access.rule ? `Kept shut by the rule ${chat.access.rule}.` : "Kept shut."} To unblock it, delete the rule in <Link to="/settings/$kind" params={{ kind: "matrixaccessrules" }}>the access rules</Link>.</p>}
         {chat.encrypted && <p className="type-body-medium">Encrypted: it cannot be allowed.</p>}
-        <p className="type-body-small matrix__notice">{chat.names.notice}</p>
       </div>
       <div className="matrix__actions">
         {canAllow && !chat.encrypted && chat.access.allowed === false && (
-          <Button variant="filled" disabled={busy} onClick={() => setAsking(true)}>
+          <Button variant={primary ? "filled" : "tonal"} size="medium" disabled={busy} onClick={() => setAsking(true)}>
             Allow
           </Button>
         )}
         {canBlock && !blocked && (
           <Button
-            variant="outlined"
+            variant="tonal"
+            size="medium"
             disabled={busy}
             onClick={() =>
               block.mutate(chat.seen, {
@@ -116,7 +116,7 @@ export function ChatCard({ chat, canAllow, canBlock, onSaid }: { chat: MatrixCha
           }
         />
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -166,7 +166,7 @@ function AllowDialog({ chat, busy, onCancel, onAllow }: { chat: MatrixChat; busy
   );
 }
 
-export function RequestCard({ request, canApprove, canReject, onSaid }: { request: MatrixRequest; canApprove: boolean; canReject: boolean; onSaid: Said }) {
+export function RequestCard({ request, canApprove, canReject, primary = false, onSaid }: { request: MatrixRequest; canApprove: boolean; canReject: boolean; primary?: boolean; onSaid: Said }) {
   const approve = useApproveRequest(request.id);
   const reject = useRejectRequest(request.id);
   const candidates = request.state === "Candidates";
@@ -175,7 +175,7 @@ export function RequestCard({ request, canApprove, canReject, onSaid }: { reques
   const busy = approve.isPending || reject.isPending;
   const n = request.names;
   return (
-    <Card variant="outlined" className="matrix__card">
+    <div className="row matrix__card">
       <div className="matrix__body">
         <p className="type-title-small">
           {request.agent ? ref(request.agent) : "An agent"} asks {actionWords(request.action)}
@@ -200,6 +200,7 @@ export function RequestCard({ request, canApprove, canReject, onSaid }: { reques
         </dl>
         {candidates && (
           <RadioGroup
+            className="matrix__pick"
             label="Which person"
             value={pick}
             onChange={setPick}
@@ -207,13 +208,13 @@ export function RequestCard({ request, canApprove, canReject, onSaid }: { reques
           />
         )}
         {!open && <p className="type-body-medium">{request.state === "Rejected" ? "Rejected" : request.state === "Failed" ? "Failed" : "Decided"}{request.reason ? `: ${request.reason}` : "."}</p>}
-        <p className="type-body-small matrix__notice">{n.notice}</p>
       </div>
       {open && (
         <div className="matrix__actions">
           {canApprove && (
             <Button
-              variant="filled"
+              variant={primary ? "filled" : "tonal"}
+              size="medium"
               disabled={busy || (candidates && !pick)}
               onClick={() =>
                 approve.mutate(
@@ -227,7 +228,8 @@ export function RequestCard({ request, canApprove, canReject, onSaid }: { reques
           )}
           {canReject && (
             <Button
-              variant="outlined"
+              variant="tonal"
+              size="medium"
               disabled={busy}
               onClick={() => reject.mutate(request.seen, { onSuccess: (r) => onSaid({ text: requestResultWords(r), ok: true }), onError: (e) => onSaid({ text: failureWords(e), ok: false }) })}
             >
@@ -236,6 +238,6 @@ export function RequestCard({ request, canApprove, canReject, onSaid }: { reques
           )}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
