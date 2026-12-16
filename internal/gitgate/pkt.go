@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // maxCommandBytes bounds the list of refs in front of a pushed pack.
@@ -84,7 +85,7 @@ func readPushHead(r *bufio.Reader) (*pushHead, error) {
 			continue
 		}
 		f := strings.SplitN(line, " ", 3)
-		if len(f) != 3 || !isSHA(f[0]) || !isSHA(f[1]) {
+		if len(f) != 3 || !isSHA(f[0]) || !isSHA(f[1]) || strings.ContainsFunc(f[2], unicode.IsControl) {
 			return nil, errors.New("the list of refs of the push cannot be read")
 		}
 		h.updates = append(h.updates, refUpdate{Old: f[0], New: f[1], Ref: f[2]})

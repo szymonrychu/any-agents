@@ -188,11 +188,11 @@ func (g *Gate) blobsOf(ctx context.Context, dir, commit string) (map[string]bool
 
 // commitOf is the first commit of the push that brought a file version.
 func (g *Gate) commitOf(ctx context.Context, dir, head, sha string) string {
-	out, err := g.output(ctx, dir, append([]string{"log", "--topo-order", "--format=%H", "--diff-merges=separate", "--find-object=" + sha, head}, published...)...)
-	if err != nil {
-		return ""
+	out, err := g.output(ctx, dir, append([]string{"log", "--topo-order", "--format=%H", "--diff-merges=separate", "--no-patch", "--find-object=" + sha, head}, published...)...)
+	if sha := out[strings.LastIndexByte(out, '\n')+1:]; err == nil && isSHA(sha) {
+		return sha
 	}
-	return out[strings.LastIndexByte(out, '\n')+1:]
+	return ""
 }
 
 var errStop = fmt.Errorf("stop")
