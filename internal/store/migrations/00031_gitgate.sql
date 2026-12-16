@@ -5,6 +5,8 @@ ALTER TABLE changes
     ADD COLUMN agent          text NOT NULL DEFAULT '',
     ADD COLUMN thread_id      bigint NULL,
     ADD COLUMN warnings       jsonb NOT NULL DEFAULT '[]',
+    ADD COLUMN warning_totals jsonb NOT NULL DEFAULT '[]',
+    ADD COLUMN hidden         jsonb NOT NULL DEFAULT '{"count": 0, "places": []}',
     ADD COLUMN updated_at     timestamptz NOT NULL DEFAULT now(),
     ADD COLUMN content_gone   boolean NOT NULL DEFAULT false,
     ADD COLUMN push_attempts  int NOT NULL DEFAULT 0,
@@ -30,5 +32,5 @@ DROP INDEX changes_thread, changes_notice, changes_push, changes_one_pending;
 ALTER TABLE change_files DROP COLUMN position;
 COMMENT ON COLUMN changes.upstream_sha IS NULL;
 ALTER TABLE changes DROP COLUMN notice_after, DROP COLUMN notice_tries, DROP COLUMN notice, DROP COLUMN push_after,
-    DROP COLUMN push_attempts, DROP COLUMN content_gone, DROP COLUMN updated_at, DROP COLUMN warnings,
+    DROP COLUMN push_attempts, DROP COLUMN content_gone, DROP COLUMN updated_at, DROP COLUMN warnings, DROP COLUMN warning_totals, DROP COLUMN hidden,
     DROP COLUMN thread_id, DROP COLUMN agent, DROP COLUMN repo_url;

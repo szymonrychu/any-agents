@@ -30,30 +30,32 @@ const (
 )
 
 type changeRow struct {
-	ID           int64
-	Version      int
-	ApprovalID   *int64
-	SessionID    string
-	RunID        *int64
-	Repository   string
-	RepoURL      string
-	Ref          string
-	TargetBranch string
-	BaseSHA      string
-	HeadSHA      string
-	UpstreamSHA  string
-	Force        bool
-	State        string
-	Title        string
-	Commits      []contract.Commit
-	Warnings     []contract.ChangeWarning
-	Additions    int
-	Deletions    int
-	CreatedAt    time.Time
-	PushedAt     *time.Time
-	PushError    string
-	ThreadID     int64
-	ContentGone  bool
+	ID            int64
+	Version       int
+	ApprovalID    *int64
+	SessionID     string
+	RunID         *int64
+	Repository    string
+	RepoURL       string
+	Ref           string
+	TargetBranch  string
+	BaseSHA       string
+	HeadSHA       string
+	UpstreamSHA   string
+	Force         bool
+	State         string
+	Title         string
+	Commits       []contract.Commit
+	Warnings      []contract.ChangeWarning
+	WarningTotals []contract.WarningTotal
+	Hidden        contract.ChangeHidden
+	Additions     int
+	Deletions     int
+	CreatedAt     time.Time
+	PushedAt      *time.Time
+	PushError     string
+	ThreadID      int64
+	ContentGone   bool
 }
 
 func idText(id *int64) string {
@@ -64,7 +66,7 @@ func idText(id *int64) string {
 }
 
 const changeCols = `c.id, c.version, c.approval_id, c.session_id, c.run_id, c.repository, c.repo_url, c.ref, c.target_branch, c.base_sha, c.head_sha,
-	c.upstream_sha, c.force, c.state, c.title, c.commits, c.warnings, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
+	c.upstream_sha, c.force, c.state, c.title, c.commits, c.warnings, c.warning_totals, c.hidden, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
 	coalesce(c.thread_id, c.id) AS thread_id, c.content_gone`
 
 // load reads changes with their files and comments, and the marks of viewer.
@@ -81,6 +83,7 @@ func load(ctx context.Context, db store.DB, viewer, where string, args ...any) (
 		out[i] = contract.Change{ID: strconv.FormatInt(r.ID, 10), Version: r.Version, ApprovalID: idText(r.ApprovalID), SessionID: r.SessionID,
 			RunID: idText(r.RunID), Repository: r.Repository, Ref: r.Ref, TargetBranch: r.TargetBranch, BaseSHA: r.BaseSHA, HeadSHA: r.HeadSHA,
 			UpstreamSHA: r.UpstreamSHA, Force: r.Force, State: contract.ChangeState(r.State), Title: r.Title, Commits: r.Commits, Warnings: r.Warnings,
+			WarningTotals: r.WarningTotals, Hidden: r.Hidden,
 			Files: []contract.ChangeFile{}, Checks: []contract.Check{}, Comments: []contract.ReviewComment{}, ViewedPaths: []string{},
 			Additions: r.Additions, Deletions: r.Deletions, CreatedAt: r.CreatedAt, PushedAt: r.PushedAt, PushError: r.PushError}
 		at[r.ID] = &out[i]
@@ -361,7 +364,7 @@ func (g *Gate) ChangePatchGet(ctx context.Context, in contract.ChangePatchIn) (c
 		if truncated { // half a line may be half a secret
 			text = text[:strings.LastIndexByte(text, '\n')+1]
 		}
-		out = contract.Patch{Patch: maskText(validText(text)), Truncated: truncated}
+		out = contract.Patch{Patch: maskPatch(validText(text)), Truncated: truncated}
 		return nil
 	})
 	return out, err

@@ -93,6 +93,14 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 	if err != nil {
 		return 0, err
 	}
+	totals, err := json.Marshal(nonNil(a.totals))
+	if err != nil {
+		return 0, err
+	}
+	hidden, err := json.Marshal(contract.ChangeHidden{Count: a.hidden.Count, Places: nonNil(a.hidden.Places)})
+	if err != nil {
+		return 0, err
+	}
 	seen := upstream
 	if seen == zeroSHA {
 		seen = ""
@@ -130,11 +138,11 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 			}
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO changes (session_id, run_id, agent, repository, repo_url, ref, base_sha, head_sha, upstream_sha, state, title,
-			commits, warnings, additions, deletions, version, thread_id, target_branch, created_at, updated_at, push_after)
+			commits, warnings, additions, deletions, version, thread_id, target_branch, created_at, updated_at, push_after, warning_totals, hidden)
 			VALUES ($1, (SELECT id FROM runs WHERE session_id = $1 ORDER BY id DESC LIMIT 1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17, $18, $18, $19) RETURNING id`,
+			$11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21) RETURNING id`,
 			p.agent.SessionID, by.Subject, p.target.name, p.target.url, u.Ref, a.base, u.New, seen, string(state), a.title,
-			commits, warnings, a.additions, a.deletions, version, thread, a.target, now, after).Scan(&id)
+			commits, warnings, a.additions, a.deletions, version, thread, a.target, now, after, totals, hidden).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("store change: %w", err)
 		}
@@ -225,6 +233,10 @@ func (g *Gate) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in co
 	}
 	if in.ExpectedHead != "" && in.ExpectedHead != c.HeadSHA {
 		return ops.Conflict("the change has another head than the one you reviewed", c)
+	}
+	if approve && c.Hidden.Count > 0 && !in.AcknowledgeHidden {
+		return ops.Conflict(fmt.Sprintf("parts of this change are hidden (%d), because they look like secrets or are too large to be searched, so nobody can read all that is pushed: "+
+			"look at hidden.places, then approve with acknowledge_hidden: true or reject", c.Hidden.Count), c)
 	}
 	now, err := g.o.Clock.Now(ctx, tx)
 	if err != nil {

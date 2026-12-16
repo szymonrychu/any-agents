@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
-	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
 const (
@@ -33,6 +32,8 @@ type analysis struct {
 	commits   []contract.Commit
 	files     []contract.ChangeFile
 	warnings  []contract.ChangeWarning
+	totals    []contract.WarningTotal
+	hidden    contract.ChangeHidden
 	additions int
 	deletions int
 }
@@ -154,11 +155,11 @@ func (g *Gate) readCommits(ctx context.Context, dir, head string, a *analysis) (
 			a.refuse = "a commit has an impossible date"
 			return nil, nil
 		}
-		subject := cleanText(c[3], nil, maxSubject)
+		subject := cut(maskText(validText(strings.TrimSpace(c[3]))), maxSubject)
 		if subject == "" {
 			subject = "(no message)"
 		}
-		a.commits[at] = contract.Commit{SHA: c[0], Author: cleanText(c[1], nil, maxSubject), At: when, Subject: subject}
+		a.commits[at] = contract.Commit{SHA: c[0], Author: cut(maskText(validText(strings.TrimSpace(c[1]))), maxSubject), At: when, Subject: subject}
 		messages[at] = c[1] + "\n" + c[4]
 	}
 	return messages, nil
@@ -256,7 +257,7 @@ func showPath(p string) string {
 	if strings.HasPrefix(p, `"`) || strings.ContainsRune(p, '\ufffd') || strings.IndexFunc(p, hidden) >= 0 || validText(p) != p {
 		shown = strconv.QuoteToASCII(p)
 	}
-	if masked := transcript.Mask(shown); masked != shown {
+	if masked := maskText(shown); masked != shown {
 		return fmt.Sprintf("%s (%08x)", masked, hash(shown))
 	}
 	return shown
@@ -270,8 +271,8 @@ func hash(s string) uint32 {
 	return h
 }
 
-// generated reports a file that a tool writes, by well-known names only: what
-// the file says about itself is the word of the agent.
+// generated is a hint that a tool writes the file, from well-known names. The
+// agent chooses the name too, so nothing is left out or folded because of it.
 func generated(p string) bool {
 	base := path.Base(p)
 	switch base {

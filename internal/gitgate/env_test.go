@@ -190,10 +190,12 @@ func (e *env) decide(id string, d contract.Decision, head, comment string) error
 	return err
 }
 
-// approve approves the head of the change as it is now.
+// approve approves the change as it is now, with what it hides.
 func (e *env) approve(id string) {
 	e.t.Helper()
-	if err := e.decide(id, contract.DecisionApprove, e.change(id).HeadSHA, ""); err != nil {
+	c := e.change(id)
+	if _, err := e.approvals.ApprovalDecide(person(e.t.Context()), contract.ApprovalDecideIn{ID: c.ApprovalID, Decision: contract.DecisionApprove,
+		ExpectedHead: c.HeadSHA, AcknowledgeHidden: c.Hidden.Count > 0}); err != nil {
 		e.t.Fatal(err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,7 +17,10 @@ import (
 )
 
 const (
-	maxWarnings = 200
+	// maxWarnings is how many warnings of one kind are listed, and maxPlaces how
+	// many hidden parts; all of them are counted.
+	maxWarnings = 20
+	maxPlaces   = 200
 	// maxScanFile and maxScan bound the text that is searched, per file and per push.
 	maxScanFile = 1 << 20
 	maxScan     = 32 << 20
@@ -24,24 +28,35 @@ const (
 	maxPointer = 1024
 )
 
+// severity is the order in which the kinds of warnings are shown.
+var severity = []contract.WarningCode{contract.WarnCI, contract.WarnSecret, contract.WarnBidi, contract.WarnInvisible, contract.WarnOnlyInCommit,
+	contract.WarnSymlink, contract.WarnSubmodule, contract.WarnExecutable, contract.WarnNotScanned, contract.WarnTooLarge}
+
 // scan looks at every file version that the push brings, also those that a
 // later commit removed again, and at the messages. It refuses LFS pointers.
 func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entry, blobs []blob, messages []string) error {
-	s := &scanner{a: a, inDiff: map[string]bool{}}
+	s := &scanner{a: a, inDiff: map[string]bool{}, kinds: map[contract.WarningCode]*kind{}}
+	binary := map[string]bool{}
 	for i, e := range entries {
 		s.inDiff[e.path], s.inDiff[e.oldPath] = true, true
+		binary[e.path] = a.files[i].Binary
 		s.modes(e, a.files[i])
+		if e.status != 'D' {
+			s.hide(hiddenLines(e.path), contract.HiddenPlace{Path: showPath(e.path)})
+		}
 	}
 	for i, m := range messages {
-		for _, f := range findings(m, "") {
+		for _, f := range findings(m, nil) {
 			s.warn(contract.ChangeWarning{Code: f.code, Message: "the message of this commit holds " + f.what, Commit: a.commits[i].SHA})
 		}
+		s.hide(hiddenLines(m), contract.HiddenPlace{Commit: a.commits[i].SHA})
 	}
 	left := int64(maxScan)
 	var read []blob
 	for _, b := range blobs {
 		if b.gone && !s.inDiff[b.path] {
 			s.lost = append(s.lost, b)
+			s.hide(hiddenLines(b.path), contract.HiddenPlace{Path: showPath(b.path), Commit: b.commit})
 		}
 		if ci(b.path) && !s.inDiff[b.path] {
 			s.warn(contract.ChangeWarning{Code: contract.WarnCI, Path: showPath(b.path), Message: "a commit of this push changes a CI file"})
@@ -50,6 +65,9 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		case b.size <= maxPointer:
 		case b.size > maxScanFile || b.size > left:
 			s.warn(contract.ChangeWarning{Code: contract.WarnNotScanned, Path: showPath(b.path), Message: "this file is too large to be searched for secrets and hidden characters"})
+			if !binary[b.path] { // the content of a binary file is never shown, and the views say so
+				s.place(contract.HiddenPlace{Kind: string(contract.WarnNotScanned), Path: showPath(b.path), Commit: b.onlyIn()})
+			}
 			continue
 		}
 		left -= b.size
@@ -63,21 +81,28 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		if isBinary(text) {
 			return nil
 		}
-		found := findings(text, "")
-		if len(found) == 0 {
+		found, hidden := findings(text, nil), hiddenLines(text)
+		if len(found) == 0 && len(hidden) == 0 {
 			return nil
 		}
 		// What the published version of the file has already is not news.
 		if before, err := g.output(ctx, dir, "cat-file", "blob", tree(a.base)+":"+b.path); err == nil {
-			found = findings(text, before)
+			old := map[string]bool{}
+			for line := range strings.Lines(before) {
+				old[strings.TrimRight(line, "\r\n")] = true
+			}
+			found = findings(text, old)
+			hidden = slices.DeleteFunc(hidden, func(h hiddenLine) bool { return old[h.text] })
+		}
+		for _, h := range hidden {
+			s.place(contract.HiddenPlace{Kind: h.label, Characters: h.chars, Path: showPath(b.path), Line: h.line, Commit: b.onlyIn()})
 		}
 		for _, f := range found {
-			m, commit := "this file holds "+f.what, ""
+			m := "this file holds " + f.what
 			if b.gone {
-				commit = b.commit
 				m = "a commit of this push holds " + f.what + ", a later one removes it; pushing publishes it all the same"
 			}
-			s.warn(contract.ChangeWarning{Code: f.code, Message: m, Path: showPath(b.path), Line: f.line, Commit: commit})
+			s.warn(contract.ChangeWarning{Code: f.code, Message: m, Path: showPath(b.path), Line: f.line, Commit: b.onlyIn()})
 		}
 		return nil
 	})
@@ -88,6 +113,12 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		s.warn(contract.ChangeWarning{Code: contract.WarnOnlyInCommit, Path: showPath(b.path), Commit: b.commit,
 			Message: "only a commit of this push holds this file, the final state does not; pushing publishes it all the same"})
 	}
+	for _, code := range severity {
+		if k := s.kinds[code]; k != nil {
+			a.warnings = append(a.warnings, k.list...)
+			a.totals = append(a.totals, contract.WarningTotal{Code: code, Count: k.count})
+		}
+	}
 	return nil
 }
 
@@ -95,14 +126,38 @@ type scanner struct {
 	a      *analysis
 	inDiff map[string]bool
 	lost   []blob
+	kinds  map[contract.WarningCode]*kind
+}
+
+// kind is what there is of one kind of warning. Each has its own limit, so that
+// many harmless ones cannot push out one that matters.
+type kind struct {
+	list  []contract.ChangeWarning
+	count int
 }
 
 func (s *scanner) warn(w contract.ChangeWarning) {
-	switch n := len(s.a.warnings); {
-	case n < maxWarnings:
-		s.a.warnings = append(s.a.warnings, w)
-	case n == maxWarnings:
-		s.a.warnings = append(s.a.warnings, contract.ChangeWarning{Code: contract.WarnNotScanned, Message: "there are more warnings than can be shown"})
+	k := s.kinds[w.Code]
+	if k == nil {
+		k = &kind{}
+		s.kinds[w.Code] = k
+	}
+	if k.count++; k.count <= maxWarnings {
+		k.list = append(k.list, w)
+	}
+}
+
+// place records a part of the push that is not shown.
+func (s *scanner) place(p contract.HiddenPlace) {
+	if s.a.hidden.Count++; s.a.hidden.Count <= maxPlaces {
+		s.a.hidden.Places = append(s.a.hidden.Places, p)
+	}
+}
+
+func (s *scanner) hide(parts []hiddenLine, at contract.HiddenPlace) {
+	for _, h := range parts {
+		at.Kind, at.Characters = h.label, h.chars
+		s.place(at)
 	}
 }
 
@@ -114,7 +169,7 @@ func (s *scanner) modes(e entry, f contract.ChangeFile) {
 	if ci(e.path) || ci(e.oldPath) {
 		add(contract.WarnCI, "this file controls CI: a push may run it with the secrets of the repository")
 	}
-	for _, f := range findings(e.path, "") {
+	for _, f := range findings(e.path, nil) {
 		add(f.code, "the name of this file holds "+f.what)
 	}
 	switch {
@@ -136,6 +191,14 @@ type blob struct {
 	size      int64
 	commit    string // the first commit of the push that has it
 	gone      bool   // the pushed head does not have it
+}
+
+// onlyIn is the commit that holds the file version when the final state does not.
+func (b blob) onlyIn() string {
+	if b.gone {
+		return b.commit
+	}
+	return ""
 }
 
 // newBlobs lists them, each with one path it has.
@@ -296,17 +359,10 @@ type finding struct {
 }
 
 // findings searches a text, line by line, and reports the first line of each
-// kind. Lines that before has too are left out.
-func findings(text, before string) []finding {
+// kind. Lines that are in old too are left out.
+func findings(text string, old map[string]bool) []finding {
 	var out []finding
 	seen := map[contract.WarningCode]bool{}
-	var old map[string]bool
-	if before != "" {
-		old = map[string]bool{}
-		for line := range strings.Lines(before) {
-			old[strings.TrimRight(line, "\r\n")] = true
-		}
-	}
 	n := 0
 	for line := range strings.Lines(text) {
 		n++

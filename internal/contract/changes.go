@@ -67,7 +67,7 @@ type ChangeFile struct {
 	Additions int        `json:"additions" jsonschema:"lines added"`
 	Deletions int        `json:"deletions" jsonschema:"lines deleted"`
 	Binary    bool       `json:"binary" jsonschema:"the file is binary: no hunks"`
-	Generated bool       `json:"generated" jsonschema:"the file is generated: collapsed by default"`
+	Generated bool       `json:"generated" jsonschema:"a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file"`
 	TooLarge  bool       `json:"too_large" jsonschema:"the diff is too large to show: no hunks"`
 }
 
@@ -97,6 +97,27 @@ type ChangeWarning struct {
 	Commit  string      `json:"commit,omitempty" jsonschema:"the commit that holds it, when the final state does not: pushing still publishes it"`
 }
 
+// WarningTotal is how many warnings of one kind there are.
+type WarningTotal struct {
+	Code  WarningCode `json:"code" jsonschema:"the kind"`
+	Count int         `json:"count" jsonschema:"all warnings of the kind, also those that are not in the list"`
+}
+
+// HiddenPlace is a part of what a change pushes that nobody gets to see.
+type HiddenPlace struct {
+	Kind       string `json:"kind" jsonschema:"what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file that is too large to be searched, so anything in it may be hidden"`
+	Characters int    `json:"characters" jsonschema:"how many characters are hidden, 0 when not known"`
+	Path       string `json:"path,omitempty" jsonschema:"the file, when it is in one"`
+	Line       int    `json:"line,omitempty" jsonschema:"line in that version of the file; absent when it is in the path or in a commit message"`
+	Commit     string `json:"commit,omitempty" jsonschema:"the commit that holds it, when it is in a message or when the final state does not have it"`
+}
+
+// ChangeHidden says what a change pushes without showing it.
+type ChangeHidden struct {
+	Count  int           `json:"count" jsonschema:"hidden parts in total; above 0 an approval needs acknowledge_hidden"`
+	Places []HiddenPlace `json:"places" jsonschema:"where they are, the first 200"`
+}
+
 // Check is a CI check of a change.
 type Check struct {
 	Name  string `json:"name" jsonschema:"check name"`
@@ -119,31 +140,33 @@ type ReviewComment struct {
 
 // Change is a set of commits an agent wants to push.
 type Change struct {
-	ID           string          `json:"id" jsonschema:"change id"`
-	Version      int             `json:"version" jsonschema:"grows with every new push to the same ref while it waits"`
-	ApprovalID   string          `json:"approval_id" jsonschema:"the approval that decides it"`
-	SessionID    string          `json:"session_id" jsonschema:"the session that made it"`
-	RunID        string          `json:"run_id,omitempty" jsonschema:"the run of the session"`
-	Repository   string          `json:"repository" jsonschema:"repository, e.g. owner/name"`
-	Ref          string          `json:"ref" jsonschema:"the ref to push to"`
-	TargetBranch string          `json:"target_branch" jsonschema:"the branch it is meant to land on"`
-	BaseSHA      string          `json:"base_sha" jsonschema:"the commit it builds on"`
-	HeadSHA      string          `json:"head_sha" jsonschema:"the commit to push"`
-	UpstreamSHA  string          `json:"upstream_sha" jsonschema:"the ref as the host has it now"`
-	Force        bool            `json:"force" jsonschema:"the push rewrites the ref"`
-	State        ChangeState     `json:"state" jsonschema:"where it is"`
-	Title        string          `json:"title" jsonschema:"what it does"`
-	Commits      []Commit        `json:"commits" jsonschema:"its commits, oldest first"`
-	Files        []ChangeFile    `json:"files" jsonschema:"its files with stats"`
-	Warnings     []ChangeWarning `json:"warnings" jsonschema:"what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again"`
-	Checks       []Check         `json:"checks" jsonschema:"CI checks"`
-	Comments     []ReviewComment `json:"comments" jsonschema:"review comments"`
-	ViewedPaths  []string        `json:"viewed_paths" jsonschema:"files the caller marked viewed at this head"`
-	Additions    int             `json:"additions" jsonschema:"lines added in total"`
-	Deletions    int             `json:"deletions" jsonschema:"lines deleted in total"`
-	CreatedAt    time.Time       `json:"created_at" jsonschema:"creation time"`
-	PushedAt     *time.Time      `json:"pushed_at,omitempty" jsonschema:"when it was pushed"`
-	PushError    string          `json:"push_error,omitempty" jsonschema:"why the push failed"`
+	ID            string          `json:"id" jsonschema:"change id"`
+	Version       int             `json:"version" jsonschema:"grows with every new push to the same ref while it waits"`
+	ApprovalID    string          `json:"approval_id" jsonschema:"the approval that decides it"`
+	SessionID     string          `json:"session_id" jsonschema:"the session that made it"`
+	RunID         string          `json:"run_id,omitempty" jsonschema:"the run of the session"`
+	Repository    string          `json:"repository" jsonschema:"repository, e.g. owner/name"`
+	Ref           string          `json:"ref" jsonschema:"the ref to push to"`
+	TargetBranch  string          `json:"target_branch" jsonschema:"the branch it is meant to land on"`
+	BaseSHA       string          `json:"base_sha" jsonschema:"the commit it builds on"`
+	HeadSHA       string          `json:"head_sha" jsonschema:"the commit to push"`
+	UpstreamSHA   string          `json:"upstream_sha" jsonschema:"the ref as the host has it now"`
+	Force         bool            `json:"force" jsonschema:"the push rewrites the ref"`
+	State         ChangeState     `json:"state" jsonschema:"where it is"`
+	Title         string          `json:"title" jsonschema:"what it does"`
+	Commits       []Commit        `json:"commits" jsonschema:"its commits, oldest first"`
+	Files         []ChangeFile    `json:"files" jsonschema:"its files with stats"`
+	Warnings      []ChangeWarning `json:"warnings" jsonschema:"what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again; the most severe kind first, at most 20 of a kind"`
+	WarningTotals []WarningTotal  `json:"warning_totals" jsonschema:"the number of warnings of each kind there is, the most severe kind first"`
+	Hidden        ChangeHidden    `json:"hidden" jsonschema:"the parts of the pushed content that are replaced by a marker, because they look like secrets"`
+	Checks        []Check         `json:"checks" jsonschema:"CI checks"`
+	Comments      []ReviewComment `json:"comments" jsonschema:"review comments"`
+	ViewedPaths   []string        `json:"viewed_paths" jsonschema:"files the caller marked viewed at this head"`
+	Additions     int             `json:"additions" jsonschema:"lines added in total"`
+	Deletions     int             `json:"deletions" jsonschema:"lines deleted in total"`
+	CreatedAt     time.Time       `json:"created_at" jsonschema:"creation time"`
+	PushedAt      *time.Time      `json:"pushed_at,omitempty" jsonschema:"when it was pushed"`
+	PushError     string          `json:"push_error,omitempty" jsonschema:"why the push failed"`
 }
 
 // HunkLine is one line of a hunk.

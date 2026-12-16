@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
-	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
 var hunkRE = regexp.MustCompile(`^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@`)
@@ -68,77 +67,4 @@ func number(s string, absent int) int {
 	n := 0
 	_, _ = fmt.Sscanf(s, "%d", &n)
 	return n
-}
-
-// masker hides secrets line by line, so that line numbers stay. It hides as
-// little as it can: what is hidden here is hidden from the person who decides,
-// and findings warns about every line it changes.
-type masker struct{ inKey bool }
-
-var (
-	keyBegin = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)
-	keyEnd   = regexp.MustCompile(`-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)
-	// keyBody is a line of a key: one long run of base64, maybe quoted or commented.
-	keyBody = regexp.MustCompile(`^[\s"'#/+*-]*[A-Za-z0-9+/=]{16,}(?:\\n)?[\s"',;+\\]*$`)
-	code    = regexp.MustCompile("[$(){}<>|&`;]")
-)
-
-const (
-	hiddenKey           = "[REDACTED:private-key]"
-	hiddenAuthorization = "[REDACTED:authorization]"
-)
-
-func (m *masker) line(s string) string {
-	if m.inKey {
-		if keyBody.MatchString(s) {
-			return hiddenKey
-		}
-		if keyEnd.MatchString(s) || strings.TrimSpace(s) != "" && !strings.Contains(s, ": ") { // the headers of a key have a colon
-			m.inKey = false
-		}
-	}
-	if keyBegin.MatchString(s) && !keyEnd.MatchString(s) {
-		m.inKey = true
-		if loc := keyBegin.FindStringIndex(s); strings.Trim(s[loc[1]:], " \t\r\"'\\n+,") == "" {
-			return s // only the marker: nothing to hide in it
-		}
-	}
-	masked := transcript.Mask(s)
-	// "authorization = run(x)" is code and not a credential: it has to be seen.
-	if i := strings.Index(masked, hiddenAuthorization); i >= 0 && i <= len(s) {
-		if tail := masked[i+len(hiddenAuthorization):]; strings.HasSuffix(s[i:], tail) && code.MatchString(strings.TrimSuffix(s[i:], tail)) {
-			return s
-		}
-	}
-	return masked
-}
-
-// maskText masks a whole text.
-func maskText(text string) string {
-	var m masker
-	lines := strings.SplitAfter(text, "\n")
-	for i, l := range lines {
-		body := strings.TrimSuffix(l, "\n")
-		lines[i] = m.line(body) + l[len(body):]
-	}
-	return strings.Join(lines, "")
-}
-
-// maskHunks masks each side of each hunk as the text it is.
-func maskHunks(hunks []contract.Hunk) []contract.Hunk {
-	for _, h := range hunks {
-		var before, after masker
-		for i, l := range h.Lines {
-			switch l.Kind {
-			case contract.LineDel:
-				h.Lines[i].Text = before.line(l.Text)
-			case contract.LineAdd:
-				h.Lines[i].Text = after.line(l.Text)
-			default:
-				before.line(l.Text)
-				h.Lines[i].Text = after.line(l.Text)
-			}
-		}
-	}
-	return hunks
 }
