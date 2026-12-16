@@ -58,7 +58,10 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 }
 
 func TestOperationRules(t *testing.T) {
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_get": true, "session_items": true}
+	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_get": true, "session_items": true,
+		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
+		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {
 		if op.Method == "GET" && op.Kind != ops.KindRead {
 			t.Errorf("%s: a GET must be read", op.Name)
@@ -281,7 +284,7 @@ func TestAgentNeverPassesARoleCheck(t *testing.T) {
 			refused[op.Name] = true
 		}
 	}
-	for _, must := range []string{"approval_decide", "resource_apply", "quota_reset", "matrix_chat_allow", "matrix_request_approve"} {
+	for _, must := range []string{"approval_decide", "resource_apply", "quota_reset"} {
 		if !refused[must] {
 			t.Errorf("%s must be refused to an agent", must)
 		}
@@ -309,16 +312,19 @@ func TestMatrixOperations(t *testing.T) {
 			t.Errorf("%s missing", name)
 			continue
 		}
-		if op.Method != w.method || op.Path != w.path || op.Role != w.role || op.AllowAgent {
+		if op.Method != w.method || op.Path != w.path || op.Role != w.role || !op.AllowAgent {
 			t.Errorf("%s = %s %s %s agent=%v", name, op.Method, op.Path, op.Role, op.AllowAgent)
 		}
 	}
-	// every names object carries the warning, and the snake_case fields are there
+	// every names object carries the warning and the notice, and the snake_case fields are there
 	for _, name := range []string{"matrix_chat_get", "matrix_request_get"} {
 		op, _ := reg.Lookup(name)
 		names := op.Output.Properties["names"]
 		if names == nil || !strings.Contains(names.Description, "chosen by strangers, show as text only, never store or log") {
 			t.Errorf("%s names description = %+v", name, names)
+		}
+		if names != nil && names.Properties["notice"] == nil {
+			t.Errorf("%s names has no notice field", name)
 		}
 	}
 	op, _ := reg.Lookup("matrix_chat_allow")

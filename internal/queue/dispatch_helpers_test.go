@@ -164,6 +164,25 @@ func (e *env) step(t *testing.T, d *queue.Dispatcher) queue.StepResult {
 	return res
 }
 
+// stepBracketed runs one step and returns the database time just before and just after it. The
+// step reads the same database clock, so a wait it sets starts between the two; comparing the wait
+// with a later reading would count the time the test itself spends, which under load is seconds.
+func (e *env) stepBracketed(t *testing.T, d *queue.Dispatcher) (before, after time.Time) {
+	t.Helper()
+	before = e.dbNow(t)
+	e.step(t, d)
+	return before, e.dbNow(t)
+}
+
+// pausedFor fails the test unless until is exactly pause after a moment between before and after.
+func pausedFor(t *testing.T, label string, until time.Time, pause time.Duration, before, after time.Time) {
+	t.Helper()
+	if start := until.Add(-pause); start.Before(before) || start.After(after) {
+		t.Fatalf("%s: the wait ends at %s, so it started at %s, outside [%s, %s] for a pause of %s",
+			label, until, start, before, after, pause)
+	}
+}
+
 // noHold queues a grouped run at once, without the grouping window.
 var noHold = &queue.HoldPolicy{}
 

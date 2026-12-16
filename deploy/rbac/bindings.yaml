@@ -1,0 +1,32 @@
+# The settings role in the namespace of the service and in the namespace of kagent, the role of
+# the cluster-scoped kinds for the cluster, and the controllers role in the own namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: any-agents-settings
+  namespace: any-agents
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: any-agents-settings}
+subjects: [{kind: ServiceAccount, name: any-agents, namespace: any-agents}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: any-agents-settings
+  namespace: kagent
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: any-agents-settings}
+subjects: [{kind: ServiceAccount, name: any-agents, namespace: any-agents}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: any-agents-cluster-kinds
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: any-agents-cluster-kinds}
+subjects: [{kind: ServiceAccount, name: any-agents, namespace: any-agents}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: any-agents-controllers
+  namespace: any-agents
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: any-agents-controllers}
+subjects: [{kind: ServiceAccount, name: any-agents, namespace: any-agents}]
