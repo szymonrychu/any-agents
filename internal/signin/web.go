@@ -1,14 +1,11 @@
 package signin
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -17,31 +14,10 @@ import (
 )
 
 const (
-	sessionCookie = "__Host-session"
-	loginCookie   = "__Host-login-"
-	// loginWindow is how long one login attempt may take (S-24 rule 1: not a lifetime of a login).
-	loginWindow = 10 * time.Minute
-	// cookieAge is the browser maximum; the age of the cookie means nothing (S-24 rule 5).
-	cookieAge = 400 * 24 * time.Hour
+	callbackPath = "/auth/callback"
 	// maxNext bounds the page a login returns to.
 	maxNext = 2048
 )
-
-var stateForm = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
-
-// attempt is what a login attempt keeps in its cookie until the callback.
-type attempt struct {
-	Verifier string `json:"v"`
-	Nonce    string `json:"n"`
-	Next     string `json:"x"`
-	Started  int64  `json:"t"`
-}
-
-func random() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
-}
 
 // localPath returns next when it is a page of this service, else "/": a login
 // must never send a person to another site.
@@ -56,11 +32,9 @@ func localPath(next string) string {
 	return next
 }
 
-func (a *Auth) redirectURI() string { return a.set.PublicURL + "/auth/callback" }
-
 func (a *Auth) mountWeb(m *httpapi.Mux) {
 	m.Handle(http.MethodGet, "/auth/login", http.HandlerFunc(a.login))
-	m.Handle(http.MethodGet, "/auth/callback", http.HandlerFunc(a.callback))
+	m.Handle(http.MethodGet, callbackPath, http.HandlerFunc(a.callback))
 	m.Handle(http.MethodPost, "/auth/logout", http.HandlerFunc(a.logout))
 	m.Handle(http.MethodGet, "/auth/session", http.HandlerFunc(a.session))
 }
@@ -83,108 +57,45 @@ func writeErr(w http.ResponseWriter, err error) {
 	write(w, e.HTTPStatus(), ops.Envelope(e))
 }
 
-func (a *Auth) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
-	c := &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds())}
-	if maxAge < 0 {
-		c.MaxAge = -1
-	}
-	http.SetCookie(w, c)
-}
-
-// login starts an attempt: authorization code with PKCE, state and nonce.
 func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
-	meta, err := a.v.discover(r.Context())
-	if err != nil {
-		writeErr(w, unavailable("the identity provider cannot be reached"))
-		return
-	}
-	state, nonce, verifier := random(), random(), random()
-	sum := sha256.Sum256([]byte(verifier))
-	val, _ := json.Marshal(attempt{Verifier: verifier, Nonce: nonce, Next: localPath(r.URL.Query().Get("next")), Started: a.now().Unix()})
-	a.setCookie(w, loginCookie+state, base64.RawURLEncoding.EncodeToString(val), loginWindow)
-
-	u, err := url.Parse(meta.AuthURL)
-	if err != nil {
-		writeErr(w, ops.Internal())
-		return
-	}
-	q := u.Query()
-	q.Set("response_type", "code")
-	q.Set("client_id", a.set.ClientID)
-	q.Set("redirect_uri", a.redirectURI())
-	q.Set("scope", "openid offline_access")
-	q.Set("state", state)
-	q.Set("nonce", nonce)
-	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
-	q.Set("code_challenge_method", "S256")
-	u.RawQuery = q.Encode()
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	a.mgr.Start(w, r, localPath(r.URL.Query().Get("next")))
 }
 
-// callback finishes an attempt. The attempt is found by its state, so several
-// tabs may log in at once, and it is used up on the first call.
 func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	state := q.Get("state")
-	if !stateForm.MatchString(state) {
-		writeErr(w, ops.Invalid("the login attempt is unknown"))
-		return
-	}
-	c, err := r.Cookie(loginCookie + state)
+	l, err := a.mgr.Callback(w, r)
 	if err != nil {
-		writeErr(w, ops.Invalid("the login attempt is unknown or was used already"))
+		a.log.InfoContext(r.Context(), "login refused", "reason", err.Error())
+		writeErr(w, ops.Unauthenticated("the login was refused or took too long, start again"))
 		return
 	}
-	a.setCookie(w, loginCookie+state, "", -1)
-	var at attempt
-	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
-	if err != nil || json.Unmarshal(raw, &at) != nil || a.now().Sub(time.Unix(at.Started, 0)) > loginWindow || at.Verifier == "" || at.Nonce == "" {
-		writeErr(w, ops.Invalid("the login attempt took too long or is damaged, start again"))
-		return
-	}
-	if q.Get("error") != "" || q.Get("code") == "" {
-		writeErr(w, ops.Unauthenticated("the identity provider did not let you in"))
-		return
-	}
-	handle, s, err := a.sessions.Open(r.Context(), OpenInput{Code: q.Get("code"), CodeVerifier: at.Verifier, Nonce: at.Nonce, RedirectURI: a.redirectURI()})
-	switch {
-	case errors.Is(err, ErrNoAccess):
-		writeErr(w, ops.Forbidden("your account is in none of the groups that give access"))
-		return
-	case errors.Is(err, ErrUnreachable):
-		writeErr(w, unavailable("the identity provider cannot be reached"))
-		return
-	case err != nil:
-		a.log.InfoContext(r.Context(), "login refused", "unreachable", false)
-		writeErr(w, ops.Unauthenticated("the login was refused"))
-		return
-	}
-	a.log.InfoContext(r.Context(), "login", "subject", s.Principal.Subject)
-	a.setCookie(w, sessionCookie, handle, cookieAge)
+	a.log.InfoContext(r.Context(), "login", "subject", l.Session.Subject)
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, localPath(at.Next), http.StatusSeeOther)
+	http.Redirect(w, r, localPath(l.Next), http.StatusSeeOther)
 }
 
-// logout ends the session and returns where the issuer's own logout is; without
-// that step the next page would sign straight back in.
+// logout ends the session, then sends the browser to the issuer's own logout: without that step the next
+// page would sign straight back in. The issuer is another origin, and a browser that applies form-action
+// 'self' to the redirect of a form POST would block it, so the answer is a page of this site that moves on.
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	if err := a.cop.Check(r); err != nil {
 		writeErr(w, ops.Forbidden("cross-origin requests that change something are refused"))
 		return
 	}
-	handle := ""
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		handle = c.Value
-	}
-	u, err := a.sessions.End(r.Context(), handle)
+	to, err := a.mgr.Logout(w, r)
 	if err != nil {
 		writeErr(w, unavailable("the logout could not be finished, try again"))
 		return
 	}
-	a.setCookie(w, sessionCookie, "", -1)
-	write(w, http.StatusOK, map[string]string{"logout_url": u})
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = signedOut.Execute(w, to)
 }
+
+var signedOut = template.Must(template.New("signedout").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={{.}}"><title>Signing out</title></head>
+<body><p>Signing out. <a href="{{.}}">Continue</a> if nothing happens.</p></body></html>
+`))
 
 // session renews the login when it is due and answers its absolute expiry. A
 // visible page calls it; an open stream never does.

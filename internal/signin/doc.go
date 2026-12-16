@@ -1,13 +1,19 @@
 // Package signin authenticates the people, helpers and agents that call the
 // service, by the session contract S-24 (rules 1 to 25).
 //
-// Wiring: signin.New(signin.Options{Settings, Sessions, Agents, Logger}) returns
+// Wiring: signin.New(ctx, signin.Options{Settings, Store, SessionKey, Agents, Logger}) returns
 // an *Auth that is both the httpapi.Authenticator and the httpapi.IdentitySource
 // of server.Options. Call Auth.Mount(server.Mux) once: it adds the protected
-// resource metadata and, when there is a SessionManager, /auth/login,
-// /auth/callback, POST /auth/logout and GET /auth/session. Add them to the
-// transport-only list of the parity test, each with its reason. There are no
-// background loops: a login is renewed only by a request a person causes.
+// resource metadata and, when there is a Store, /auth/login, /auth/callback,
+// POST /auth/logout and GET /auth/session. Add them to the transport-only list of
+// the parity test, each with its reason. Wrap the mux in Auth.Middleware so that a
+// request resolves its login once. There are no background loops: a login is
+// renewed only by a request a person causes (internal/oidcsession, S-24).
+//
+// The web login is internal/oidcsession over store.NewLogins(pool) (migration
+// 00040). With a Store, New reads the issuer's discovery document, so the issuer
+// must be reachable at start. SessionKey (a secret) seals the
+// rows and the cookies; it is never logged. The cookies are named after brand.Name.
 //
 // Settings (embed signin.Settings in the config, koanf keys as tagged): issuer,
 // client_id, public_url, audiences, clients, service_accounts, groups_claim,
@@ -31,12 +37,10 @@
 //
 // The actor keeps the token it used (ops.Actor.Credential, redacting in every
 // print, log and JSON) for the length of its call; only internal/matrix reveals it.
+// A bearer call keeps its token. A web login keeps none, because internal/oidcsession
+// does not hand out the ID token, so the Matrix client refuses a web actor.
 //
 // Not built here, and needed before a real login works:
-//   - The SessionManager. The reviewed internal/oidcsession of any-skills (PR 26)
-//     is to implement it, with a Store over the service's Postgres and its
-//     migration (numbers 00040 to 00049 are reserved for it). signintest.Sessions
-//     is only a test double.
 //   - The real AgentResolver: the lookup with the audience kagent-agent-info. Its
 //     endpoint and answer are not known to this package; signintest.Agents is the fake.
 //   - The Origins source of internal/matrix (how a session began), from the run and session records.

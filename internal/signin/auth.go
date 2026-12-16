@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/actorcred"
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
+	"github.com/szymonrychu/any-agents/internal/oidcsession"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -21,8 +23,10 @@ type Options struct {
 	// HTTPClient talks to the issuer (a client with a timeout of 5 s when nil).
 	HTTPClient *http.Client
 	Logger     *slog.Logger
-	// Sessions keeps the web logins; nil leaves the service without a web login (bearer tokens only).
-	Sessions SessionManager
+	// Store keeps the web logins; nil leaves the service without a web login (bearer tokens only).
+	Store oidcsession.Store
+	// SessionKey seals the logins and the cookies of the web login. It is a secret and never logged.
+	SessionKey string
 	// Agents resolves the actorJwt of a kagent session; nil refuses every agent.
 	Agents AgentResolver
 	// Now is the clock; nil means time.Now.
@@ -38,9 +42,9 @@ type Auth struct {
 	log *slog.Logger
 	now func() time.Time
 
-	agents   AgentResolver
-	sessions SessionManager
-	cop      *http.CrossOriginProtection
+	agents AgentResolver
+	mgr    *oidcsession.Manager
+	cop    *http.CrossOriginProtection
 }
 
 var (
@@ -48,13 +52,14 @@ var (
 	_ httpapi.IdentitySource = (*Auth)(nil)
 )
 
-// New checks the settings and returns the authenticator. It does not contact
-// the issuer: that happens on first use, so the service starts without it.
-func New(o Options) (*Auth, error) {
+// New checks the settings and returns the authenticator. With a Store it reads
+// the issuer's discovery document for the web login; without one the issuer is
+// contacted on first use only.
+func New(ctx context.Context, o Options) (*Auth, error) {
 	if err := o.Settings.Validate(); err != nil {
 		return nil, err
 	}
-	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now, agents: o.Agents, sessions: o.Sessions}
+	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now, agents: o.Agents}
 	a.set.Issuer = strings.TrimSuffix(a.set.Issuer, "/")
 	a.set.PublicURL = strings.TrimSuffix(a.set.PublicURL, "/")
 	if a.log == nil {
@@ -63,9 +68,10 @@ func New(o Options) (*Auth, error) {
 	if a.now == nil {
 		a.now = time.Now
 	}
+	var err error
 	a.cop = http.NewCrossOriginProtection()
 	for _, origin := range append([]string{a.set.PublicURL}, a.set.TrustedOrigins...) {
-		if err := a.cop.AddTrustedOrigin(origin); err != nil {
+		if err = a.cop.AddTrustedOrigin(origin); err != nil {
 			return nil, fmt.Errorf("signin: trusted origin %q: %w", origin, err)
 		}
 	}
@@ -74,14 +80,24 @@ func New(o Options) (*Auth, error) {
 		client = &http.Client{Timeout: requestTimeout}
 	}
 	a.v = newVerifier(a.set.Issuer, client, a.now)
+	if o.Store != nil {
+		a.mgr, err = oidcsession.New(ctx, oidcsession.Config{
+			Issuer: a.set.Issuer, ClientID: a.set.ClientID, RedirectURL: a.set.PublicURL + callbackPath, Key: o.SessionKey,
+			Name: brand.Name, Scopes: []string{"openid", "offline_access", "profile"}, Store: o.Store, Log: a.log, Now: a.now, Map: a.mapIdentity,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("signin: web login: %w", err)
+		}
+	}
 	return a, nil
 }
 
-// VerifyID checks an ID token of the web client: signature, issuer, audience,
-// expiry and, when nonce is not empty, the nonce. The session manager calls it
-// on every login and refresh.
-func (a *Auth) VerifyID(ctx context.Context, raw, nonce string) (Claims, error) {
-	return a.v.id(ctx, raw, a.set.ClientID, nonce)
+// Middleware makes a request's login resolve once, however often the handlers ask. Wrap the mux in it.
+func (a *Auth) Middleware(next http.Handler) http.Handler {
+	if a.mgr == nil {
+		return next
+	}
+	return a.mgr.Middleware(next)
 }
 
 // identity is who a request is and until when.
@@ -153,8 +169,11 @@ func (a *Auth) identify(r *http.Request, renew bool) (identity, error) {
 		}
 		return a.identifyBearer(r, tok)
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" && a.sessions != nil && r.URL.Path != mcpPath {
-		return a.identifyCookie(r, c.Value, renew)
+	if a.mgr != nil && r.URL.Path != mcpPath {
+		id, err := a.identifyCookie(r, renew)
+		if !errors.Is(err, oidcsession.ErrNoSession) {
+			return id, err
+		}
 	}
 	return identity{}, a.challenge(r, ops.Unauthenticated("authentication required"), false)
 }
