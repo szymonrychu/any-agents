@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -63,7 +62,6 @@ type App struct {
 	Controllers *controllers.Controllers
 	Schedules   *schedules.Service
 
-	synced        atomic.Bool
 	webhooks      net.Listener
 	webhookServer *http.Server
 

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -67,7 +65,7 @@ func (a *App) composeKubernetes(o Options) error {
 		return fmt.Errorf("webhook listener: %w", err)
 	}
 	a.OnClose(func() { _ = ln.Close() })
-	a.webhooks, a.webhookServer = ln, webhook.NewServer(a.whenSynced(h), 0)
+	a.webhooks, a.webhookServer = ln, webhook.NewServer(h, 0)
 	return nil
 }
 
@@ -112,25 +110,12 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 
 type noHooks struct{}
 
-func (noHooks) Lookup(string) (webhook.Hook, bool) { return webhook.Hook{}, false }
+var errNoCluster = errors.New("no access to Kubernetes")
 
-func (noHooks) Store(context.Context, webhook.Delivery) error {
+func (noHooks) Lookup(string) (webhook.Hook, error) { return webhook.Hook{}, errNoCluster }
+
+func (noHooks) Store(context.Context, webhook.Delivery) error { return errNoCluster }
 	return errors.New("no access to Kubernetes")
-}
-
-func (a *App) Synced() bool { return a.synced.Load() }
-
-func (a *App) whenSynced(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/hooks/") && !a.Synced() {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Retry-After", "30")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"error":"starting"}`))
-			return
-		}
-		h.ServeHTTP(w, r)
-	})
 }
 
 func (a *App) WebhookAddr() net.Addr { return a.webhooks.Addr() }
@@ -141,11 +126,6 @@ func (a *App) runCluster(ctx context.Context) {
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	wg.Go(func() {
-		if a.Controllers.WaitSynced(ctx) == nil {
-			a.synced.Store(true)
-		}
-	})
 	wg.Go(func() { a.followPolicy(ctx) })
 	if err := a.Controllers.Run(ctx); err != nil {
 		a.Log.Error("controllers", "err", kube.Safe(err.Error()))

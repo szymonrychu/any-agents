@@ -156,7 +156,7 @@ func TestFireTimesMissedWithoutALeaderRunOnceOrSayWhyNot(t *testing.T) {
 	w := newWorld(t, 4)
 	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
 	r := w.start(t, c.env(), c.use)
-	eventually(t, "the schedules to be known", func() bool { return len(list(r.must(t, "GET", "/schedules", nil), "items")) == 2 && r.Synced() })
+	eventually(t, "the schedules to be known", func() bool { return len(r.Controllers.Schedules()) == 2 })
 	r.Clock.Advance(73 * time.Hour)
 	for range 3 {
 		if err := r.Schedules.Tick(t.Context()); err != nil {

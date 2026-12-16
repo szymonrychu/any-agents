@@ -47,9 +47,13 @@ type Hook struct {
 	Secret  []byte
 }
 
-// Source finds the enabled hook that serves /hooks/{name}.
+// ErrUnknownHook is the answer of a Source that knows there is no such enabled hook.
+var ErrUnknownHook = errors.New("webhook: no such hook")
+
+// Source finds the enabled hook that serves /hooks/{name}. Any error but ErrUnknownHook means that
+// it cannot tell now: the sender is told to come again.
 type Source interface {
-	Lookup(name string) (Hook, bool)
+	Lookup(name string) (Hook, error)
 }
 
 // Registry is a Source over a fixed set of hooks.
@@ -89,9 +93,12 @@ func NewRegistry(hooks ...Hook) (*Registry, error) {
 }
 
 // Lookup returns the enabled hook of that name.
-func (r *Registry) Lookup(name string) (Hook, bool) {
+func (r *Registry) Lookup(name string) (Hook, error) {
 	h, ok := r.hooks[name]
-	return h, ok
+	if !ok {
+		return Hook{}, ErrUnknownHook
+	}
+	return h, nil
 }
 
 // Work is one piece of agent work that a delivery makes: one per matching rule.
@@ -234,10 +241,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	hook, ok := h.Hooks.Lookup(name)
+	hook, err := h.Hooks.Lookup(name)
 	refusal := "bad signature"
-	if !ok {
+	switch {
+	case errors.Is(err, ErrUnknownHook):
 		hook, refusal = h.nobody, "unknown hook"
+	case err != nil:
+		h.Log.Warn("webhook", "decision", "unavailable: the hook or its secret cannot be read now")
+		h.tryAgain(w)
+		return
 	}
 	h.receive(w, r, hook, refusal)
 }
@@ -320,8 +332,7 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 	}
 	if err := h.Sink.Store(r.Context(), d); err != nil {
 		decide("unavailable: the delivery was not stored")
-		w.Header().Set("Retry-After", "30")
-		h.fail(w, http.StatusServiceUnavailable, "try again")
+		h.tryAgain(w)
 		return
 	}
 	decide("accepted: " + strings.Join(agents, ","))
@@ -450,6 +461,11 @@ func answer(w http.ResponseWriter, status int, body []byte) {
 
 // fail answers with a short error and closes the connection, so a client that
 // sent a bad request cannot keep it open.
+func (h *handler) tryAgain(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "30")
+	h.fail(w, http.StatusServiceUnavailable, "try again")
+}
+
 func (h *handler) fail(w http.ResponseWriter, status int, text string) {
 	w.Header().Set("Connection", "close")
 	body, _ := json.Marshal(map[string]string{"error": text})

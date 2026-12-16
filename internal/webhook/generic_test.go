@@ -50,8 +50,11 @@ type fixedHook struct {
 	secret string
 }
 
-func (f fixedHook) Lookup(name string) (webhook.Hook, bool) {
-	return webhook.Hook{Webhook: f.hook, Secret: []byte(f.secret)}, name == f.hook.Name
+func (f fixedHook) Lookup(name string) (webhook.Hook, error) {
+	if name != f.hook.Name {
+		return webhook.Hook{}, webhook.ErrUnknownHook
+	}
+	return webhook.Hook{Webhook: f.hook, Secret: []byte(f.secret)}, nil
 }
 
 type countingSink struct {

@@ -22,7 +22,8 @@ var (
 
 // secretReader reads keys of Secrets of one namespace, the own one, with get. Nothing else: there
 // is no list or watch of Secrets, and a value is kept only for ttl so that a flood of deliveries
-// to a known hook does not become a flood of requests to the API server.
+// to a known hook does not become a flood of requests to the API server. When a read fails without an
+// answer about the Secret, the last value stays in use.
 type secretReader struct {
 	secrets dynamic.ResourceInterface
 	ttl     time.Duration
@@ -48,16 +49,19 @@ func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error
 	r.mu.Unlock()
 	if !ok || time.Since(c.at) >= r.ttl {
 		o, err := r.secrets.Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
+		switch {
+		case apierrors.IsNotFound(err):
+			r.drop(name)
 			return nil, errSecretMissing
-		}
-		if apierrors.IsForbidden(err) {
+		case apierrors.IsForbidden(err):
+			r.drop(name)
 			return nil, errSecretNotReadable
-		}
-		if err != nil {
+		case err != nil && !ok:
 			return nil, err
+		case err == nil:
+			c.data = decode(o)
 		}
-		c = cachedSecret{data: decode(o), at: time.Now()}
+		c.at = time.Now()
 		r.mu.Lock()
 		r.cache[name] = c
 		r.mu.Unlock()
@@ -67,6 +71,12 @@ func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error
 		return nil, fmt.Errorf("%w: key %q", errSecretMissing, key)
 	}
 	return v, nil
+}
+
+func (r *secretReader) drop(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.cache, name)
 }
 
 func decode(o *unstructured.Unstructured) map[string][]byte {

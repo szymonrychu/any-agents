@@ -2,7 +2,7 @@ package controllers
 
 import (
 	"context"
-	"log/slog"
+	"errors"
 	"time"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
@@ -33,23 +33,39 @@ var _ webhook.Source = (*Controllers)(nil)
 
 // Lookup finds the enabled, valid hook that serves /hooks/{name}, with its shared secret read
 // from the Secret it names, in the own namespace, with get. A hook that is disabled, does not
-// validate or has no usable secret is not served: the handler then answers it like an unknown
-// one.
-func (c *Controllers) Lookup(name string) (webhook.Hook, bool) {
+// validate or has no usable secret is ErrUnknownHook. While the cache is not synced, or the Secret
+// was never read and the cluster does not answer, it returns another error.
+func (c *Controllers) Lookup(name string) (webhook.Hook, error) {
+	if !c.synced() {
+		return webhook.Hook{}, errors.New("controllers: the cache is not synced yet")
+	}
 	w, ok := c.Webhook(name)
 	if !ok || (w.Spec.Enabled != nil && !*w.Spec.Enabled) {
-		return webhook.Hook{}, false
+		return webhook.Hook{}, webhook.ErrUnknownHook
 	}
 	if err := webhook.Validate(w.Spec); err != nil {
 		c.Log.Warn("webhook is not served", "webhook", name, "reason", "the spec does not validate")
-		return webhook.Hook{}, false
+		return webhook.Hook{}, webhook.ErrUnknownHook
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
 	defer cancel()
 	secret, err := c.secrets.Get(ctx, w.Spec.Signature.SecretRef.Name, w.Spec.Signature.SecretRef.Key)
-	if err != nil || len(secret) < webhook.SecretMinLength {
-		c.Log.Log(ctx, slog.LevelWarn, "webhook is not served", "webhook", name, "reason", "its secret is missing, not readable or too short")
-		return webhook.Hook{}, false
+	answered := err == nil || errors.Is(err, errSecretMissing) || errors.Is(err, errSecretNotReadable)
+	if !answered {
+		return webhook.Hook{}, errors.New("controllers: the secret of the webhook cannot be read now")
 	}
-	return webhook.Hook{Webhook: w, Secret: secret}, true
+	if err != nil || len(secret) < webhook.SecretMinLength {
+		c.Log.Warn("webhook is not served", "webhook", name, "reason", "its secret is missing, not readable or too short")
+		return webhook.Hook{}, webhook.ErrUnknownHook
+	}
+	return webhook.Hook{Webhook: w, Secret: secret}, nil
+}
+
+func (c *Controllers) synced() bool {
+	for _, inf := range c.informers {
+		if !inf.HasSynced() {
+			return false
+		}
+	}
+	return true
 }
