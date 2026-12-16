@@ -191,7 +191,7 @@ func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, e
 			}
 			for _, e := range events {
 				data, err := l.show(ctx, e)
-				for err != nil && transient(err) {
+				for err != nil && IsTransient(err) {
 					if !again(ctx, "an event cannot be shown now", err) {
 						return
 					}
@@ -344,7 +344,7 @@ func (l *Log) List(ctx context.Context, in contract.EventListIn) (ops.List[contr
 			out := ops.List[contract.Event]{NextCursor: in.After}
 			for _, e := range events {
 				ev, err := l.contractEvent(ctx, e)
-				if err != nil && transient(err) {
+				if err != nil && IsTransient(err) {
 					if ctx.Err() == nil && len(out.Items) > 0 {
 						return out, nil // what was read so far; the next call starts at this event
 					}
