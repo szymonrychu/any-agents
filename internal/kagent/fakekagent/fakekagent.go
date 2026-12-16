@@ -139,6 +139,7 @@ type Server struct {
 	seq        int
 	version    *apiv1.GetVersionResponse
 	ateErr     string
+	actors     map[string]actorToken
 }
 
 // New starts a fake controller that stops with the test.
@@ -159,6 +160,7 @@ func New(t testing.TB) *Server {
 	apiv1.RegisterSessionServiceServer(s.grpc, &sessionSvc{s: s})
 	apiv1.RegisterAgentServiceServer(s.grpc, &agentSvc{s: s})
 	apiv1.RegisterSystemServiceServer(s.grpc, &systemSvc{s: s})
+	apiv1.RegisterAgentIdentityServiceServer(s.grpc, &identitySvc{s: s})
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {

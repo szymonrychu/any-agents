@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/actorcred"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -560,5 +562,32 @@ func TestSlogAuditorLogsTheCallWithoutSecrets(t *testing.T) {
 	}
 	if strings.Contains(out, "s3cret") {
 		t.Errorf("a secret reached the log: %s", out)
+	}
+}
+
+func TestSlogAuditorShowsPersonAndHelper(t *testing.T) {
+	var buf bytes.Buffer
+	r := ops.NewRegistry(ops.Options{Auditor: ops.NewSlogAuditor(slog.New(slog.NewTextHandler(&buf, nil)))})
+	ops.Add(r, ops.Op{Name: "run_create", Summary: "s", Method: "POST", Path: "/runs", Kind: ops.KindWrite, Role: ops.RoleOperator},
+		func(_ context.Context, in createIn) (item, error) { return item{ID: in.Agent}, nil })
+	op, _ := r.Lookup("run_create")
+	helper := ops.Actor{Subject: "u1", Kind: ops.ActorHelper, Via: ops.ViaMCP, Client: "claude-code", Roles: []ops.Role{ops.RoleOperator}}
+	if _, err := op.Invoke(ops.WithActor(context.Background(), helper), json.RawMessage(`{"agent":"a","prompt":"p"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"actor=u1", "actor_kind=helper", "via=mcp", "client=claude-code"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %q: %s", want, buf.String())
+		}
+	}
+}
+
+func TestAnActorPrintsNoCredential(t *testing.T) {
+	a := ops.Actor{Subject: "u1", Credential: actorcred.New("canary-9f3a")}
+	if s := fmt.Sprintf("%v %+v %#v", a, a, a); strings.Contains(s, "canary-9f3a") {
+		t.Fatalf("credential printed: %s", s)
+	}
+	if b, _ := json.Marshal(a); strings.Contains(string(b), "canary-9f3a") || strings.Contains(string(b), "credential") {
+		t.Fatalf("credential marshalled: %s", b)
 	}
 }
