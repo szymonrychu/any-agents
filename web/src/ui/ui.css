@@ -214,3 +214,24 @@ m3e-button-group {
 .isolate {
   unicode-bidi: isolate;
 }
+
+/* Text from outside (titles, messages, reasons, payloads, code) never takes its direction into the text around it. */
+.md,
+.trow__bubble,
+.trow__thought,
+.code-block__pre,
+.agent-row__title,
+.agent-row__line,
+.session-row__title,
+.session-row__line,
+.decision__summary,
+.decision__meta,
+.pane-header__title,
+.page-heading,
+.call__label,
+.diff-comment__body,
+pre,
+code,
+textarea {
+  unicode-bidi: isolate;
+}
