@@ -2090,6 +2090,51 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "warnings": {
+          "description": "what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again",
+          "items": {
+            "properties": {
+              "code": {
+                "description": "what it is about",
+                "type": "string",
+                "x-extensible-enum": [
+                  "ci",
+                  "bidi",
+                  "invisible",
+                  "secret",
+                  "only_in_commit",
+                  "submodule",
+                  "symlink",
+                  "executable",
+                  "too_large",
+                  "not_scanned"
+                ]
+              },
+              "commit": {
+                "description": "the commit that holds it, when the final state does not: pushing still publishes it",
+                "type": "string"
+              },
+              "line": {
+                "description": "line in that version of the file, when known",
+                "type": "integer"
+              },
+              "message": {
+                "description": "the warning for a person",
+                "type": "string"
+              },
+              "path": {
+                "description": "the file, when it is about one",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -2108,6 +2153,7 @@
         "title",
         "commits",
         "files",
+        "warnings",
         "checks",
         "comments",
         "viewed_paths",

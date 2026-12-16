@@ -37,6 +37,8 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ChangePending, ChangeApproved, ChangePushing, ChangePushed, ChangeRejected, ChangeSuperseded,
 		ChangeStale, ChangeFailed)
 	ops.EnumOf(r, FileAdded, FileModified, FileDeleted, FileRenamed)
+	ops.EnumOf(r, WarnCI, WarnBidi, WarnInvisible, WarnSecret, WarnOnlyInCommit, WarnSubmodule, WarnSymlink,
+		WarnExecutable, WarnTooLarge, WarnNotScanned)
 	ops.EnumOf(r, SideOld, SideNew)
 	ops.EnumOf(r, LineContext, LineAdd, LineDel)
 	ops.EnumOf(r, DeliveryAccepted, DeliveryIgnored, DeliveryRejected, DeliveryFailed)

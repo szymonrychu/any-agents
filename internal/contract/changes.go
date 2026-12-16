@@ -71,6 +71,32 @@ type ChangeFile struct {
 	TooLarge  bool       `json:"too_large" jsonschema:"the diff is too large to show: no hunks"`
 }
 
+// WarningCode says what a warning is about.
+type WarningCode string
+
+// The warning codes.
+const (
+	WarnCI           WarningCode = "ci"
+	WarnBidi         WarningCode = "bidi"
+	WarnInvisible    WarningCode = "invisible"
+	WarnSecret       WarningCode = "secret"
+	WarnOnlyInCommit WarningCode = "only_in_commit"
+	WarnSubmodule    WarningCode = "submodule"
+	WarnSymlink      WarningCode = "symlink"
+	WarnExecutable   WarningCode = "executable"
+	WarnTooLarge     WarningCode = "too_large"
+	WarnNotScanned   WarningCode = "not_scanned"
+)
+
+// ChangeWarning is something a person should look at before they approve.
+type ChangeWarning struct {
+	Code    WarningCode `json:"code" jsonschema:"what it is about"`
+	Message string      `json:"message" jsonschema:"the warning for a person"`
+	Path    string      `json:"path,omitempty" jsonschema:"the file, when it is about one"`
+	Line    int         `json:"line,omitempty" jsonschema:"line in that version of the file, when known"`
+	Commit  string      `json:"commit,omitempty" jsonschema:"the commit that holds it, when the final state does not: pushing still publishes it"`
+}
+
 // Check is a CI check of a change.
 type Check struct {
 	Name  string `json:"name" jsonschema:"check name"`
@@ -109,6 +135,7 @@ type Change struct {
 	Title        string          `json:"title" jsonschema:"what it does"`
 	Commits      []Commit        `json:"commits" jsonschema:"its commits, oldest first"`
 	Files        []ChangeFile    `json:"files" jsonschema:"its files with stats"`
+	Warnings     []ChangeWarning `json:"warnings" jsonschema:"what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again"`
 	Checks       []Check         `json:"checks" jsonschema:"CI checks"`
 	Comments     []ReviewComment `json:"comments" jsonschema:"review comments"`
 	ViewedPaths  []string        `json:"viewed_paths" jsonschema:"files the caller marked viewed at this head"`
@@ -223,5 +250,6 @@ type Viewed struct {
 // ChangePatchIn reads the whole diff.
 type ChangePatchIn struct {
 	ID         string `json:"id" jsonschema:"change id"`
+	Commit     string `json:"commit,omitempty" jsonschema:"only this commit of the change, with its whole message (a sha from commits)"`
 	LimitBytes int    `json:"limit_bytes,omitempty" jsonschema:"cut the diff at this many bytes (server default when absent)"`
 }
