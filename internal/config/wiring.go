@@ -32,8 +32,8 @@ func (Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
 // MarshalText implements encoding.TextMarshaler, so JSON and YAML show the placeholder.
 func (Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }
 
-// Reveal returns the value.
-func (s Secret) Reveal() string { return string(s) }
+// Plain returns the value.
+func (s Secret) Plain() string { return string(s) }
 
 // Database says where Postgres is. Set one of the two: the URL in the environment, or the path of a
 // file that holds it (a mounted Secret).
@@ -222,7 +222,7 @@ func (c *Config) StoreRetention() store.Retention {
 
 // Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.
 func (c *Config) Scrub(text string) string {
-	if v := c.Database.URL.Reveal(); v != "" {
+	if v := c.Database.URL.Plain(); v != "" {
 		text = strings.ReplaceAll(text, v, redacted)
 	}
 	return text

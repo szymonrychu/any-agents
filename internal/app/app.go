@@ -75,7 +75,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	url := cfg.Database.URL.Reveal()
+	url := cfg.Database.URL.Plain()
 	if err := store.Migrate(ctx, url); err != nil {
 		return nil, errors.New(cfg.Scrub(err.Error()))
 	}

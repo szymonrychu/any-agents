@@ -20,8 +20,8 @@ func TestDatabaseURLComesFromEnvOrFileAndNeverPrints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Database.URL.Reveal() != dbURL {
-		t.Fatalf("url = %q", c.Database.URL.Reveal())
+	if c.Database.URL.Plain() != dbURL {
+		t.Fatalf("url = %q", c.Database.URL.Plain())
 	}
 	file := filepath.Join(t.TempDir(), "db")
 	if err := os.WriteFile(file, []byte(dbURL+"\n"), 0o600); err != nil {
@@ -31,8 +31,8 @@ func TestDatabaseURLComesFromEnvOrFileAndNeverPrints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Database.URL.Reveal() != dbURL {
-		t.Fatalf("url from file = %q", c.Database.URL.Reveal())
+	if c.Database.URL.Plain() != dbURL {
+		t.Fatalf("url from file = %q", c.Database.URL.Plain())
 	}
 	var logged strings.Builder
 	slog.New(slog.NewJSONHandler(&logged, nil)).Info("config", "config", c, "url", c.Database.URL)
