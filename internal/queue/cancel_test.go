@@ -289,3 +289,21 @@ func TestRecovered_WithACancelRequestedCancelsInsteadOfRequeueing(t *testing.T) 
 		t.Fatalf("recovered = %+v (%v)", got, err)
 	}
 }
+
+func TestCancel_AStopThatFailsForTooLongCancelsTheRunAndFreesTheSlotSayingItMayStillRun(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	starter := newStarter()
+	d := e.dispatcher(&fakeCapacity{}, starter)
+	run := startedRunIn(t, e, d, queue.StateRunning)
+	if _, err := e.svc.Cancel(t.Context(), actor, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	starter.stopErr = errBoom
+	e.step(t, d)
+	e.clock.Advance(queue.DefaultPolicy().StopGiveUp + time.Minute)
+	e.step(t, d)
+	got := e.get(t, run.ID)
+	if got.State != queue.StateCancelled || got.Outcome == nil || got.Outcome.Code != "stop_failed" || !strings.Contains(got.Outcome.Message, "may still be running") {
+		t.Fatalf("run = %+v", got)
+	}
+}

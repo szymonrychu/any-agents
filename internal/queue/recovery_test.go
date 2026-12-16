@@ -236,3 +236,76 @@ func TestRecover_OnlyARunningRunCanBeRecovered(t *testing.T) {
 		t.Fatalf("missing run: %v", err)
 	}
 }
+
+func TestRecover_ARunThatWaitsForAPersonIsRecoveredOnlyWhenItsSessionIsLostOrThePlatformIsUnreachable(t *testing.T) {
+	for _, state := range []queue.State{queue.StateWaitingInput, queue.StateWaitingApproval} {
+		for _, tc := range []struct {
+			name    string
+			in      queue.RecoverInput
+			recover bool
+		}{
+			{"silent but alive", queue.RecoverInput{Actor: queue.ActorAlive}, false},
+			{"actor unknown", queue.RecoverInput{Actor: queue.ActorUnknown}, false},
+			{"session gone", queue.RecoverInput{Actor: queue.ActorGone}, true},
+			{"crashed", queue.RecoverInput{Actor: queue.ActorCrashed, CrashMessage: "exit status 1"}, true},
+			{"platform unreachable", queue.RecoverInput{Actor: queue.ActorUnknown, Unreachable: true}, true},
+		} {
+			t.Run(string(state)+"/"+tc.name, func(t *testing.T) {
+				e := newEnv(t, queue.Policy{})
+				run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+				e.force(t, run.ID, state, run.SessionID)
+				_, err := e.svc.Recover(t.Context(), actor, run.ID, tc.in)
+				got := e.get(t, run.ID)
+				if tc.recover {
+					if err != nil || got.State != queue.StateRecovering {
+						t.Fatalf("run = %+v, err %v", got, err)
+					}
+					return
+				}
+				if !errors.Is(err, queue.ErrConflict) || got.State != state {
+					t.Fatalf("run = %+v, err %v", got, err)
+				}
+			})
+		}
+	}
+}
+
+func TestRecoverFailed_TriesGetLongerPausesThenTheRunFailsWithTheCauseAndTheError(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t), Actor: queue.ActorCrashed, CrashMessage: "OOMKilled"}); err != nil {
+		t.Fatal(err)
+	}
+	last := time.Duration(0)
+	for try := 1; try < 5; try++ {
+		gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
+		got := e.get(t, run.ID)
+		if err != nil || gaveUp || got.State != queue.StateRecovering || got.Recovery.Tries != try || got.Recovery.NextTry == nil {
+			t.Fatalf("try %d: run %+v, gaveUp %v, err %v", try, got, gaveUp, err)
+		}
+		pause := got.Recovery.NextTry.Sub(e.dbNow(t))
+		if pause <= last {
+			t.Fatalf("try %d: pause %s did not grow from %s", try, pause, last)
+		}
+		last = pause
+	}
+	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
+	got := e.get(t, run.ID)
+	if err != nil || !gaveUp || got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" || got.Outcome.Cause != queue.CauseMemoryLimit ||
+		!strings.Contains(got.Outcome.Message, "kagent unavailable") || !strings.Contains(got.Outcome.Message, "reverted") {
+		t.Fatalf("run = %+v", got)
+	}
+}
+
+func TestRecoverFailed_TheTimeAloneEndsItEvenWithFewTries(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t), Actor: queue.ActorGone}); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(queue.DefaultPolicy().Recovery.SideFor + time.Second)
+	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
+	if got := e.get(t, run.ID); err != nil || !gaveUp || got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" {
+		t.Fatalf("run = %+v, err %v", got, err)
+	}
+}

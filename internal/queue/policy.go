@@ -36,6 +36,9 @@ type Policy struct {
 	StopTimeout    time.Duration
 	StopBackoff    time.Duration
 	StopBackoffMax time.Duration
+	// StopGiveUp is how long a stop may keep failing: after it the run is cancelled and its slot
+	// freed, with the outcome saying that the session may still run.
+	StopGiveUp time.Duration
 	// MaxPromptBytes bounds the prompt of a run that events join; MaxEventsPerRun bounds the events
 	// that add to it. Events past either limit are still recorded.
 	MaxPromptBytes  int
@@ -57,12 +60,13 @@ func (p Policy) validate() error {
 	for name, d := range map[string]time.Duration{"hold quiet": p.Hold.Quiet, "hold max": p.Hold.Max, "silent after": p.Recovery.SilentAfter,
 		"backoff": p.Recovery.Backoff, "lease": p.Lease, "start timeout": p.StartTimeout, "slot grace": p.SlotGrace, "verify for": p.VerifyFor,
 		"refused retry": p.RefusedRetry, "not accepted backoff": p.NotAcceptedBackoff, "not accepted max": p.NotAcceptedMax,
-		"stop timeout": p.StopTimeout, "stop backoff": p.StopBackoff, "stop backoff max": p.StopBackoffMax} {
+		"stop timeout": p.StopTimeout, "stop backoff": p.StopBackoff, "stop backoff max": p.StopBackoffMax, "stop give up": p.StopGiveUp,
+		"side for": p.Recovery.SideFor, "side backoff": p.Recovery.SideBackoff, "side backoff max": p.Recovery.SideBackoffMax} {
 		if d <= 0 {
 			return fmt.Errorf("queue policy: %s must be positive", name)
 		}
 	}
-	if p.Recovery.MaxAttempts < 1 || p.MaxPromptBytes < 1 || p.MaxEventsPerRun < 1 {
+	if p.Recovery.MaxAttempts < 1 || p.Recovery.SideTries < 1 || p.MaxPromptBytes < 1 || p.MaxEventsPerRun < 1 {
 		return errors.New("queue policy: max attempts, max prompt bytes and max events per run must be at least 1")
 	}
 	return nil
@@ -83,6 +87,13 @@ type RecoveryPolicy struct {
 	MaxAttempts int
 	// Backoff is the wait before the next attempt, times the number of attempts so far.
 	Backoff time.Duration
+	// SideTries and SideFor bound the revert or cancel that a recovery needs: after that many failed
+	// tries, or that long after the recovery was decided, the run fails with the cause and the
+	// error. SideBackoff is the first pause between tries; it doubles up to SideBackoffMax.
+	SideTries      int
+	SideFor        time.Duration
+	SideBackoff    time.Duration
+	SideBackoffMax time.Duration
 }
 
 // Quota limits how many runs of one group an agent may start in Window.
@@ -120,6 +131,13 @@ func (p Policy) withDefaults() Policy {
 	def(&p.StopTimeout, 30*time.Second)
 	def(&p.StopBackoff, 30*time.Second)
 	def(&p.StopBackoffMax, 5*time.Minute)
+	def(&p.StopGiveUp, time.Hour)
+	if p.Recovery.SideTries == 0 {
+		p.Recovery.SideTries = 5
+	}
+	def(&p.Recovery.SideFor, 15*time.Minute)
+	def(&p.Recovery.SideBackoff, 15*time.Second)
+	def(&p.Recovery.SideBackoffMax, 5*time.Minute)
 	if p.MaxPromptBytes == 0 {
 		p.MaxPromptBytes = 64 << 10
 	}

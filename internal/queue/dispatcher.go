@@ -629,6 +629,20 @@ func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) (t
 			return err
 		}
 		p := d.svc.policy
+		if r.StopFailures > 0 && r.WaitReason != nil && now.Sub(r.WaitReason.Since) >= p.StopGiveUp {
+			// The platform has not let the session be stopped for too long: free the slot, and say
+			// that the session may still run.
+			msg := fmt.Sprintf("Stopping the session failed for %s (last error: %s). The session may still be running in the agent platform; the run was cancelled and its slot freed",
+				now.Sub(r.WaitReason.Since).Round(time.Second), d.svc.safe(stopErr.Error()))
+			if err := finish(ctx, tx, id, StateCancelled, Outcome{Code: "stop_failed", Message: msg}, now); err != nil {
+				return err
+			}
+			given, err := getRun(ctx, tx, id, false)
+			if err != nil {
+				return err
+			}
+			return runEvent(ctx, tx, "run.updated", given, store.System)
+		}
 		n := r.StopFailures + 1
 		pause := p.StopBackoff
 		for i := 1; i < n && pause < p.StopBackoffMax; i++ {

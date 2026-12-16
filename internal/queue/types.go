@@ -99,6 +99,11 @@ type Recovery struct {
 	Cause   Cause      `json:"cause"`
 	At      time.Time  `json:"at"`
 	RetryAt *time.Time `json:"retry_at,omitempty"`
+	// Tries counts the failed tries of the revert or cancel; LastError is the masked error of the
+	// last one and NextTry when the watcher may try again.
+	Tries     int        `json:"tries,omitempty"`
+	LastError string     `json:"last_error,omitempty"`
+	NextTry   *time.Time `json:"next_try,omitempty"`
 }
 
 // Run is one piece of agent work.

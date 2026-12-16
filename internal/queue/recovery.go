@@ -148,6 +148,10 @@ type RecoverInput struct {
 	CrashMessage string
 	// LastTool is the last tool call seen, as text for the continue message.
 	LastTool string
+	// Unreachable says that the agent platform has not answered about the session for longer than
+	// the policy allows. It lets a run that waits for a person be recovered: a platform that never
+	// answers again must not hold it for ever.
+	Unreachable bool
 }
 
 // Recover decides what to do with a running run and stores it. For a continue action the run
@@ -158,7 +162,10 @@ func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in R
 	var dec Decision
 	in.CrashMessage, in.LastTool = s.safe(in.CrashMessage), s.safe(in.LastTool)
 	_, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
-		if r.State != StateRunning {
+		waiting := r.State == StateWaitingInput || r.State == StateWaitingApproval
+		// A run that waits for a person is silent by nature: only a lost session or an
+		// unreachable platform can recover it.
+		if r.State != StateRunning && !(waiting && (in.Actor == ActorGone || in.Actor == ActorCrashed || in.Unreachable)) {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
 		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Actor: in.Actor, CrashMessage: in.CrashMessage,
@@ -208,4 +215,42 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 		s.notify(ctx)
 	}
 	return run, err
+}
+
+// RecoverFailed records that the revert or cancel of a recovering run failed. The tries get longer
+// pauses, and when the policy's tries or time are used up the run fails with the cause of the
+// recovery and the last error. gaveUp is true then.
+func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64, cause error) (gaveUp bool, err error) {
+	text := cut(s.safe(cause.Error()), 500)
+	_, err = s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.State != StateRecovering || r.Recovery == nil {
+			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
+		}
+		rec := *r.Recovery
+		p := s.policy.Recovery
+		rec.Tries++
+		rec.LastError = text
+		if rec.Tries >= p.SideTries || now.Sub(rec.At) >= p.SideFor {
+			gaveUp = true
+			msg := fmt.Sprintf("the session could not be %s after %d tries over %s (cause: %s); last error: %s",
+				sideWord(rec.Action), rec.Tries, now.Sub(rec.At).Round(time.Second), rec.Cause, text)
+			return finish(ctx, tx, id, StateFailed, Outcome{Code: "recovery_failed", Message: msg, Cause: rec.Cause}, now)
+		}
+		pause := p.SideBackoff
+		for i := 1; i < rec.Tries && pause < p.SideBackoffMax; i++ {
+			pause *= 2
+		}
+		next := now.Add(min(pause, p.SideBackoffMax))
+		rec.NextTry = &next
+		_, err := tx.Exec(ctx, "UPDATE runs SET recovery = $2, updated_at = $3 WHERE id = $1", id, jsonArg(&rec), now)
+		return err
+	})
+	return gaveUp, err
+}
+
+func sideWord(a Action) string {
+	if a == ActionRevertAndContinue {
+		return "reverted"
+	}
+	return "cancelled"
 }

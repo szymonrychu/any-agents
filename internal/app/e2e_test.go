@@ -804,3 +804,50 @@ func TestMetricsAndReadinessThatFailsWithoutTheDatabase(t *testing.T) {
 		t.Fatalf("healthz must stay up without the database, got %d", code)
 	}
 }
+
+// Every state a run can be in without being final, and what ends it when kagent never answers
+// again. A test below drives each one that the watcher owns; the others are pinned in the queue
+// package, named here:
+//
+//	queued, held          stay with the wait reason kagent_unavailable, and a person can cancel at once
+//	                      (queue: TestCancel_HeldAndQueuedRunsAreCancelledAtOnce)
+//	starting / verifying  the start is unclear for VerifyFor, then the run fails start_unclear
+//	                      (queue: TestVerifyExpiry_*)
+//	running               TestNoRunStaysRunningWhenKagentNeverAnswersAgain: unreachable for SilentAfter,
+//	                      then recovery, whose tries are bounded, then failed recovery_failed
+//	waiting_input,        TestARunThatWaitsForAnAnswerEndsWhenItsSessionIsGone and the same path for an
+//	waiting_approval      unreachable platform
+//	recovering            bounded by SideTries and SideFor (queue: TestRecoverFailed_*)
+//	cancel requested      a stop that keeps failing ends after StopGiveUp
+//	                      (queue: TestCancel_AStopThatFailsForTooLong...)
+func TestNoRunStaysRunningWhenKagentNeverAnswersAgain(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Hang() })
+	r := w.start(t, nil)
+	id := createRun(t, r, "stay")
+	r.waitRun(t, id, "running")
+	w.fake.Close() // kagent never answers again
+	eventually(t, "the run to fail because the recovery could not be done", func() bool {
+		r.Clock.Advance(30 * time.Minute) // past SilentAfter, then past every pause of the tries
+		_, got := r.call("GET", "/runs/"+id, nil)
+		run, _ := got["run"].(map[string]any)
+		return str(run, "state") == "failed" && str(run, "outcome", "code") == "recovery_failed"
+	})
+}
+
+func TestARunThatWaitsForAnAnswerEndsWhenItsSessionIsGone(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		_, _ = tn.Ask(fakekagent.Question{Text: "which one?", Choices: []string{"a", "b"}})
+	})
+	r := w.start(t, nil)
+	id := createRun(t, r, "ask")
+	run := r.waitRun(t, id, "waiting_input")
+	w.fake.ExpireSession(str(run, "session_id"))
+	eventually(t, "the run to leave waiting_input", func() bool {
+		r.Clock.Advance(time.Minute)
+		_, got := r.call("GET", "/runs/"+id, nil)
+		run, _ := got["run"].(map[string]any)
+		return str(run, "state") != "waiting_input" && str(run, "state") != "recovering"
+	})
+}
