@@ -184,12 +184,18 @@ func (c *Client) startedBy(ctx context.Context, a ops.Actor) (string, error) {
 	return strings.Join(ids, ","), nil
 }
 
-// call sends one request and decodes the answer into out.
+// call sends one request on behalf of the actor and decodes the answer into out.
 func (c *Client) call(ctx context.Context, method, path string, query url.Values, in, out any) error {
 	proof, err := c.proof(ctx)
 	if err != nil {
 		return err
 	}
+	return c.do(ctx, method, path, query, proof, in, out, false)
+}
+
+// do sends one request with the given headers and the ServiceAccount token. Only an alert
+// gets the 429 as RateLimitedError.
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, header http.Header, in, out any, alert bool) error {
 	sa, err := c.token(ctx)
 	if err != nil || sa == "" {
 		c.log.ErrorContext(ctx, "no ServiceAccount token for the Matrix connector")
@@ -211,7 +217,7 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 	if err != nil {
 		return ops.Internal()
 	}
-	req.Header = proof
+	req.Header = header
 	req.Header.Set("Authorization", "Bearer "+sa)
 	req.Header.Set("Accept", "application/json")
 	if in != nil {
@@ -227,6 +233,9 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil || len(raw) > maxResponse {
 		return ops.Unavailable("the Matrix connector gave an answer that could not be read")
+	}
+	if alert && resp.StatusCode == http.StatusTooManyRequests {
+		return &RateLimitedError{After: retryAfter(resp.Header.Get("Retry-After"))}
 	}
 	if resp.StatusCode != http.StatusOK {
 		return c.refusal(ctx, resp.StatusCode, raw)
@@ -274,6 +283,14 @@ func (c *Client) refusal(ctx context.Context, status int, raw []byte) error {
 		return ops.Invalid("the named agent does not exist")
 	case "bad_pick":
 		return ops.Invalid("the pick does not name a candidate")
+	case "rate_limited":
+		return ops.LimitReached("the Matrix connector is busy, try again later")
+	case "owner_room_unset":
+		return ErrOwnerRoomUnset
+	case "owner_room_unusable":
+		return ErrOwnerRoomUnusable
+	case "key_reused":
+		return ops.Conflict("the idempotency key was used for another message", nil)
 	}
 	if status >= 500 {
 		return ops.Unavailable("the Matrix connector is not available")
@@ -422,4 +439,49 @@ func (c *Client) MatrixRequestReject(ctx context.Context, in contract.MatrixRequ
 		return contract.MatrixRequestResult{}, err
 	}
 	return contract.MatrixRequestResult{Result: contract.MatrixResult(out.Result), Item: out.Item.request()}, nil
+}
+
+// The refusals of POST /alerts that no retry cures until a setting of the connector changes.
+var (
+	ErrOwnerRoomUnset    = errors.New("matrix: the connector has no owner room")
+	ErrOwnerRoomUnusable = errors.New("matrix: the owner room cannot be used by the connector")
+)
+
+// RateLimitedError is the 429 of the connector; After is its Retry-After.
+type RateLimitedError struct{ After time.Duration }
+
+func (e *RateLimitedError) Error() string { return "matrix: the connector's alert limit is reached" }
+
+func retryAfter(v string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 1 {
+		return time.Minute
+	}
+	return time.Duration(n) * time.Second
+}
+
+// The states POST /alerts answers with.
+const (
+	AlertQueued = "Queued"
+	AlertSent   = "Sent"
+	AlertFailed = "Failed"
+)
+
+// SendAlert posts one alert into the owner room with the ServiceAccount token alone. It is no
+// operation and has no way to carry an actor token. The same key and body post nothing again and
+// answer with the present state.
+func (c *Client) SendAlert(ctx context.Context, key, text, link string) (string, error) {
+	h := http.Header{}
+	h.Set("Idempotency-Key", key)
+	var out struct {
+		State string `json:"state"`
+	}
+	body := struct {
+		Text string `json:"text"`
+		Link string `json:"link"`
+	}{text, link}
+	if err := c.do(ctx, http.MethodPost, "/alerts", nil, h, body, &out, true); err != nil {
+		return "", err
+	}
+	return out.State, nil
 }

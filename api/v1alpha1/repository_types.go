@@ -22,6 +22,7 @@ const (
 type RepositorySpec struct {
 	// Forge is GitHub or GitLab.
 	// +required
+	// +kubebuilder:validation:Enum=GitHub;GitLab
 	Forge Provider `json:"forge"`
 	// URL is the https address of the repository.
 	// +required

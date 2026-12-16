@@ -207,7 +207,17 @@ func (s *Service) WebhookTest(ctx context.Context, in contract.WebhookTestIn) (c
 	header := http.Header{}
 	header.Set("X-GitHub-Event", in.Event)
 	header.Set("X-Gitlab-Event", in.Event)
-	ev, err := webhook.Normalise(w.Spec.Provider, header, body)
+	var ev webhook.Event
+	if w.Spec.Provider == v1alpha1.ProviderGeneric && w.Spec.Generic != nil {
+		name, ok := webhook.GenericEventName(*w.Spec.Generic, in.Event)
+		if !ok {
+			out.Problems = append(out.Problems, "the event name is not safe text")
+			return out, nil
+		}
+		ev = webhook.NormaliseGeneric(w.Name, *w.Spec.Generic, name, body)
+	} else {
+		ev, err = webhook.Normalise(w.Spec.Provider, header, body)
+	}
 	var skip *webhook.IgnoredError
 	switch {
 	case errors.As(err, &skip):
