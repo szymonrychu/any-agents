@@ -11,17 +11,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/ttl"
 )
@@ -35,6 +39,11 @@ type Options struct {
 	Mask func(string) string
 	// Slots reports the slot use per worker pool for the queue state; nil, or an error, shows none.
 	Slots func(ctx context.Context) ([]contract.PoolSlots, error)
+	// Agents are the agents a run may be for (namespace/name); Starts says which agent may start which ("*" for all).
+	Agents map[string]bool
+	Starts map[string][]string
+	// StartsDepth is how many agents may start one another in a chain.
+	StartsDepth int
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -282,6 +291,12 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if strings.TrimSpace(in.Prompt) == "" {
 		return contract.Run{}, ops.Invalid("prompt must not be empty")
 	}
+	if !s.o.Agents[agentString(in.Agent)] {
+		return contract.Run{}, ops.Invalid("%s is not one of the agents of the service", agentString(in.Agent))
+	}
+	if err := s.checkStart(ctx, actor, in.Agent, &in.ParentSessionID); err != nil {
+		return contract.Run{}, err
+	}
 	source := contract.SourceManual
 	if in.ParentSessionID != "" {
 		source = contract.SourceSession
@@ -304,6 +319,26 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
 	}
 	return s.toRun(res.Run), nil
+}
+
+// checkStart lets an agent start a run only as the setting says, and only as its own session.
+func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, parent *string) error {
+	if actor.Kind != ops.ActorAgent {
+		return nil
+	}
+	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
+		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)
+	}
+	own, _ := signin.SessionOf(actor)
+	depth, err := lineage.Depth(ctx, s.o.Pool, own)
+	if err != nil {
+		return err
+	}
+	if depth >= s.o.StartsDepth {
+		return ops.Forbidden("this agent is %d agents deep: %sAGENT_STARTS_DEPTH ends the chain", depth, brand.EnvPrefix)
+	}
+	*parent = own
+	return nil
 }
 
 // RunCancel implements contract.Runs.

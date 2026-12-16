@@ -100,6 +100,7 @@ const keysMin = 24 * time.Hour
 
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
+	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
 	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
 	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
@@ -182,6 +183,12 @@ func (c *Config) validateWiring() error {
 	if c.Matrix.URL != "" && c.Matrix.TokenFile == "" {
 		return errors.New("matrix.url is set without matrix.token_file: the connector takes only the token of a ServiceAccount")
 	}
+	if _, err := c.AgentStartMap(); err != nil {
+		return err
+	}
+	if c.AgentStartsDepth < 1 {
+		return errors.New("agent_starts_depth must be at least 1")
+	}
 	if c.Limits.Attempts < 0 {
 		return errors.New("limits.attempts must not be negative")
 	}
@@ -221,6 +228,25 @@ func (c *Config) AgentMap() (map[string]AgentEntry, error) {
 	for agent, e := range out {
 		if !strings.Contains(agent, "/") || !strings.Contains(e.Template, "/") {
 			return nil, fmt.Errorf("agents: %q and its template %q must both be namespace/name", agent, e.Template)
+		}
+	}
+	return out, nil
+}
+
+// AgentStartMap parses the agent_starts setting: agent (namespace/name) to the agents it may start.
+func (c *Config) AgentStartMap() (map[string][]string, error) {
+	out := map[string][]string{}
+	if strings.TrimSpace(c.AgentStarts) == "" {
+		return out, nil
+	}
+	if err := json.Unmarshal([]byte(c.AgentStarts), &out); err != nil {
+		return nil, fmt.Errorf("agent_starts is not a JSON map of agent to a list of agents: %w", err)
+	}
+	for agent, list := range out {
+		for _, target := range append([]string{agent}, list...) {
+			if target != "*" && !strings.Contains(target, "/") {
+				return nil, fmt.Errorf("agent_starts: %q must be namespace/name or *", target)
+			}
 		}
 	}
 	return out, nil

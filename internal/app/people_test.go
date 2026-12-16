@@ -145,7 +145,7 @@ func TestMatrixLearnsWhichSessionsLedToTheOneThatAsks(t *testing.T) {
 	p.AddUser("ada", "Ada", "admins")
 	w := newWorld(t, 4)
 	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
-	r := w.start(t, append(append(c.env(), oidcEnv(p)...), brand.EnvPrefix+"MATRIX_AGENTS=agents/chat"))
+	r := w.start(t, append(append(c.env(), oidcEnv(p)...), brand.EnvPrefix+"MATRIX_AGENTS=agents/chat", brand.EnvPrefix+`AGENT_STARTS={"agents/chat":["*"]}`))
 	person := bearer(p.Sign(p.Claims("ada", "api", "web")))
 	agent := func(session string) bearer {
 		tok := signintest.ActorJWT("actor/agents/a1", map[string]any{"aud": []string{"kagent-agent-info", brand.Name}, "jti": session})

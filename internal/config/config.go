@@ -26,10 +26,13 @@ type Config struct {
 	Kagent   Kagent   `koanf:"kagent"`
 	Owner    Owner    `koanf:"owner"`
 	// Agents is a JSON map of agent (namespace/name) to {template, pool}; AgentsFile names a file that holds it.
-	Agents     string    `koanf:"agents"`
-	AgentsFile string    `koanf:"agentsfile"`
-	Limits     Limits    `koanf:"limits"`
-	Retention  Retention `koanf:"retention"`
+	Agents     string `koanf:"agents"`
+	AgentsFile string `koanf:"agentsfile"`
+	Limits     Limits `koanf:"limits"`
+	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
+	AgentStarts      string    `koanf:"agent_starts"`
+	AgentStartsDepth int       `koanf:"agent_starts_depth"`
+	Retention        Retention `koanf:"retention"`
 
 	PublicURL      string  `koanf:"public_url"`
 	Kubeconfig     string  `koanf:"kubeconfig"`

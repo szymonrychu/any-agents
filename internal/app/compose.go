@@ -92,7 +92,16 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Capacity = kagent.NewCapacitySource(a.Kagent, setups)
 	a.Hub = events.NewHub(a.Pool, 0, store.EventsChannel, queue.NotifyChannel, sessions.Channel)
 
-	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots})
+	starts, err := a.Config.AgentStartMap()
+	if err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for ref := range setups {
+		known[ref.Namespace+"/"+ref.Name] = true
+	}
+	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots,
+		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
 	agents := make([]kagent.AgentRef, 0, len(setups))

@@ -31,7 +31,7 @@ func newEnv(t *testing.T, p queue.Policy) (*runs.Service, *queue.Service, *store
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask})
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, Agents: map[string]bool{"kagent/implementor": true, "kagent/reviewer": true}})
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
