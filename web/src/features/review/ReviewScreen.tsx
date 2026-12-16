@@ -1,0 +1,610 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  isApiError,
+  keys,
+  useAddReviewComment,
+  useApproveChangeSet,
+  useChangeSet,
+  useConnection,
+  useConsole,
+  useDashboard,
+  useRemoveReviewComment,
+  useReview,
+  useSendBackChangeSet,
+  useSetFileViewed,
+} from "@/api";
+import type { ChangeSet } from "@/api";
+import { PaneContext } from "@/app/PaneHeader";
+import { PaneHeader } from "@/app/PaneHeader";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
+import { isTypingTarget } from "@/app/Shell";
+import { Button, Checkbox, Dialog, IconButton, useSnackbar } from "@/ui";
+import { DisplayOptions } from "./DisplayOptions";
+import { DiffView, fileAnchor, parsePatch, refKey } from "./diff";
+import type { DiffComment, DiffFile, LineRef } from "./diff";
+import { findChange } from "./diff/patch";
+import { ApproveBar } from "./ApproveBar";
+import { Composer } from "./Composer";
+import { FileTree, orderLikeTree } from "./FileTree";
+import { SendBackSheet } from "./SendBackSheet";
+import { Sheet } from "./Sheet";
+import { Shortcuts } from "./Shortcuts";
+import {
+  decidedSentence,
+  extendTarget,
+  isFolded,
+  newCommits,
+  nextAfter,
+  nextDecision,
+  plural,
+  progressText,
+  targetWords,
+  toDiffComment,
+  toDiffFile,
+  toNewComment,
+  viewedPaths,
+} from "./model";
+import { useReviewPrefs } from "./prefs";
+import { springScrollTo, useWidth } from "./viewport";
+import "./review.css";
+
+/** The pane must be this wide before split view is offered. */
+const SPLIT_MIN_PANE = 840;
+
+function leave(navigate: ReturnType<typeof useNavigate>, sessionId: string) {
+  const idx = (window.history.state as { __TSR_index?: number } | null)?.__TSR_index;
+  if (typeof idx === "number" && idx > 0) window.history.back();
+  else void navigate({ to: "/agents/$sessionId", params: { sessionId } });
+}
+
+function fileOfFocus(): string | null {
+  const el = document.activeElement;
+  return el instanceof HTMLElement ? (el.closest<HTMLElement>("section.diff-file")?.dataset.path ?? null) : null;
+}
+
+export function ReviewScreen({ sessionId, initial }: { sessionId: string; initial: ChangeSet }) {
+  const { api, queryClient: qc } = useConsole();
+  const navigate = useNavigate();
+  const bp = useBreakpoint();
+  const wide = atLeast(bp, "expanded");
+  const snackbar = useSnackbar();
+  const connection = useConnection();
+  const dashboard = useDashboard();
+
+  const liveQuery = useChangeSet(sessionId);
+  const live = liveQuery.data ?? initial;
+  const reviewQuery = useReview(sessionId);
+  const review = reviewQuery.data;
+
+  const [shown, setShown] = useState<ChangeSet>(initial);
+  const [override, setOverride] = useState<Record<string, boolean>>({});
+  const [prefs, setPrefs] = useReviewPrefs();
+  const [compose, setCompose] = useState<{ target: LineRef; editing: DiffComment | null } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [sendBackOpen, setSendBackOpen] = useState(false);
+  const [sendBackError, setSendBackError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [barError, setBarError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [current, setCurrent] = useState<string | null>(orderLikeTree(initial.files)[0]?.path ?? null);
+  const [scrolled, setScrolled] = useState(false);
+  const [now] = useState(Date.now);
+  const [commitsOpen, setCommitsOpen] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef<string | null>(null);
+  /** The file a jump went to stays the current one while it is on screen, even when the end of the page stops it short of the top. */
+  const lock = useRef<string | null>(null);
+  const width = useWidth(scrollRef);
+  const canSplit = width >= SPLIT_MIN_PANE;
+  const mode = canSplit && prefs.mode === "split" ? "split" : "unified";
+
+  const setViewed = useSetFileViewed(sessionId);
+  const addComment = useAddReviewComment(sessionId);
+  const removeComment = useRemoveReviewComment(sessionId);
+  const approve = useApproveChangeSet(sessionId);
+  const sendBack = useSendBackChangeSet(sessionId);
+
+  // ----- state of the decision -----
+  const deciding = approve.isPending || sendBack.isPending;
+  const decided = live.status !== "open" && !deciding;
+  const newCount = live.status === "open" ? newCommits(shown, live) : 0;
+  const stale = newCount > 0;
+  const offline = connection.state !== "live";
+
+  const viewed = useMemo(() => viewedPaths(review, shown.headSha), [review, shown.headSha]);
+  const ordered = useMemo(() => orderLikeTree(shown.files), [shown.files]);
+  const files: DiffFile[] = useMemo(() => ordered.map((f) => toDiffFile(f, shown.headSha)), [ordered, shown.headSha]);
+  const folded = useMemo(() => new Set(shown.files.filter((f) => isFolded(f, viewed, override)).map((f) => f.path)), [shown.files, viewed, override]);
+  const comments: DiffComment[] = useMemo(() => (review?.comments ?? []).map(toDiffComment), [review]);
+  const commentsByFile = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of comments) m.set(c.path, (m.get(c.path) ?? 0) + 1);
+    return m;
+  }, [comments]);
+  const viewedCount = shown.files.filter((f) => viewed.has(f.path)).length;
+  const unviewed = shown.files.length - viewedCount;
+
+  // ----- data access for the diff -----
+  const loadDiff = useCallback(
+    (file: DiffFile) =>
+      qc
+        .fetchQuery({ queryKey: keys.filePatch(sessionId, shown.headSha, file.path), queryFn: () => api.getFilePatch(sessionId, file.path, shown.headSha), staleTime: Infinity })
+        .then((p) => p.diff),
+    [qc, api, sessionId, shown.headSha],
+  );
+  const loadSource = useCallback(
+    (file: DiffFile) =>
+      qc
+        .fetchQuery({ queryKey: keys.fileText(sessionId, shown.headSha, "old", file.path), queryFn: () => api.getFileText(sessionId, file.path, "old", shown.headSha), staleTime: Infinity })
+        .then((t) => t.text),
+    [qc, api, sessionId, shown.headSha],
+  );
+
+  const quoteOf = useCallback(
+    (t: LineRef): string[] => {
+      const p = qc.getQueryData<{ diff: string | null }>(keys.filePatch(sessionId, shown.headSha, t.path));
+      if (!p?.diff) return [];
+      const hunks = parsePatch(p.diff);
+      const out: string[] = [];
+      for (let n = t.startLine ?? t.line; n <= t.line; n++) {
+        const c = findChange(hunks, t.side, n);
+        if (c) out.push(c.content);
+      }
+      return out;
+    },
+    [qc, sessionId, shown.headSha],
+  );
+
+  // ----- scrolling -----
+  const scrollToFile = useCallback((path: string) => {
+    const sc = scrollRef.current;
+    const el = document.getElementById(fileAnchor(path));
+    if (!sc || !el) return;
+    setCurrent(path);
+    lock.current = path;
+    void springScrollTo(sc, () => sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top);
+  }, []);
+
+  const trackCurrent = useCallback(() => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const box = sc.getBoundingClientRect();
+    if (lock.current) {
+      const r = document.getElementById(fileAnchor(lock.current))?.getBoundingClientRect();
+      if (r && r.top < box.bottom && r.bottom > box.top) {
+        setScrolled(sc.scrollTop > 0);
+        return;
+      }
+      lock.current = null;
+    }
+    const edge = box.top + 2;
+    let found: string | null = null;
+    for (const s of sc.querySelectorAll<HTMLElement>("section.diff-file")) {
+      if (s.getBoundingClientRect().top <= edge) found = s.dataset.path ?? found;
+      else break;
+    }
+    if (found) setCurrent((c) => (c === found ? c : found));
+    setScrolled(sc.scrollTop > 0);
+  }, []);
+
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(trackCurrent);
+    };
+    sc.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      sc.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [trackCurrent]);
+
+  // After a file is marked viewed it folds; then the next one is brought to the top.
+  useEffect(() => {
+    const p = pendingScroll.current;
+    if (!p) return;
+    pendingScroll.current = null;
+    requestAnimationFrame(() => scrollToFile(p));
+  }, [viewed, scrollToFile]);
+
+  // ----- viewed -----
+  const toggleViewed = useCallback(
+    (path: string, value: boolean) => {
+      const name = path.split("/").pop() ?? path;
+      setOverride((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== path)));
+      if (value) {
+        void loadDiff({ path } as DiffFile).catch(() => undefined);
+        const next = nextAfter(ordered, path);
+        if (next) {
+          pendingScroll.current = next;
+          // The next file is the current one from this keypress on, not from the frame that starts the scroll:
+          // a second "v" a moment later must act on it, whatever the load.
+          setCurrent(next);
+          lock.current = next;
+        }
+      }
+      setViewed.mutate(
+        { path, headSha: shown.headSha, viewed: value },
+        { onError: () => snackbar.show({ message: "Could not save that. Try again." }) },
+      );
+      const count = viewedCount + (value ? 1 : -1);
+      setStatus(`${name} ${value ? "viewed" : "not viewed"}. ${progressText(count, shown.files.length)}.`);
+    },
+    [loadDiff, ordered, shown.files.length, shown.headSha, setViewed, snackbar, viewedCount],
+  );
+
+  // ----- comments -----
+  const openComposer = useCallback(
+    (t: LineRef, editing: DiffComment | null = null) => {
+      setCompose((c) => {
+        if (c && !editing && !c.editing) return { target: extendTarget(c.target, t), editing: null };
+        return { target: t, editing };
+      });
+      if (editing) setDraft(editing.body);
+      setComposeError(null);
+    },
+    [],
+  );
+
+  const closeComposer = useCallback(() => {
+    const t = compose?.target;
+    setCompose(null);
+    setDraft("");
+    setComposeError(null);
+    if (t) {
+      requestAnimationFrame(() => {
+        for (const b of document.querySelectorAll<HTMLElement>("[data-line-ref]")) {
+          if (b.dataset.lineRef === refKey(t)) {
+            b.focus({ preventScroll: true });
+            return;
+          }
+        }
+      });
+    }
+  }, [compose]);
+
+  // The line being commented stays above the sheet.
+  useEffect(() => {
+    if (!compose || wide) return;
+    const t = compose.target;
+    requestAnimationFrame(() => {
+      for (const b of document.querySelectorAll<HTMLElement>("[data-line-ref]")) {
+        if (b.dataset.lineRef === refKey(t)) {
+          b.scrollIntoView({ block: "nearest" });
+          return;
+        }
+      }
+    });
+  }, [compose, wide]);
+
+  const saveComment = useCallback(() => {
+    if (!compose) return;
+    const { target, editing } = compose;
+    const body = draft.trim();
+    if (!body) return;
+    setComposeError(null);
+    addComment.mutate(
+      { path: target.path, side: target.side, line: target.line, ...(target.startLine ? { startLine: target.startLine } : {}), body, headSha: shown.headSha },
+      {
+        onSuccess: () => {
+          if (editing) removeComment.mutate(editing.id);
+          setStatus(editing ? "Comment saved." : "Comment added.");
+          closeComposer();
+        },
+        onError: (e) =>
+          setComposeError(isApiError(e) && e.code === "conflict" ? "The agent added commits. Show the new version first. Your text is kept." : "Could not save the comment. Your text is kept. Try again."),
+      },
+    );
+  }, [compose, draft, addComment, removeComment, shown.headSha, closeComposer]);
+
+  const deleteComment = useCallback(
+    (c: DiffComment) => {
+      removeComment.mutate(c.id, { onSuccess: () => setStatus("Comment deleted.") });
+    },
+    [removeComment],
+  );
+
+  // ----- decisions -----
+  const finish = useCallback(
+    (message: string) => {
+      const next = nextDecision(dashboard.data?.attention ?? [], sessionId);
+      snackbar.show({
+        message,
+        action: next ? { label: next.label, onClick: () => void navigate({ to: next.to, params: next.params as never }) } : undefined,
+      });
+      leave(navigate, sessionId);
+    },
+    [dashboard.data, navigate, sessionId, snackbar],
+  );
+
+  const doApprove = useCallback(() => {
+    setConfirmOpen(false);
+    setBarError(null);
+    approve.mutate(
+      { headSha: shown.headSha, version: shown.version },
+      {
+        onSuccess: () => finish("Approved and pushed"),
+        onError: (e) => {
+          if (isApiError(e) && e.code === "conflict") return;
+          setBarError(isApiError(e) ? `Could not push: ${e.message}` : "Could not push. Try again.");
+        },
+      },
+    );
+  }, [approve, shown, finish]);
+
+  const onApprove = () => {
+    if (unviewed > 0) setConfirmOpen(true);
+    else doApprove();
+  };
+
+  const doSendBack = useCallback(
+    (note: string) => {
+      setSendBackError(null);
+      sendBack.mutate(
+        { headSha: shown.headSha, version: shown.version, comments: (review?.comments ?? []).map(toNewComment), note },
+        {
+          onSuccess: () => {
+            setSendBackOpen(false);
+            finish("Sent back");
+          },
+          onError: (e) => {
+            if (isApiError(e) && e.code === "conflict") {
+              setSendBackOpen(false);
+              return;
+            }
+            setSendBackError("Could not send it back. Your comments are kept. Try again.");
+          },
+        },
+      );
+    },
+    [sendBack, shown, review, finish],
+  );
+
+  const showNewVersion = useCallback(async () => {
+    const next = live;
+    const oldHead = shown.headSha;
+    const wasViewed = [...viewedPaths(review, oldHead)];
+    setShown(next);
+    setOverride({});
+    setStatus(`New version shown. ${plural(next.files.length, "file")}.`);
+    for (const path of wasViewed) {
+      if (!next.files.some((f) => f.path === path)) continue;
+      try {
+        const patch = (h: string) => qc.fetchQuery({ queryKey: keys.filePatch(sessionId, h, path), queryFn: () => api.getFilePatch(sessionId, path, h), staleTime: Infinity });
+        const [a, b] = await Promise.all([patch(oldHead), patch(next.headSha)]);
+        if (a.diff === b.diff) setViewed.mutate({ path, headSha: next.headSha, viewed: true });
+      } catch {
+        /* not carried over: the file shows as not viewed */
+      }
+    }
+  }, [live, shown.headSha, review, qc, api, sessionId, setViewed]);
+
+  // ----- keyboard, while the review is open -----
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+    const list = ordered;
+    const here = fileOfFocus() ?? current ?? list[0]?.path ?? null;
+    const idx = list.findIndex((f) => f.path === here);
+    const go = (i: number) => {
+      const f = list[i];
+      if (!f) return;
+      scrollToFile(f.path);
+      document.getElementById(fileAnchor(f.path))?.querySelector<HTMLElement>(".diff-file__path")?.focus({ preventScroll: true });
+    };
+    switch (e.key) {
+      case "j":
+        go(Math.min(list.length - 1, idx + 1));
+        break;
+      case "k":
+        go(Math.max(0, idx - 1));
+        break;
+      case "v":
+        if (here && !decided) toggleViewed(here, !viewed.has(here));
+        break;
+      case "c": {
+        if (decided || !here) return;
+        const focused = document.activeElement instanceof HTMLElement && document.activeElement.dataset.lineRef ? document.activeElement : null;
+        const sec = document.getElementById(fileAnchor(here));
+        const btn = focused ?? sec?.querySelector<HTMLElement>("td.diff-gutter-insert .diff-lineno--button, td.diff-gutter-delete .diff-lineno--button") ?? sec?.querySelector<HTMLElement>(".diff-lineno--button");
+        if (!btn) return;
+        btn.click();
+        break;
+      }
+      case "?":
+        setKeysOpen(true);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+
+  // Shortcuts work wherever focus is on the page, except in a dialog.
+  const keyHandler = useRef(onKeyDown);
+  useLayoutEffect(() => {
+    keyHandler.current = onKeyDown;
+  });
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      // Not while a dialog or sheet has the focus; the app bar (title, back) is part of the review.
+      if (e.target instanceof Element && e.target.closest("dialog, [role=dialog], m3e-dialog")) return;
+      keyHandler.current(e);
+    };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, []);
+
+  // ----- pieces -----
+  const target = targetWords(shown);
+  const offReason = offline ? "No connection. Deciding is off until it is back." : null;
+  const busy = approve.isPending ? "approve" : sendBack.isPending ? "sendback" : null;
+  const readOnly = decided || stale;
+  const sheetMode = !wide;
+
+  const composerNode =
+    compose && wide ? (
+      <Composer
+        variant="inline"
+        heading={compose.target.path.split("/").pop() ?? compose.target.path}
+        target={compose.target}
+        quote={quoteOf(compose.target)}
+        body={draft}
+        onBody={setDraft}
+        editing={!!compose.editing}
+        busy={addComment.isPending}
+        error={composeError}
+        onSave={saveComment}
+        onCancel={closeComposer}
+      />
+    ) : null;
+
+  const paneInfo = useMemo(
+    () => ({ role: "detail" as const, level: "h1" as const, active: true, first: false, scrolled, onBack: () => leave(navigate, sessionId), backLabel: "Back to the session" }),
+    [scrolled, navigate, sessionId],
+  );
+
+  const menu = <IconButton icon="tune" label="Display options" onClick={() => setDisplayOpen(true)} />;
+
+  return (
+    <PaneContext value={paneInfo}>
+      <div ref={rootRef} className="review" data-wide={wide ? "" : undefined} data-composing={compose && sheetMode ? "" : undefined}>
+        <PaneHeader
+          title="Review changes"
+          subtitle={progressText(viewedCount, shown.files.length)}
+          leading={<IconButton icon="arrow_back" label="Back to the session" onClick={() => leave(navigate, sessionId)} />}
+          actions={menu}
+          scrolled={scrolled}
+        />
+        {wide && (
+          <aside className="review__side">
+            <FileTree files={ordered.map((f) => ({ path: f.path, viewed: viewed.has(f.path), comments: commentsByFile.get(f.path) ?? 0 }))} current={current} onSelect={scrollToFile} />
+          </aside>
+        )}
+        <div ref={scrollRef} className="review__scroll" tabIndex={-1} onWheel={() => (lock.current = null)} onTouchStart={() => (lock.current = null)}>
+          <div className="review__summary">
+            <p className="type-label-large review__where">
+              {shown.repository}, branch {shown.branch} into {shown.targetBranch}
+            </p>
+            <p className="type-title-medium review__title">{shown.title}</p>
+            <p className="type-body-medium review__counts">
+              {plural(shown.files.length, "file")}, <span className="review__add">+{shown.additions}</span> <span className="review__del">-{shown.deletions}</span>,{" "}
+              <button type="button" className="review__commits-toggle" aria-expanded={commitsOpen} aria-controls="review-commits" onClick={() => setCommitsOpen((v) => !v)}>
+                {plural(shown.commits.length, "commit")}
+              </button>
+            </p>
+            <ul id="review-commits" className="review__commits" hidden={!commitsOpen}>
+              {shown.commits.map((c) => (
+                <li key={c.sha} className="type-body-small">
+                  {c.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <DiffView
+            files={files}
+            mode={mode}
+            wrap={prefs.wrap}
+            ignoreWhitespace={prefs.whitespace}
+            comments={comments}
+            readOnly={readOnly}
+            onComment={readOnly ? undefined : (t) => openComposer(t)}
+            onEditComment={readOnly ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line, startLine: c.startLine }, c)}
+            onDeleteComment={readOnly ? undefined : deleteComment}
+            composer={composerNode && compose ? { target: compose.target, node: composerNode } : null}
+            highlight={compose?.target ?? null}
+            folded={folded}
+            onFoldedChange={(path, f) => setOverride((o) => ({ ...o, [path]: f }))}
+            loadDiff={loadDiff}
+            loadSource={loadSource}
+            label="Changed files"
+            fileActions={(f) => (
+              <>
+                {folded.has(f.path) && (commentsByFile.get(f.path) ?? 0) > 0 && <span className="review__count type-label-medium">{plural(commentsByFile.get(f.path)!, "comment")}</span>}
+                {!decided && <Checkbox checked={viewed.has(f.path)} label="Viewed" onChange={(v) => toggleViewed(f.path, v)} />}
+              </>
+            )}
+          />
+        </div>
+        <div className="review__bar" inert={!!compose && sheetMode}>
+          <ApproveBar
+            target={target}
+            comments={comments.length}
+            busy={busy}
+            offReason={offReason}
+            stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
+            decided={decided ? { sentence: decidedSentence(live, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
+            error={barError}
+            onApprove={onApprove}
+            onSendBack={() => {
+              setSendBackError(null);
+              setSendBackOpen(true);
+            }}
+          />
+        </div>
+        {compose && sheetMode && (
+          <Sheet title="Comment" onClose={closeComposer}>
+            <Composer
+              variant="sheet"
+              heading={compose.target.path.split("/").pop() ?? compose.target.path}
+              target={compose.target}
+              quote={quoteOf(compose.target)}
+              body={draft}
+              onBody={setDraft}
+              editing={!!compose.editing}
+              busy={addComment.isPending}
+              error={composeError}
+              onSave={saveComment}
+              onCancel={closeComposer}
+            />
+          </Sheet>
+        )}
+        {sendBackOpen && (
+          <SendBackSheet
+            comments={comments}
+            busy={sendBack.isPending}
+            error={sendBackError}
+            onSend={doSendBack}
+            onCancel={() => setSendBackOpen(false)}
+            onDelete={(id) => removeComment.mutate(id)}
+            onEdit={(id, body) => {
+              const c = review?.comments.find((x) => x.id === id);
+              if (!c) return;
+              addComment.mutate({ ...toNewComment(c), body, headSha: shown.headSha }, { onSuccess: () => removeComment.mutate(id) });
+            }}
+          />
+        )}
+        <Dialog
+          open={confirmOpen}
+          onClose={() => setConfirmOpen(false)}
+          title={`${plural(unviewed, "file")} not viewed yet`}
+          actions={
+            <>
+              <Button variant="text" onClick={() => setConfirmOpen(false)}>
+                Keep reviewing
+              </Button>
+              <Button variant="filled" onClick={doApprove}>
+                Approve and push
+              </Button>
+            </>
+          }
+        >
+          <p className="type-body-medium">{target}.</p>
+        </Dialog>
+        <DisplayOptions open={displayOpen} onClose={() => setDisplayOpen(false)} prefs={prefs} onPrefs={setPrefs} canSplit={canSplit} split={mode === "split"} onShortcuts={() => setKeysOpen(true)} />
+        <Shortcuts open={keysOpen} onClose={() => setKeysOpen(false)} />
+        <div className="visually-hidden" role="status" aria-live="polite" data-testid="review-status">
+          {status}
+        </div>
+      </div>
+    </PaneContext>
+  );
+}

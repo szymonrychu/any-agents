@@ -1,0 +1,83 @@
+.appearance__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding-block: var(--app-space-2);
+}
+
+.appearance__hint {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2) var(--app-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-1);
+  min-width: 4.5rem;
+  padding: var(--app-space-2);
+  cursor: pointer;
+}
+
+.swatch input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatch__dot {
+  position: relative;
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+}
+
+.swatch input[type="radio"]:checked ~ .swatch__dot {
+  outline: 0.1875rem solid var(--md-sys-color-on-surface);
+  outline-offset: 0.1875rem;
+}
+
+.swatch input[type="radio"]:focus-visible ~ .swatch__dot {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+  outline-offset: 0.25rem;
+}
+
+.swatch__picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatch__dot--custom {
+  display: grid;
+  place-items: center;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.swatch__dot--custom[data-active] {
+  background: var(--swatch);
+  color: var(--md-sys-color-surface);
+}

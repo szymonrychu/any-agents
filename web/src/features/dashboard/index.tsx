@@ -1,0 +1,292 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
+import { useConnection, useDashboard } from "@/api";
+import { PageHeading } from "@/app/PageHeading";
+import { useSentenceInBar } from "@/app/SentenceInBar";
+import { usePageTitle, useShellView } from "@/app/shellContext";
+import { ConnectionBanner } from "@/features/agents/Connection";
+import { StartAgentDialog } from "@/features/agents/StartAgentDialog";
+import { StateMessage, describeError } from "@/features/agents/StateMessage";
+import { age, ago, plural, shapeState, stateWord } from "@/features/agents/lib/format";
+import { useNow } from "@/features/agents/lib/now";
+import { useDelayed } from "@/features/agents/lib/useDelayed";
+import { Button, Icon, Skeleton, StateShape } from "@/ui";
+import type { Decision } from "./model";
+import { orderDecisions } from "@/features/decisions/order";
+import { decisionOf, headline, hrefOf, pageTitle, queueLine, summariseHealth } from "./model";
+import "./dashboard.css";
+
+function Diff({ d }: { d: NonNullable<Decision["diff"]> }) {
+  return (
+    <span className="dash-diff" aria-label={`${d.additions} lines added, ${d.deletions} removed`}>
+      <span className="dash-diff__add">+{d.additions}</span> <span className="dash-diff__del">-{d.deletions}</span>
+    </span>
+  );
+}
+
+function DecisionRow({ item, now, first }: { item: AttentionItem; now: number; first: boolean }) {
+  const navigate = useNavigate();
+  const d = decisionOf(item, age(item.since, now), now);
+  const inner = (
+    <>
+      <StateShape state={d.failure ? "failed" : "needs-you"} size={first ? 40 : 24} decorative />
+      <span className="decision__text">
+        <span className="decision__kind type-title-medium">{d.kindLabel}</span>
+        <span className="decision__summary type-body-large">
+          {d.summary}
+          {d.diff && (
+            <>
+              {" "}
+              <Diff d={d.diff} />
+            </>
+          )}
+        </span>
+        <span className="decision__meta type-body-medium">{d.meta}</span>
+      </span>
+      {first ? (
+        <span className="decision__go decision__go--filled type-label-large" aria-hidden="true">
+          {d.action}
+        </span>
+      ) : (
+        d.target && <Icon name="chevron_right" className="decision__chevron" />
+      )}
+    </>
+  );
+  if (!d.target) return <li className="decision" data-kind={item.kind} data-first={first ? "" : undefined} data-failure={d.failure ? "" : undefined}>{inner}</li>;
+  const target = d.target;
+  return (
+    <li className="decision" data-kind={item.kind} data-first={first ? "" : undefined} data-failure={d.failure ? "" : undefined}>
+      <a
+        className="decision__link"
+        href={hrefOf(target)}
+        data-decision-id={item.id}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          void navigate({ to: target.path, hash: target.hash, state: { from: "dashboard" } });
+        }}
+      >
+        {!first && <span className="visually-hidden">{d.action}: </span>}
+        {inner}
+        {first && <span className="visually-hidden">. {d.action}</span>}
+      </a>
+    </li>
+  );
+}
+
+function SessionRow({ s, now, unknown }: { s: Session; now: number; unknown: boolean }) {
+  const navigate = useNavigate();
+  const state = unknown ? "unknown" : s.state;
+  return (
+    <li>
+      <a
+        className="session-row"
+        href={`/agents/${encodeURIComponent(s.id)}`}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          void navigate({ to: "/agents/$sessionId", params: { sessionId: s.id }, state: { from: "dashboard" } });
+        }}
+      >
+        <StateShape state={shapeState(state)} size={24} label={stateWord(state)} />
+        <span className="session-row__text">
+          <span className="type-body-large session-row__title">{s.title}</span>
+          <span className="type-body-medium session-row__line">{s.liveLine ?? s.agent}</span>
+        </span>
+        <span className="type-label-medium session-row__age">{age(s.updatedAt, now)}</span>
+      </a>
+    </li>
+  );
+}
+
+/** One live region for "needs you": says who needs you when a new decision arrives, never each log line. */
+function useNeedsYouAnnouncement(attention: readonly AttentionItem[] | undefined): string {
+  const seen = useRef<Set<string> | null>(null);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!attention) return;
+    const ids = new Set(attention.map((a) => a.id));
+    if (seen.current) {
+      const fresh = attention.filter((a) => !seen.current!.has(a.id));
+      if (fresh.length) setText(fresh.length === 1 ? `${fresh[0]!.agent} needs you` : `${fresh.length} things need you`);
+    }
+    seen.current = ids;
+  }, [attention]);
+  return text;
+}
+
+function SystemBlock({ data, now }: { data: DashboardData; now: number }) {
+  const s = summariseHealth(data.health);
+  if (data.health.length === 0) return null;
+  if (s.ok) {
+    return (
+      <details className="dash-block dash-details">
+        <summary className="type-title-medium">System: all {s.total} parts work</summary>
+        <ul className="dash-plain type-body-medium">
+          {data.health.map((p) => (
+            <li key={p.name}>{p.name}</li>
+          ))}
+        </ul>
+      </details>
+    );
+  }
+  return (
+    <section className="dash-block" aria-labelledby="dash-system">
+      <h2 id="dash-system" className="type-title-medium">
+        System: {plural(s.broken.length, "part")} not working
+      </h2>
+      <ul className="dash-plain type-body-medium">
+        {s.broken.map((p) => (
+          <li key={p.name}>
+            <strong>{p.name}</strong>, since {ago(p.since, now).replace(" ago", "")}. {p.effect}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The sentence is the h1. The menu button of a hidden rail sits in front of it. */
+function Sentence({ children }: { children: string }) {
+  const { inlineMenu } = useShellView();
+  const { ref, bar } = useSentenceInBar(children);
+  return (
+    <div className="dash__top">
+      {inlineMenu}
+      <PageHeading ref={ref} size="headline-large" className="dashboard__sentence">
+        {children}
+      </PageHeading>
+      {bar}
+    </div>
+  );
+}
+
+function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
+  const now = useNow();
+  const [startOpen, setStartOpen] = useState(false);
+  const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
+  const needYou = data.attention.length;
+  const announcement = useNeedsYouAnnouncement(data.attention);
+  const installationEmpty = total === 0 && needYou === 0;
+  const sentence = installationEmpty && !unknown ? "No agents yet" : headline(needYou, !unknown);
+  const calm = needYou === 0;
+  const decisions = orderDecisions(data.attention);
+  const working = [...data.working].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  return (
+    <div className="dash" data-calm={calm ? "" : undefined}>
+      <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+      <Sentence>{sentence}</Sentence>
+
+      {installationEmpty && !unknown ? (
+        <div className="dash-empty">
+          <p className="type-body-large">Start an agent and it will show up here. What needs you comes first.</p>
+          <div>
+            <Button variant="filled" size="medium" onClick={() => setStartOpen(true)}>
+              Start an agent
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="dash-grid">
+          <div className="dash-main">
+            {needYou > 0 && (
+              <section aria-labelledby="dash-decisions">
+                <h2 id="dash-decisions" className="visually-hidden">
+                  What needs you, oldest first
+                </h2>
+                <ul className="decisions">
+                  {decisions.map((a, i) => (
+                    <DecisionRow key={a.id} item={a} now={now} first={i === 0} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            {working.length > 0 && (
+              <section aria-labelledby="dash-working" className="dash-section">
+                <h2 id="dash-working" className="type-title-large">
+                  Working now ({working.length})
+                </h2>
+                <ul className="dash-sessions">
+                  {working.map((s) => (
+                    <SessionRow key={s.id} s={s} now={now} unknown={unknown} />
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+          <div className="dash-side">
+            <section aria-labelledby="dash-queue" className="dash-block">
+              <h2 id="dash-queue" className="type-title-medium">
+                Queue
+              </h2>
+              <p className="type-body-medium">{queueLine(data.queue)}</p>
+              {data.queue.first && (
+                <p className="type-body-medium dash-queue__next">
+                  Next: {data.queue.first.title}
+                  {data.queue.reason ? `. ${data.queue.reason}` : ""}
+                </p>
+              )}
+            </section>
+            <SystemBlock data={data} now={now} />
+            {data.finished.sessions.length > 0 && (
+              <details className="dash-block dash-details">
+                <summary className="type-title-medium">Finished since your last visit ({data.finished.sessions.length})</summary>
+                <ul className="dash-sessions">
+                  {data.finished.sessions.map((s) => (
+                    <SessionRow key={s.id} s={s} now={now} unknown={unknown} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        </div>
+      )}
+      <StartAgentDialog open={startOpen} onClose={() => setStartOpen(false)} />
+    </div>
+  );
+}
+
+export default function Dashboard() {
+  const q = useDashboard();
+  const conn = useConnection();
+  const slow = useDelayed(q.isLoading);
+  usePageTitle(q.data ? pageTitle(q.data.attention.length, conn.state === "live") : "Dashboard");
+  const unknown = conn.state !== "live";
+
+  let body;
+  if (q.data) body = <Loaded data={q.data} unknown={unknown} />;
+  else if (q.isError) {
+    const e = describeError(q.error);
+    body = (
+      <div className="dash">
+        <Sentence>Cannot reach the server</Sentence>
+        <StateMessage title="The dashboard could not be loaded" role="alert" action={{ label: "Try again", onClick: () => void q.refetch() }} details={e.details}>
+          {e.message} Nothing is lost. You can try again.
+        </StateMessage>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="dash" aria-busy="true">
+        <Sentence>Dashboard</Sentence>
+        {slow && (
+          <div className="dash-skeleton" aria-hidden="true">
+            <Skeleton className="dash-skeleton__row" />
+            <Skeleton className="dash-skeleton__row" />
+            <Skeleton className="dash-skeleton__row" />
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <>
+      <ConnectionBanner />
+      {body}
+    </>
+  );
+}

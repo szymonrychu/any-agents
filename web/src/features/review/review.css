@@ -1,0 +1,401 @@
+/* Review screen layout: scroll area, docked decision bar, tree on wide windows, sheets. Tokens only. */
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "scroll" "bar";
+  height: 100%;
+  min-height: 0;
+}
+
+.review[data-wide] {
+  grid-template-columns: 17rem minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "head head" "side scroll" "bar bar";
+  column-gap: var(--app-space-4);
+}
+
+.review > .pane-header {
+  grid-area: head;
+}
+
+.review__side {
+  grid-area: side;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0 var(--app-space-4) var(--app-margin);
+}
+
+.review__scroll {
+  grid-area: scroll;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--review-sheet-h, 0px);
+  scroll-padding-bottom: var(--review-sheet-h, 0px);
+  --diff-sticky-top: 0px;
+}
+
+.review__scroll:focus {
+  outline: none;
+}
+
+.review[data-wide] .review__scroll {
+  padding-inline-end: var(--app-margin);
+}
+
+.review__bar {
+  grid-area: bar;
+  background: var(--md-sys-color-surface-container);
+  padding-bottom: var(--app-safe-bottom);
+}
+
+.review__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  max-width: var(--app-measure);
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-4);
+}
+
+.review[data-wide] .review__summary {
+  padding-inline: 0;
+}
+
+.review__where,
+.review__counts {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review__counts {
+  font-variant-numeric: tabular-nums;
+}
+
+.review__add {
+  color: var(--app-color-added);
+}
+
+.review__del {
+  color: var(--app-color-removed);
+}
+
+.review__commits-toggle {
+  display: inline;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--md-sys-color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.review__commits {
+  margin: 0;
+  padding-inline-start: var(--app-space-5);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review__commits[hidden] {
+  display: none;
+}
+
+.review__count {
+  margin-inline-end: var(--app-space-2);
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.review-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  height: 12rem;
+}
+
+/* Files go edge to edge on phones: width is what code needs. */
+.review .diff-view {
+  gap: var(--app-space-3);
+}
+
+.review[data-wide] .diff-view {
+  gap: var(--app-space-4);
+}
+
+/* Decision bar */
+.review-bar {
+  display: flex;
+  flex-direction: column;
+}
+
+.review-bar__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding: var(--app-space-3) var(--app-margin) var(--app-space-3);
+}
+
+.review-bar__target {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.review-bar__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.review-bar__buttons > * {
+  flex: 1 1 10rem;
+}
+
+@media (min-width: 840px) {
+  .review-bar__main {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .review-bar__buttons > * {
+    flex: 0 0 auto;
+  }
+}
+
+/* File tree */
+.review-tree__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A folder's children sit one step in from the folder's own label. */
+.review-tree__list .review-tree__list {
+  padding-inline-start: 1.5rem;
+}
+
+.review-tree__spacer {
+  flex: none;
+  width: 1.5rem;
+}
+
+.review-tree__dir,
+.review-tree__file {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 var(--app-space-2);
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: none;
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-tree__dir:hover,
+.review-tree__file:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.review-tree__file[aria-current="true"] {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.review-tree__file[data-viewed] .review-tree__name {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review-tree__file[aria-current="true"][data-viewed] .review-tree__name {
+  color: inherit;
+}
+
+.review-tree__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-tree__badge {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review-tree__viewed {
+  display: inline-flex;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Sheets */
+.review-sheet {
+  position: fixed;
+  inset: auto 0 var(--review-kb, 0px) 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  max-height: calc(var(--review-vvh, 100dvh) - 1rem);
+  margin: 0 auto;
+  padding: 0 0 var(--app-safe-bottom);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-extra-large-top);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-level3);
+  animation: review-sheet-in var(--md-sys-motion-spring-default-spatial);
+}
+
+.review-sheet:not([open]) {
+  display: none;
+}
+
+.review-sheet[data-modal]::backdrop {
+  background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
+}
+
+.review-sheet__handle {
+  width: 2rem;
+  height: 0.25rem;
+  margin: var(--app-space-3) auto 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-outline);
+}
+
+.review-sheet__body {
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-4);
+}
+
+@keyframes review-sheet-in {
+  from {
+    transform: translateY(2rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-sheet {
+    animation: none;
+  }
+}
+
+.review-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.review-composer[data-variant="inline"] {
+  padding: var(--app-space-1) 0;
+  max-width: 44rem;
+}
+
+.review-composer__where {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-composer__quote {
+  max-height: 6rem;
+  margin: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  overflow: auto;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--app-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review-composer__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+}
+
+.review-sendback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.review-sendback__title {
+  margin: 0;
+}
+
+.review-sendback__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-sendback__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-1) var(--app-space-2) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.review-sendback__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-sendback__text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-sendback__where {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review-sendback__edit {
+  flex: 1;
+  min-width: 0;
+}
+
+.review-sendback__none {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.review-keys {
+  margin: var(--app-space-3) 0 0;
+}
+
+.review-keys__row {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  min-height: 2.5rem;
+}
+
+.review-keys__row dt {
+  min-width: 2rem;
+}
+
+.review-keys__row dd {
+  margin: 0;
+}

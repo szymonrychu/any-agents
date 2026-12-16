@@ -1,0 +1,101 @@
+/* Document defaults on the Material tokens. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  background: var(--md-sys-color-surface, Canvas);
+  color: var(--md-sys-color-on-surface, CanvasText);
+  font-family: var(--app-font-sans);
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--md-sys-color-surface, Canvas);
+  color: var(--md-sys-color-on-surface, CanvasText);
+  font-family: var(--app-font-sans);
+  font-size: var(--md-sys-typescale-body-large-font-size);
+  line-height: var(--md-sys-typescale-body-large-line-height);
+  letter-spacing: var(--md-sys-typescale-body-large-tracking);
+  font-variation-settings: "ROND" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--md-sys-color-primary);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--app-font-mono);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5rem;
+  padding: 0 var(--app-space-2);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-surface-container);
+  font-size: var(--md-sys-typescale-label-medium-font-size);
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+:focus-visible {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+  outline-offset: var(--app-focus-ring-offset);
+}
+
+/* A form field draws its own focus ring around the whole field: the input inside it adds none. */
+m3e-form-field :is(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+/* Inputs on phones stay 16 px so the page does not zoom. */
+input,
+textarea,
+select {
+  font-size: max(1rem, var(--md-sys-typescale-body-large-font-size));
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The working state shape morphs even here; it is the one thing that says the agent is alive. */
+  :not(.keep-motion, .keep-motion *),
+  :not(.keep-motion, .keep-motion *)::before,
+  :not(.keep-motion, .keep-motion *)::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

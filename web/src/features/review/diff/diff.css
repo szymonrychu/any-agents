@@ -1,0 +1,498 @@
+/* Diff view. Colors come from tokens only. Syntax and mark colors are checked for contrast by syntax.test.ts. */
+.diff-view {
+  --diff-bg-added: color-mix(in srgb, var(--app-color-added-container) 34%, var(--md-sys-color-surface-container-low));
+  --diff-bg-removed: color-mix(in srgb, var(--app-color-removed-container) 55%, var(--md-sys-color-surface-container-low));
+  --diff-fg-added: var(--app-color-on-added-container);
+  --diff-fg-removed: var(--app-color-on-removed-container);
+  --diff-mark-added: color-mix(in srgb, var(--app-color-added) 22%, var(--diff-bg-added));
+  --diff-mark-removed: color-mix(in srgb, var(--app-color-removed) 22%, var(--diff-bg-removed));
+  --diff-bg-context: var(--md-sys-color-surface-container-low);
+  --diff-fg-context: var(--md-sys-color-on-surface);
+  --diff-syn-keyword: var(--md-sys-color-primary);
+  --diff-syn-string: var(--md-sys-color-tertiary);
+  --diff-syn-number: var(--md-sys-color-secondary);
+  --diff-syn-quiet: var(--md-sys-color-on-surface);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  min-width: 0;
+}
+
+/* One file: a header that sticks under the app bar, then the changes. */
+.diff-file {
+  min-width: 0;
+  background: var(--diff-bg-context);
+  overflow: clip;
+}
+
+@media (min-width: 600px) {
+  .diff-file {
+    border-radius: var(--md-sys-shape-corner-medium);
+  }
+}
+
+.diff-file__header {
+  position: sticky;
+  top: var(--diff-sticky-top, 0);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  min-height: 3.5rem;
+  padding-inline: var(--app-space-1) var(--app-space-2);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.diff-file__fold {
+  flex: none;
+}
+
+.diff-file__title {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-block: var(--app-space-1);
+}
+
+.diff-file__name {
+  margin: 0;
+  min-width: 0;
+}
+
+.diff-file__path {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The folder is muted and gives way first; the file name is always whole. */
+.diff-file__dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--md-sys-color-on-surface-variant);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.diff-file__base {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.diff-file__path[data-full] {
+  flex-wrap: wrap;
+}
+
+.diff-file__path[data-full] .diff-file__dir {
+  flex: none;
+  max-width: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.diff-file__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--app-space-2);
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.diff-file__stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-file__add {
+  color: var(--app-color-added);
+}
+
+.diff-file__del {
+  color: var(--app-color-removed);
+}
+
+.diff-file__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.diff-file__body[hidden] {
+  display: none;
+}
+
+.diff-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: var(--app-space-3) var(--app-space-4);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.diff-skeleton {
+  min-height: calc(var(--diff-lines, 6) * 1.5rem);
+  padding: var(--app-space-3) var(--app-space-4);
+}
+
+.diff-skeleton > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+
+/* The table */
+.diff-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.diff {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--app-font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  tab-size: 4;
+  color: var(--diff-fg-context);
+}
+
+.diff-file__table:not([data-wrap]) .diff {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.diff-gutter-col {
+  width: 3rem;
+}
+
+/* Unified view has one number column: the first of the two is kept at no width. */
+.diff-file__table[data-mode="unified"] .diff-gutter-col:first-child {
+  width: 0;
+}
+
+.diff-file__table[data-mode="unified"] .diff-line > td:first-child {
+  width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.diff-gutter {
+  padding: 0;
+  vertical-align: top;
+  text-align: right;
+  color: var(--md-sys-color-on-surface-variant);
+  background: var(--diff-bg-context);
+  user-select: none;
+}
+
+.diff-file__table:not([data-wrap]) .diff-gutter {
+  position: sticky;
+  left: 0;
+}
+
+.diff-lineno {
+  display: block;
+  padding: 0 var(--app-space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-lineno--button {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 3rem;
+  min-height: 1.5rem;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+
+.diff-lineno--button:hover {
+  color: var(--md-sys-color-primary);
+  text-decoration: underline;
+}
+
+.diff-lineno--button:focus-visible {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+  outline-offset: calc(var(--app-focus-ring-width) * -1);
+}
+
+@media (pointer: coarse) {
+  .diff-gutter-col {
+    width: 3rem;
+  }
+
+  .diff {
+    --diff-pad-y: 0.1875rem;
+  }
+
+  .diff-lineno--button {
+    min-height: 0;
+    padding-block: var(--diff-pad-y);
+  }
+}
+
+.diff-code {
+  padding: var(--diff-pad-y, 0) var(--app-space-3) var(--diff-pad-y, 0) calc(var(--app-space-2) + 2ch);
+  vertical-align: top;
+  text-indent: -2ch;
+  white-space: pre;
+}
+
+.diff-file__table[data-wrap] .diff-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The sign sits in the first two characters; wrapped lines hang under the text. */
+.diff-code::before {
+  display: inline-block;
+  width: 2ch;
+  text-indent: 0;
+  content: "\00a0";
+}
+
+.diff-code-insert::before {
+  content: "+";
+}
+
+.diff-code-delete::before {
+  content: "-";
+}
+
+.diff-gutter-insert,
+.diff-code-insert {
+  background: var(--diff-bg-added);
+  color: var(--diff-fg-added);
+}
+
+.diff-gutter-delete,
+.diff-code-delete {
+  background: var(--diff-bg-removed);
+  color: var(--diff-fg-removed);
+}
+
+.diff-gutter-insert {
+  color: var(--diff-fg-added);
+}
+
+.diff-gutter-delete {
+  color: var(--diff-fg-removed);
+}
+
+.diff-code-omit,
+.diff-gutter-omit {
+  background: var(--md-sys-color-surface-container);
+}
+
+.diff-code-edit {
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+.diff-code-insert .diff-code-edit {
+  background: var(--diff-mark-added);
+}
+
+.diff-code-delete .diff-code-edit {
+  background: var(--diff-mark-removed);
+}
+
+/* Syntax colors: plain text first, colors when the highlighter has loaded. */
+.diff-code .token.keyword,
+.diff-code .token.atrule,
+.diff-code .token.important,
+.diff-code .token.tag,
+.diff-code .token.selector,
+.diff-code .token.key,
+.diff-code .token.builtin,
+.diff-code .token.function,
+.diff-code .token.class-name {
+  color: var(--diff-syn-keyword);
+}
+
+.diff-code .token.string,
+.diff-code .token.char,
+.diff-code .token.attr-value,
+.diff-code .token.regex,
+.diff-code .token.url,
+.diff-code .token.inserted {
+  color: var(--diff-syn-string);
+}
+
+.diff-code .token.number,
+.diff-code .token.boolean,
+.diff-code .token.constant,
+.diff-code .token.symbol,
+.diff-code .token.property,
+.diff-code .token.attr-name {
+  color: var(--diff-syn-number);
+}
+
+.diff-code .token.comment,
+.diff-code .token.prolog,
+.diff-code .token.doctype {
+  color: var(--diff-syn-quiet);
+  font-style: italic;
+}
+
+.diff-code .token.bold,
+.diff-code .token.title,
+.diff-code .token.important {
+  font-weight: 700;
+}
+
+.diff-code .token.italic {
+  font-style: italic;
+}
+
+/* Inside a changed word the text color is the plain one: the mark is the signal and contrast is certain. */
+.diff-code .diff-code-edit .token.token {
+  color: inherit;
+}
+
+/* The line a comment is being written for. */
+.diff-line--target > td {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.diff-line--target .token,
+.diff-line--target .diff-code-edit {
+  color: inherit;
+  background: none;
+}
+
+.diff-line--target > .diff-gutter:not(:first-child),
+.diff-file__table[data-mode="split"] .diff-line--target > .diff-gutter {
+  box-shadow: inset 0.25rem 0 0 var(--md-sys-color-secondary);
+}
+
+/* Hunk headers are quiet separators. */
+.diff-gap > tr > td {
+  padding: 0;
+  background: var(--md-sys-color-surface-container);
+}
+
+.diff-gap__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+  min-height: 2.5rem;
+  padding-inline: var(--app-space-3) var(--app-space-1);
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--app-font-sans);
+}
+
+.diff-gap__row[data-first]:not(:has(button, m3e-button)) {
+  min-height: 1.75rem;
+}
+
+.diff-gap__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--app-font-mono);
+}
+
+/* Comments in place */
+.diff-widget-content {
+  padding: var(--app-space-2) var(--app-space-3) var(--app-space-3) var(--app-space-3);
+  background: var(--diff-bg-context);
+  font-family: var(--app-font-sans);
+  white-space: normal;
+}
+
+.diff-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  max-width: 44rem;
+  white-space: normal;
+}
+
+.diff-thread--loose {
+  margin: var(--app-space-2) var(--app-space-3);
+}
+
+.diff-thread__title {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.diff-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) var(--app-space-1) var(--app-space-2) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--app-font-sans);
+}
+
+.diff-comment__main {
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--app-space-1);
+}
+
+.diff-comment__meta {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.diff-comment__body {
+  margin: var(--app-space-1) 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.diff-comment__note {
+  margin: var(--app-space-1) 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.diff-comment[data-outdated] {
+  background: var(--md-sys-color-surface-container);
+  box-shadow: inset 0.25rem 0 0 var(--md-sys-color-outline);
+}
+
+.diff-comment__actions {
+  display: flex;
+  flex: none;
+}
+
+.diff-file__actions .ui-choice {
+  gap: var(--app-space-1);
+  font-size: var(--md-sys-typescale-label-large-font-size);
+}
+
+/* Inside a word mark the text keeps the plain line color: the mark is the signal, and it keeps 4.5 contrast. */
+.diff-code .diff-code-edit .token.token {
+  color: inherit;
+  font-style: inherit;
+}

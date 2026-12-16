@@ -1,0 +1,424 @@
+/* Webhooks and Schedules: list rows, the detail pane, the change bar and the create dialog. Tokens only. */
+
+.trg-muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.trg-mono,
+.trg-pre,
+.trg-address code,
+.trg-secret__value {
+  font-family: var(--app-font-mono);
+}
+
+.trg-pre {
+  margin: var(--app-space-2) 0 0;
+  padding: var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--md-sys-typescale-body-medium-font-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* List pane */
+.trg-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+  max-width: var(--app-measure);
+  padding: var(--app-space-4) var(--app-margin);
+}
+
+.trg-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) var(--app-margin);
+}
+
+.trg-skeleton__row {
+  display: block;
+  height: 4.5rem;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+/* Detail pane */
+.trg-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-8);
+  max-width: var(--app-measure);
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-8);
+}
+
+.trg-status {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  margin: 0;
+}
+
+.trg-banner {
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.trg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-6);
+}
+
+.trg-section,
+.trg-form,
+.trg-when-wrap,
+.trg-when__col,
+.trg-prompt-wrap,
+.trg-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--app-space-4);
+}
+
+/* A field with support text or an error is followed by 24 px, a field without by 16 px. */
+.trg-detail m3e-form-field:has([slot="hint"], [slot="error"]),
+.trg-dialog m3e-form-field:has([slot="hint"], [slot="error"]) {
+  margin-bottom: var(--app-space-2);
+}
+
+.trg-section > h2,
+.trg-section > p {
+  margin: 0;
+}
+
+.trg-address {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-space-1) var(--app-space-1) var(--app-space-1) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+}
+
+.trg-address code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trg-secret-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.trg-secret-row p {
+  margin: 0;
+}
+
+.trg-secret {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.trg-secret p {
+  margin: 0;
+}
+
+.trg-secret__value {
+  padding: var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-highest);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* "Send a test" is a text button; its label lines up with the left edge of the section. */
+.trg-test-toggle {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--app-space-5));
+}
+
+.trg-test {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  padding: var(--app-space-2) 0 0;
+}
+
+.trg-test h3 {
+  margin: 0;
+}
+
+.trg-test pre {
+  margin-top: var(--app-space-1);
+}
+
+/* Prompt */
+
+.trg-prompt textarea {
+  max-height: 60dvh;
+  overflow-y: auto;
+  resize: none;
+}
+
+.trg-prompt--fill {
+  flex: 1;
+}
+
+.trg-prompt--fill textarea {
+  max-height: none;
+}
+
+.trg-prompt__vars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.trg-prompt__vars p {
+  margin: 0;
+}
+
+.trg-prompt__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.trg-prompt__full {
+  display: flex;
+}
+
+.trg-unknown {
+  color: var(--md-sys-color-error);
+}
+
+/* Runs */
+.trg-runs {
+  margin-inline: calc(-1 * var(--app-space-2));
+}
+
+/* The bar at the bottom of an edit */
+.trg-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) var(--app-margin) calc(var(--app-space-2) + var(--app-safe-bottom));
+  border-radius: var(--md-sys-shape-corner-large-top);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-level2);
+}
+
+.trg-bar__count {
+  margin: 0;
+}
+
+.trg-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+/* Create dialog: a centred dialog from 600 px, the whole screen below */
+.trg-dialog {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface-container-high);
+  overflow: hidden;
+  position: fixed;
+  inset: var(--trg-vvt, 0) 0 auto 0;
+  width: 100%;
+  max-width: none;
+  height: var(--trg-vvh, 100dvh);
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+}
+
+.trg-dialog:not([open]) {
+  display: none;
+}
+
+.trg-dialog::backdrop {
+  background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
+}
+
+.trg-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-safe-top) var(--app-space-2) 0 calc(var(--app-space-2) + var(--app-safe-left));
+  min-height: var(--app-app-bar-height);
+}
+
+.trg-dialog__head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.trg-dialog__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--app-space-2) calc(var(--app-margin) + var(--app-safe-right)) var(--app-space-6) calc(var(--app-margin) + var(--app-safe-left));
+}
+
+.trg-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  padding: var(--app-space-3) calc(var(--app-margin) + var(--app-safe-right)) calc(var(--app-space-3) + var(--app-safe-bottom)) calc(var(--app-margin) + var(--app-safe-left));
+}
+
+@media (min-width: 600px) {
+  .trg-dialog {
+    inset: 0;
+    width: min(40rem, calc(100vw - 2 * var(--app-margin)));
+    height: auto;
+    max-height: min(52rem, calc(100dvh - 2 * var(--app-margin)));
+    margin: auto;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    box-shadow: var(--md-sys-elevation-level3);
+  }
+
+  .trg-dialog__head {
+    padding-top: var(--app-space-2);
+  }
+}
+
+/* Schedule: the builder and the cron text side by side */
+.trg-when {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--app-space-4);
+  align-items: start;
+}
+
+.trg-when__col {
+  min-width: 0;
+}
+
+.trg-when__col > h3 {
+  margin: 0;
+}
+
+.trg-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.trg-days legend {
+  padding: 0;
+  margin-bottom: var(--app-space-2);
+}
+
+.trg-days__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-space-1);
+}
+
+.trg-days p {
+  margin: 0;
+}
+
+/* 40 px round toggle; the touch target reaches 48 px with the area around it. */
+.trg-day {
+  position: relative;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.trg-day::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.trg-day[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.trg-day:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.trg-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+  list-style: none;
+}
+
+.trg-next li {
+  font-variant-numeric: tabular-nums;
+}
+
+.trg-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+}
+
+.trg-note p {
+  margin: 0;
+}
+
+/* Fields fill the pane; the Material form field is inline by default. */
+.trg-detail m3e-form-field,
+.trg-dialog m3e-form-field {
+  display: block;
+  width: 100%;
+}
+
+.trg-when-wrap h3,
+.trg-when__words {
+  margin: 0;
+}
+
+/* Text buttons in a banner take the banner's text color; the primary color is too weak on its container. */
+.trg-banner m3e-button {
+  --m3e-button-label-text-color: currentColor;
+}

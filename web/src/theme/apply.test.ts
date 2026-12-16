@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { CACHE_KEY, applyTheme, applyTokens, resolve } from "./apply";
+import { buildTokens } from "./palette";
+import { DEFAULT_PREFS, THEME_KEY, parsePrefs, resetPrefsCache, setPrefs } from "./prefs";
+
+describe("theme preferences", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetPrefsCache();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("parses stored values and falls back for junk", () => {
+    expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs("{oops")).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs(JSON.stringify({ scheme: "dark", seed: "#aabbcc", contrast: "high" }))).toEqual({
+      scheme: "dark",
+      seed: "#AABBCC",
+      contrast: "high",
+    });
+    expect(parsePrefs(JSON.stringify({ scheme: "pink", seed: "red", contrast: 3 }))).toEqual(DEFAULT_PREFS);
+  });
+
+  it("stores per device", () => {
+    setPrefs({ scheme: "dark" });
+    expect(JSON.parse(localStorage.getItem(THEME_KEY)!).scheme).toBe("dark");
+  });
+
+  it("resolves system settings", () => {
+    expect(resolve(DEFAULT_PREFS, true, true)).toEqual({ dark: true, contrast: "high" });
+    expect(resolve({ ...DEFAULT_PREFS, scheme: "light", contrast: "standard" }, true, true)).toEqual({
+      dark: false,
+      contrast: "standard",
+    });
+  });
+
+  it("writes tokens to :root through the CSSOM and caches both modes", () => {
+    applyTheme({ ...DEFAULT_PREFS, scheme: "dark" });
+    const root = document.documentElement;
+    const expected = buildTokens({ seed: DEFAULT_PREFS.seed, dark: true, contrast: "standard" });
+    expect(root.style.getPropertyValue("--md-sys-color-primary")).toBe(expected["--md-sys-color-primary"]);
+    expect(root.dataset.theme).toBe("dark");
+    const cache = JSON.parse(localStorage.getItem(CACHE_KEY)!);
+    expect(cache.scheme).toBe("dark");
+    expect(Object.keys(cache.light).length).toBe(Object.keys(cache.dark).length);
+  });
+
+  it("applyTokens sets the color scheme", () => {
+    applyTokens({ "--x": "#000000" }, false);
+    expect(document.documentElement.style.colorScheme).toBe("light");
+  });
+});

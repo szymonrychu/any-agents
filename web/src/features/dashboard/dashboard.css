@@ -1,0 +1,335 @@
+.dash {
+  max-width: 80rem;
+  padding: var(--app-space-2) var(--app-margin) calc(var(--app-space-12) + var(--app-safe-bottom));
+}
+
+.dash__top {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.dashboard__sentence.page-heading {
+  margin-block: var(--app-space-4) var(--app-space-6);
+}
+
+@media (min-width: 600px) {
+  .dashboard__sentence.page-heading {
+    font-size: var(--md-sys-typescale-display-small-font-size);
+    line-height: var(--md-sys-typescale-display-small-line-height);
+    letter-spacing: var(--md-sys-typescale-display-small-tracking);
+    font-weight: var(--md-sys-typescale-display-small-font-weight);
+  }
+}
+
+/* Nothing needs you: the sentence stands alone with room around it, and nothing fills the hole. */
+.dash[data-calm] .dashboard__sentence.page-heading {
+  margin-block: var(--app-space-8) var(--app-space-10);
+}
+
+@media (min-width: 840px) {
+  .dash[data-calm] .dashboard__sentence.page-heading {
+    margin-block: var(--app-space-12) var(--app-space-12);
+  }
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-8);
+}
+
+@media (min-width: 840px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    column-gap: var(--app-space-10);
+    align-items: start;
+  }
+}
+
+.dash-main,
+.dash-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-8);
+  min-width: 0;
+}
+
+.dash-side {
+  gap: var(--app-space-4);
+}
+
+.dash-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.dash-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-6);
+  max-width: var(--app-measure);
+}
+
+/* Decisions: one container, rows with 2 px gaps, large outer corners and small inner corners. */
+.decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision {
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-small);
+}
+
+/* Only the first row is warm: it is the one to do next. */
+.decision[data-first] {
+  background: var(--app-color-needs-you-container);
+  color: var(--app-color-on-needs-you-container);
+}
+
+.decision[data-first][data-failure] {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.decision:first-child {
+  border-top-left-radius: var(--md-sys-shape-corner-extra-large);
+  border-top-right-radius: var(--md-sys-shape-corner-extra-large);
+}
+
+.decision:last-child {
+  border-bottom-left-radius: var(--md-sys-shape-corner-extra-large);
+  border-bottom-right-radius: var(--md-sys-shape-corner-extra-large);
+}
+
+.decision:only-child {
+  border-radius: var(--md-sys-shape-corner-extra-large);
+}
+
+.decision__link,
+.decision:not(:has(a)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-4);
+  min-height: 4.5rem;
+  padding: var(--app-space-4) var(--app-space-5);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.decision__link {
+  position: relative;
+  outline-offset: calc(-1 * var(--app-focus-ring-width));
+}
+
+.decision__link:hover::before,
+.decision__link:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: var(--md-sys-state-hover-state-layer-opacity);
+  pointer-events: none;
+}
+
+.decision__link:focus-visible {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+}
+
+.decision__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  min-width: 0;
+  max-width: var(--app-measure);
+}
+
+.decision__summary {
+  overflow-wrap: anywhere;
+}
+
+.decision__meta {
+  opacity: 0.85;
+}
+
+.decision__go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-touch-target);
+  padding-inline: var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-primary);
+  white-space: nowrap;
+}
+
+.decision__chevron {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.decision__go--filled {
+  padding-inline: var(--app-space-6);
+  background: var(--app-color-needs-you);
+  color: var(--app-color-on-needs-you);
+}
+
+.decision[data-failure] .decision__go--filled {
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+
+.decision[data-first] .decision__link,
+.decision[data-first]:not(:has(a)) {
+  min-height: 6.5rem;
+  padding-block: var(--app-space-6);
+}
+
+.decision[data-first] .decision__kind {
+  font-size: var(--md-sys-typescale-title-large-font-size);
+  line-height: var(--md-sys-typescale-title-large-line-height);
+}
+
+@media (max-width: 599.98px) {
+  .decision__link,
+  .decision:not(:has(a)) {
+    padding-inline: var(--app-space-4);
+  }
+
+  /* The first row has its button under the text; a quiet row keeps its chevron at the end. */
+  .decision[data-first] .decision__link,
+  .decision[data-first]:not(:has(a)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .decision__go {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+.dash-diff {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Sessions in the working and finished lists */
+.dash-sessions {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-4);
+  min-height: 3.5rem;
+  padding: var(--app-space-2) var(--app-space-3);
+  margin-inline: calc(-1 * var(--app-space-3));
+  border-radius: var(--md-sys-shape-corner-medium);
+  color: inherit;
+  text-decoration: none;
+}
+
+.session-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.session-row:focus-visible {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+}
+
+.session-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.session-row__title,
+.session-row__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-row__line,
+.session-row__age {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.session-row__age {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Queue, system, finished: quiet blocks on a tonal surface */
+.dash-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding: var(--app-space-4) var(--app-space-5);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.dash-details {
+  gap: 0;
+  padding-block: var(--app-space-1);
+}
+
+.dash-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--app-touch-target);
+  cursor: pointer;
+}
+
+.dash-details[open] > summary {
+  margin-bottom: var(--app-space-2);
+}
+
+.dash-details > summary:focus-visible {
+  outline: var(--app-focus-ring-width) solid var(--md-sys-color-secondary);
+  outline-offset: var(--app-focus-ring-offset);
+  border-radius: var(--md-sys-shape-corner-small);
+}
+
+.dash-plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-queue__next {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dash-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.dash-skeleton__row {
+  height: 4.5rem;
+  width: 100%;
+  max-width: var(--app-measure);
+}
+
+/* Shared by the empty and error states of this feature and of the agents list */

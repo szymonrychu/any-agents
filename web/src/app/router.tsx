@@ -1,0 +1,66 @@
+import {
+  Outlet,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from "@tanstack/react-router";
+import { NotFound, Pending, RouteError } from "./RouteError";
+import { Shell } from "./Shell";
+
+const root = createRootRoute({ component: Shell, errorComponent: RouteError, notFoundComponent: NotFound });
+
+const dashboard = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "/", component: lazyRouteComponent(() => import("@/features/dashboard")) });
+
+const agents = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents", component: lazyRouteComponent(() => import("@/features/agents")) });
+const agentsIndex = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "/", component: () => null });
+const session = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "$sessionId", component: lazyRouteComponent(() => import("@/features/agents/session")) });
+const review = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents/$sessionId/review", component: lazyRouteComponent(() => import("@/features/review")) });
+
+const webhooks = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "webhooks", component: lazyRouteComponent(() => import("@/features/webhooks")) });
+const webhooksIndex = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "/", component: () => null });
+const webhook = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/webhooks/detail")) });
+
+const schedules = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "schedules", component: lazyRouteComponent(() => import("@/features/schedules")) });
+const schedulesIndex = createRoute({ getParentRoute: () => schedules, errorComponent: RouteError, path: "/", component: () => null });
+const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/schedules/detail")) });
+
+const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
+const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
+const specifications = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "specifications", component: lazyRouteComponent(() => import("@/features/specifications")) });
+
+const settings = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "settings", component: lazyRouteComponent(() => import("@/features/settings")) });
+const settingsIndex = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "/", component: () => null });
+const appearance = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "appearance", component: lazyRouteComponent(() => import("@/features/appearance")) });
+const settingsKind = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "$kind", component: lazyRouteComponent(() => import("@/features/settings/kind")) });
+const settingsObject = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "$kind/$name", component: lazyRouteComponent(() => import("@/features/settings/object")) });
+
+const routeTree = root.addChildren([
+  dashboard,
+  agents.addChildren([agentsIndex, session]),
+  review,
+  webhooks.addChildren([webhooksIndex, webhook]),
+  schedules.addChildren([schedulesIndex, schedule]),
+  rag,
+  skills,
+  specifications,
+  settings.addChildren([settingsIndex, appearance, settingsKind, settingsObject]),
+]);
+
+export const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  defaultPendingMs: 300,
+  defaultPendingComponent: Pending,
+  defaultErrorComponent: RouteError,
+  defaultNotFoundComponent: NotFound,
+  scrollRestoration: false,
+});
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+export { Outlet };
