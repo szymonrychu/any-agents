@@ -88,6 +88,43 @@ func TestServeRefusesANonLoopbackAddressWithoutAuth(t *testing.T) {
 	}
 }
 
+func TestServeRefusesWrongSignInSettingsAndNeverFallsBackToLoopback(t *testing.T) {
+	good := map[string]string{
+		"AUTH_MODE": "oidc", "AUTH_ISSUER": "https://id.example.com", "AUTH_CLIENT_ID": "web", "AUTH_AUDIENCES": "api",
+		"AUTH_ADMIN_GROUPS": "admins", "AUTH_SESSION_KEY": strings.Repeat("k", 32), "PUBLIC_URL": "https://agents.example.com",
+	}
+	for name, c := range map[string]struct{ key, value string }{
+		"no issuer":                    {"AUTH_ISSUER", ""},
+		"plain http issuer":            {"AUTH_ISSUER", "http://id.example.com"},
+		"no client":                    {"AUTH_CLIENT_ID", ""},
+		"no audience":                  {"AUTH_AUDIENCES", ""},
+		"no group":                     {"AUTH_ADMIN_GROUPS", ""},
+		"no public address":            {"PUBLIC_URL", ""},
+		"no session key":               {"AUTH_SESSION_KEY", ""},
+		"short session key":            {"AUTH_SESSION_KEY", "short"},
+		"session key twice":            {"AUTH_SESSION_KEY_FILE", "/nowhere"},
+		"the audience kagent uses":     {"AUTH_AGENT_AUDIENCE", "kagent-agent-info"},
+		"unknown mode":                 {"AUTH_MODE", "none"},
+		"oidc settings without a mode": {"AUTH_MODE", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configure(t)
+			for k, v := range good {
+				t.Setenv(brand.EnvPrefix+k, v)
+			}
+			t.Setenv(brand.EnvPrefix+c.key, c.value)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			cmd := cli.NewRootCmd(cli.WithOnListen(func(net.Addr) { t.Error("must not listen"); cancel() }))
+			cmd.SetArgs([]string{"serve", "--listen", "127.0.0.1:0"})
+			cmd.SetErr(io.Discard)
+			if err := cmd.ExecuteContext(ctx); cli.ExitCode(err) != 78 {
+				t.Fatalf("err = %v, exit %d", err, cli.ExitCode(err))
+			}
+		})
+	}
+}
+
 func TestUnknownFlagIsAUsageError(t *testing.T) {
 	cmd := cli.NewRootCmd()
 	cmd.SetArgs([]string{"serve", "--nope"})

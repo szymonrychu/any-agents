@@ -39,7 +39,7 @@ func newServeCmd(d *deps) *cobra.Command {
 			if err != nil {
 				return &ConfigError{Err: err}
 			}
-			if err := auth.CheckBind(cfg.Listen, false); err != nil {
+			if err := auth.CheckBind(cfg.Listen, cfg.OIDC()); err != nil {
 				return &ConfigError{Err: err}
 			}
 			if err := cfg.Require(); err != nil {
@@ -67,7 +67,7 @@ func run(ctx context.Context, cmd *cobra.Command, cfg *config.Config, d *deps) e
 	}
 	log := slog.New(h)
 
-	a, err := app.New(ctx, cfg, app.Options{Auth: auth.Loopback{}, Identity: auth.Loopback{}, Log: log})
+	a, err := app.New(ctx, cfg, app.Options{Log: log})
 	if err != nil {
 		return err
 	}

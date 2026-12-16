@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -79,6 +80,19 @@ type Retention struct {
 	Keys   time.Duration `koanf:"keys"`
 	Visits time.Duration `koanf:"visits"`
 	Quotas time.Duration `koanf:"quotas"`
+
+	Deliveries time.Duration `koanf:"deliveries"`
+}
+
+type Webhook struct {
+	Listen    string `koanf:"listen"`
+	PublicURL string `koanf:"public_url"`
+}
+
+type Matrix struct {
+	URL       string   `koanf:"url"`
+	TokenFile string   `koanf:"token_file"`
+	Agents    []string `koanf:"agents"`
 }
 
 // keysMin is how long idempotency keys are kept at least.
@@ -86,7 +100,10 @@ const keysMin = 24 * time.Hour
 
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
-	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour}
+	c.Auth.Mode = ModeLoopback
+	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
+	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
+		Deliveries: 30 * 24 * time.Hour}
 }
 
 // AgentEntry says which actor template an agent uses and, optionally, which worker pool
@@ -96,25 +113,40 @@ type AgentEntry struct {
 	Pool     string `json:"pool,omitempty"`
 }
 
-// resolveFiles reads what a file holds in place of the environment.
 func (c *Config) resolveFiles() error {
-	if c.Database.File == "" {
-		if c.Agents == "" && c.AgentsFile != "" {
-			return c.readAgents()
-		}
-		return nil
+	if err := readSecret("database", "url", &c.Database.URL, c.Database.File); err != nil {
+		return err
 	}
-	if c.Database.URL != "" {
-		return errors.New("database: set the url or the file, not both")
+	if err := readSecret("auth session key", "value", &c.Auth.SessionKey, c.Auth.SessionKeyFile); err != nil {
+		return err
 	}
-	b, err := os.ReadFile(c.Database.File)
-	if err != nil {
-		return fmt.Errorf("database file: %w", err)
+	if c.PublicURL == "" && !c.OIDC() {
+		c.PublicURL = "http://" + c.Listen
 	}
-	c.Database.URL = Secret(strings.TrimSpace(string(b)))
+	if c.Webhook.PublicURL == "" {
+		c.Webhook.PublicURL = c.PublicURL
+	}
+	if c.Auth.Mode == "" {
+		c.Auth.Mode = ModeLoopback
+	}
 	if c.Agents == "" && c.AgentsFile != "" {
 		return c.readAgents()
 	}
+	return nil
+}
+
+func readSecret(what, value string, s *Secret, file string) error {
+	if file == "" {
+		return nil
+	}
+	if *s != "" {
+		return fmt.Errorf("%s: set the %s or the file, not both", what, value)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("%s file: %w", what, err)
+	}
+	*s = Secret(strings.TrimSpace(string(b)))
 	return nil
 }
 
@@ -133,9 +165,18 @@ func (c *Config) validateWiring() error {
 	}
 	for name, d := range map[string]time.Duration{"limits.quiet": c.Limits.HoldQuiet, "limits.max": c.Limits.HoldMax, "limits.silent": c.Limits.Silent,
 		"limits.backoff": c.Limits.Backoff, "limits.lease": c.Limits.Lease, "limits.start": c.Limits.Start, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
-		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas} {
+		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas, "retention.deliveries": c.Retention.Deliveries} {
 		if d < 0 {
 			return fmt.Errorf("%s must not be negative", name)
+		}
+	}
+	if c.Webhook.Listen != "" {
+		_, port, err := net.SplitHostPort(c.Webhook.Listen)
+		if err != nil {
+			return fmt.Errorf("webhook.listen %q: %w", c.Webhook.Listen, err)
+		}
+		if port != "0" && (c.Webhook.Listen == c.Listen || c.Webhook.Listen == c.Metrics.Listen) {
+			return fmt.Errorf("webhook.listen %q is taken: webhooks get a listener of their own", c.Webhook.Listen)
 		}
 	}
 	if c.Limits.Attempts < 0 {
@@ -222,8 +263,10 @@ func (c *Config) StoreRetention() store.Retention {
 
 // Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.
 func (c *Config) Scrub(text string) string {
-	if v := c.Database.URL.Plain(); v != "" {
-		text = strings.ReplaceAll(text, v, redacted)
+	for _, s := range []Secret{c.Database.URL, c.Auth.SessionKey} {
+		if v := s.Plain(); v != "" {
+			text = strings.ReplaceAll(text, v, redacted)
+		}
 	}
 	return text
 }

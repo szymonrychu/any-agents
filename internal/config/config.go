@@ -30,6 +30,14 @@ type Config struct {
 	AgentsFile string    `koanf:"agentsfile"`
 	Limits     Limits    `koanf:"limits"`
 	Retention  Retention `koanf:"retention"`
+
+	PublicURL      string  `koanf:"public_url"`
+	Kubeconfig     string  `koanf:"kubeconfig"`
+	Namespace      string  `koanf:"namespace"`
+	AgentNamespace string  `koanf:"agent_namespace"`
+	Webhook        Webhook `koanf:"webhook"`
+	Matrix         Matrix  `koanf:"matrix"`
+	StartPaused    bool    `koanf:"start_paused"`
 }
 
 // Log configures logging.
@@ -38,10 +46,21 @@ type Log struct {
 	Format string `koanf:"format"`
 }
 
-// Auth selects the authenticator. Empty is the loopback development one; no
-// other mode is built yet.
 type Auth struct {
-	Mode string `koanf:"mode"`
+	Mode            string   `koanf:"mode"`
+	Issuer          string   `koanf:"issuer"`
+	ClientID        string   `koanf:"client_id"`
+	Audiences       []string `koanf:"audiences"`
+	Clients         []string `koanf:"clients"`
+	ServiceAccounts []string `koanf:"service_accounts"`
+	GroupsClaim     string   `koanf:"groups_claim"`
+	ViewerGroups    []string `koanf:"viewer_groups"`
+	OperatorGroups  []string `koanf:"operator_groups"`
+	AdminGroups     []string `koanf:"admin_groups"`
+	AgentAudience   string   `koanf:"agent_audience"`
+	TrustedOrigins  []string `koanf:"trusted_origins"`
+	SessionKey      Secret   `koanf:"session_key"`
+	SessionKeyFile  string   `koanf:"session_key_file"`
 }
 
 // FlagKeys maps flag names to config keys.
@@ -70,14 +89,20 @@ func Load(env []string, flags map[string]string) (*Config, error) {
 	if err := k.Load(confmap.Provider(defaults, "."), nil); err != nil {
 		return nil, err
 	}
+	names := map[string]string{}
+	for _, key := range k.Keys() {
+		names[strings.ReplaceAll(key, ".", "_")] = key
+	}
 	fromEnv := map[string]any{}
 	for _, kv := range env {
 		name, val, ok := strings.Cut(kv, "=")
 		if !ok || !strings.HasPrefix(name, brand.EnvPrefix) {
 			continue
 		}
-		key := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, brand.EnvPrefix)), "_", ".")
-		if k.Exists(key) {
+		key, known := names[strings.ToLower(strings.TrimPrefix(name, brand.EnvPrefix))]
+		if _, isList := k.Get(key).([]string); known && isList {
+			fromEnv[key] = list(val)
+		} else if known {
 			fromEnv[key] = val
 		}
 	}
@@ -105,6 +130,16 @@ func Load(env []string, flags map[string]string) (*Config, error) {
 	return &c, c.validate()
 }
 
+func list(s string) []string {
+	out := []string{}
+	for _, e := range strings.Split(s, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func (c *Config) validate() error {
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
@@ -128,8 +163,8 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("log.format %q is not text or json", c.Log.Format)
 	}
-	if c.Auth.Mode != "" {
-		return fmt.Errorf("auth.mode %q is not built yet: only the loopback development mode (empty) exists", c.Auth.Mode)
+	if err := c.validateAuth(); err != nil {
+		return err
 	}
 	return c.validateWiring()
 }

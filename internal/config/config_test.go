@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != "127.0.0.1:8080" || c.Log.Level != "info" || c.Log.Format != "text" || c.Auth.Mode != "" {
+	if c.Listen != "127.0.0.1:8080" || c.Log.Level != "info" || c.Log.Format != "text" || c.Auth.Mode != config.ModeLoopback {
 		t.Fatalf("defaults = %+v", c)
 	}
 }
@@ -57,7 +58,27 @@ func TestInvalidValuesAreRefused(t *testing.T) {
 			}
 		})
 	}
-	if _, err := config.Load([]string{brand.EnvPrefix + "AUTH_MODE=oidc"}, nil); err == nil || !strings.Contains(err.Error(), "not built yet") {
-		t.Fatalf("an auth mode with no implementation must be refused: %v", err)
+}
+
+func TestTheNamesOfTheChartReachTheSettings(t *testing.T) {
+	env := []string{}
+	for k, v := range map[string]string{
+		"AUTH_MODE": "oidc", "AUTH_ISSUER": "https://id.example.com", "AUTH_CLIENT_ID": "web", "AUTH_AUDIENCES": "api, other",
+		"AUTH_ADMIN_GROUPS": "admins", "AUTH_SESSION_KEY": strings.Repeat("k", 32), "PUBLIC_URL": "https://agents.example.com",
+		"START_PAUSED": "true", "AGENT_NAMESPACE": "agents", "MATRIX_TOKEN_FILE": "/token",
+	} {
+		env = append(env, brand.EnvPrefix+k+"="+v)
+	}
+	c, err := config.Load(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := c.SignIn()
+	if len(s.Audiences) != 2 || s.Audiences[1] != "other" || s.ClientID != "web" || s.PublicURL != "https://agents.example.com" ||
+		!c.StartPaused || c.AgentNamespace != "agents" || c.Matrix.TokenFile != "/token" {
+		t.Fatalf("config = %+v", c)
+	}
+	if text := fmt.Sprintf("%+v %#v", c, c) + c.Scrub("key "+strings.Repeat("k", 32)); strings.Contains(text, "kkkk") {
+		t.Fatal("the session key shows")
 	}
 }
