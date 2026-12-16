@@ -170,6 +170,10 @@ function StateChips({ filters, moreOpen, onMore, onState, onClear, onOverflow }:
     onOverflow(STATE_FILTERS.slice(fit).map((f) => f.id));
   }, [fit, onOverflow]);
 
+  const hidden =
+    STATE_FILTERS.slice(fit).filter((f) => filters.states.includes(f.id)).length + (filters.agent ? 1 : 0) + (filters.startedBy ? 1 : 0);
+  const moreLabel = moreOpen ? "Fewer filters" : hidden > 0 ? `More filters (${hidden})` : "More filters";
+
   return (
     <div className="agents-chips" ref={ref}>
       {fit > 0 && (
@@ -181,9 +185,15 @@ function StateChips({ filters, moreOpen, onMore, onState, onClear, onOverflow }:
           ))}
         </FilterChipSet>
       )}
-      <AssistChip icon="filter_list" aria-expanded={moreOpen} aria-controls="agents-more" onClick={onMore}>
-        {moreOpen ? "Fewer filters" : "More filters"}
-      </AssistChip>
+      {hidden > 0 && !moreOpen ? (
+        <FilterChip selected icon="filter_list" aria-expanded={moreOpen} aria-controls="agents-more" onSelectedChange={onMore}>
+          {moreLabel}
+        </FilterChip>
+      ) : (
+        <AssistChip icon="filter_list" aria-expanded={moreOpen} aria-controls="agents-more" onClick={onMore}>
+          {moreLabel}
+        </AssistChip>
+      )}
       {filtering && (
         <AssistChip icon="close" onClick={onClear}>
           Clear filters

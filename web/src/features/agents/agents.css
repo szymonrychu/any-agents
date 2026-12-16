@@ -49,8 +49,13 @@
 
 .agents-more {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--app-space-3);
+}
+
+.agents-more > :is(m3e-form-field, m3e-select, div) {
+  min-width: 0;
+  width: 100%;
 }
 
 .agents-rows {
