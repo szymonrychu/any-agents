@@ -8,12 +8,12 @@ import (
 )
 
 // Mount serves the routes of sign-in on the mux: the protected resource
-// metadata of the MCP endpoint (RFC 9728), and, when there is a session
+// metadata of the MCP endpoint (RFC 9728), and, when there is a Store
 // manager, /auth/login, /auth/callback, POST /auth/logout and GET /auth/session.
 // Each route is transport-only: add them to the transport list of the parity test.
 func (a *Auth) Mount(m *httpapi.Mux) {
 	m.Handle(http.MethodGet, "/.well-known/oauth-protected-resource"+mcpPath, http.HandlerFunc(a.protectedResource))
-	if a.sessions != nil {
+	if a.web {
 		a.mountWeb(m)
 	}
 }

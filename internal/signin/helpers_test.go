@@ -43,7 +43,7 @@ func newEnv(t *testing.T, mod func(*signin.Settings, *signin.Options)) *env {
 	if mod != nil {
 		mod(&o.Settings, &o)
 	}
-	a, err := signin.New(o)
+	a, err := signin.New(t.Context(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
