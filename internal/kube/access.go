@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,8 +15,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
-
-	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 var crdGVR = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
@@ -188,9 +188,26 @@ type SecretShape struct {
 
 var secretGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 
-// SecretNotReadable is the text for a Secret that no Role of the service names.
-func SecretNotReadable(name string) string {
-	return "the service may not read Secret " + Safe(name) + "; add it to server.readableSecrets"
+// ErrSecretNotReadable means no Role of the process names the Secret.
+var ErrSecretNotReadable = errors.New("no Role names this Secret")
+
+// SecretNotReadable is the text for a Secret that no Role names. The chart value to add it to
+// depends on who refers to it: the server reads the Secrets of Webhooks, the gate those of Repositories.
+func SecretNotReadable(name string, referrers ...string) string {
+	var values []string
+	for _, k := range referrers {
+		v := "server.readableSecrets"
+		if k == "repositories" {
+			v = "gate.readableSecrets"
+		}
+		if !slices.Contains(values, v) {
+			values = append(values, v)
+		}
+	}
+	if len(values) == 0 {
+		values = []string{"server.readableSecrets"}
+	}
+	return "the service may not read Secret " + Safe(name) + "; add it to " + strings.Join(values, " or ")
 }
 
 // SecretShape reads a Secret with get and keeps only the names of its keys. The values are dropped
@@ -198,7 +215,7 @@ func SecretNotReadable(name string) string {
 func (a *Access) SecretShape(ctx context.Context, namespace, name string) (SecretShape, error) {
 	o, err := a.dyn.Resource(secretGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsForbidden(err) {
-		return SecretShape{}, ops.Forbidden("%s", SecretNotReadable(name))
+		return SecretShape{}, fmt.Errorf("%w: %s", ErrSecretNotReadable, Safe(name))
 	}
 	if err != nil {
 		return SecretShape{}, err

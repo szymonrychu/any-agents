@@ -135,7 +135,7 @@ func (c *Controllers) webhookConditions(ctx context.Context, o *unstructured.Uns
 	case errors.Is(err, errSecretMissing):
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
 	case errors.Is(err, errSecretNotReadable):
-		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name))}, nil
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name, "webhooks"))}, nil
 	case err != nil:
 		return nil, err
 	case len(secret) < webhook.SecretMinLength:
@@ -186,7 +186,7 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 		if _, err := c.secrets.Get(ctx, ref.Name, ref.Key); errors.Is(err, errSecretMissing) {
 			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
 		} else if errors.Is(err, errSecretNotReadable) {
-			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name))}, nil
+			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name, "repositories"))}, nil
 		} else if err != nil {
 			return nil, err
 		}

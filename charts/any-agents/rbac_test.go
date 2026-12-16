@@ -298,3 +298,23 @@ func TestTheGateRoleHoldsOnlyRepositoriesAndItsNamedSecrets(t *testing.T) {
 		t.Fatal("no Role for the gate")
 	}
 }
+
+func TestTheServerControllersRoleLeavesRepositoriesToTheGate(t *testing.T) {
+	all, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range all {
+		if !strings.HasSuffix(r.from, "Role/any-agents-controllers") {
+			continue
+		}
+		found = true
+		if hasResource(r, "console.szymonrychu.github.io", "repositories") || hasResource(r, "console.szymonrychu.github.io", "repositories/status") {
+			t.Error("the server watches or writes the status of Repository objects: that is the gate's")
+		}
+	}
+	if !found {
+		t.Fatal("no controllers Role")
+	}
+}

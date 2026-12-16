@@ -111,12 +111,11 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 		Variables: s.variables(w), Spec: spec, Conditions: kube.Conditions(o), ManagedBy: kube.ManagedBy(o), Version: o.GetResourceVersion(),
 	}
 	shape, err := s.Access.SecretShape(ctx, s.Namespace, ref.Name)
-	var oe *ops.Error
 	switch {
 	case err == nil:
 		out.Signature.Configured = slices.Contains(shape.Keys, ref.Key)
-	case errors.As(err, &oe) && oe.Code == ops.CodeForbidden:
-		out.Conditions = append(out.Conditions, contract.Condition{Type: "SecretReadable", Status: "False", Reason: "SecretNotReadable", Message: oe.Message})
+	case errors.Is(err, kube.ErrSecretNotReadable):
+		out.Conditions = append(out.Conditions, contract.Condition{Type: "SecretReadable", Status: "False", Reason: "SecretNotReadable", Message: kube.SecretNotReadable(ref.Name, "webhooks")})
 	}
 	last, err := store.One[struct {
 		ID         int64     `db:"id"`

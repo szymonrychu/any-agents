@@ -75,10 +75,10 @@ metadata:
     {{- $labels | nindent 4 }}
 rules:
 - apiGroups: [console.szymonrychu.github.io]
-  resources: [webhooks, schedules, runpolicies, repositories]
+  resources: [webhooks, schedules, runpolicies]
   verbs: [get, list, watch]
 - apiGroups: [console.szymonrychu.github.io]
-  resources: [webhooks/status, schedules/status, runpolicies/status, repositories/status]
+  resources: [webhooks/status, schedules/status, runpolicies/status]
   verbs: [update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
