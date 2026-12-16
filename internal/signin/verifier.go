@@ -207,7 +207,8 @@ func (v *verifier) access(ctx context.Context, raw string, audiences, clients []
 	if err != nil {
 		return nil, err
 	}
-	if c.str("typ") == "ID" {
+	// Keycloak types an access token "Bearer"; ID, Refresh, Logout and Offline tokens are other things.
+	if c.str("typ") != "Bearer" {
 		return nil, ErrInvalidToken
 	}
 	ok := slices.Contains(clients, c.str("azp")) && c.str("azp") != ""

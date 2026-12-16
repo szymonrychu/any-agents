@@ -15,16 +15,31 @@ import (
 const placeholder = "[credential]"
 
 // Credential is a token that must not leak. The zero value holds nothing.
-type Credential struct{ token string }
+//
+// The token sits behind a func value, which fmt, slog and encoding/json print as
+// an address or skip, never as its content. So the token stays hidden even when
+// a struct holds a Credential in an unexported field, where fmt cannot call the
+// methods below.
+type Credential struct{ reveal func() string }
 
 // New wraps a token; an empty token gives the zero Credential.
-func New(token string) Credential { return Credential{token: token} }
+func New(token string) Credential {
+	if token == "" {
+		return Credential{}
+	}
+	return Credential{reveal: func() string { return token }}
+}
 
 // IsZero reports whether there is no token.
-func (c Credential) IsZero() bool { return c.token == "" }
+func (c Credential) IsZero() bool { return c.reveal == nil }
 
 // Reveal returns the token. Only the Matrix client may call it.
-func (c Credential) Reveal() string { return c.token }
+func (c Credential) Reveal() string {
+	if c.reveal == nil {
+		return ""
+	}
+	return c.reveal()
+}
 
 // String implements fmt.Stringer.
 func (Credential) String() string { return placeholder }

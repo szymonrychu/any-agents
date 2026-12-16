@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"reflect"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,43 @@ import (
 )
 
 const canary = "canary-token-0123456789"
+
+// hidden holds the credential in an unexported field, where fmt cannot call a method on it.
+type hidden struct{ c actorcred.Credential }
+
+type nested struct {
+	Name string
+	h    hidden
+	P    *hidden
+}
+
+func TestACredentialInAnUnexportedFieldNeverPrintsItsToken(t *testing.T) {
+	c := actorcred.New(canary)
+	h := hidden{c}
+	n := nested{Name: "x", h: h, P: &h}
+	var logs bytes.Buffer
+	slog.New(slog.NewTextHandler(&logs, nil)).Info("x", "h", h, "n", n, "p", &h)
+	slog.New(slog.NewJSONHandler(&logs, nil)).Info("x", "h", h, "n", n)
+	js, _ := json.Marshal(n)
+	out := []string{
+		fmt.Sprintf("%v %+v %#v", h, h, h), fmt.Sprint(h),
+		fmt.Sprintf("%v %+v %#v", n, n, n), fmt.Sprint(n),
+		fmt.Sprintf("%v %+v %#v", &h, []hidden{h}, map[string]hidden{"a": h}),
+		fmt.Sprintf("%v %+v %#v", []any{h, n}, struct{ A any }{h}, [1]hidden{h}),
+		logs.String(), string(js),
+	}
+	for _, s := range out {
+		if strings.Contains(s, canary) || strings.Contains(s, fmt.Sprintf("%x", canary)) {
+			t.Fatalf("token leaked in %q", s)
+		}
+	}
+	if c.Reveal() != canary {
+		t.Fatal("Reveal is wrong")
+	}
+	if !reflect.DeepEqual(actorcred.Credential{}, actorcred.New("")) {
+		t.Fatal("the zero Credential and New(empty) must be equal")
+	}
+}
 
 func TestACredentialNeverPrintsItsToken(t *testing.T) {
 	c := actorcred.New(canary)
