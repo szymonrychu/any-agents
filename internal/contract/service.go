@@ -121,4 +121,5 @@ type Service interface {
 	Schedules
 	Resources
 	Matrix
+	Alerts
 }
