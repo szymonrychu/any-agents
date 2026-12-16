@@ -129,7 +129,7 @@ func registerApprovals(r *ops.Registry, s Approvals) {
 func registerChanges(r *ops.Registry, s Changes) {
 	const tag = "changes"
 	ops.Add(r, ops.Op{Name: "change_list", Summary: "List changes", Method: get, Path: "/changes", Kind: read, Role: viewer, Tag: tag}, s.ChangeList)
-	ops.Add(r, ops.Op{Name: "change_get", Summary: "Get a change", Description: "Commits, files with stats and checks.",
+	ops.Add(r, ops.Op{Name: "change_get", Summary: "Get a change", Description: "Commits, files with stats, warnings and checks.",
 		Method: get, Path: "/changes/{id}", Kind: read, Role: viewer, Tag: tag}, s.ChangeGet)
 	ops.Add(r, ops.Op{Name: "change_file_get", Summary: "Get the diff of one file", Description: "Structured hunks of one file of the change.",
 		Method: get, Path: "/changes/{id}/file", Kind: read, Role: viewer, Tag: tag}, s.ChangeFileGet)
@@ -143,7 +143,7 @@ func registerChanges(r *ops.Registry, s Changes) {
 		Method: del, Path: "/changes/{id}/comments/{comment_id}", Kind: destr, Role: oper, Tag: tag}, s.ChangeCommentDelete)
 	ops.Add(r, ops.Op{Name: "change_viewed_set", Summary: "Mark a file viewed", Description: "Per person; a new head of the change resets the marks.",
 		Method: put, Path: "/changes/{id}/viewed", Kind: write, Role: viewer, Tag: tag}, s.ChangeViewedSet)
-	ops.Add(r, ops.Op{Name: "change_patch_get", Summary: "Get the whole patch", Description: "The unified diff of the change as text, cut at a limit with truncated set.",
+	ops.Add(r, ops.Op{Name: "change_patch_get", Summary: "Get the whole patch", Description: "The unified diff of the change, or of one of its commits, as text, cut at a limit with truncated set.",
 		Method: get, Path: "/changes/{id}/patch", Kind: read, Role: viewer, Tag: tag}, s.ChangePatchGet)
 }
 
