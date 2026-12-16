@@ -1315,6 +1315,10 @@ export type Run = {
      */
     agent: AgentRef;
     /**
+     * what a person has to decide while the run waits for one; in run_get and run_list only
+     */
+    approval_id?: string;
+    /**
      * number of the current attempt
      */
     attempt: number;
@@ -4798,6 +4802,10 @@ export type RunCreateResponses = {
          */
         agent: AgentRef;
         /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
+        /**
          * number of the current attempt
          */
         attempt: number;
@@ -4977,6 +4985,10 @@ export type RunCancelResponses = {
          */
         agent: AgentRef;
         /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
+        /**
          * number of the current attempt
          */
         attempt: number;
@@ -5113,6 +5125,10 @@ export type RunMoveResponses = {
          */
         agent: AgentRef;
         /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
+        /**
          * number of the current attempt
          */
         attempt: number;
@@ -5245,6 +5261,10 @@ export type RunReleaseResponses = {
          */
         agent: AgentRef;
         /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
+        /**
          * number of the current attempt
          */
         attempt: number;
@@ -5376,6 +5396,10 @@ export type RunRetryResponses = {
          * the agent that does the work
          */
         agent: AgentRef;
+        /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
         /**
          * number of the current attempt
          */
@@ -5881,6 +5905,10 @@ export type ScheduleRunResponses = {
          * the agent that does the work
          */
         agent: AgentRef;
+        /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
         /**
          * number of the current attempt
          */
