@@ -772,3 +772,35 @@ func TestSystemDashboardAttentionAuditAndVisits(t *testing.T) {
 		t.Fatalf("the last visit moved back: %v then %v", first, later)
 	}
 }
+
+func TestMetricsAndReadinessThatFailsWithoutTheDatabase(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Say("ok"); tn.Finish() })
+	r := w.start(t, nil)
+	r.waitRun(t, createRun(t, r, "count me"), "succeeded")
+	get := func(path string) (int, string) {
+		resp, err := http.Get(r.base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	code, body := get("/metrics")
+	for _, want := range []string{`any_agents_runs{state="succeeded"} 1`, "any_agents_leader 1", `any_agents_loop_last_round_seconds{loop="dispatcher"}`} {
+		if code != 200 || !strings.Contains(body, want) {
+			t.Fatalf("metrics = %d, missing %q:\n%s", code, want, body)
+		}
+	}
+	if code, _ := get("/readyz"); code != 200 {
+		t.Fatalf("readyz = %d", code)
+	}
+	r.Close() // closes the pool, as a lost database would leave it
+	if code, _ := get("/readyz"); code != 503 {
+		t.Fatalf("readyz without the database = %d", code)
+	}
+	if code, _ := get("/healthz"); code != 200 {
+		t.Fatalf("healthz must stay up without the database, got %d", code)
+	}
+}

@@ -93,6 +93,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	a.Server = server.New(server.Options{Registry: a.Registry, Auth: o.Auth, Identity: o.Identity,
 		Events: a.Events, Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
+	a.Server.Mux.Handle(http.MethodGet, "/metrics", a.metricsHandler())
 	return a, nil
 }
 
