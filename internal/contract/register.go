@@ -188,17 +188,19 @@ func registerResources(r *ops.Registry, s Resources) {
 
 func registerMatrix(r *ops.Registry, s Matrix) {
 	const tag = "matrix"
+	// Open to agents by the owner's decision 140. Which agents may use them is a setting of the Matrix area, empty by default,
+	// and the connector enforces the limits on sessions that serve other chats.
 	ops.Add(r, ops.Op{Name: "matrix_chat_list", Summary: "List Matrix chats", Description: "Chats of the Matrix connector, by default the ones that wait for a person. Passed through; names are chosen by strangers and are never stored here.",
-		Method: get, Path: "/matrix/chats", Kind: read, Role: viewer, Tag: tag}, s.MatrixChatList)
-	ops.Add(r, ops.Op{Name: "matrix_chat_get", Summary: "Get a Matrix chat", Method: get, Path: "/matrix/chats/{room_id}", Kind: read, Role: viewer, Tag: tag}, s.MatrixChatGet)
+		Method: get, Path: "/matrix/chats", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.MatrixChatList)
+	ops.Add(r, ops.Op{Name: "matrix_chat_get", Summary: "Get a Matrix chat", Method: get, Path: "/matrix/chats/{room_id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.MatrixChatGet)
 	ops.Add(r, ops.Op{Name: "matrix_chat_allow", Summary: "Allow a Matrix chat", Description: "Lets the chat talk to agents and accepts its invite or message request. Send the seen value of the chat as it was shown; a changed chat is a conflict.",
-		Method: post, Path: "/matrix/chats/{room_id}/allow", Kind: write, Role: admin, Tag: tag}, s.MatrixChatAllow)
+		Method: post, Path: "/matrix/chats/{room_id}/allow", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.MatrixChatAllow)
 	ops.Add(r, ops.Op{Name: "matrix_chat_block", Summary: "Block a Matrix chat", Description: "Adds the deny rule for the chat.",
-		Method: post, Path: "/matrix/chats/{room_id}/block", Kind: write, Role: oper, Tag: tag}, s.MatrixChatBlock)
+		Method: post, Path: "/matrix/chats/{room_id}/block", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.MatrixChatBlock)
 	ops.Add(r, ops.Op{Name: "matrix_request_list", Summary: "List Matrix requests", Description: "Requests of agents to open, invite to or accept chats, by default the ones that wait.",
-		Method: get, Path: "/matrix/requests", Kind: read, Role: viewer, Tag: tag}, s.MatrixRequestList)
-	ops.Add(r, ops.Op{Name: "matrix_request_get", Summary: "Get a Matrix request", Method: get, Path: "/matrix/requests/{id}", Kind: read, Role: viewer, Tag: tag}, s.MatrixRequestGet)
+		Method: get, Path: "/matrix/requests", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.MatrixRequestList)
+	ops.Add(r, ops.Op{Name: "matrix_request_get", Summary: "Get a Matrix request", Method: get, Path: "/matrix/requests/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.MatrixRequestGet)
 	ops.Add(r, ops.Op{Name: "matrix_request_approve", Summary: "Approve a Matrix request", Description: "Lets the connector carry the request out in the background. In state Candidates send the pick of the chosen candidate.",
-		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, Tag: tag}, s.MatrixRequestApprove)
-	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, Tag: tag}, s.MatrixRequestReject)
+		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.MatrixRequestApprove)
+	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.MatrixRequestReject)
 }
