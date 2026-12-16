@@ -210,3 +210,9 @@ func TestSettingsAreChecked(t *testing.T) {
 		})
 	}
 }
+
+func TestTheAgentAudienceDefaultsToAnyAgents(t *testing.T) {
+	if (signin.Settings{}).Audience() != "any-agents" || (signin.Settings{AgentAudience: "x"}).Audience() != "x" {
+		t.Fatal("wrong audience")
+	}
+}

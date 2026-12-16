@@ -29,8 +29,22 @@ type Settings struct {
 	ViewerGroups   []string `koanf:"viewer_groups"`
 	OperatorGroups []string `koanf:"operator_groups"`
 	AdminGroups    []string `koanf:"admin_groups"`
+	// AgentAudience is the audience an actor token must carry for this service (DefaultAgentAudience when empty). Pass
+	// Audience() to kagent.Client.AgentResolver: a token for another MCP server could be replayed here otherwise.
+	AgentAudience string `koanf:"agent_audience"`
 	// TrustedOrigins are further origins allowed to send cookie-authenticated writes; PublicURL always is.
 	TrustedOrigins []string `koanf:"trusted_origins"`
+}
+
+// DefaultAgentAudience is the audience of actor tokens meant for this service.
+const DefaultAgentAudience = "any-agents"
+
+// Audience returns the audience of actor tokens for this service.
+func (s Settings) Audience() string {
+	if s.AgentAudience == "" {
+		return DefaultAgentAudience
+	}
+	return s.AgentAudience
 }
 
 func (s Settings) groupsClaim() string {
