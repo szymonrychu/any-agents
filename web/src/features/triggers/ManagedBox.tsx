@@ -13,8 +13,10 @@ export function ManagedBox({ singular, managedBy: m, onCopyAsNew, canCreate }: M
   if (m.writable) return null;
   return (
     <div className="managed-box" role="note" data-testid="managed-box">
-      <p className="type-title-small managed-box__title">{m.source === "helm" ? "Installed by Helm: read only" : "Kept in git: read only"}</p>
-      <p className="type-body-medium managed-box__text">{m.reason ?? `Change it where it comes from, or copy it to a new ${singular} you can edit here.`}</p>
+      <p className="type-title-small managed-box__title">Read only</p>
+      <p className="type-body-medium managed-box__text">
+        {m.reason ?? `${m.source === "helm" ? "Installed by Helm" : "Kept in git"}. Change it there, or copy it to a new ${singular} you can edit here.`}
+      </p>
       {(m.repository || m.path) && (
         <p className="managed-box__where">
           {m.repository && <span>{m.repository}</span>}

@@ -1,5 +1,5 @@
 import type { ChangeSet } from "@/api";
-import { Banner, Button, Checkbox } from "@/ui";
+import { Banner, Button, Checkbox, Isolate } from "@/ui";
 import { plural, sendBackLabel } from "./model";
 
 export interface ApproveBarProps {
@@ -12,7 +12,7 @@ export interface ApproveBarProps {
   decided: { sentence: string; onBack: () => void } | null;
   error: string | null;
   /** Parts the diff does not show: listed with the tick that must be given before approving. */
-  hidden: { places: string[]; label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
+  hidden: { places: string[]; more: number; label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
   onApprove: () => void;
   onSendBack: () => void;
 }
@@ -44,8 +44,11 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
           <p className="type-body-medium">An agent can write code that looks like a secret on purpose, so these parts are not shown in the diff:</p>
           <ul className="type-body-small">
             {hidden.places.map((p, i) => (
-              <li key={i}>{p}</li>
+              <li key={i}>
+                <Isolate>{p}</Isolate>
+              </li>
             ))}
+            {hidden.more > 0 && <li>and {hidden.more} more</li>}
           </ul>
           <Checkbox checked={hidden.acknowledged} onChange={hidden.onAcknowledge} label={hidden.label} />
         </div>
@@ -76,15 +79,15 @@ export function ChangeFacts({ cs, live }: { cs: ChangeSet; live: ChangeSet }) {
   return (
     <div className="review__facts type-body-medium">
       {cs.force && <Banner tone="warning">This is a force push. It replaces commits on the target branch.</Banner>}
-      {cs.pushError && <Banner tone="error">The push failed: {cs.pushError}</Banner>}
+      {cs.pushError && <Banner tone="error">The push failed: <Isolate>{cs.pushError}</Isolate></Banner>}
       {upstreamMoved && <Banner tone="warning">The target branch has moved on since this change was made.</Banner>}
       {cs.warnings.length > 0 && (
         <section aria-label="Warnings">
           <ul className="review__warnings">
             {cs.warnings.map((w, i) => (
               <li key={i}>
-                {w.message}
-                {w.path ? ` (${w.path}${w.line ? `, line ${w.line}` : ""})` : ""}
+                <Isolate>{w.message}</Isolate>
+                {w.path ? <> (<Isolate>{w.path}</Isolate>{w.line ? `, line ${w.line}` : ""})</> : null}
               </li>
             ))}
           </ul>

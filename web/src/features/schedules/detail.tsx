@@ -157,7 +157,7 @@ function ScheduleBody({ s }: { s: Schedule }) {
             </Button>
           )}
           <Switch
-            label="Running"
+            label={(toggling ?? !s.paused) ? "On" : "Paused"}
             checked={toggling ?? !s.paused}
             disabled={!mayChangeState || toggling !== null}
             onChange={(on) => void toggle(on)}

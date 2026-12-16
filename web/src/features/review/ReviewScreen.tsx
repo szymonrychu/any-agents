@@ -5,6 +5,7 @@ import {
   keys,
   useAddReviewComment,
   useApproveChangeSet,
+  useCan,
   useChangeSet,
   useConnection,
   useConsole,
@@ -19,7 +20,7 @@ import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { isTypingTarget } from "@/app/Shell";
-import { Button, Checkbox, Dialog, IconButton, useSnackbar } from "@/ui";
+import { Button, Checkbox, Dialog, IconButton, Isolate, useSnackbar } from "@/ui";
 import { DisplayOptions } from "./DisplayOptions";
 import { DiffView, fileAnchor, parsePatch, refKey } from "./diff";
 import type { DiffComment, DiffFile, LineRef } from "./diff";
@@ -113,6 +114,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const sendBack = useSendBackChangeSet(sessionId);
 
   // ----- state of the decision -----
+  const canDecide = useCan("approval_decide");
+  const canComment = useCan("change_comment_add");
+  const canUncomment = useCan("change_comment_delete");
+  const canView = useCan("change_viewed_set");
   const deciding = approve.isPending || sendBack.isPending;
   const decided = live.state !== "pending" && !deciding;
   const newCount = live.state === "pending" ? newCommits(shown, live) : 0;
@@ -423,10 +428,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         go(Math.max(0, idx - 1));
         break;
       case "v":
-        if (here && !decided) toggleViewed(here, !viewed.has(here));
+        if (here && !decided && canView) toggleViewed(here, !viewed.has(here));
         break;
       case "c": {
-        if (decided || !here) return;
+        if (decided || !here || !canComment) return;
         const focused = document.activeElement instanceof HTMLElement && document.activeElement.dataset.lineRef ? document.activeElement : null;
         const sec = document.getElementById(fileAnchor(here));
         const btn = focused ?? sec?.querySelector<HTMLElement>("td.diff-gutter-insert .diff-lineno--button, td.diff-gutter-delete .diff-lineno--button") ?? sec?.querySelector<HTMLElement>(".diff-lineno--button");
@@ -460,7 +465,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
 
   // ----- pieces -----
   const target = targetWords(shown);
-  const offReason = offline ? "No connection. Deciding is off until it is back." : null;
+  const offReason = offline ? "No connection. Deciding is off until it is back." : !canDecide ? "You are not allowed to decide this change." : null;
   const busy = approve.isPending ? "approve" : sendBack.isPending ? "sendback" : null;
   const readOnly = decided || stale;
   const sheetMode = !wide;
@@ -507,9 +512,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         <div ref={scrollRef} className="review__scroll" tabIndex={-1} onWheel={() => (lock.current = null)} onTouchStart={() => (lock.current = null)}>
           <div className="review__summary">
             <p className="type-label-large review__where">
-              {shown.repository}, branch {shown.branch} into {shown.targetBranch}
+              <Isolate>{shown.repository}</Isolate>, branch <Isolate>{shown.branch}</Isolate> into <Isolate>{shown.targetBranch}</Isolate>
             </p>
-            <p className="type-title-medium review__title">{shown.title}</p>
+            <p className="type-title-medium review__title"><Isolate>{shown.title}</Isolate></p>
             <p className="type-body-medium review__counts">
               {plural(shown.files.length, "file")}, <span className="review__add">+{shown.additions}</span> <span className="review__del">-{shown.deletions}</span>,{" "}
               <button type="button" className="review__commits-toggle" aria-expanded={commitsOpen} aria-controls="review-commits" onClick={() => setCommitsOpen((v) => !v)}>
@@ -520,7 +525,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             <ul id="review-commits" className="review__commits" hidden={!commitsOpen}>
               {shown.commits.map((c) => (
                 <li key={c.sha} className="type-body-small">
-                  {c.message}
+                  <Isolate>{c.message}</Isolate>
                 </li>
               ))}
             </ul>
@@ -532,9 +537,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             ignoreWhitespace={prefs.whitespace}
             comments={comments}
             readOnly={readOnly}
-            onComment={readOnly ? undefined : (t) => openComposer(t)}
-            onEditComment={readOnly ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line }, c)}
-            onDeleteComment={readOnly ? undefined : deleteComment}
+            onComment={readOnly || !canComment ? undefined : (t) => openComposer(t)}
+            onEditComment={readOnly || !canComment || !canUncomment ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line }, c)}
+            onDeleteComment={readOnly || !canUncomment ? undefined : deleteComment}
             composer={composerNode && compose ? { target: compose.target, node: composerNode } : null}
             highlight={compose?.target ?? null}
             folded={folded}
@@ -545,7 +550,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             fileActions={(f) => (
               <>
                 {folded.has(f.path) && (commentsByFile.get(f.path) ?? 0) > 0 && <span className="review__count type-label-medium">{plural(commentsByFile.get(f.path)!, "comment")}</span>}
-                {!decided && <Checkbox checked={viewed.has(f.path)} label="Viewed" onChange={(v) => toggleViewed(f.path, v)} />}
+                {!decided && canView && <Checkbox checked={viewed.has(f.path)} label="Viewed" onChange={(v) => toggleViewed(f.path, v)} />}
               </>
             )}
           />
@@ -559,7 +564,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
             decided={decided ? { sentence: decidedSentence(live, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
-            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedHead(v ? shown.headSha : null) } : null}
+            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), more: Math.max(0, hiddenCount - shown.hidden.places.length), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedHead(v ? shown.headSha : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);
