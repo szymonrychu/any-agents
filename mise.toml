@@ -37,6 +37,10 @@ npx playwright test --grep @main --project=desktop-1440 --project=phone-390
 description = "Download Go module dependencies"
 run = "go mod download"
 
+[tasks.dev]
+description = "The whole service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres and a local Kubernetes API, filled with examples"
+run = "go run ./tools/dev"
+
 [tasks."test:assets"]
 description = "Download the envtest API server once (version of internal/kube/kubetest), with retries"
 run = "scripts/test-assets.sh"

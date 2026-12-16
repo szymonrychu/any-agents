@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/szymonrychu/any-agents/internal/actorcred"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/oidcsession"
 	"github.com/szymonrychu/any-agents/internal/ops"
@@ -58,8 +59,13 @@ func (a *Auth) identifyCookie(r *http.Request, renew bool) (identity, error) {
 	if json.Unmarshal(s.Identity, &p) != nil || p.Subject == "" {
 		return identity{}, ops.Unauthenticated("the login is over, sign in again")
 	}
+	// the ID token comes from Current only; it may be past its end by the skew
+	cred := actorcred.New(s.IDToken())
+	if !a.now().Before(s.ExpiresAt) {
+		cred = cred.Stale()
+	}
 	return identity{expires: s.ExpiresAt, actor: ops.Actor{Subject: p.Subject, Name: p.Name, Kind: ops.ActorPerson, Via: ops.ViaWeb,
-		Client: p.Client, Roles: p.Roles}}, nil
+		Client: p.Client, Roles: p.Roles, Credential: cred}}, nil
 }
 
 func safeMethod(m string) bool {

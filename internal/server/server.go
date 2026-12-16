@@ -27,6 +27,8 @@ type Options struct {
 	Instructions string
 	MaxBody      int64
 	Heartbeat    time.Duration
+	Web          http.Handler
+	Mount        func(*httpapi.Mux)
 }
 
 // Server is the assembled service.
@@ -52,6 +54,13 @@ func New(o Options) *Server {
 		_, _ = w.Write([]byte("ok\n"))
 	}))
 	s.Mux.Handle(http.MethodGet, "/readyz", ready(o.Ready))
+	if o.Mount != nil {
+		o.Mount(s.Mux)
+	}
+	if o.Web != nil {
+		s.Mux.Handle("", "/metrics", http.NotFoundHandler())
+		s.Mux.Handle("", "/", o.Web)
+	}
 	return s
 }
 

@@ -23,14 +23,49 @@ exists for forks: it renames module, name and API group everywhere.
 - `internal/approval`: approvals that wait for a person.
 - `internal/webui`: serves the built web files; the build output (`web/dist`) goes into `internal/webui/dist`.
 - `charts/any-agents`: the Helm chart (server and gate Deployments, RBAC, NetworkPolicies, CRDs in `templates/crds.yaml`); a tag publishes image and chart to ghcr.io.
-- `serve` runs the API, `/mcp`, `/healthz` and `/readyz` for a loopback caller.
+- `internal/app` puts the areas together; `serve` runs them all: API, `/mcp`, web files, webhooks, schedules, alerts.
 
-## What is not wired yet
+## Settings
 
-Every operation still answers `unavailable` ("not built yet"): `serve` uses
-`contract.Unimplemented` and no store, queue or kagent client is connected to it.
-The audit trail goes to the log. Only the loopback development authenticator
-exists. Nothing is deployed.
+Environment variables, each with the prefix `ANY_AGENTS_`. Lists are separated by commas, durations are Go
+durations (`90s`). Wrong settings stop the start with exit code 78.
+
+| Name | What | Default |
+|---|---|---|
+| `DATABASE_URL`, `DATABASE_FILE` | the Postgres URL, or a file that holds it; one is required. A direct connection, no transaction pooler |  |
+| `KAGENT_URL`, `KAGENT_CA` | the kagent controller, required; a CA bundle for it |  |
+| `OWNER_ISSUER`, `OWNER_SUBJECT` | who the service acts as in kagent, required |  |
+| `AGENTS`, `AGENTSFILE` | JSON map of agent (namespace/name) to `{template, pool}`, or a file that holds it |  |
+| `LISTEN` | API, MCP, web files and probes | 127.0.0.1:8080 |
+| `AGENTS_LISTEN` | API and MCP for the agents, the only listener that accepts an agent identity (LISTEN refuses it); empty switches it off |  |
+| `METRICS_LISTEN` | `/metrics`; empty switches it off | 127.0.0.1:9090 |
+| `WEBHOOK_LISTEN` | only `/hooks/{name}` and `/healthz`; empty switches it off |  |
+| `PUBLIC_URL` | where browsers, MCP clients and links in alerts reach the service; required with oidc | http:// and LISTEN |
+| `WEBHOOK_PUBLIC_URL` | the base of `/hooks/{name}` | PUBLIC_URL |
+| `LOG_LEVEL`, `LOG_FORMAT` | debug, info, warn or error; text or json | info, text |
+| `AUTH_MODE` | `loopback`: every caller on this host is an administrator, so LISTEN must be loopback. `oidc`: sign-in, any address | loopback |
+| `AUTH_ISSUER`, `AUTH_CLIENT_ID` | the OIDC provider and the client of the web login; required with oidc |  |
+| `AUTH_AUDIENCES`, `AUTH_CLIENTS` | a bearer token passes with one of these audiences or clients (azp); one list is required with oidc |  |
+| `AUTH_SERVICE_ACCOUNTS` | clients whose service account tokens pass |  |
+| `AUTH_GROUPS_CLAIM` | the token claim with the groups | groups |
+| `AUTH_VIEWER_GROUPS`, `AUTH_OPERATOR_GROUPS`, `AUTH_ADMIN_GROUPS` | the groups of each role; one is required with oidc |  |
+| `AUTH_AGENT_AUDIENCE` | the audience of the tokens of agents; never `kagent-agent-info` | any-agents |
+| `AUTH_TRUSTED_ORIGINS` | more origins that may send writes with the login cookie |  |
+| `AUTH_SESSION_KEY`, `AUTH_SESSION_KEY_FILE` | 32 random characters or more that seal the logins, or a file that holds them; required with oidc |  |
+| `KUBECONFIG` | a kubeconfig for development; without it the ServiceAccount of the pod is used |  |
+| `NAMESPACE`, `AGENT_NAMESPACE` | where the objects of this service live, and where the Agents live | any-agents, kagent |
+| `MATRIX_URL`, `MATRIX_TOKEN_FILE` | the API of kagent-matrix-connector (with `/api/v1`) and the ServiceAccount token for it; no address: no Matrix area and no alerts |  |
+| `AGENT_STARTS` | JSON map of agent (namespace/name) to the agents it may start, `*` for all; empty lets no agent start one |  |
+| `AGENT_STARTS_DEPTH` | how many agents may start one another in a chain | 3 |
+| `MATRIX_AGENTS` | agents (namespace/name) that may use the Matrix operations |  |
+| `START_PAUSED` | `true` pauses everything on the very first start of an empty database | false |
+| `LIMITS_QUIET`, `LIMITS_MAX`, `LIMITS_SILENT`, `LIMITS_BACKOFF`, `LIMITS_ATTEMPTS`, `LIMITS_LEASE`, `LIMITS_START`, `LIMITS_POLL` | limits of the queue and the watcher; the RunPolicy objects go over them |  |
+| `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
+| `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_DELIVERIES` | how long rows are kept | 720h, 8760h, 24h, 2160h, 168h, 720h |
+
+Without Kubernetes, kagent, the OIDC provider or the Matrix connector the service starts and stays ready; what
+needs them answers `unavailable` until they are back. `queue_pause` without an agent stops every start; deliveries
+and schedules are still recorded and wait.
 
 ## Run the tests
 
@@ -47,4 +82,6 @@ or when no test ran. Run the plain Go tool the same way: `env -u GOROOT go test 
 (`mise exec go@1.27.4 -- sh -c 'unset GOROOT; go ...'` or `env -u GOROOT`).
 Run the linter through mise too: `mise exec golangci-lint -- golangci-lint run ./...`.
 
-Run it: `go run ./cmd/any-agents serve` listens on 127.0.0.1:8080.
+Run it: `mise run dev` starts the service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres, a local
+Kubernetes API server and examples in each area; nothing else is needed. `ANY_AGENTS_DATABASE_URL` gives it an
+empty database instead. `go run ./cmd/any-agents serve` is the real thing and needs the settings above.

@@ -155,6 +155,9 @@ func (c *Client) proof(ctx context.Context) (http.Header, error) {
 	if a.Credential.IsZero() {
 		return nil, ops.Forbidden("this call carries no credential that the Matrix connector could check")
 	}
+	if a.Credential.IsStale() {
+		return nil, ops.Unavailable("the sign-in is being renewed, try again shortly")
+	}
 	h.Set("X-Actor-Token", a.Credential.Reveal())
 	return h, nil
 }

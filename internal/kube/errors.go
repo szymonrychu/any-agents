@@ -2,6 +2,7 @@ package kube
 
 import (
 	"errors"
+	"net"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -29,9 +30,12 @@ func Translate(err error) error {
 		return nil
 	}
 	var status apierrors.APIStatus
+	var away net.Error
 	switch {
 	case errors.Is(err, ErrNotServed):
 		return ops.Unavailable("%s", Safe(err.Error()))
+	case errors.As(err, &away):
+		return ops.Unavailable("the cluster cannot be reached")
 	case !errors.As(err, &status):
 		return err
 	}

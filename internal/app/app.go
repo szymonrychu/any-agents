@@ -10,16 +10,18 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"k8s.io/client-go/rest"
 
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/events"
-	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -30,13 +32,12 @@ import (
 
 // Options are what the caller decides; everything else comes from the configuration.
 type Options struct {
-	Auth     httpapi.Authenticator
-	Identity httpapi.IdentitySource
-	Log      *slog.Logger
+	Log *slog.Logger
 	// Dispatcher changes the dispatcher, for tests (a crash hook, an owner name).
 	Dispatcher []queue.DispatcherOption
 	// LeaderRetry and LeaderCheck change the pace of the leader election, for tests.
 	LeaderRetry, LeaderCheck time.Duration
+	Kubernetes               *rest.Config
 }
 
 // App is the composed service.
@@ -58,6 +59,12 @@ type App struct {
 	Hub      *events.Hub
 	Events   *events.Log
 
+	Controllers *controllers.Controllers
+	Schedules   *schedules.Service
+
+	webhooks      net.Listener
+	webhookServer *http.Server
+
 	metrics      net.Addr
 	metricsCache ttl.Cache[string]
 
@@ -66,6 +73,8 @@ type App struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	closes []func()
+	wrap   func(http.Handler) http.Handler
+	public func(http.Handler) http.Handler
 }
 
 // New connects to the database, migrates it, and composes the areas. It does not start the loops
@@ -102,8 +111,14 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		a.Close()
 		return nil, err
 	}
-	a.Server = server.New(server.Options{Registry: a.Registry, Auth: o.Auth, Identity: o.Identity,
-		Events: a.Events, Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
+	if err := a.firstStart(ctx); err != nil {
+		a.Close()
+		return nil, err
+	}
+	if err := a.serve(); err != nil {
+		a.Close()
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -123,8 +138,11 @@ func (a *App) currentLoops() []Loop {
 // OnClose registers f to run, last registered first, when the App is closed.
 func (a *App) OnClose(f func()) { a.closes = append(a.closes, f) }
 
-// Handler is the whole service: API, MCP, streams and probes.
-func (a *App) Handler() http.Handler { return a.Server.Handler() }
+// Handler serves every identity: it is the one of the agents listener.
+func (a *App) Handler() http.Handler { return a.wrap(a.Server.Handler()) }
+
+// PublicHandler is Handler for the public listener, which refuses an agent identity.
+func (a *App) PublicHandler() http.Handler { return a.public(a.wrap(a.Server.Handler())) }
 
 // Start begins to contest the leadership; the loops run on the replica that holds it. It returns at
 // once. Stop ends it.
@@ -143,6 +161,8 @@ func (a *App) Start(ctx context.Context) {
 		defer close(a.done)
 		var wg sync.WaitGroup
 		wg.Go(func() { a.Hub.Run(ctx) })
+		wg.Go(func() { a.runCluster(ctx) })
+		wg.Go(func() { a.runWebhooks(ctx) })
 		_ = a.Leader.Run(ctx)
 		wg.Wait()
 	}()

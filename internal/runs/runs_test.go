@@ -31,7 +31,7 @@ func newEnv(t *testing.T, p queue.Policy) (*runs.Service, *queue.Service, *store
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask})
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, Agents: map[string]bool{"kagent/implementor": true, "kagent/reviewer": true}})
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
@@ -47,6 +47,15 @@ func code(err error) ops.Code {
 	}
 	e, _ := ops.FromError(err)
 	return e.Code
+}
+
+func TestARunShowsWhatKindOfActorMadeIt(t *testing.T) {
+	for subject, want := range map[string]ops.ActorKind{"webhook:github": ops.ActorSystem, "schedule:nightly": ops.ActorSystem, "session:s1": ops.ActorAgent,
+		store.System.Subject: ops.ActorSystem, "alice": ops.ActorPerson} {
+		if got := runs.ToRun(queue.Run{CreatedBy: subject}, queue.NoMask).CreatedBy; got.Kind != want || got.Subject != subject {
+			t.Errorf("%s = %+v, want %s", subject, got, want)
+		}
+	}
 }
 
 func TestRunCreateQueuesARunAndTheSameKeyGivesTheSameRun(t *testing.T) {

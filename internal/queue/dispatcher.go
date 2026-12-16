@@ -300,7 +300,7 @@ func sameTime(a, b *time.Time) bool {
 
 // check runs the checks in CheckOrder and returns the first that fails.
 func (d *Dispatcher) check(ctx context.Context, tx pgx.Tx, r Run, a capAnswer, now time.Time) (*WaitReason, error) {
-	p := d.svc.policy
+	p := d.svc.Policy()
 	wait := func(code WaitCode, until *time.Time, format string, args ...any) *WaitReason {
 		return &WaitReason{Code: code, Message: fmt.Sprintf(format, args...), Since: now, Until: until}
 	}
@@ -468,7 +468,7 @@ func (d *Dispatcher) claim(ctx context.Context, tx pgx.Tx, r Run, c AgentCapacit
 	}
 	started, err := store.One[Run](ctx, tx, `UPDATE runs SET state = 'starting', attempt = $2, pool = $3, lease_owner = $4, lease_until = $5,
 		wait_reason = NULL, continue_session_id = $6, retry_until = NULL, retry_code = '', updated_at = $7 WHERE id = $1 RETURNING `+runCols,
-		r.ID, number, c.Pool, d.owner, now.Add(d.svc.policy.Lease), continueSession, now)
+		r.ID, number, c.Pool, d.owner, now.Add(d.svc.Policy().Lease), continueSession, now)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +487,7 @@ func (d *Dispatcher) resume(ctx context.Context, id int64, res *StepResult) erro
 			return err
 		}
 		r, err := store.One[Run](ctx, tx, `UPDATE runs SET lease_owner = $2, lease_until = $3, updated_at = $4
-			WHERE id = $1 AND state = 'starting' AND lease_until < $4 RETURNING `+runCols, id, d.owner, now.Add(d.svc.policy.Lease), now)
+			WHERE id = $1 AND state = 'starting' AND lease_until < $4 RETURNING `+runCols, id, d.owner, now.Add(d.svc.Policy().Lease), now)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // another dispatcher was first
 		}
@@ -508,7 +508,7 @@ func (d *Dispatcher) resume(ctx context.Context, id int64, res *StepResult) erro
 		if err != nil {
 			return err
 		}
-		c = &claim{run: r, messageID: a.MessageID, attempt: r.Attempt, expiring: a.State == "verifying" && unclear > d.svc.policy.VerifyFor}
+		c = &claim{run: r, messageID: a.MessageID, attempt: r.Attempt, expiring: a.State == "verifying" && unclear > d.svc.Policy().VerifyFor}
 		return nil
 	})
 	if err != nil || c == nil {
@@ -545,11 +545,11 @@ func (d *Dispatcher) drive(ctx context.Context, c claim, res *StepResult) error 
 	if early || res.LeaseLost > lost {
 		return nil
 	}
-	sctx, cancel := context.WithTimeout(ctx, d.svc.policy.StartTimeout)
+	sctx, cancel := context.WithTimeout(ctx, d.svc.Policy().StartTimeout)
 	started, err := d.starter.Start(sctx, c.run, c.messageID)
 	cancel()
 	d.at(CrashSent)
-	p := d.svc.policy
+	p := d.svc.Policy()
 	switch {
 	case err == nil && c.expiring:
 		return d.endUnclear(ctx, c, res, &started, "the start was unclear for too long; the session it made was found and stopped")
@@ -616,7 +616,7 @@ func (d *Dispatcher) cancelNow(ctx context.Context, tx pgx.Tx, r Run, message st
 
 // stop calls Stop under its own timeout.
 func (d *Dispatcher) stop(ctx context.Context, r Run, session string) error {
-	sctx, cancel := context.WithTimeout(ctx, d.svc.policy.StopTimeout)
+	sctx, cancel := context.WithTimeout(ctx, d.svc.Policy().StopTimeout)
 	defer cancel()
 	return d.starter.Stop(sctx, r, session)
 }
@@ -637,7 +637,7 @@ func (d *Dispatcher) stopFailed(ctx context.Context, id int64, stopErr error) er
 		if err != nil {
 			return err
 		}
-		p := d.svc.policy
+		p := d.svc.Policy()
 		since := now
 		if r.StopFailingSince != nil {
 			since = *r.StopFailingSince
@@ -779,7 +779,7 @@ func (d *Dispatcher) record(ctx context.Context, tx pgx.Tx, r Run, c claim, s St
 	}
 	started, err := store.One[Run](ctx, tx, `UPDATE runs SET state = 'running', session_id = $2, started_at = COALESCE(started_at, $3), slot_until = $4,
 		lease_owner = '', lease_until = NULL, wait_reason = NULL, continue_message = '', refusals = 0, last_refusal = '', updated_at = $3 WHERE id = $1 RETURNING `+runCols,
-		r.ID, s.SessionID, now, now.Add(d.svc.policy.SlotGrace))
+		r.ID, s.SessionID, now, now.Add(d.svc.Policy().SlotGrace))
 	if err != nil {
 		return err
 	}

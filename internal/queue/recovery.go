@@ -185,7 +185,7 @@ func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in R
 			unreachable = now.Sub(in.LastActivity) - reachable
 		}
 		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Unreachable: unreachable, Actor: in.Actor, CrashMessage: in.CrashMessage,
-			Attempts: r.Attempt, Policy: s.policy.Recovery})
+			Attempts: r.Attempt, Policy: s.Policy().Recovery})
 		if dec.Action == ActionNone {
 			return errNoChange
 		}
@@ -263,7 +263,7 @@ func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
 		rec := *r.Recovery
-		p := s.policy.Recovery
+		p := s.Policy().Recovery
 		rec.Tries++
 		rec.LastError = text
 		spent, err := reach.Since(ctx, tx, rec.At, now)

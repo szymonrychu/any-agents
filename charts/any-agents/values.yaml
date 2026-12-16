@@ -36,9 +36,54 @@ owner:
   issuer: ""
   subject: ""
 
+# Where browsers, MCP clients and links in alerts reach the service: https://agents.example.com
+publicUrl: ""
+
+# Sign-in (ANY_AGENTS_AUTH_*). The pod listens on every address, so the service starts with oidc only.
+auth:
+  mode: oidc
+  issuer: ""
+  clientId: ""
+  # A bearer token passes with one of these audiences or one of these clients (azp).
+  audiences: []
+  clients: []
+  # Clients whose service account tokens pass.
+  serviceAccounts: []
+  groupsClaim: ""
+  viewerGroups: []
+  operatorGroups: []
+  adminGroups: []
+  # The audience of the tokens agents use here, never kagent-agent-info. Empty means any-agents.
+  agentAudience: ""
+  trustedOrigins: []
+  # The Secret key that holds 32 random characters or more. It seals the logins.
+  sessionKey:
+    existingSecret:
+      name: ""
+      key: key
+
+webhook:
+  # The base of /hooks/{name} when it is not publicUrl.
+  publicUrl: ""
+
+# The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
+matrix:
+  url: ""
+  # Agents (namespace/name) that may use the Matrix operations.
+  agents: []
+  tokenAudience: kagent-matrix-connector-api
+
+# Pause everything on the very first start of an empty database.
+startPaused: false
+
 # Agent (namespace/name) to {template: namespace/name, pool: name}. Or the path of a JSON file.
 agents: {}
 agentsFile: ""
+
+# Agent (namespace/name) to the agents it may start, "*" for all. Empty: no agent starts one.
+agentStarts: {}
+# How many agents may start one another in a chain.
+agentStartsDepth: 3
 
 # Empty means the service default. Durations are Go durations ("90s").
 limits:
@@ -60,6 +105,7 @@ retention:
   keys: ""
   visits: ""
   quotas: ""
+  deliveries: ""
 
 server:
   # More than one is safe: the leader election of the service keeps the background loops single.
@@ -67,6 +113,8 @@ server:
   ports:
     # UI and API.
     http: 8080
+    # The agents listener: API and MCP for the sessions of the agents, the only one that accepts their identity.
+    agents: 8085
     # The webhook listener.
     webhook: 8081
     metrics: 9090
@@ -140,7 +188,8 @@ gateKey:
     name: ""
     key: key
 
-# The settings role (kagent and console kinds, no Secrets) is bound in the own namespace and in each of these.
+# The settings role (kagent and console kinds, no Secrets) is bound in the own namespace and in this one,
+# which is also where the service looks for the agents (ANY_AGENTS_AGENT_NAMESPACE).
 rbac:
   kagentNamespace: kagent
 
@@ -161,7 +210,7 @@ networkPolicy:
     metrics:
       - namespaceSelector:
           matchLabels: {kubernetes.io/metadata.name: monitoring}
-    # Who reaches the git port: the sandboxes of the agents. Nobody until you list them.
+    # Who reaches the git port and the agents port: the sandboxes of the agents. Nobody until you list them.
     sandboxes: []
   egress:
     dns:
@@ -185,7 +234,7 @@ networkPolicy:
       ports: [{port: 443}]
     matrix:
       to: []
-      ports: [{port: 8080}]
+      ports: [{port: 8082}]
     forges:
       to: []
       ports: [{port: 443}, {port: 22}]

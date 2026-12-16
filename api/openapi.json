@@ -361,7 +361,8 @@
               "failed_trigger",
               "connector_login",
               "stop_not_confirmed",
-              "kagent_unavailable"
+              "kagent_unavailable",
+              "alerts_blocked"
             ]
           },
           "resource": {
@@ -2008,6 +2009,10 @@
           "agent": {
             "$ref": "#/components/schemas/AgentRef",
             "description": "the agent that does the work"
+          },
+          "approval_id": {
+            "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+            "type": "string"
           },
           "attempt": {
             "description": "number of the current attempt",
@@ -5328,6 +5333,10 @@
                           "$ref": "#/components/schemas/AgentRef",
                           "description": "the agent that does the work"
                         },
+                        "approval_id": {
+                          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                          "type": "string"
+                        },
                         "attempt": {
                           "description": "number of the current attempt",
                           "type": "integer"
@@ -5483,6 +5492,10 @@
                         "agent": {
                           "$ref": "#/components/schemas/AgentRef",
                           "description": "the agent that does the work"
+                        },
+                        "approval_id": {
+                          "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                          "type": "string"
                         },
                         "attempt": {
                           "description": "number of the current attempt",
@@ -6832,7 +6845,8 @@
                             "failed_trigger",
                             "connector_login",
                             "stop_not_confirmed",
-                            "kagent_unavailable"
+                            "kagent_unavailable",
+                            "alerts_blocked"
                           ]
                         },
                         "resource": {
@@ -9225,6 +9239,10 @@
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
                     },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
+                    },
                     "attempt": {
                       "description": "number of the current attempt",
                       "type": "integer"
@@ -9507,6 +9525,10 @@
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
                     },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
+                    },
                     "attempt": {
                       "description": "number of the current attempt",
                       "type": "integer"
@@ -9721,6 +9743,10 @@
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
                     },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
+                    },
                     "attempt": {
                       "description": "number of the current attempt",
                       "type": "integer"
@@ -9929,6 +9955,10 @@
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
                     },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
+                    },
                     "attempt": {
                       "description": "number of the current attempt",
                       "type": "integer"
@@ -10136,6 +10166,10 @@
                     "agent": {
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
+                    },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
                     },
                     "attempt": {
                       "description": "number of the current attempt",
@@ -10904,6 +10938,10 @@
                     "agent": {
                       "$ref": "#/components/schemas/AgentRef",
                       "description": "the agent that does the work"
+                    },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
                     },
                     "attempt": {
                       "description": "number of the current attempt",
