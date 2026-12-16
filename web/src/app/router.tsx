@@ -22,11 +22,11 @@ const run = createRoute({ getParentRoute: () => root, errorComponent: RouteError
 
 const webhooks = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "webhooks", component: lazyRouteComponent(() => import("@/features/webhooks")) });
 const webhooksIndex = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "/", component: () => null });
-const webhook = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/webhooks/detail")) });
+const webhook = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/webhooks/detail")) });
 
 const schedules = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "schedules", component: lazyRouteComponent(() => import("@/features/schedules")) });
 const schedulesIndex = createRoute({ getParentRoute: () => schedules, errorComponent: RouteError, path: "/", component: () => null });
-const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/schedules/detail")) });
+const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/schedules/detail")) });
 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });

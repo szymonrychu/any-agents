@@ -1,30 +1,31 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { isApiError, keys, useDeleteWebhook, useRunWebhookNow, useSetWebhookEnabled, useUpdateWebhook, useWebhook, useWebhookRuns } from "@/api";
+import { isApiError, keys, useCan, useDeleteWebhook, useDeliveries, useSetWebhookEnabled, useSpecSchema, usePutWebhook, useWebhook } from "@/api";
 import type { Webhook } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Button, IconButton, Select, TextField, useSnackbar } from "@/ui";
-import { AgentSelect } from "../triggers/AgentSelect";
-import { RunsList } from "../triggers/RunsList";
+import { IconButton, Switch, useSnackbar } from "@/ui";
+import { SpecEditor } from "../triggers/SpecEditor";
+import { SpecList } from "../triggers/SpecList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
+import { TriggerFrame } from "../triggers/TriggerFrame";
 import { useTriggerActions } from "../triggers/TriggersLayout";
 import { copyText } from "../triggers/copy";
-import { countText, failed, parseCount, payloadKeys, runShape, samplePayload } from "../triggers/format";
-import { PromptField } from "../triggers/PromptField";
-import { TriggerFrame } from "../triggers/TriggerFrame";
+import { outcomeShape } from "../triggers/format";
 import { useDelayed } from "../triggers/useDelayed";
-import { useEditable } from "../triggers/useEditable";
 import { useNow } from "../triggers/useNow";
-import { TestSend } from "./TestSend";
-import { SIGNATURE_HELP, formOf, inputOf, signatureOptions, statusLine, validate } from "./form";
-import type { WebhookForm } from "./form";
+import { Deliveries } from "./Deliveries";
+import { TestPanel } from "./TestPanel";
+import { WebhookForm } from "./WebhookForm";
+import { SIGNATURE_WORDS, providerOf, statusLine } from "./model";
+import { samplePayload } from "./sample";
+
 
 export default function WebhookDetail() {
-  const { id } = useParams({ strict: false });
-  const q = useWebhook(id);
+  const { name } = useParams({ strict: false });
+  const q = useWebhook(name);
   const slow = useDelayed(q.isLoading);
-  if (q.data) return <WebhookBody key={q.data.id} w={q.data} />;
+  if (q.data) return <WebhookBody key={q.data.name} w={q.data} />;
   if (q.error) {
     const missing = isApiError(q.error) && q.error.code === "not_found";
     return (
@@ -44,135 +45,143 @@ export default function WebhookDetail() {
   );
 }
 
+function firstEvent(w: Webhook): string {
+  const rules = Array.isArray(w.spec.rules) ? w.spec.rules : [];
+  const ev = (rules[0] as { events?: { name?: string }[] } | undefined)?.events?.[0]?.name;
+  return ev ?? "event";
+}
+
 function WebhookBody({ w }: { w: Webhook }) {
   const now = useNow();
   const qc = useQueryClient();
   const snackbar = useSnackbar();
   const { startCreate } = useTriggerActions();
-  const runs = useWebhookRuns(w.id);
-  const update = useUpdateWebhook(w.id);
-  const setEnabled = useSetWebhookEnabled(w.id);
-  const runNow = useRunWebhookNow(w.id);
-  const del = useDeleteWebhook(w.id);
+  const canPut = useCan("webhook_put");
+  const canDelete = useCan("webhook_delete");
+  const canTest = useCan("webhook_test");
+  const schema = useSpecSchema("webhooks").data ?? null;
+  const deliveries = useDeliveries(w.name);
+  const put = usePutWebhook(w.name);
+  const setEnabled = useSetWebhookEnabled(w.name);
+  const del = useDeleteWebhook(w.name);
+  const provider = providerOf(w.spec);
+  const [test, setTest] = useState(() => ({ event: firstEvent(w), payload: samplePayload(provider, firstEvent(w)) }));
+  const [toggling, setToggling] = useState<boolean | null>(null);
 
-  const editable = useEditable<WebhookForm>(formOf(w), w.version);
-  const f = editable.value;
-  const errors = validate(f);
-  const shown = (k: keyof WebhookForm) => (editable.changed.includes(k) ? errors[k] : undefined);
-  const [payload, setPayload] = useState(() => samplePayload(w.variables));
-  const [testOpen, setTestOpen] = useState(false);
+  const latest = deliveries.data?.[0];
+  const lastFailure = w.lastDelivery && (w.lastDelivery.outcome === "failed" || w.lastDelivery.outcome === "rejected") && latest?.id === w.lastDelivery.id ? (latest.reason ?? "It did not say why.") : null;
+  const editable = w.managedBy.writable && canPut;
+  const problems = w.conditions.filter((c) => c.status !== "True");
 
-  const variables = [...new Set([...w.variables, ...(payloadKeys(payload) ?? [])])];
-  const lastFailure = w.lastRun && failed(w.lastRun) ? (w.lastRun.message ?? "It did not say why.") : null;
+  const toggle = async (on: boolean) => {
+    setToggling(on);
+    try {
+      await setEnabled.mutateAsync({ webhook: w, enabled: on });
+      snackbar.show({ message: on ? "Turned on" : "Turned off" });
+    } catch (e) {
+      snackbar.show({ message: `Could not turn it ${on ? "on" : "off"}. ${e instanceof Error ? e.message : ""}` });
+    } finally {
+      setToggling(null);
+    }
+  };
 
   return (
-    <>
-      <TriggerFrame
-        base="/webhooks"
-        singular="webhook"
-        title={w.name}
-        status={statusLine(w, now)}
-        shape={w.lastRun ? runShape(w.lastRun.state) : "queued"}
-        lastFailure={lastFailure}
-        enabled={w.enabled}
-        onToggle={(on) => setEnabled.mutateAsync(on)}
-        onRunNow={() => runNow.mutateAsync()}
-        onDuplicate={() => startCreate({ ...f, enabled: false, name: `${w.name} copy` })}
-        onDelete={() => del.mutateAsync()}
-        deleteWhat={
-          <>
-            <p>
-              Deleting {w.name} stops it starting {w.agent} runs. Anything that posts to its address gets an error from then on.
-            </p>
-            <p>Runs it already started keep going.</p>
-          </>
-        }
-        editable={editable}
-        theirsChangedBy={w.changedBy}
-        save={() => update.mutateAsync(inputOf(f, w.enabled, editable.baseVersion))}
-        onConflict={(current) => qc.setQueryData(keys.webhook(w.id), current)}
-        blockedReason={Object.keys(errors).length > 0 ? "Fix the fields marked with an error first." : undefined}
-      >
-        <section className="trg-section" aria-labelledby="wh-start">
-          <h2 id="wh-start" className="type-title-medium">
-            What starts it
+    <TriggerFrame
+      base="/webhooks"
+      singular="webhook"
+      title={w.name}
+      status={statusLine(w, now)}
+      shape={w.lastDelivery ? outcomeShape(w.lastDelivery.outcome) : "queued"}
+      lastFailure={lastFailure}
+      managedBy={w.managedBy}
+      canCreate={canPut}
+      canDelete={canDelete}
+      onCopy={() => startCreate({ name: w.name, spec: w.spec })}
+      onDelete={() => del.mutateAsync(w.version)}
+      deleteWhat={
+        <>
+          <p>Deleting {w.name} stops it starting agents. Anything that posts to its address gets an error from then on.</p>
+          <p>Runs it already started keep going.</p>
+        </>
+      }
+      actions={<Switch label="Enabled" checked={toggling ?? w.enabled} disabled={!editable || toggling !== null} onChange={(on) => void toggle(on)} />}
+    >
+      <section className="trg-section" aria-labelledby="wh-start">
+        <h2 id="wh-start" className="type-title-medium">
+          What starts it
+        </h2>
+        <p className="type-body-large trg-muted">A delivery to this address is checked, then matched against the rules.</p>
+        <div className="trg-address">
+          <code className="type-body-large" data-testid="webhook-url">
+            {w.url}
+          </code>
+          <IconButton icon="content_copy" label="Copy address" onClick={() => void copyText(w.url).then((ok) => snackbar.show({ message: ok ? "Address copied" : "Could not copy. Select the address and copy it by hand." }))} />
+        </div>
+        <div data-testid="signature">
+          <p className="type-body-large">
+            Signature: {w.signature.type}. {SIGNATURE_WORDS[w.signature.type] ?? ""}
+          </p>
+          <p className="type-body-medium trg-muted">
+            Secret {w.signature.secretName}, key {w.signature.secretKey}. {w.signature.configured ? "Both exist in the cluster." : "The Secret or the key was not found, so every delivery is refused."} The value is never shown here.
+          </p>
+        </div>
+        {problems.length > 0 && (
+          <ul className="type-body-medium trg-unknown">
+            {problems.map((c) => (
+              <li key={c.type}>{c.message || c.reason || c.type}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="trg-section" aria-labelledby="wh-deliveries">
+        <h2 id="wh-deliveries" className="type-title-medium">
+          Deliveries
+        </h2>
+        <Deliveries webhook={w.name} now={now} onTestWith={(event, payload) => setTest({ event, payload: JSON.stringify(payload, null, 2) })} />
+      </section>
+
+      {canTest && (
+        <section className="trg-section" aria-labelledby="wh-test">
+          <h2 id="wh-test" className="type-title-medium">
+            Test
           </h2>
-          <p className="type-body-large trg-muted">A request to this address starts {f.agent || "the agent"}.</p>
-          <div className="trg-address">
-            <code className="type-body-large" data-testid="webhook-url">
-              {w.url}
-            </code>
-            <IconButton
-              icon="content_copy"
-              label="Copy address"
-              onClick={() =>
-                void copyText(w.url).then((ok) => snackbar.show({ message: ok ? "Address copied" : "Could not copy. Select the address and copy it by hand." }))
+          <TestPanel webhook={w.name} event={test.event} payload={test.payload} onChange={(event, payload) => setTest({ event, payload })} />
+        </section>
+      )}
+
+      <section className="trg-section" aria-labelledby="wh-edit">
+        <h2 id="wh-edit" className="type-title-medium">
+          {editable ? "Settings" : "Properties"}
+        </h2>
+        {editable ? (
+          <SpecEditor
+            kind="Webhook"
+            name={w.name}
+            spec={w.spec}
+            version={w.version}
+            schema={schema}
+            readOnly={false}
+            save={async (spec, version) => {
+              const r = await put.mutateAsync({ spec, version });
+              return { spec: r.spec, version: r.version };
+            }}
+            onConflict={(current) => {
+              if (current) {
+                qc.setQueryData(keys.webhook(w.name), current);
+                qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.map((x) => (x.name === w.name ? (current as Webhook) : x)));
               }
-            />
-          </div>
-          <Select
-            label="Signature method"
-            value={f.signature}
-            onChange={(v) => editable.set({ signature: v })}
-            options={signatureOptions(f.signature)}
-            helper={SIGNATURE_HELP[f.signature] ?? "This method is not known to the console."}
-          />
-          <Button
-            variant="text"
-            className="trg-test-toggle"
-            trailingIcon={testOpen ? "expand_less" : "expand_more"}
-            aria-expanded={testOpen}
-            aria-controls="wh-test"
-            onClick={() => setTestOpen((o) => !o)}
+            }}
           >
-            Send a test
-          </Button>
-          {testOpen && (
-            <div id="wh-test">
-              <TestSend id={w.id} payload={payload} onPayload={setPayload} prompt={f.prompt} dirty={editable.dirty} />
-            </div>
-          )}
-        </section>
-
-        <section className="trg-section" aria-labelledby="wh-prompt">
-          <h2 id="wh-prompt" className="type-title-medium">
-            Prompt
-          </h2>
-          <PromptField
-            value={f.prompt}
-            onChange={(v) => editable.set({ prompt: v })}
-            variables={variables}
-            hideLabel
-            variablesHelp="They come from the payload."
-            error={shown("prompt")}
-          />
-        </section>
-
-        <section className="trg-section" aria-labelledby="wh-agent">
-          <h2 id="wh-agent" className="type-title-medium">
-            Agent and limits
-          </h2>
-          <TextField label="Name" value={f.name} onChange={(e) => editable.set({ name: e.target.value })} error={shown("name")} autoComplete="off" />
-          <AgentSelect value={f.agent} onChange={(v) => editable.set({ agent: v })} error={shown("agent")} />
-          <TextField
-            label="Runs per day"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={countText(f.maxRunsPerDay)}
-            onChange={(e) => editable.set({ maxRunsPerDay: parseCount(e.target.value) })}
-            error={shown("maxRunsPerDay")}
-            helper="When it is reached, more requests are skipped and shown in the recent runs."
-          />
-        </section>
-
-        <section className="trg-section" aria-labelledby="wh-runs">
-          <h2 id="wh-runs" className="type-title-medium">
-            Recent runs
-          </h2>
-          <RunsList runs={runs.data} loading={runs.isLoading} error={runs.error} onRetry={() => void runs.refetch()} now={now} />
-        </section>
-      </TriggerFrame>
-    </>
+            <WebhookForm variables={w.variables} schema={schema} />
+          </SpecEditor>
+        ) : (
+          <>
+            {w.managedBy.writable && <p className="type-body-medium trg-muted">Your login may look at this webhook, not change it.</p>}
+            <SpecList spec={w.spec} />
+          </>
+        )}
+      </section>
+    </TriggerFrame>
   );
 }

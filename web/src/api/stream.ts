@@ -6,12 +6,12 @@ import type {
   ConnectionState,
   Dashboard,
   Review,
+  Delivery,
   Schedule,
   ServerEvent,
   Session,
   TranscriptItem,
   TranscriptPage,
-  TriggerRun,
   Webhook,
 } from './types'
 import { isApiError } from './types'
@@ -51,16 +51,11 @@ function patchTranscript(qc: QueryClient, sessionId: string, fn: (items: Transcr
 }
 
 
-function patchRuns(qc: QueryClient, run: TriggerRun) {
-  const key = run.triggerKind === 'webhook' ? keys.webhookRuns(run.triggerId) : keys.scheduleRuns(run.triggerId)
-  qc.setQueryData<TriggerRun[]>(key, (runs) => (runs ? upsertBy(runs, run, (r) => r.id === run.id).sort((a, b) => b.at.localeCompare(a.at)) : runs))
-  if (run.triggerKind === 'webhook') {
-    qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.map((w) => (w.id === run.triggerId ? { ...w, lastRun: run } : w)))
-    qc.setQueryData<Webhook>(keys.webhook(run.triggerId), (w) => (w ? { ...w, lastRun: run } : w))
-  } else {
-    qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((w) => (w.id === run.triggerId ? { ...w, lastRun: run } : w)))
-    qc.setQueryData<Schedule>(keys.schedule(run.triggerId), (w) => (w ? { ...w, lastRun: run } : w))
-  }
+function patchDelivery(qc: QueryClient, d: Delivery) {
+  qc.setQueryData<Delivery[]>(keys.deliveries(d.webhook), (l) => (l ? upsertBy(l, d, (x) => x.id === d.id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)) : l))
+  const ref = { id: d.id, at: d.receivedAt, outcome: d.outcome }
+  qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.map((w) => (w.name === d.webhook ? { ...w, lastDelivery: ref } : w)))
+  qc.setQueryData<Webhook>(keys.webhook(d.webhook), (w) => (w ? { ...w, lastDelivery: ref } : w))
 }
 
 /** Writes one event into the query cache. Unknown event types are ignored. */
@@ -141,23 +136,23 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       void qc.invalidateQueries({ queryKey: ev.key })
       return
     case 'webhook.upsert':
-      qc.setQueryData(keys.webhook(ev.webhook.id), ev.webhook)
-      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? upsertBy(l, ev.webhook, (w) => w.id === ev.webhook.id) : l))
+      qc.setQueryData(keys.webhook(ev.webhook.name), ev.webhook)
+      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? upsertBy(l, ev.webhook, (w) => w.name === ev.webhook.name) : l))
       return
     case 'webhook.removed':
-      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.filter((w) => w.id !== ev.webhookId))
-      qc.removeQueries({ queryKey: keys.webhook(ev.webhookId) })
+      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.filter((w) => w.name !== ev.name))
+      qc.removeQueries({ queryKey: keys.webhook(ev.name) })
       return
     case 'schedule.upsert':
-      qc.setQueryData(keys.schedule(ev.schedule.id), ev.schedule)
-      qc.setQueryData<Schedule[]>(keys.schedules, (l) => (l ? upsertBy(l, ev.schedule, (w) => w.id === ev.schedule.id) : l))
+      qc.setQueryData(keys.schedule(ev.schedule.name), ev.schedule)
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => (l ? upsertBy(l, ev.schedule, (w) => w.name === ev.schedule.name) : l))
       return
     case 'schedule.removed':
-      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.filter((w) => w.id !== ev.scheduleId))
-      qc.removeQueries({ queryKey: keys.schedule(ev.scheduleId) })
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.filter((w) => w.name !== ev.name))
+      qc.removeQueries({ queryKey: keys.schedule(ev.name) })
       return
-    case 'run.append':
-      patchRuns(qc, ev.run)
+    case 'delivery.append':
+      patchDelivery(qc, ev.delivery)
       return
     default:
       return

@@ -1,4 +1,4 @@
-import type { ChangeSet, Review, TranscriptItem } from '../types'
+import type { ChangeSet, Review, Schedule, StartedRun, TranscriptItem } from '../types'
 import { buildChanges, type FileVersions } from './fixtures/changes'
 import { AGENT_SENTENCES, toolSample } from './fixtures/pools'
 import type { Core} from './core';
@@ -255,23 +255,25 @@ export class Simulation {
   }
 
   spawnFromSchedule(): void {
+    const sc = this.core.world.schedules.find((s) => s.name === 'weekly-drift') ?? this.core.world.schedules[0]
+    if (sc) this.startFromSchedule(sc)
+  }
+
+  /** A schedule fires: a queued session and its run. */
+  startFromSchedule(sc: Schedule): StartedRun {
     const c = this.core
-    const sc = c.world.schedules.find((s) => s.id === 'sc-drift') ?? c.world.schedules[0]
-    if (!sc) return
     const id = `s-sched-${++this.counter}`
     const at = c.iso()
     const actor = c.actor('schedule', sc.name)
+    const prompt = String(sc.spec.prompt ?? '')
     const session = {
-      id, parentId: null, title: sc.prompt.slice(0, 60), agent: sc.agent, state: 'queued', startedBy: actor, createdAt: at, updatedAt: at,
+      id, parentId: null, title: prompt.slice(0, 60), agent: String(sc.spec.agent ?? ''), state: 'queued', startedBy: actor, createdAt: at, updatedAt: at,
       liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [],
     }
     c.world.sessions.push(session)
-    c.world.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: sc.prompt, delivery: 'delivered', actor }])
-    const run = { id: `r-${id}`, triggerId: sc.id, triggerKind: 'schedule' as const, at, state: 'succeeded', sessionId: id, message: null }
-    c.world.runs.push(run)
-    sc.lastRun = run
+    c.world.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: prompt, delivery: 'delivered', actor }])
     c.touch(id, actor, () => {})
-    c.emit({ type: 'run.append', run }, actor)
     c.emitQueue(actor)
+    return { runId: `r-${id}`, sessionId: id }
   }
 }

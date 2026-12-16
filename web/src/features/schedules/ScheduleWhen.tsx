@@ -1,4 +1,5 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useSchedulePreview } from "@/api";
 import { Button, Select, TextField } from "@/ui";
 import { DEFAULT_BUILDER, HOUR_STEPS, WEEKDAY_NAMES, WEEK_ORDER, clock, describe, fromCron, toCron } from "../triggers/builder";
 import type { Builder, BuilderKind } from "../triggers/builder";
@@ -41,6 +42,16 @@ function timeZones(): string[] {
   return zones;
 }
 
+/** The value after it has stopped changing for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
 const DAY_ID = "trg-days-error";
 
 /** Seven round toggles in one row. The last chosen day stays and says why, so a weekly schedule always has a day. */
@@ -58,7 +69,6 @@ function DayToggles({ days, onChange }: { days: readonly number[]; onChange: (da
               type="button"
               className="trg-day type-label-large"
               aria-pressed={on}
-              aria-label={WEEKDAY_NAMES[d]}
               aria-describedby={none ? DAY_ID : undefined}
               onClick={() => {
                 if (on && days.length === 1) {
@@ -85,14 +95,18 @@ function DayToggles({ days, onChange }: { days: readonly number[]; onChange: (da
 
 /**
  * When a schedule runs: the plain-language builder and the cron text side by side, always in sync, the time zone
- * and the next three runs worked out here (daylight saving included). A cron the builder cannot show stays as text.
+ * and the next three runs as the server works them out (daylight saving included). A cron the builder cannot show stays as text.
  */
 export function ScheduleWhen({ cron, timezone, onCron, onTimezone, cronError, timezoneError, now }: ScheduleWhenProps) {
   const listId = useId();
   const builder = useMemo(() => fromCron(cron), [cron]);
   const patch = (p: Partial<Builder>) => builder && onCron(toCron({ ...builder, ...p }));
   const valid = parseCron(cron).ok && !timezoneError;
-  const runs = useMemo(() => (valid ? nextRuns(cron, timezone, now, 3) : []), [valid, cron, timezone, now]);
+  const text = useSettled(cron.trim().replace(/\s+/g, " "), 400);
+  const zone = useSettled(timezone, 400);
+  const preview = useSchedulePreview(text, zone, valid && text === cron.trim().replace(/\s+/g, " ") && zone === timezone);
+  const local = useMemo(() => (valid ? nextRuns(cron, timezone, now, 3) : []), [valid, cron, timezone, now]);
+  const runs = preview.data && preview.data.length > 0 ? preview.data.map((s) => Date.parse(s)) : preview.isError || preview.isPending ? local : [];
 
   return (
     <div className="trg-when-wrap">

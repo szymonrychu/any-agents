@@ -524,80 +524,84 @@ export interface Dashboard {
 
 // ---------- webhooks and schedules ----------
 
-export interface TriggerRun {
+export interface Variable {
+  name: string
+  description: string
+  example?: string
+}
+
+export interface DeliveryRef {
   id: string
-  triggerId: string
-  triggerKind: 'webhook' | 'schedule'
   at: string
-  state: OpenString<'started' | 'succeeded' | 'failed' | 'skipped'>
-  sessionId: string | null
-  message: string | null
+  outcome: OpenString<'accepted' | 'ignored' | 'rejected' | 'failed'>
 }
 
-export interface Webhook {
+export interface Delivery {
   id: string
+  webhook: string
+  receivedAt: string
+  event: string
+  outcome: DeliveryRef['outcome']
+  reason?: string
+  groupKey?: string
+  runId?: string
+  /** only from getDelivery */
+  payload?: Record<string, unknown>
+}
+
+export interface TriggerCommon {
   name: string
+  /** opaque; sent back with a write, a stale one is a conflict */
+  version: string
+  /** the spec as stored, every field in it */
+  spec: Record<string, unknown>
+  managedBy: ManagedBy
+  conditions: Condition[]
+}
+
+export interface Webhook extends TriggerCommon {
   url: string
-  signature: OpenString<'hmac-sha256' | 'token' | 'none'>
   enabled: boolean
-  agent: string
-  prompt: string
-  variables: string[]
-  maxRunsPerDay: number
-  lastRun: TriggerRun | null
-  /** counts every change; an update that sends an older `baseVersion` is refused with 409 */
-  version: number
-  /** who made the last change, when the server knows */
-  changedBy?: Actor
+  /** which Secret and key sign the deliveries; a Secret value is never here */
+  signature: { type: OpenString<'hmac-sha256' | 'github-hmac-sha256' | 'gitlab-token' | 'token' | 'none'>; secretName: string; secretKey: string; configured: boolean }
+  variables: Variable[]
+  lastDelivery: DeliveryRef | null
 }
 
-export interface WebhookInput {
-  name: string
-  signature: Webhook['signature']
-  enabled: boolean
-  agent: string
-  prompt: string
-  maxRunsPerDay: number
-  /** the `version` the form was made from; leave out to overwrite */
-  baseVersion?: number
+export interface ScheduleRun {
+  runId: string
+  at: string
+  state: string
 }
 
-export interface Schedule {
-  id: string
-  name: string
+export interface Schedule extends TriggerCommon {
   cron: string
-  timezone: string
-  /** the cron in plain words */
-  humanTime: string
-  enabled: boolean
-  agent: string
-  prompt: string
-  variables: string[]
-  maxConcurrent: number
+  timeZone: string
+  paused: boolean
   nextRuns: string[]
-  lastRun: TriggerRun | null
-  /** counts every change; an update that sends an older `baseVersion` is refused with 409 */
-  version: number
-  /** who made the last change, when the server knows */
-  changedBy?: Actor
+  lastRun: ScheduleRun | null
 }
 
-export interface ScheduleInput {
-  name: string
-  cron: string
-  timezone: string
-  enabled: boolean
-  agent: string
-  prompt: string
-  maxConcurrent: number
-  /** the `version` the form was made from; leave out to overwrite */
-  baseVersion?: number
+/** A write: no version creates, a stale version is a conflict. */
+export interface TriggerWrite {
+  spec: Record<string, unknown>
+  version?: string
 }
 
 export interface WebhookTestResult {
-  renderedPrompt: string
-  signatureOk: boolean
-  runId: string | null
+  matched: boolean
+  rule?: string
+  agent?: { namespace: string; name: string }
+  groupKey?: string
+  title?: string
+  prompt?: string
+  problems: string[]
+  used: Variable[]
+}
+
+export interface StartedRun {
+  runId: string
+  sessionId: string | null
 }
 
 // ---------- settings (kagent objects) ----------
@@ -739,10 +743,10 @@ export type ServerEvent =
   /** something of this area moved: read it again */
   | (EventBase & { type: 'invalidate'; key: readonly unknown[] })
   | (EventBase & { type: 'webhook.upsert'; webhook: Webhook })
-  | (EventBase & { type: 'webhook.removed'; webhookId: string })
+  | (EventBase & { type: 'webhook.removed'; name: string })
   | (EventBase & { type: 'schedule.upsert'; schedule: Schedule })
-  | (EventBase & { type: 'schedule.removed'; scheduleId: string })
-  | (EventBase & { type: 'run.append'; run: TriggerRun })
+  | (EventBase & { type: 'schedule.removed'; name: string })
+  | (EventBase & { type: 'delivery.append'; delivery: Delivery })
 
 export type ServerEventType = ServerEvent['type']
 
