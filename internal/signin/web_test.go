@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/auth/authtest"
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/signin"
@@ -71,6 +72,7 @@ type web struct {
 	Browser *http.Client
 	Logs    *syncBuffer
 	query   func(sql string) []string
+	Matrix  *connector
 }
 
 func newWeb(t *testing.T) *web {
@@ -85,7 +87,7 @@ func newWeb(t *testing.T) *web {
 	logs := &syncBuffer{}
 	srv := httptest.NewUnstartedServer(nil)
 	t.Cleanup(srv.Close)
-	w := &web{Iss: iss, Srv: srv, Clock: clk, Logs: logs}
+	w := &web{Iss: iss, Srv: srv, Clock: clk, Logs: logs, Matrix: newConnector(t)}
 	public := "http://" + srv.Listener.Addr().String()
 	w.pool, w.public = pool, public
 	var handlers []http.Handler
@@ -155,6 +157,11 @@ func (w *web) replica(t *testing.T) (*signin.Auth, http.Handler) {
 		}
 		_ = json.NewEncoder(rw).Encode(map[string]any{"subject": actor.Subject, "kind": actor.Kind, "via": actor.Via, "roles": roles})
 	})))
+	reg := ops.NewRegistry(ops.Options{Auditor: ops.Discard{}})
+	if err := contract.Register(reg, matrixOnly{Unimplemented: contract.Unimplemented{}, client: w.Matrix.client(t)}); err != nil {
+		t.Fatal(err)
+	}
+	httpapi.MountOps(mux, reg, httpapi.Options{Auth: a})
 	w.Auths = append(w.Auths, a)
 	return a, a.Middleware(mux)
 }
