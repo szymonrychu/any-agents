@@ -6,10 +6,12 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
@@ -25,11 +27,21 @@ type fakeSessions struct {
 	state string
 	items []contract.Item
 	gone  bool
+	err   error
+}
+
+func (f *fakeSessions) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 func (f *fakeSessions) SessionGet(_ context.Context, in contract.SessionIDIn) (contract.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err != nil {
+		return contract.Session{}, f.err
+	}
 	if f.gone {
 		return contract.Session{}, ops.NotFound("no")
 	}
@@ -239,5 +251,121 @@ func TestEventListWaitReturnsAtTheDeadlineWithTheSameCursor(t *testing.T) {
 	page, err := r.log.List(t.Context(), contract.EventListIn{After: "0", Wait: "300ms"})
 	if err != nil || len(page.Items) != 0 || page.NextCursor != "0" || time.Since(start) < 250*time.Millisecond {
 		t.Fatalf("page %+v err %v after %s", page, err, time.Since(start))
+	}
+}
+
+// flaky fails the next n calls of a rewrite with err, then works.
+type flaky struct {
+	mu  sync.Mutex
+	n   int
+	err error
+}
+
+func (f *flaky) take() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.n > 0 {
+		f.n--
+		return f.err
+	}
+	return nil
+}
+
+func TestATransientErrorNeverSkipsAnEventTheStreamTriesAgain(t *testing.T) {
+	for name, cause := range map[string]error{
+		"marked by the rewrite": events.Transient(errors.New("kagent does not answer")),
+		"database":              &pgconn.PgError{Code: "57P01", Message: "terminating connection"},
+		"deadline of a call":    context.DeadlineExceeded,
+		"cancelled call":        context.Canceled,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &flaky{n: 2, err: cause}
+			r := newRig(t, func(_ context.Context, e store.Event) (json.RawMessage, error) { return e.Data, f.take() })
+			before := events.RewriteErrors()
+			first, second := r.add(t, "queue.updated"), r.add(t, "run.updated")
+			ch, err := r.log.Events(t.Context(), "0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []int64{first, second} {
+				if e := next(t, ch); e.ID != strconv.FormatInt(want, 10) {
+					t.Fatalf("event = %+v, want %d", e, want)
+				}
+			}
+			if events.RewriteErrors() != before {
+				t.Fatal("a transient error was counted as a skipped event")
+			}
+		})
+	}
+}
+
+func TestEventListDoesNotMoveItsCursorPastAnEventThatFailedForATransientReason(t *testing.T) {
+	var fail atomic.Int64
+	r := newRig(t, func(_ context.Context, e store.Event) (json.RawMessage, error) {
+		if e.ID == fail.Load() {
+			return nil, events.Transient(errors.New("kagent does not answer"))
+		}
+		return e.Data, nil
+	})
+	first, second := r.add(t, "run.created"), r.add(t, "queue.updated")
+	fail.Store(second)
+	page, err := r.log.List(t.Context(), contract.EventListIn{})
+	if err != nil || len(page.Items) != 1 || page.NextCursor != strconv.FormatInt(first, 10) {
+		t.Fatalf("page = %+v, %v: what was read must come with the cursor before the failed event", page, err)
+	}
+	if page, err := r.log.List(t.Context(), contract.EventListIn{After: page.NextCursor}); err == nil {
+		t.Fatalf("a page that starts with the failed event = %+v, want an error", page)
+	}
+	fail.Store(0)
+	if page, err := r.log.List(t.Context(), contract.EventListIn{After: page.NextCursor}); err != nil || len(page.Items) != 1 {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+}
+
+func TestAnEventWhoseActorCannotBeReadIsSkippedAloneAndTheStreamGoesOn(t *testing.T) {
+	r := newRig(t, nil)
+	bad, good := r.add(t, "run.created"), r.add(t, "run.updated")
+	if _, err := r.pool.Exec(t.Context(), `UPDATE events SET actor = '"text"' WHERE id = $1`, bad); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := r.log.Events(t.Context(), "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := next(t, ch); e.ID != strconv.FormatInt(good, 10) {
+		t.Fatalf("event = %+v", e)
+	}
+}
+
+func TestTheStreamsOutliveADatabaseThatFailsForAWhile(t *testing.T) {
+	r := newRig(t, nil)
+	ch, err := r.log.Events(t.Context(), "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := r.log.SessionStream(t.Context(), "s1", "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := next(t, sess); e.Name != "state" {
+		t.Fatalf("first = %+v", e)
+	}
+	if _, err := r.pool.Exec(t.Context(), "ALTER TABLE events RENAME TO events_away"); err != nil {
+		t.Fatal(err)
+	}
+	r.sess.fail(errors.New("database is away"))
+	r.hub.Notify()
+	time.Sleep(300 * time.Millisecond)
+	if _, err := r.pool.Exec(t.Context(), "ALTER TABLE events_away RENAME TO events"); err != nil {
+		t.Fatal(err)
+	}
+	r.sess.add(1)
+	r.sess.fail(nil)
+	id := r.add(t, "run.created")
+	if e := next(t, ch); e.ID != strconv.FormatInt(id, 10) {
+		t.Fatalf("event = %+v", e)
+	}
+	if e := next(t, sess); e.Name != "item" || e.ID != "1" {
+		t.Fatalf("item = %+v", e)
 	}
 }

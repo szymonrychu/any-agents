@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -500,7 +501,7 @@ func (s *Service) Rewrite(ctx context.Context, e store.Event) (json.RawMessage, 
 		// Every client of the stream asks for it: one value per second serves them all.
 		st, err := s.queueEvent.Get(ctx, s.queueState)
 		if err != nil {
-			return nil, err
+			return nil, events.Transient(err) // the state of the queue could not be read: the event is fine
 		}
 		return json.Marshal(st)
 	}

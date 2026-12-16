@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/runs"
@@ -347,5 +348,16 @@ func TestSecretsInAgentTextNeverShowInARun(t *testing.T) {
 	b, _ := json.Marshal(got)
 	if err != nil || strings.Contains(string(b), canary) {
 		t.Fatalf("canary shown: %s", b)
+	}
+}
+
+func TestRewriteTellsABrokenPayloadFromAStateThatCannotBeReadNow(t *testing.T) {
+	svc, _, _, _ := newEnv(t, queue.Policy{})
+	if _, err := svc.Rewrite(t.Context(), store.Event{ID: 1, Type: "run.updated", Data: []byte(`[]`)}); err == nil || events.IsTransient(err) {
+		t.Fatalf("a broken payload = %v, want an error about the event", err)
+	}
+	svc.DB().Close()
+	if _, err := svc.Rewrite(t.Context(), store.Event{ID: 2, Type: "queue.updated", Data: []byte(`{}`)}); !events.IsTransient(err) {
+		t.Fatalf("without the database = %v, want a transient error", err)
 	}
 }

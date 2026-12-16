@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
@@ -22,7 +23,9 @@ import (
 type Options struct {
 	Pool *pgxpool.Pool
 	Hub  *Hub
-	// Rewrite turns a stored payload into the one shown; the queue writes its own types.
+	// Rewrite turns a stored payload into the one shown; the queue writes its own types. An error
+	// says that the event itself cannot be shown, and it is skipped; an error from something else it
+	// had to ask goes through Transient, and the event is tried again.
 	Rewrite func(context.Context, store.Event) (json.RawMessage, error)
 	// Sessions reads a session and its items for the session stream.
 	Sessions SessionReader
@@ -45,6 +48,42 @@ func NewLog(o Options) *Log {
 		panic("events: Pool, Hub, Rewrite and Sessions are required")
 	}
 	return &Log{o: o}
+}
+
+var errTransient = errors.New("events: not now")
+
+// Transient marks an error of a Rewrite that says nothing about the event: a database or kagent that
+// did not answer.
+func Transient(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", errTransient, err)
+}
+
+// IsTransient reports whether the same event can work later. What the database or a context says is
+// never about the event, marked or not.
+func IsTransient(err error) bool {
+	_, pg := errors.AsType[*pgconn.PgError](err)
+	_, conn := errors.AsType[*pgconn.ConnectError](err)
+	return pg || conn || errors.Is(err, errTransient) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// retryPause is the pause of a stream before it tries again what failed for a transient reason.
+const retryPause = time.Second
+
+// again logs why a stream stands still and waits the pause; false says that the stream is over.
+func again(ctx context.Context, what string, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	slog.Warn("events: "+what+", trying again", "err", err)
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(retryPause):
+		return true
+	}
 }
 
 var rewriteErrors atomic.Int64
@@ -88,7 +127,13 @@ func (l *Log) newest(ctx context.Context) (int64, error) {
 	return id, err
 }
 
-func (l *Log) page(ctx context.Context, after int64, topics []string, limit int) ([]store.Event, error) {
+// logged is an event of the log; bad is set when its row cannot be read into one.
+type logged struct {
+	store.Event
+	bad error
+}
+
+func (l *Log) page(ctx context.Context, after int64, topics []string, limit int) ([]logged, error) {
 	if topics == nil {
 		topics = []string{} // a NULL array would filter everything out
 	}
@@ -98,9 +143,9 @@ func (l *Log) page(ctx context.Context, after int64, topics []string, limit int)
 		return nil, fmt.Errorf("list events: %w", err)
 	}
 	defer rows.Close()
-	var out []store.Event
+	var out []logged
 	for rows.Next() {
-		var e store.Event
+		var e logged
 		var actor []byte
 		if err := rows.Scan(&e.ID, &e.Type, &e.At, &e.Subject.Kind, &e.Subject.ID, &actor, &e.Data); err != nil {
 			return nil, err
@@ -108,7 +153,7 @@ func (l *Log) page(ctx context.Context, after int64, topics []string, limit int)
 		if actor != nil {
 			e.Actor = new(store.Actor)
 			if err := json.Unmarshal(actor, e.Actor); err != nil {
-				return nil, err
+				e.bad = fmt.Errorf("actor: %w", err)
 			}
 		}
 		out = append(out, e)
@@ -139,16 +184,22 @@ func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, e
 			changed := l.o.Hub.Changed()
 			events, err := l.page(ctx, cur, nil, batch)
 			if err != nil {
-				return // the client reconnects with its cursor
+				if !again(ctx, "the log cannot be read", err) {
+					return
+				}
+				continue
 			}
 			for _, e := range events {
-				cur = e.ID
-				data, err := l.o.Rewrite(ctx, e)
-				if err != nil {
-					if ctx.Err() != nil {
+				data, err := l.show(ctx, e)
+				for err != nil && transient(err) {
+					if !again(ctx, "an event cannot be shown now", err) {
 						return
 					}
-					skipped(e, err)
+					data, err = l.show(ctx, e)
+				}
+				cur = e.ID
+				if err != nil {
+					skipped(e.Event, err)
 					continue
 				}
 				select {
@@ -163,6 +214,14 @@ func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, e
 		}
 	}()
 	return out, nil
+}
+
+// show is the payload of an event as it is shown.
+func (l *Log) show(ctx context.Context, e logged) (json.RawMessage, error) {
+	if e.bad != nil {
+		return nil, e.bad
+	}
+	return l.o.Rewrite(ctx, e.Event)
 }
 
 // SessionStream implements httpapi.EventSource for one session: item events with their seq as id,
@@ -213,11 +272,17 @@ func (l *Log) SessionStream(ctx context.Context, id, after string) (<-chan httpa
 				return
 			}
 			if err != nil {
-				return
+				if !again(ctx, "a session cannot be read", err) {
+					return
+				}
+				continue
 			}
 			items, err := l.o.Sessions.SessionItems(ctx, contract.SessionItemsIn{ID: id, After: seq, Limit: batch})
 			if err != nil {
-				return
+				if !again(ctx, "the items of a session cannot be read", err) {
+					return
+				}
+				continue
 			}
 			for _, it := range items.Items {
 				b, _ := json.Marshal(it)
@@ -278,13 +343,16 @@ func (l *Log) List(ctx context.Context, in contract.EventListIn) (ops.List[contr
 		if len(events) > 0 || time.Until(deadline) <= 0 {
 			out := ops.List[contract.Event]{NextCursor: in.After}
 			for _, e := range events {
-				out.NextCursor = strconv.FormatInt(e.ID, 10)
 				ev, err := l.contractEvent(ctx, e)
-				if err != nil {
-					if ctx.Err() != nil {
-						return ops.List[contract.Event]{}, ctx.Err()
+				if err != nil && transient(err) {
+					if ctx.Err() == nil && len(out.Items) > 0 {
+						return out, nil // what was read so far; the next call starts at this event
 					}
-					skipped(e, err)
+					return ops.List[contract.Event]{}, err
+				}
+				out.NextCursor = strconv.FormatInt(e.ID, 10)
+				if err != nil {
+					skipped(e.Event, err)
 					continue
 				}
 				out.Items = append(out.Items, ev)
@@ -301,8 +369,8 @@ func (l *Log) List(ctx context.Context, in contract.EventListIn) (ops.List[contr
 	}
 }
 
-func (l *Log) contractEvent(ctx context.Context, e store.Event) (contract.Event, error) {
-	raw, err := l.o.Rewrite(ctx, e)
+func (l *Log) contractEvent(ctx context.Context, e logged) (contract.Event, error) {
+	raw, err := l.show(ctx, e)
 	if err != nil {
 		return contract.Event{}, err
 	}
