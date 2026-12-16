@@ -58,7 +58,7 @@
     "typecheck": "tsc -p . --noEmit",
     "lint": "eslint . && node scripts/design-rules.mjs",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "check": "npm run check:generated && npm run typecheck && npm run lint && npm run test && npm run build",
     "e2e": "playwright test",
     "icons": "node scripts/build-icons.mjs",
     "preview:shots": "node scripts/preview.mjs",
