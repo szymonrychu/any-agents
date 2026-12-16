@@ -62,7 +62,7 @@ type anySink struct{}
 
 func (anySink) Store(context.Context, webhook.Delivery) error { return nil }
 
-func deliver(t *testing.T, c *controllers.Controllers) *http.Response {
+func deliver(t *testing.T, c *controllers.Controllers, secret ...string) *http.Response {
 	t.Helper()
 	h, err := webhook.NewHandler(webhook.Options{Hooks: c, Sink: anySink{}})
 	if err != nil {
@@ -72,7 +72,11 @@ func deliver(t *testing.T, c *controllers.Controllers) *http.Response {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mac := hmac.New(sha256.New, []byte(strings.Repeat("s", 40)))
+	key := strings.Repeat("s", 40)
+	if len(secret) > 0 {
+		key = secret[0]
+	}
+	mac := hmac.New(sha256.New, []byte(key))
 	mac.Write(body)
 	srv := httptest.NewServer(h)
 	defer srv.Close()
@@ -130,4 +134,40 @@ func TestADeliveryIsNotRefusedWhileTheSecretCannotBeRead(t *testing.T) {
 	waitFor(t, func() bool { return deliver(t, r.c).StatusCode == http.StatusUnauthorized })
 	silent.Store(true)
 	want("the cluster said that the Secret is gone, then nothing", http.StatusServiceUnavailable)
+}
+
+func TestARotatedSecretIsNotAnswered401WhileTheValueCannotBeRefreshed(t *testing.T) {
+	var silent atomic.Bool
+	r := startWith(t, nil, func(d dynamic.Interface) dynamic.Interface { return silentSecrets{d, &silent} })
+	old, rotated := strings.Repeat("s", 40), strings.Repeat("n", 40)
+	r.secret(t, "github-webhook", goodSecret())
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	waitFor(t, func() bool { _, ok := r.c.Webhook("github"); return ok })
+	if got := deliver(t, r.c, old); got.StatusCode != http.StatusAccepted {
+		t.Fatalf("cached value: %d", got.StatusCode)
+	}
+
+	secrets := r.dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(r.ns)
+	o, err := secrets.Get(t.Context(), "github-webhook", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Object["stringData"] = map[string]any{"WEBHOOK_SECRET": rotated}
+	if _, err := secrets.Update(t.Context(), o, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	silent.Store(true)
+	time.Sleep(time.Second) // longer than a value counts as fresh
+	if got := deliver(t, r.c, rotated); got.StatusCode != http.StatusServiceUnavailable || got.Header.Get("Retry-After") == "" {
+		t.Fatalf("new secret, stale value: %d, Retry-After %q", got.StatusCode, got.Header.Get("Retry-After"))
+	}
+	if got := deliver(t, r.c, old); got.StatusCode != http.StatusAccepted {
+		t.Fatalf("old secret, stale value: %d", got.StatusCode)
+	}
+
+	silent.Store(false)
+	waitFor(t, func() bool { return deliver(t, r.c, rotated).StatusCode == http.StatusAccepted })
+	if got := deliver(t, r.c, old); got.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("old secret, fresh value: %d", got.StatusCode)
+	}
 }

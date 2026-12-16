@@ -45,6 +45,9 @@ var (
 type Hook struct {
 	Webhook v1alpha1.Webhook
 	Secret  []byte
+	// Stale marks a Secret value that could not be refreshed: a signature that does not match it may be a
+	// newer secret.
+	Stale bool
 }
 
 // ErrUnknownHook is the answer of a Source that knows there is no such enabled hook.
@@ -272,6 +275,11 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 
 	provider := hook.Webhook.Spec.Provider
 	if !authentic(hook, r.Header, body) {
+		if hook.Stale {
+			h.Log.Warn("webhook", "decision", "unavailable: the secret could not be refreshed")
+			h.tryAgain(w)
+			return
+		}
 		h.Log.Info("webhook", "decision", "refused: "+refusal)
 		h.fail(w, http.StatusUnauthorized, "unauthorized")
 		return

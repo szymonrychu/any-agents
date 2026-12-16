@@ -49,7 +49,7 @@ func (c *Controllers) Lookup(name string) (webhook.Hook, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
 	defer cancel()
-	secret, err := c.secrets.Get(ctx, w.Spec.Signature.SecretRef.Name, w.Spec.Signature.SecretRef.Key)
+	secret, stale, err := c.secrets.Get(ctx, w.Spec.Signature.SecretRef.Name, w.Spec.Signature.SecretRef.Key)
 	answered := err == nil || errors.Is(err, errSecretMissing) || errors.Is(err, errSecretNotReadable)
 	if !answered {
 		return webhook.Hook{}, errors.New("controllers: the secret of the webhook cannot be read now")
@@ -58,7 +58,7 @@ func (c *Controllers) Lookup(name string) (webhook.Hook, error) {
 		c.Log.Warn("webhook is not served", "webhook", name, "reason", "its secret is missing, not readable or too short")
 		return webhook.Hook{}, webhook.ErrUnknownHook
 	}
-	return webhook.Hook{Webhook: w, Secret: secret}, nil
+	return webhook.Hook{Webhook: w, Secret: secret, Stale: stale}, nil
 }
 
 func (c *Controllers) synced() bool {
