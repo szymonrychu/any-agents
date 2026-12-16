@@ -71,30 +71,33 @@ func startErr(err error) error {
 // Stop implements queue.Starter: it cancels every turn of the session that has not ended. A session
 // that is gone, or whose turns have all ended, is stopped already.
 func (s *Starter) Stop(ctx context.Context, _ queue.Run, sessionID string) error {
-	return s.c.CancelOpenTurns(ctx, sessionID)
+	_, err := s.c.CancelOpenTurns(ctx, sessionID)
+	return err
 }
 
-// CancelOpenTurns cancels the turns of a session that have not ended. A session that is gone has none.
-func (c *Client) CancelOpenTurns(ctx context.Context, session string) error {
-	token := ""
+// CancelOpenTurns cancels the turns of a session that have not ended and returns how many it
+// cancelled. A session that is gone has none.
+func (c *Client) CancelOpenTurns(ctx context.Context, session string) (int, error) {
+	token, n := "", 0
 	for {
 		page, err := c.ListTurns(ctx, session, ListTurnsOptions{PageToken: token, Limit: 100, NoHistory: true})
 		if errors.Is(err, ErrSessionGone) {
-			return nil
+			return n, nil
 		}
 		if err != nil {
-			return err
+			return n, err
 		}
 		for _, t := range page.Turns {
 			if t.State.Ended() {
 				continue
 			}
 			if err := c.CancelTurn(ctx, session, t.ID); err != nil && !errors.Is(err, ErrSessionGone) {
-				return err
+				return n, err
 			}
+			n++
 		}
 		if token = page.NextToken; token == "" {
-			return nil
+			return n, nil
 		}
 	}
 }

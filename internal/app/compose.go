@@ -2,19 +2,65 @@ package app
 
 import (
 	"context"
+	"crypto/x509"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
-// retentionEvery is how often rows past their retention are removed.
-const retentionEvery = 10 * time.Minute
+const (
+	// retentionEvery is how often rows past their retention are removed.
+	retentionEvery = 10 * time.Minute
+	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
+	dispatchEvery = 2 * time.Second
+)
+
+func kagentConfig(a *App) (kagent.Config, error) {
+	cfg := kagent.Config{URL: a.Config.Kagent.URL, OwnerIssuer: a.Config.Owner.Issuer, OwnerSubject: a.Config.Owner.Subject}
+	if ca := a.Config.Kagent.CA; ca != "" {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return cfg, fmt.Errorf("kagent ca: %w", err)
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return cfg, fmt.Errorf("kagent ca: %s holds no certificate", ca)
+		}
+	}
+	return cfg, nil
+}
+
+// agentSetups turns the agents setting into what the capacity source needs.
+func agentSetups(a *App) (map[kagent.AgentRef]kagent.AgentSetup, error) {
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return nil, err
+	}
+	out := map[kagent.AgentRef]kagent.AgentSetup{}
+	for name, e := range entries {
+		ref, err := kagent.ParseAgentRef(name)
+		if err != nil {
+			return nil, err
+		}
+		ns, tpl, _ := strings.Cut(e.Template, "/")
+		out[ref] = kagent.AgentSetup{Template: kagent.TemplateRef{Atespace: ns, Name: tpl}, Pool: e.Pool}
+	}
+	return out, nil
+}
 
 // compose plugs the area packages into Services and collects their loops.
-func (a *App) compose(_ context.Context, _ Options) error {
+func (a *App) compose(_ context.Context, o Options) error {
 	policy, err := a.Config.QueuePolicy()
 	if err != nil {
 		return err
@@ -24,9 +70,45 @@ func (a *App) compose(_ context.Context, _ Options) error {
 	if err != nil {
 		return err
 	}
-	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask})
+	kc, err := kagentConfig(a)
+	if err != nil {
+		return err
+	}
+	if a.Kagent, err = kagent.New(kc); err != nil {
+		return fmt.Errorf("kagent: %w", err)
+	}
+	a.OnClose(func() { _ = a.Kagent.Close() })
+	setups, err := agentSetups(a)
+	if err != nil {
+		return err
+	}
+	a.Capacity = kagent.NewCapacitySource(a.Kagent, setups)
+	a.Hub = events.NewHub(a.Pool, 0, store.EventsChannel, queue.NotifyChannel, sessions.Channel)
+
+	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
+	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub,
+		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
+	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
+
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, kagent.NewStarter(a.Kagent), o.Dispatcher...)
+	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
+		for {
+			changed := a.Hub.Changed()
+			_, stepErr := dispatcher.Step(ctx)
+			beatErr := store.Beat(ctx, a.Pool, "dispatcher", a.Leader.id)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if stepErr != nil || beatErr != nil {
+				slog.Error("dispatcher", "step", transcript.Mask(fmt.Sprint(stepErr)), "beat", beatErr)
+			}
+			a.Hub.Wait(ctx, changed, dispatchEvery)
+		}
+	}})
+	watcher := a.Sessions.NewWatcher()
+	a.AddLoop(Loop{Name: "watcher", Run: watcher.Run})
 	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
 			_, err := a.Runs.Purge(ctx, a.Config.StoreRetention())
@@ -34,6 +116,26 @@ func (a *App) compose(_ context.Context, _ Options) error {
 		})
 	}})
 	return nil
+}
+
+// poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
+// fits most sessions in it.
+func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
+	pools, err := a.Capacity.Pools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contract.PoolSlots, 0, len(pools))
+	for _, p := range pools {
+		ps := contract.PoolSlots{Namespace: p.Namespace, Name: p.Name}
+		for _, ag := range p.Agents {
+			if int(ag.Total) > ps.SlotsTotal {
+				ps.SlotsTotal, ps.SlotsUsed = int(ag.Total), int(ag.Used)
+			}
+		}
+		out = append(out, ps)
+	}
+	return out, nil
 }
 
 // every runs f now and then after each pause, until ctx ends; the first error ends it.

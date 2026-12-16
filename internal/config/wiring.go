@@ -63,8 +63,11 @@ type Limits struct {
 	Silent    time.Duration `koanf:"silent"`
 	Backoff   time.Duration `koanf:"backoff"`
 	Attempts  int           `koanf:"attempts"`
-	Agent     string        `koanf:"agent"`
-	Quota     string        `koanf:"quota"`
+	// Lease is how long a dispatcher owns a run it is starting, Start how long one start may take; the lease must be longer.
+	Lease time.Duration `koanf:"lease"`
+	Start time.Duration `koanf:"start"`
+	Agent string        `koanf:"agent"`
+	Quota string        `koanf:"quota"`
 	// Poll is how often the watcher looks at a running session besides what its stream says.
 	Poll time.Duration `koanf:"poll"`
 }
@@ -129,7 +132,7 @@ func (c *Config) validateWiring() error {
 		return fmt.Errorf("retention.keys %s is shorter than 24h: idempotency keys are kept 24h", c.Retention.Keys)
 	}
 	for name, d := range map[string]time.Duration{"limits.quiet": c.Limits.HoldQuiet, "limits.max": c.Limits.HoldMax, "limits.silent": c.Limits.Silent,
-		"limits.backoff": c.Limits.Backoff, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
+		"limits.backoff": c.Limits.Backoff, "limits.lease": c.Limits.Lease, "limits.start": c.Limits.Start, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
 		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas} {
 		if d < 0 {
 			return fmt.Errorf("%s must not be negative", name)
@@ -184,6 +187,7 @@ func (c *Config) QueuePolicy() (queue.Policy, error) {
 	p := queue.Policy{
 		Hold:     queue.HoldPolicy{Quiet: c.Limits.HoldQuiet, Max: c.Limits.HoldMax},
 		Recovery: queue.RecoveryPolicy{SilentAfter: c.Limits.Silent, MaxAttempts: c.Limits.Attempts, Backoff: c.Limits.Backoff},
+		Lease:    c.Limits.Lease, StartTimeout: c.Limits.Start,
 	}
 	if c.Limits.Agent != "" {
 		if err := json.Unmarshal([]byte(c.Limits.Agent), &p.AgentLimits); err != nil {

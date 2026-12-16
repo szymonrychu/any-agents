@@ -6,16 +6,20 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
+	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/server"
+	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -24,6 +28,10 @@ type Options struct {
 	Auth     httpapi.Authenticator
 	Identity httpapi.IdentitySource
 	Log      *slog.Logger
+	// Dispatcher changes the dispatcher, for tests (a crash hook, an owner name).
+	Dispatcher []queue.DispatcherOption
+	// LeaderRetry and LeaderCheck change the pace of the leader election, for tests.
+	LeaderRetry, LeaderCheck time.Duration
 }
 
 // App is the composed service.
@@ -38,6 +46,10 @@ type App struct {
 	Clock    *store.Clock
 	Queue    *queue.Service
 	Runs     *runs.Service
+	Sessions *sessions.Service
+	Kagent   *kagent.Client
+	Capacity *kagent.CapacitySource
+	Hub      *events.Hub
 
 	mu     sync.Mutex
 	loops  []Loop
@@ -65,7 +77,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	a := &App{Config: cfg, Log: o.Log, Pool: pool, Services: NewServices()}
 	a.closes = append(a.closes, pool.Close)
-	a.Leader = NewLeader(LeaderOptions{URL: url, Log: o.Log, Loops: a.currentLoops})
+	a.Leader = NewLeader(LeaderOptions{URL: url, Log: o.Log, Loops: a.currentLoops, Retry: o.LeaderRetry, Check: o.LeaderCheck})
 
 	if err := a.compose(ctx, o); err != nil {
 		a.Close()
@@ -112,7 +124,10 @@ func (a *App) Start(ctx context.Context) {
 	a.done = make(chan struct{})
 	go func() {
 		defer close(a.done)
+		var wg sync.WaitGroup
+		wg.Go(func() { a.Hub.Run(ctx) })
 		_ = a.Leader.Run(ctx)
+		wg.Wait()
 	}()
 }
 

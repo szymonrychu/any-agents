@@ -122,8 +122,13 @@ func (g *sessionSvc) proto(ss *session) *apiv1.Session {
 	if ss.Deleted {
 		state = apiv1.RuntimeState_RUNTIME_STATE_DELETED
 	}
+	var failure *apiv1.Failure
+	if ss.crashed != nil && !ss.Deleted {
+		state, failure = apiv1.RuntimeState_RUNTIME_STATE_FAILED, &apiv1.Failure{Reason: "RuntimeCrashed", Message: ss.crashed.message}
+	}
 	return &apiv1.Session{
-		Id: ss.ID, ContextId: ss.ID, Name: ss.Name, Creator: ss.Creator, State: state,
+		Failure: failure,
+		Id:      ss.ID, ContextId: ss.ID, Name: ss.Name, Creator: ss.Creator, State: state,
 		Operation: apiv1.RuntimeOperation_RUNTIME_OPERATION_NONE,
 		Agent:     &apiv1.AgentProvenance{Ref: &apiv1.ResourceReference{Namespace: ss.Agent.Namespace, Name: ss.Agent.Name}},
 		CreatedAt: timestamppb.New(ss.createdAt), UpdatedAt: timestamppb.New(ss.updatedAt),

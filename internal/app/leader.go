@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -39,6 +40,7 @@ type LeaderOptions struct {
 type Leader struct {
 	o      LeaderOptions
 	leader atomic.Bool
+	id     string
 }
 
 // NewLeader returns a Leader; Retry and Check default to 2 s and 1 s.
@@ -52,7 +54,7 @@ func NewLeader(o LeaderOptions) *Leader {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &Leader{o: o}
+	return &Leader{o: o, id: "leader/" + uuid.NewString()}
 }
 
 // IsLeader reports whether this replica holds the lock and runs the loops.
