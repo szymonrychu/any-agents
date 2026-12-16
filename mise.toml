@@ -5,7 +5,7 @@ gitleaks = "8.30.1"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
 helm = "3.19.0"
 goreleaser = "2.20.4"
-# The API server of the envtest tests (internal/kube/kubetest) comes from it: `setup-envtest use -p path`.
+# The API server of the envtest tests (internal/kube/kubetest) comes from it: `mise run test:assets` fetches it once, the tests look it up offline.
 "go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "0.25.3"
 # The Postgres of the store tests (internal/store/storetest). CI sets MISE_DISABLE_TOOLS=postgres and uses a service container instead.
 postgres = "18.4"
@@ -21,12 +21,18 @@ run = "go mod download"
 description = "The whole service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres and a local Kubernetes API, filled with examples"
 run = "go run ./tools/dev"
 
+[tasks."test:assets"]
+description = "Download the envtest API server once (version of internal/kube/kubetest), with retries"
+run = "scripts/test-assets.sh"
+
 [tasks.test]
 description = "Run all tests"
+depends = ["test:assets"]
 run = "go test ./..."
 
 [tasks."test:postgres"]
 description = "Run the tests that use storetest (found from the import graph) one package at a time; fails when none is found or none ran"
+depends = ["test:assets"]
 run = "scripts/test-postgres.sh"
 
 [tasks.licenses]

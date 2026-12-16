@@ -19,8 +19,8 @@ type Config struct {
 	Listen string `koanf:"listen"`
 	// AgentsListen is the listener the agents reach the API and MCP on; empty switches it off.
 	AgentsListen string `koanf:"agents_listen"`
-	Log    Log    `koanf:"log"`
-	Auth   Auth   `koanf:"auth"`
+	Log          Log    `koanf:"log"`
+	Auth         Auth   `koanf:"auth"`
 	// Metrics is where /metrics is served: a listener of its own, never the public one.
 	Metrics Metrics `koanf:"metrics"`
 
