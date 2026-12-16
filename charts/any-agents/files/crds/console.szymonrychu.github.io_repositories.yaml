@@ -51,6 +51,18 @@ spec:
             description: RepositorySpec describes one repository that agents clone
               and push to.
             properties:
+              agents:
+                description: |-
+                  Agents lists the agents that may fetch and push, as namespace/name, or "*"
+                  for every agent. Absent or empty means none: the repository then does not
+                  exist for any agent, and the Ready condition says so.
+                items:
+                  maxLength: 127
+                  pattern: ^(\*|[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?)$
+                  type: string
+                maxItems: 64
+                type: array
+                x-kubernetes-list-type: set
               forge:
                 description: Forge is GitHub or GitLab.
                 enum:
@@ -85,11 +97,12 @@ spec:
                       type: array
                       x-kubernetes-list-type: set
                     requesterAgents:
-                      description: RequesterAgents lists the agents the rule applies
-                        to. Absent means every agent.
+                      description: |-
+                        RequesterAgents lists the agents the rule applies to, as namespace/name.
+                        Absent means every agent that may use the repository.
                       items:
-                        maxLength: 63
-                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                        maxLength: 127
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                         type: string
                       maxItems: 32
                       minItems: 1

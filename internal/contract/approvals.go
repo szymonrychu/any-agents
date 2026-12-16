@@ -89,9 +89,10 @@ type ApprovalIDIn struct {
 
 // ApprovalDecideIn decides an approval.
 type ApprovalDecideIn struct {
-	ID           string   `json:"id" jsonschema:"approval id"`
-	Decision     Decision `json:"decision" jsonschema:"approve or reject"`
-	Comment      string   `json:"comment,omitempty" jsonschema:"sent back to the agent on a reject, together with the open review comments of the change"`
-	Answers      []Answer `json:"answers,omitempty" jsonschema:"the answers, for a question"`
-	ExpectedHead string   `json:"expected_head,omitempty" jsonschema:"required for a push: must equal the change's head_sha, else conflict"`
+	ID                string   `json:"id" jsonschema:"approval id"`
+	Decision          Decision `json:"decision" jsonschema:"approve or reject"`
+	Comment           string   `json:"comment,omitempty" jsonschema:"sent back to the agent on a reject, together with the open review comments of the change"`
+	Answers           []Answer `json:"answers,omitempty" jsonschema:"the answers, for a question"`
+	ExpectedHead      string   `json:"expected_head,omitempty" jsonschema:"required for a push: must equal the change's head_sha, else conflict"`
+	AcknowledgeHidden bool     `json:"acknowledge_hidden,omitempty" jsonschema:"required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read"`
 }
