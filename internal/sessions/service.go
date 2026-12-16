@@ -23,6 +23,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
@@ -127,12 +128,16 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 		since = &in.Since
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return ops.List[contract.Session]{}, err
+	}
 	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s
-		WHERE ($1 = '' OR s.agent = $1) AND ($2 = '' OR s.state = $2) AND ($2 = 'deleted' OR s.state <> 'deleted')
+		WHERE ($9 OR s.id = ANY($10)) AND ($1 = '' OR s.agent = $1) AND ($2 = '' OR s.state = $2) AND ($2 = 'deleted' OR s.state <> 'deleted')
 		AND (NOT $3 OR s.parent_session_id IS NULL) AND ($4 OR NOT s.archived) AND ($5::timestamptz IS NULL OR s.last_activity_at >= $5)
 		AND ($6::timestamptz IS NULL OR (s.last_activity_at, s.id) < ($6, $7))
 		ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $8`,
-		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1)
+		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1, scope.All, scope.IDs)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
@@ -153,8 +158,12 @@ const maxTreeRows = 2000
 
 // SessionTree implements contract.Sessions.
 func (s *Service) SessionTree(ctx context.Context, in contract.SessionTreeIn) (contract.SessionTree, error) {
-	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s WHERE ($1 = '' OR s.agent = $1)
-		AND NOT s.archived AND s.state <> 'deleted' ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $2`, in.Agent, maxTreeRows)
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return contract.SessionTree{}, err
+	}
+	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s WHERE ($1 = '' OR s.agent = $1) AND ($3 OR s.id = ANY($4))
+		AND NOT s.archived AND s.state <> 'deleted' ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $2`, in.Agent, maxTreeRows, scope.All, scope.IDs)
 	if err != nil {
 		return contract.SessionTree{}, err
 	}
@@ -271,11 +280,23 @@ func (s *Service) subagents(ctx context.Context, rows []row) (map[string][]contr
 
 // SessionGet implements contract.Sessions.
 func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (contract.Session, error) {
-	r, err := getRow(ctx, s.o.Pool, in.ID)
+	r, err := s.readable(ctx, in.ID)
 	if err != nil {
 		return contract.Session{}, err
 	}
 	return s.toSession(r), nil
+}
+
+// readable is the session when the actor may read it; the others are not found.
+func (s *Service) readable(ctx context.Context, id string) (row, error) {
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return row{}, err
+	}
+	if !scope.Has(id) {
+		return row{}, ops.NotFound("session not found")
+	}
+	return getRow(ctx, s.o.Pool, id)
 }
 
 // ---- items ----
@@ -304,7 +325,7 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 	deadline := time.Now().Add(wait)
 	for {
 		changed := s.o.Hub.Changed()
-		if _, err := getRow(ctx, s.o.Pool, in.ID); err != nil {
+		if _, err := s.readable(ctx, in.ID); err != nil {
 			return ops.List[contract.Item]{}, err
 		}
 		rows, err := store.Many[itemRow](ctx, s.o.Pool, "SELECT "+itemCols+" FROM session_items WHERE session_id = $1 AND seq > $2 ORDER BY seq LIMIT $3", in.ID, after, limit)

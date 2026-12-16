@@ -164,6 +164,13 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return ops.List[contract.Run]{}, err
+	}
+	if !scope.All {
+		f.Within = append([]string{}, scope.IDs...)
+	}
 	page, err := s.o.Queue.List(ctx, f)
 	if err != nil {
 		return ops.List[contract.Run]{}, mapErr(err)
@@ -208,6 +215,13 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	r, err := s.o.Queue.Get(ctx, id)
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
+	}
+	scope, err := lineage.Of(ctx, s.o.Pool)
+	if err != nil {
+		return contract.RunDetail{}, err
+	}
+	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
+		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
 	one := []contract.Run{s.toRun(r)}
 	if err := s.link(ctx, one); err != nil {

@@ -420,8 +420,10 @@ type ListFilter struct {
 	SourceRef string
 	SessionID string
 	Since     time.Time
-	Limit     int
-	Cursor    string
+	// Within narrows the list to the runs of these sessions and the runs they asked for; nil selects everything.
+	Within []string
+	Limit  int
+	Cursor string
 }
 
 // Page is one page of runs. Next is empty on the last page.
@@ -460,8 +462,9 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 	runs, err := store.Many[Run](ctx, s.pool, "SELECT "+runCols+` FROM runs WHERE id < $1
 		AND (cardinality($2::text[]) = 0 OR state = ANY($2)) AND ($3 = '' OR agent = $3)
 		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) AND ($6 = '' OR source_ref = $6) AND ($7 = '' OR session_id = $7)
-		AND ($8::timestamptz IS NULL OR created_at >= $8) ORDER BY id DESC LIMIT $9`,
-		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1)
+		AND ($8::timestamptz IS NULL OR created_at >= $8) AND ($10::text[] IS NULL OR session_id = ANY($10) OR parent_session_id = ANY($10))
+		ORDER BY id DESC LIMIT $9`,
+		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1, f.Within)
 	if err != nil {
 		return Page{}, err
 	}
