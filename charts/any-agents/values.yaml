@@ -10,6 +10,10 @@ image:
 
 imagePullSecrets: []
 
+# Helm never upgrades files in crds/, so the CRDs are templates. They are kept when the release goes.
+crds:
+  install: true
+
 log:
   level: info
   format: json

@@ -63,7 +63,7 @@ func run(m *testing.M) (int, error) {
 	}
 	env := &envtest.Environment{
 		BinaryAssetsDirectory: assets,
-		CRDInstallOptions:     envtest.CRDInstallOptions{CRDs: crds, ErrorIfPathMissing: true, Paths: []string{filepath.Join(repoRoot(), "charts", brand.Name, "crds")}},
+		CRDInstallOptions:     envtest.CRDInstallOptions{CRDs: crds, ErrorIfPathMissing: true, Paths: []string{filepath.Join(repoRoot(), "charts", brand.Name, "files", "crds")}},
 	}
 	if _, err := env.Start(); err != nil {
 		return 0, fmt.Errorf("start the API server: %w", err)
