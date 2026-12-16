@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { isApiError } from "@/api";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ManagedBy } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -24,9 +23,7 @@ export interface TriggerFrameProps {
   canDelete: boolean;
   /** "Copy as new" opens the create dialog with this one's spec. */
   onCopy: () => void;
-  /** The version on screen when the question was asked; a change meanwhile is a conflict. */
-  version: string;
-  onDelete: (version: string) => Promise<unknown>;
+  onDelete: () => Promise<unknown>;
   /** Says what stops when it is deleted. */
   deleteWhat: ReactNode;
   /** Buttons and switches under the status line. */
@@ -35,22 +32,21 @@ export interface TriggerFrameProps {
 }
 
 /** What Webhooks and Schedules share in the detail pane: header and more menu, status line, actions, read only note, delete. */
-export function TriggerFrame({ base, singular, title, status, shape, lastFailure, managedBy, canCreate, canDelete, onCopy, version, onDelete, deleteWhat, actions, children }: TriggerFrameProps) {
+export function TriggerFrame({ base, singular, title, status, shape, lastFailure, managedBy, canCreate, canDelete, onCopy, onDelete, deleteWhat, actions, children }: TriggerFrameProps) {
   const navigate = useNavigate();
   const snackbar = useSnackbar();
   const [deleting, setDeleting] = useState<"ask" | "busy" | null>(null);
-  const asked = useRef(version);
   const writable = managedBy.writable;
 
   const doDelete = async () => {
     setDeleting("busy");
     try {
-      await onDelete(asked.current);
+      await onDelete();
       snackbar.show({ message: "Deleted" });
       void navigate({ to: base });
     } catch (e) {
       setDeleting(null);
-      snackbar.show({ message: isApiError(e) && e.code === "conflict" ? `It changed meanwhile, so it was not deleted. Open it again to see the new version.` : `Could not delete it. ${e instanceof Error ? e.message : ""}` });
+      snackbar.show({ message: `Could not delete it. ${e instanceof Error ? e.message : ""}` });
     }
   };
 
@@ -67,10 +63,7 @@ export function TriggerFrame({ base, singular, title, status, shape, lastFailure
                 </MenuItem>
               )}
               {canDelete && writable && (
-                <MenuItem icon="delete" onSelect={() => {
-                    asked.current = version;
-                    setDeleting("ask");
-                  }}>
+                <MenuItem icon="delete" onSelect={() => setDeleting("ask")}>
                   Delete
                 </MenuItem>
               )}
