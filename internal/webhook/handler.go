@@ -472,6 +472,8 @@ func (h *handler) fail(w http.ResponseWriter, status int, text string) {
 	answer(w, status, body)
 }
 
+const maxHeaderBytes = 64 << 10
+
 // NewServer wraps a handler in a server that cuts a request that takes longer
 // than the timeout to arrive, headers and body together. Zero means
 // DefaultRequestTimeout.
@@ -481,6 +483,7 @@ func NewServer(h http.Handler, timeout time.Duration) *http.Server {
 	}
 	return &http.Server{
 		Handler:           h,
+		MaxHeaderBytes:    maxHeaderBytes,
 		ReadHeaderTimeout: timeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      2 * timeout,

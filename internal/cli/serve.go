@@ -15,6 +15,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/auth"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/httpapi"
 )
 
 func newServeCmd(d *deps) *cobra.Command {
@@ -82,8 +83,8 @@ func run(ctx context.Context, cmd *cobra.Command, cfg *config.Config, d *deps) e
 	}
 	log.Info("listening", "addr", ln.Addr().String())
 	// BaseContext ties every request, so every open stream, to ctx: a stop ends them at once.
-	hs := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second,
-		BaseContext: func(net.Listener) context.Context { return ctx }}
+	hs := httpapi.NewServer(a.Handler())
+	hs.BaseContext = func(net.Listener) context.Context { return ctx }
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
 	select {

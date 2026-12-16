@@ -221,3 +221,17 @@ func TestServeAnswersHealthAPIAndMCPThenStopsCleanly(t *testing.T) {
 		t.Fatalf("serve returned %v after shutdown", err)
 	}
 }
+
+func TestServeRefusesHugeHeaders(t *testing.T) {
+	base, _ := start(t)
+	req, _ := http.NewRequest("GET", base+"/healthz", nil)
+	req.Header.Set("X-Pad", strings.Repeat("a", 70<<10))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+		t.Fatalf("70 KiB of header = %d", resp.StatusCode)
+	}
+}
