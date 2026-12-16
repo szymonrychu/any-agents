@@ -134,7 +134,8 @@ function ScheduleBody({ s }: { s: Schedule }) {
       canCreate={canPut}
       canDelete={canDelete}
       onCopy={() => startCreate({ name: s.name, spec: s.spec })}
-      onDelete={() => del.mutateAsync(s.version)}
+      version={s.version}
+      onDelete={(v) => del.mutateAsync(v)}
       deleteWhat={
         <>
           <p>
