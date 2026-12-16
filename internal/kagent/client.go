@@ -268,6 +268,8 @@ func a2aErr(ctx context.Context, note *httpNote, err error, send bool) error {
 		return fmt.Errorf("%w: the router answered 503", ErrSlotsFull)
 	case st == http.StatusUnauthorized || st == http.StatusForbidden:
 		return fmt.Errorf("%w: kagent refused the login (HTTP %d)", ErrInvalid, st)
+	case st >= 400 && st < 500:
+		return fmt.Errorf("%w: HTTP %d: %w", ErrUnavailable, st, errRefused)
 	case st != 0 && st != http.StatusOK:
 		return fmt.Errorf("%w: HTTP %d", ErrUnavailable, st)
 	}
@@ -297,6 +299,9 @@ func a2aErr(ctx context.Context, note *httpNote, err error, send bool) error {
 	}
 	return fmt.Errorf("%w: unreadable answer", ErrUnavailable)
 }
+
+// errRefused marks an HTTP answer that says the request, not the server, is at fault.
+var errRefused = errors.New("refused")
 
 // reasonNotAccepted is in error.data[0].metadata.reason; error.data[0].reason alone says
 // UNSUPPORTED_OPERATION for both kinds of -32004.

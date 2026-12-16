@@ -263,12 +263,21 @@ func (c *Client) ListTurns(ctx context.Context, session string, o ListTurnsOptio
 
 // CancelTurn stops a turn. A second cancel is harmless.
 func (c *Client) CancelTurn(ctx context.Context, session, taskID string) error {
+	_, err := c.cancelTurn(ctx, session, taskID)
+	return err
+}
+
+// cancelTurn is CancelTurn with the turn as kagent answered it.
+func (c *Client) cancelTurn(ctx context.Context, session, taskID string) (Turn, error) {
 	agent, err := c.agentOfSession(ctx, session)
 	if err != nil {
-		return err
+		return Turn{}, err
 	}
-	_, err = call(c, ctx, agent, c.cfg.CallTimeout, false, func(ctx context.Context, cl *a2aclient.Client) (*a2a.Task, error) {
+	task, err := call(c, ctx, agent, c.cfg.CallTimeout, false, func(ctx context.Context, cl *a2aclient.Client) (*a2a.Task, error) {
 		return cl.CancelTask(ctx, &a2a.CancelTaskRequest{ID: a2a.TaskID(taskID)})
 	})
-	return err
+	if err != nil {
+		return Turn{}, err
+	}
+	return toTurn(task), nil
 }

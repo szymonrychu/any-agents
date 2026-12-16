@@ -140,6 +140,9 @@ type Server struct {
 	version    *apiv1.GetVersionResponse
 	ateErr     string
 	actors     map[string]actorToken
+	down       chan struct{} // closed while kagent is down, see SetDown
+	failing    map[string]bool
+	deaf       bool
 }
 
 // New starts a fake controller that stops with the test.
@@ -149,7 +152,7 @@ func New(t testing.TB) *Server {
 		t: t, shutdown: make(chan struct{}), clk: kagent.RealClock{}, Atespace: defaultAtespace, Creator: "owner",
 		sessions: map[string]*session{}, requests: map[string]string{}, tasks: map[string]*turn{},
 		firstSends: map[string]*turn{}, params: map[string][]json.RawMessage{}, drops: map[string]int{},
-		grpcFaults: map[string][]codes.Code{},
+		grpcFaults: map[string][]codes.Code{}, down: make(chan struct{}), failing: map[string]bool{},
 		version:    &apiv1.GetVersionResponse{KagentVersion: "0.0.0-fake", GitCommit: "fake", BuildDate: "1970-01-01"},
 	}
 	mux := http.NewServeMux()
@@ -340,6 +343,61 @@ func (s *Server) DropNextResponse(method string) {
 	s.drops[method]++
 }
 
+// SetDown takes kagent away, and brings it back: while it is down every call loses its connection and
+// nothing is carried out, and the open streams end. The turns behind it work on.
+func (s *Server) SetDown(down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if down == s.isDownLocked() {
+		return
+	}
+	if down {
+		close(s.down)
+	} else {
+		s.down = make(chan struct{})
+	}
+}
+
+func (s *Server) isDownLocked() bool {
+	select {
+	case <-s.down:
+		return true
+	default:
+		return false
+	}
+}
+
+// FailSession makes every call about one session lose its connection, while kagent answers about
+// all others.
+func (s *Server) FailSession(session string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failing[session] = true
+}
+
+// IgnoreCancels makes CancelTask answer with the turn as it is and change nothing.
+func (s *Server) IgnoreCancels(ignore bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deaf = ignore
+}
+
+// lost reports whether the answer of an A2A call about a task or a session gets lost.
+func (s *Server) lost(params json.RawMessage) bool {
+	var p struct {
+		ID        string `json:"id"`
+		ContextID string `json:"contextId"`
+		Message   struct {
+			ContextID string `json:"contextId"`
+		} `json:"message"`
+	}
+	_ = json.Unmarshal(params, &p)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.tasks[p.ID]
+	return s.isDownLocked() || s.failing[p.ContextID] || s.failing[p.Message.ContextID] || (t != nil && s.failing[t.sess.ID])
+}
+
 // FailNextGRPC makes the next calls of a gRPC method answer code before they are carried out,
 // one code per call, in order.
 func (s *Server) FailNextGRPC(method string, code ...codes.Code) {
@@ -448,6 +506,9 @@ func (s *Server) a2a(w http.ResponseWriter, r *http.Request) {
 	s.params[req.Method] = append(s.params[req.Method], req.Params)
 	s.mu.Unlock()
 
+	if s.lost(req.Params) {
+		panic(http.ErrAbortHandler)
+	}
 	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -569,7 +630,7 @@ func (s *Server) dispatch(method string, agent kagent.AgentRef, params json.RawM
 		if t == nil || t.sess.Deleted {
 			return nil, errGone
 		}
-		if method == "CancelTask" {
+		if method == "CancelTask" && !s.deaf {
 			t.end(a2a.TaskStateCanceled, "")
 		}
 		return s.taskOf(t, hitl, req.HistoryLength, true), nil
@@ -804,6 +865,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, id, params js
 	}
 	s.mu.Lock()
 	snapshot, state, changed, next := s.taskOf(t, hitl, nil, true), t.state, t.changed, len(t.events)
+	down := s.down
 	s.streams++
 	s.mu.Unlock()
 	defer func() {
@@ -822,6 +884,8 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, id, params js
 			return
 		case <-s.shutdown:
 			return
+		case <-down:
+			panic(http.ErrAbortHandler)
 		}
 		s.mu.Lock()
 		events := append([]a2a.Event(nil), t.events[next:]...)
@@ -1128,6 +1192,11 @@ func (s *Server) grpcIntercept(ctx context.Context, req any, info *grpc.UnarySer
 	}
 	s.mu.Lock()
 	var fault codes.Code
+	about, _ := req.(interface{ GetSessionId() string })
+	if s.isDownLocked() || (about != nil && s.failing[about.GetSessionId()]) {
+		s.mu.Unlock()
+		return nil, status.Error(codes.Unavailable, "connection refused")
+	}
 	if q := s.grpcFaults[method]; len(q) > 0 {
 		fault, s.grpcFaults[method] = q[0], q[1:]
 	}

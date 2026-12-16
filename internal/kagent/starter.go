@@ -76,7 +76,8 @@ func (s *Starter) Stop(ctx context.Context, _ queue.Run, sessionID string) error
 }
 
 // CancelOpenTurns cancels the turns of a session that have not ended and returns how many it
-// cancelled. A session that is gone has none.
+// cancelled. A session that is gone has none. It returns no error only when kagent said of every
+// turn that it is over: a turn that works on after its cancel is ErrBusy.
 func (c *Client) CancelOpenTurns(ctx context.Context, session string) (int, error) {
 	token, n := "", 0
 	for {
@@ -91,8 +92,13 @@ func (c *Client) CancelOpenTurns(ctx context.Context, session string) (int, erro
 			if t.State.Ended() {
 				continue
 			}
-			if err := c.CancelTurn(ctx, session, t.ID); err != nil && !errors.Is(err, ErrSessionGone) {
+			after, err := c.cancelTurn(ctx, session, t.ID)
+			switch {
+			case errors.Is(err, ErrSessionGone):
+			case err != nil:
 				return n, err
+			case !after.State.Ended():
+				return n, fmt.Errorf("%w: the turn is still %s after the cancel", ErrBusy, after.State)
 			}
 			n++
 		}
