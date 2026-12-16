@@ -37,7 +37,7 @@ type kindSchema struct {
 
 func loadKind(t *testing.T, plural string) *kindSchema {
 	t.Helper()
-	path := filepath.Join("..", "crds", brand.APIGroup+"_"+plural+".yaml")
+	path := filepath.Join("..", "..", "charts", "any-agents", "files", "crds", brand.APIGroup+"_"+plural+".yaml")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("generated CRD missing, run mise run generate:crds: %v", err)

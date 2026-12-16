@@ -15,7 +15,10 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-var errSecretMissing = errors.New("secret or key not found")
+var (
+	errSecretMissing     = errors.New("secret or key not found")
+	errSecretNotReadable = errors.New("secret is not readable")
+)
 
 // secretReader reads keys of Secrets of one namespace, the own one, with get. Nothing else: there
 // is no list or watch of Secrets, and a value is kept only for ttl so that a flood of deliveries
@@ -47,6 +50,9 @@ func (r *secretReader) Get(ctx context.Context, name, key string) ([]byte, error
 		o, err := r.secrets.Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
 			return nil, errSecretMissing
+		}
+		if apierrors.IsForbidden(err) {
+			return nil, errSecretNotReadable
 		}
 		if err != nil {
 			return nil, err

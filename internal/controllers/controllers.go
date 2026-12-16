@@ -1,6 +1,7 @@
-// Package controllers keeps the status of the four kinds the console owns (Webhook, Schedule,
+// Package controllers keeps the status of the kinds the console owns (Webhook, Schedule,
 // RunPolicy, Repository) up to date and holds the cache that the webhook handler and the queue
-// read from.
+// read from. Options.Kinds picks which: the server runs ServerKinds, the gate process runs
+// GateKinds (only offered here; the composition starts it there).
 //
 // New(Options) returns Controllers; Run(ctx) starts one informer per kind in the own namespace
 // and a worker per kind, and blocks until ctx ends. A worker writes the Ready condition and
@@ -41,10 +42,16 @@ type Options struct {
 	AgentNamespace string
 	Resync         time.Duration
 	Log            *slog.Logger
+	// Kinds are the plurals this process keeps up to date: ServerKinds when empty. The server
+	// never reads the Secrets of a Repository, which belong to the gate (GateKinds).
+	Kinds []string
 }
 
-// kinds are the four kinds, by plural.
-var kinds = []string{"webhooks", "schedules", "runpolicies", "repositories"}
+// ServerKinds are the kinds the server process runs.
+func ServerKinds() []string { return []string{"webhooks", "schedules", "runpolicies"} }
+
+// GateKinds are the kinds the gate process runs.
+func GateKinds() []string { return []string{"repositories"} }
 
 // Controllers is the set of the four controllers and their cache.
 type Controllers struct {
@@ -61,6 +68,9 @@ func New(o Options) (*Controllers, error) {
 	if o.Dyn == nil || o.Namespace == "" || o.AgentNamespace == "" {
 		return nil, errors.New("controllers: Dyn, Namespace and AgentNamespace are required")
 	}
+	if len(o.Kinds) == 0 {
+		o.Kinds = ServerKinds()
+	}
 	if o.Resync <= 0 {
 		o.Resync = time.Minute
 	}
@@ -70,7 +80,7 @@ func New(o Options) (*Controllers, error) {
 	c := &Controllers{Options: o, informers: map[string]cache.SharedIndexInformer{}, queues: map[string]workqueue.TypedRateLimitingInterface[string]{},
 		secrets: newSecretReader(o.Dyn, o.Namespace, min(30*time.Second, o.Resync/2))}
 	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(o.Dyn, o.Resync, o.Namespace, nil)
-	for _, plural := range kinds {
+	for _, plural := range o.Kinds {
 		inf := factory.ForResource(c.gvr(plural)).Informer()
 		q := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[string]())
 		c.informers[plural], c.queues[plural] = inf, q
@@ -121,7 +131,7 @@ func (c *Controllers) Run(ctx context.Context) error {
 	}
 	c.factory.Start(ctx.Done())
 	var wg sync.WaitGroup
-	for _, plural := range kinds {
+	for _, plural := range c.Kinds {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

@@ -15,18 +15,20 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/schedule"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
 
 // Reasons of the Ready condition.
 const (
-	ReasonReady          = "Ready"
-	ReasonDisabled       = "Disabled"
-	ReasonInvalidSpec    = "InvalidSpec"
-	ReasonPolicyNotFound = "PolicyNotFound"
-	ReasonSecretNotFound = "SecretNotFound"
-	ReasonSecretTooShort = "SecretTooShort"
+	ReasonReady             = "Ready"
+	ReasonDisabled          = "Disabled"
+	ReasonInvalidSpec       = "InvalidSpec"
+	ReasonPolicyNotFound    = "PolicyNotFound"
+	ReasonSecretNotFound    = "SecretNotFound"
+	ReasonSecretTooShort    = "SecretTooShort"
+	ReasonSecretNotReadable = "SecretNotReadable"
 )
 
 const maxMessage = 1000
@@ -132,6 +134,8 @@ func (c *Controllers) webhookConditions(ctx context.Context, o *unstructured.Uns
 	switch {
 	case errors.Is(err, errSecretMissing):
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
+	case errors.Is(err, errSecretNotReadable):
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name, "webhooks"))}, nil
 	case err != nil:
 		return nil, err
 	case len(secret) < webhook.SecretMinLength:
@@ -181,6 +185,8 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 	for _, ref := range refs {
 		if _, err := c.secrets.Get(ctx, ref.Name, ref.Key); errors.Is(err, errSecretMissing) {
 			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotFound, fmt.Sprintf("Secret %s with key %s was not found in this namespace", ref.Name, ref.Key))}, nil
+		} else if errors.Is(err, errSecretNotReadable) {
+			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonSecretNotReadable, kube.SecretNotReadable(ref.Name, "repositories"))}, nil
 		} else if err != nil {
 			return nil, err
 		}

@@ -269,6 +269,15 @@ func (s *Service) secret(ctx context.Context, in contract.ResourceIn) (contract.
 		return contract.Resource{}, ops.NotFound("no object refers to a Secret of this name")
 	}
 	sh, err := s.Access.SecretShape(ctx, in.Namespace, in.Name)
+	if errors.Is(err, kube.ErrSecretNotReadable) {
+		kinds := make([]string, len(refs))
+		for i, r := range refs {
+			kinds[i] = r.Kind
+		}
+		o := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": in.Name, "namespace": in.Namespace}, "keys": "unknown",
+			"status": map[string]any{"conditions": []any{map[string]any{"type": "Readable", "status": "False", "reason": "SecretNotReadable", "message": kube.SecretNotReadable(in.Name, kinds...)}}}}}
+		return view(kube.Kind{ID: kube.SecretsID, Kind: "Secret"}, o, refs)
+	}
 	if err != nil {
 		return contract.Resource{}, kube.Translate(err)
 	}
