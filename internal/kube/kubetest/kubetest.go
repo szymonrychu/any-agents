@@ -29,6 +29,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
 )
 
 //go:embed testdata/*.json
@@ -61,7 +63,7 @@ func run(m *testing.M) (int, error) {
 	}
 	env := &envtest.Environment{
 		BinaryAssetsDirectory: assets,
-		CRDInstallOptions:     envtest.CRDInstallOptions{CRDs: crds, ErrorIfPathMissing: true, Paths: []string{filepath.Join(repoRoot(), "charts", "any-agents", "crds")}},
+		CRDInstallOptions:     envtest.CRDInstallOptions{CRDs: crds, ErrorIfPathMissing: true, Paths: []string{filepath.Join(repoRoot(), "charts", brand.Name, "crds")}},
 	}
 	if _, err := env.Start(); err != nil {
 		return 0, fmt.Errorf("start the API server: %w", err)
