@@ -17,6 +17,7 @@ COMMENT ON COLUMN changes.thread_id IS 'The first change of a chain in which eac
 COMMENT ON COLUMN changes.content_gone IS 'The retention removed refs/held/<id> from the mirror: the diff can no longer be read.';
 COMMENT ON COLUMN changes.push_after IS 'When the next try of the push to the forge is due.';
 COMMENT ON COLUMN changes.notice IS 'The message to the session that is still to be sent; notice_after is when, NULL when none is due.';
+ALTER TABLE change_files ADD COLUMN position int NOT NULL DEFAULT 0;
 
 -- At most one change of a ref waits for a decision.
 CREATE UNIQUE INDEX changes_one_pending ON changes (repo_url, ref) WHERE state = 'pending';
@@ -26,6 +27,7 @@ CREATE INDEX changes_thread ON changes (thread_id);
 
 -- +goose Down
 DROP INDEX changes_thread, changes_notice, changes_push, changes_one_pending;
+ALTER TABLE change_files DROP COLUMN position;
 COMMENT ON COLUMN changes.upstream_sha IS NULL;
 ALTER TABLE changes DROP COLUMN notice_after, DROP COLUMN notice_tries, DROP COLUMN notice, DROP COLUMN push_after,
     DROP COLUMN push_attempts, DROP COLUMN content_gone, DROP COLUMN updated_at, DROP COLUMN warnings,

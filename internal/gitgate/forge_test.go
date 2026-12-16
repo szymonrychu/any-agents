@@ -1,0 +1,196 @@
+package gitgate_test
+
+import (
+	"bytes"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// forge is a git host: real bare repositories behind git http-backend on https,
+// with one token that may only read and one that may push.
+type forge struct {
+	t        *testing.T
+	root, ca string
+	srv      *httptest.Server
+	read     string
+	write    string
+
+	mu sync.Mutex
+	// pushes counts the POSTs of receive-pack that the forge got.
+	pushes int
+	// down makes every request fail.
+	down bool
+	// before runs before a push is taken, outside the lock.
+	before func()
+}
+
+func newForge(t *testing.T) *forge {
+	t.Helper()
+	f := &forge{t: t, root: t.TempDir(), read: "canary-read-" + strings.Repeat("r", 24), write: "canary-write-" + strings.Repeat("w", 24)}
+	f.srv = httptest.NewTLSServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.srv.Close)
+	f.ca = filepath.Join(t.TempDir(), "ca.pem")
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
+	if err := os.WriteFile(f.ca, cert, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
+	push := strings.HasSuffix(r.URL.Path, "/git-receive-pack") || r.URL.Query().Get("service") == "git-receive-pack"
+	_, token, _ := r.BasicAuth()
+	if token != f.write && (token != f.read || push) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		http.Error(w, "no", http.StatusUnauthorized)
+		return
+	}
+	f.mu.Lock()
+	down, before := f.down, f.before
+	if r.Method == http.MethodPost && push {
+		f.pushes++
+	} else {
+		before = nil
+	}
+	f.mu.Unlock()
+	if down {
+		http.Error(w, "down", http.StatusBadGateway)
+		return
+	}
+	if before != nil {
+		before()
+	}
+	r.URL.Path = strings.Replace(r.URL.Path, ".git/", "/", 1)
+	body, _ := io.ReadAll(r.Body) // CGI wants a length
+	r.Body, r.ContentLength, r.TransferEncoding = io.NopCloser(bytes.NewReader(body)), int64(len(body)), nil
+	git, _ := exec.LookPath("git")
+	(&cgi.Handler{Path: git, Args: []string{"http-backend"}, Env: []string{
+		"GIT_PROJECT_ROOT=" + f.root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=" + f.root,
+		"GIT_PROTOCOL=" + r.Header.Get("Git-Protocol"),
+	}}).ServeHTTP(w, r)
+}
+
+func (f *forge) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
+func (f *forge) pushCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pushes
+}
+
+func (f *forge) url(name string) string { return f.srv.URL + "/" + name }
+
+// git runs git in a repository of the forge.
+func (f *forge) git(name string, args ...string) string {
+	f.t.Helper()
+	out, err := f.try(name, args...)
+	if err != nil {
+		f.t.Fatalf("forge: git %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func (f *forge) try(name string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", filepath.Join(f.root, name)}, args...)...)
+	cmd.Env = cleanEnv(f.root)
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// create makes a bare repository with one commit on main and returns a working
+// copy that pushes to the forge directly, as a person would.
+func (f *forge) create(name string) *work {
+	f.t.Helper()
+	dir := filepath.Join(f.root, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		f.t.Fatal(err)
+	}
+	f.git(name, "init", "-q", "--bare", "-b", "main")
+	f.git(name, "config", "http.receivepack", "true")
+	w := &work{t: f.t, dir: f.t.TempDir(), env: cleanEnv(f.t.TempDir())}
+	w.ok("init", "-q", "-b", "main")
+	w.ok("remote", "add", "origin", dir)
+	w.commit("first", map[string]string{"README.md": "# app\n"})
+	w.ok("push", "-q", "origin", "main")
+	return w
+}
+
+// has reports whether the forge has the object at all, reachable or not.
+func (f *forge) has(name, sha string) bool {
+	_, err := f.try(name, "cat-file", "-e", sha)
+	return err == nil
+}
+
+func (f *forge) ref(name, ref string) string {
+	out, err := f.try(name, "rev-parse", "--verify", "-q", ref)
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// refs are all refs of a repository, to compare before and after.
+func (f *forge) refs(name string) string { return f.git(name, "for-each-ref") }
+
+func cleanEnv(home string) []string {
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C",
+		"GIT_AUTHOR_NAME=Robot", "GIT_AUTHOR_EMAIL=robot@example.com", "GIT_COMMITTER_NAME=Robot", "GIT_COMMITTER_EMAIL=robot@example.com"}
+}
+
+// work is a working copy driven by the real git client.
+type work struct {
+	t   *testing.T
+	dir string
+	env []string
+}
+
+func (w *work) git(args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = w.dir, w.env
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func (w *work) ok(args ...string) string {
+	w.t.Helper()
+	out, err := w.git(args...)
+	if err != nil {
+		w.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func (w *work) write(files map[string]string) {
+	w.t.Helper()
+	for name, body := range files {
+		p := filepath.Join(w.dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			w.t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+// commit writes the files, commits everything and returns the commit id.
+func (w *work) commit(message string, files map[string]string) string {
+	w.t.Helper()
+	w.write(files)
+	w.ok("add", "-A")
+	w.ok("commit", "-q", "--allow-empty", "-m", message)
+	return w.ok("rev-parse", "HEAD")
+}
