@@ -1,0 +1,111 @@
+{{- define "any-agents.fullname" -}}
+{{- if contains .Chart.Name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "any-agents.labels" -}}
+app.kubernetes.io/name: {{ .root.Chart.Name }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace "+" "_" }}
+{{- end -}}
+
+{{- define "any-agents.selectorLabels" -}}
+app.kubernetes.io/name: {{ .root.Chart.Name }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{- define "any-agents.image" -}}
+{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+{{- end -}}
+
+{{- /* The env shared by both deployments: logging and the database. */ -}}
+{{- define "any-agents.commonEnv" -}}
+- name: ANY_AGENTS_LOG_LEVEL
+  value: {{ .Values.log.level | quote }}
+- name: ANY_AGENTS_LOG_FORMAT
+  value: {{ .Values.log.format | quote }}
+{{- with .Values.database.existingSecret.name }}
+- name: ANY_AGENTS_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $.Values.database.existingSecret.key }}
+{{- end }}
+{{- with .Values.database.file }}
+- name: ANY_AGENTS_DATABASE_FILE
+  value: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{- /* Optional settings: an empty value leaves the service default alone. */ -}}
+{{- define "any-agents.serverEnv" -}}
+{{- $v := .Values -}}
+{{- $opt := dict
+  "ANY_AGENTS_KAGENT_URL" $v.kagent.url
+  "ANY_AGENTS_KAGENT_CA" $v.kagent.ca
+  "ANY_AGENTS_OWNER_ISSUER" $v.owner.issuer
+  "ANY_AGENTS_OWNER_SUBJECT" $v.owner.subject
+  "ANY_AGENTS_AGENTSFILE" $v.agentsFile
+  "ANY_AGENTS_LIMITS_QUIET" $v.limits.quiet
+  "ANY_AGENTS_LIMITS_MAX" $v.limits.max
+  "ANY_AGENTS_LIMITS_SILENT" $v.limits.silent
+  "ANY_AGENTS_LIMITS_BACKOFF" $v.limits.backoff
+  "ANY_AGENTS_LIMITS_ATTEMPTS" (toString $v.limits.attempts)
+  "ANY_AGENTS_LIMITS_LEASE" $v.limits.lease
+  "ANY_AGENTS_LIMITS_START" $v.limits.start
+  "ANY_AGENTS_LIMITS_POLL" $v.limits.poll
+  "ANY_AGENTS_RETENTION_EVENTS" $v.retention.events
+  "ANY_AGENTS_RETENTION_AUDIT" $v.retention.audit
+  "ANY_AGENTS_RETENTION_KEYS" $v.retention.keys
+  "ANY_AGENTS_RETENTION_VISITS" $v.retention.visits
+  "ANY_AGENTS_RETENTION_QUOTAS" $v.retention.quotas -}}
+{{- if $v.agents }}
+{{- $_ := set $opt "ANY_AGENTS_AGENTS" (toJson $v.agents) }}
+{{- end }}
+{{- if $v.limits.agent }}
+{{- $_ := set $opt "ANY_AGENTS_LIMITS_AGENT" (toJson $v.limits.agent) }}
+{{- end }}
+{{- if $v.limits.quota }}
+{{- $_ := set $opt "ANY_AGENTS_LIMITS_QUOTA" (toJson $v.limits.quota) }}
+{{- end }}
+{{- range $name := keys $opt | sortAlpha }}
+{{- $val := get $opt $name }}
+{{- if $val }}
+- name: {{ $name }}
+  value: {{ $val | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{- /* One egress rule per entry: "to" empty means any destination, on the listed ports only. */ -}}
+{{- define "any-agents.egressRule" -}}
+- {{- with .to }}
+  to:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .ports }}
+  ports:
+    {{- range . }}
+    - protocol: {{ .protocol | default "TCP" }}
+      port: {{ .port }}
+    {{- end }}
+  {{- end }}
+{{- end -}}
+
+{{- /* The shared key of the calls from the server to the gate: the same Secret key in both. */ -}}
+{{- define "any-agents.gateKeyEnv" -}}
+{{- with .Values.gateKey.existingSecret.name }}
+- name: ANY_AGENTS_GATE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $.Values.gateKey.existingSecret.key }}
+{{- end }}
+{{- end -}}

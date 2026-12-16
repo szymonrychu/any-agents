@@ -283,3 +283,11 @@ func (Unimplemented) MatrixRequestApprove(context.Context, MatrixRequestApproveI
 func (Unimplemented) MatrixRequestReject(context.Context, MatrixRequestRejectIn) (MatrixRequestResult, error) {
 	return notBuilt[MatrixRequestResult]()
 }
+
+func (Unimplemented) AlertSettingsGet(context.Context, None) (AlertSettings, error) {
+	return notBuilt[AlertSettings]()
+}
+
+func (Unimplemented) AlertSettingsPut(context.Context, AlertSettingsPutIn) (AlertSettings, error) {
+	return notBuilt[AlertSettings]()
+}

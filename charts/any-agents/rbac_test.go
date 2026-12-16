@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -24,24 +24,17 @@ type rules struct {
 	rules       []rbacv1.PolicyRule
 }
 
-func load(dir string) ([]rules, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+func load() ([]rules, error) {
+	cmd := exec.Command("helm", "template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml",
+		"--set", "server.readableSecrets={github-webhook}", "--set", "gate.readableSecrets={forge-token}")
+	cmd.Env = append(os.Environ(), "HELM_PLUGINS=/nonexistent")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	raw, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("helm template (mise install provides helm): %w: %s", err, stderr.String())
 	}
-	var out []rules
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			return nil, err
-		}
-		out2, err := parse(filepath.Base(f), raw)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, out2...)
-	}
-	return out, nil
+	return parse("templates/rbac.yaml", raw)
 }
 
 func parse(file string, raw []byte) ([]rules, error) {
@@ -66,7 +59,7 @@ func parse(file string, raw []byte) ([]rules, error) {
 			out = append(out, rules{from: file + " " + head.Kind + "/" + head.Metadata.Name, clusterRole: head.Kind == "ClusterRole", rules: head.Rules})
 		case "", "ServiceAccount", "RoleBinding", "ClusterRoleBinding":
 		default:
-			return nil, fmt.Errorf("%s: %s is not RBAC: this directory holds nothing else", file, head.Kind)
+			return nil, fmt.Errorf("%s: %s is not RBAC: templates/rbac.yaml holds nothing else", file, head.Kind)
 		}
 	}
 }
@@ -124,6 +117,9 @@ func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.P
 	}
 	switch {
 	case group == "" && res == kube.SecretsID:
+		if clusterRole || len(rule.ResourceNames) == 0 {
+			bad = append(bad, at+": a Secret is readable by name in a Role only, never through a ClusterRole or without resourceNames")
+		}
 		for _, v := range rule.Verbs {
 			if v != "get" {
 				bad = append(bad, at+": secrets may be read with get only, not "+v)
@@ -166,12 +162,12 @@ func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.P
 }
 
 func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *testing.T) {
-	all, err := load(".")
+	all, err := load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(all) == 0 {
-		t.Fatal("no Role or ClusterRole found in deploy/rbac")
+		t.Fatal("no Role or ClusterRole in templates/rbac.yaml")
 	}
 	if bad := check(all); len(bad) > 0 {
 		t.Fatalf("the manifests are too wide:\n%s", strings.Join(bad, "\n"))
@@ -179,7 +175,7 @@ func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *tes
 }
 
 func TestEveryKindOfTheAllowListIsReachableAndSecretsAreReadOnly(t *testing.T) {
-	all, err := load(".")
+	all, err := load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +226,9 @@ func hasResource(r rules, group, res string) bool {
 func TestTheCheckerRefusesWhatItMustRefuse(t *testing.T) {
 	const prefix = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: x}\nrules:\n"
 	cases := map[string]string{
-		"list secrets":                     "- {apiGroups: [''], resources: [secrets], verbs: [get, list]}\n",
+		"list secrets":                     "- {apiGroups: [''], resources: [secrets], verbs: [get, list], resourceNames: [x]}\n",
+		"secrets without names":            "- {apiGroups: [''], resources: [secrets], verbs: [get]}\n",
+		"secrets in a ClusterRole":         "- {apiGroups: [''], resources: [secrets], verbs: [get], resourceNames: [x]}\n",
 		"watch secrets":                    "- {apiGroups: [''], resources: [secrets], verbs: [watch]}\n",
 		"all verbs on secrets":             "- {apiGroups: [''], resources: [secrets], verbs: ['*']}\n",
 		"write secrets":                    "- {apiGroups: [''], resources: [secrets], verbs: [get, update]}\n",
@@ -264,12 +262,59 @@ func TestTheCheckerRefusesWhatItMustRefuse(t *testing.T) {
 		t.Errorf("a cluster-scoped kind in a Role passed: %v", err)
 	}
 	// What the service needs passes.
-	good := prefix + "- {apiGroups: [''], resources: [secrets], verbs: [get]}\n- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [get, list, create, update, delete]}\n- {apiGroups: [console.szymonrychu.github.io], resources: [webhooks, webhooks/status], verbs: [get, list, watch, update]}\n"
+	good := "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: s}\nrules:\n- {apiGroups: [''], resources: [secrets], verbs: [get], resourceNames: [x]}\n---\n" + prefix + "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [get, list, create, update, delete]}\n- {apiGroups: [console.szymonrychu.github.io], resources: [webhooks, webhooks/status], verbs: [get, list, watch, update]}\n"
 	all, err = parse("good.yaml", []byte(good))
 	if err != nil || len(check(all)) != 0 {
 		t.Errorf("good rules were refused: %v %v", err, check(all))
 	}
 	if _, err := parse("pod.yaml", []byte("kind: Pod\nmetadata: {name: x}\n")); err == nil {
 		t.Error("a Pod in the RBAC directory was not refused")
+	}
+}
+
+func TestTheGateRoleHoldsOnlyRepositoriesAndItsNamedSecrets(t *testing.T) {
+	all, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range all {
+		if !strings.HasSuffix(r.from, "Role/any-agents-gate") {
+			continue
+		}
+		found = true
+		for _, rule := range r.rules {
+			for _, res := range rule.Resources {
+				if !slices.Contains([]string{"repositories", "repositories/status", "secrets"}, res) {
+					t.Errorf("the gate role reaches %s", res)
+				}
+			}
+		}
+		if !hasResource(r, "console.szymonrychu.github.io", "repositories") || !hasResource(r, "console.szymonrychu.github.io", "repositories/status") {
+			t.Error("the gate cannot read Repository objects or write their status")
+		}
+	}
+	if !found {
+		t.Fatal("no Role for the gate")
+	}
+}
+
+func TestTheServerControllersRoleLeavesRepositoriesToTheGate(t *testing.T) {
+	all, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range all {
+		if !strings.HasSuffix(r.from, "Role/any-agents-controllers") {
+			continue
+		}
+		found = true
+		if hasResource(r, "console.szymonrychu.github.io", "repositories") || hasResource(r, "console.szymonrychu.github.io", "repositories/status") {
+			t.Error("the server watches or writes the status of Repository objects: that is the gate's")
+		}
+	}
+	if !found {
+		t.Fatal("no controllers Role")
 	}
 }

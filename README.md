@@ -14,13 +14,15 @@ exists for forks: it renames module, name and API group everywhere.
 - `internal/store`: Postgres schema, migrations, event log and purge.
 - `internal/queue`: the run queue and dispatcher. `internal/kagent`: the kagent client.
   `internal/transcript`, `internal/webhook`, `internal/schedule`, `api/v1alpha1`
-  (CRDs in `api/crds`).
+  (CRDs in `charts/any-agents/files/crds`).
 - `internal/gitgate`: the push gate. Agents clone, fetch and push through it; a push
   is held as a change with its diff and warnings until a person approves it, and only
   then goes to the forge. A `Repository` object lists the `agents` that may use it, as
   `namespace/name`. It needs git 2.45 or newer with git-remote-https, which the image
   has (`mise run docker:smoke` checks it), a volume, and exactly one process.
 - `internal/approval`: approvals that wait for a person.
+- `internal/webui`: serves the built web files; the build output (`web/dist`) goes into `internal/webui/dist`.
+- `charts/any-agents`: the Helm chart (server and gate Deployments, RBAC, NetworkPolicies, CRDs in `templates/crds.yaml`); a tag publishes image and chart to ghcr.io.
 - `serve` runs the API, `/mcp`, `/healthz` and `/readyz` for a loopback caller.
 
 ## What is not wired yet

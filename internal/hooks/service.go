@@ -110,8 +110,12 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 		Signature: contract.SignatureView{Type: string(w.Spec.Signature.Type), SecretRef: contract.SecretRef{Name: ref.Name, Key: ref.Key}},
 		Variables: s.variables(w), Spec: spec, Conditions: kube.Conditions(o), ManagedBy: kube.ManagedBy(o), Version: o.GetResourceVersion(),
 	}
-	if shape, err := s.Access.SecretShape(ctx, s.Namespace, ref.Name); err == nil {
+	shape, err := s.Access.SecretShape(ctx, s.Namespace, ref.Name)
+	switch {
+	case err == nil:
 		out.Signature.Configured = slices.Contains(shape.Keys, ref.Key)
+	case errors.Is(err, kube.ErrSecretNotReadable):
+		out.Conditions = append(out.Conditions, contract.Condition{Type: "SecretReadable", Status: "False", Reason: "SecretNotReadable", Message: kube.SecretNotReadable(ref.Name, "webhooks")})
 	}
 	last, err := store.One[struct {
 		ID         int64     `db:"id"`
@@ -203,7 +207,17 @@ func (s *Service) WebhookTest(ctx context.Context, in contract.WebhookTestIn) (c
 	header := http.Header{}
 	header.Set("X-GitHub-Event", in.Event)
 	header.Set("X-Gitlab-Event", in.Event)
-	ev, err := webhook.Normalise(w.Spec.Provider, header, body)
+	var ev webhook.Event
+	if w.Spec.Provider == v1alpha1.ProviderGeneric && w.Spec.Generic != nil {
+		name, ok := webhook.GenericEventName(*w.Spec.Generic, in.Event)
+		if !ok {
+			out.Problems = append(out.Problems, "the event name is not safe text")
+			return out, nil
+		}
+		ev = webhook.NormaliseGeneric(w.Name, *w.Spec.Generic, name, body)
+	} else {
+		ev, err = webhook.Normalise(w.Spec.Provider, header, body)
+	}
 	var skip *webhook.IgnoredError
 	switch {
 	case errors.As(err, &skip):

@@ -6,7 +6,7 @@ import (
 )
 
 // SignatureType is how a delivery proves it comes from the forge.
-// +kubebuilder:validation:Enum=github-hmac-sha256;gitlab-token
+// +kubebuilder:validation:Enum=github-hmac-sha256;gitlab-token;hmac-sha256
 type SignatureType string
 
 const (
@@ -14,12 +14,15 @@ const (
 	SignatureGitHubHMACSHA256 SignatureType = "github-hmac-sha256"
 	// SignatureGitLabToken is the shared secret in X-Gitlab-Token.
 	SignatureGitLabToken SignatureType = "gitlab-token"
+	// SignatureHMACSHA256 is the HMAC SHA-256 of the raw body in a header the webhook names.
+	SignatureHMACSHA256 SignatureType = "hmac-sha256"
 )
 
 // EventName is the kind of delivery a rule listens to. GitHub uses the
 // X-GitHub-Event names; GitLab "Merge Request Hook" is merge_request and
-// "Note Hook" is note.
-// +kubebuilder:validation:Enum=pull_request;pull_request_review_comment;pull_request_review;issue_comment;merge_request;note
+// "Note Hook" is note. A Generic webhook takes any name of safe text.
+// +kubebuilder:validation:MaxLength=64
+// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_.:-]+$`
 type EventName string
 
 const (
@@ -55,12 +58,17 @@ const (
 // A delivery is checked in this order: signature over the raw body, the scope
 // of this object (repositories or projects, senders, authors, commenters),
 // then every rule. Each rule that matches makes one piece of work.
-// +kubebuilder:validation:XValidation:rule="self.provider == 'GitHub' ? self.signature.type == 'github-hmac-sha256' : self.signature.type == 'gitlab-token'",message="signature type must fit the provider: github-hmac-sha256 for GitHub, gitlab-token for GitLab"
-// +kubebuilder:validation:XValidation:rule="self.provider == 'GitHub' ? (has(self.repositories) && !has(self.projects)) : (has(self.projects) && !has(self.repositories))",message="GitHub webhooks list repositories and no projects, GitLab webhooks list projects and no repositories"
+// +kubebuilder:validation:XValidation:rule="self.provider != 'GitHub' || (self.signature.type == 'github-hmac-sha256' && has(self.repositories) && !has(self.projects) && !has(self.generic) && has(self.senders) && has(self.authors) && self.rules.all(r, r.events.all(e, e.name in ['pull_request', 'pull_request_review_comment', 'pull_request_review', 'issue_comment'])))",message="a GitHub webhook has signature type github-hmac-sha256, repositories (no projects), senders and authors, no generic source, and only GitHub event names"
+// +kubebuilder:validation:XValidation:rule="self.provider != 'GitLab' || (self.signature.type == 'gitlab-token' && has(self.projects) && !has(self.repositories) && !has(self.generic) && has(self.senders) && has(self.authors) && self.rules.all(r, r.events.all(e, e.name in ['merge_request', 'note'])))",message="a GitLab webhook has signature type gitlab-token, projects (no repositories), senders and authors, no generic source, and only GitLab event names"
+// +kubebuilder:validation:XValidation:rule="self.provider != 'Generic' || (self.signature.type == 'hmac-sha256' && has(self.generic) && has(self.generic.eventHeader) != has(self.generic.eventName) && !has(self.repositories) && !has(self.projects) && !has(self.senders) && !has(self.authors) && !has(self.commenters))",message="a Generic webhook has signature type hmac-sha256 and a generic source that names the event by eventHeader or by eventName, and no repositories, projects, senders, authors or commenters"
 type WebhookSpec struct {
-	// Provider is the forge that sends the deliveries.
+	// Provider is the forge that sends the deliveries, or Generic.
 	// +required
+	// +kubebuilder:validation:Enum=GitHub;GitLab;Generic
 	Provider Provider `json:"provider"`
+	// Generic says how a Generic webhook reads its deliveries.
+	// +optional
+	Generic *GenericSource `json:"generic,omitempty"`
 	// Signature says how a delivery is authenticated.
 	// +required
 	Signature WebhookSignature `json:"signature"`
@@ -86,13 +94,15 @@ type WebhookSpec struct {
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=256
 	Projects []GitLabProject `json:"projects,omitempty"`
-	// Senders lists who may cause a delivery. Anyone else is ignored.
-	// +required
-	Senders ActorList `json:"senders"`
+	// Senders lists who may cause a delivery. Anyone else is ignored. A
+	// GitHub or GitLab webhook needs it; a Generic one has none.
+	// +optional
+	Senders ActorList `json:"senders,omitzero"`
 	// Authors lists who may have opened the pull request or merge request
-	// that a delivery is about. Anyone else is ignored.
-	// +required
-	Authors ActorList `json:"authors"`
+	// that a delivery is about. Anyone else is ignored. A GitHub or GitLab
+	// webhook needs it; a Generic one has none.
+	// +optional
+	Authors ActorList `json:"authors,omitzero"`
 	// Commenters lists who may have written the comment, review or note of a
 	// delivery that carries one. Absent means that only senders and authors
 	// are checked.
@@ -117,6 +127,38 @@ type WebhookSignature struct {
 	// SecretRef is the Secret key with the shared secret.
 	// +required
 	SecretRef SecretKeyReference `json:"secretRef"`
+}
+
+// GenericSource says how a Generic webhook reads a delivery. The signature is
+// the hex HMAC SHA-256 of the raw body, with or without a "sha256=" prefix.
+type GenericSource struct {
+	// SignatureHeader carries the signature. Absent means X-Signature-256.
+	// +optional
+	// +kubebuilder:default=X-Signature-256
+	// +kubebuilder:validation:MaxLength=100
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
+	SignatureHeader *string `json:"signatureHeader,omitempty"`
+	// DeliveryIDHeader carries the id of a delivery. Absent means that the
+	// digest of the body alone decides that a delivery counts once.
+	// +optional
+	// +kubebuilder:validation:MaxLength=100
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
+	DeliveryIDHeader *string `json:"deliveryIdHeader,omitempty"`
+	// EventHeader carries the event name. Set this or EventName.
+	// +optional
+	// +kubebuilder:validation:MaxLength=100
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
+	EventHeader *string `json:"eventHeader,omitempty"`
+	// EventName is the one event name every delivery has. Set this or EventHeader.
+	// +optional
+	EventName *EventName `json:"eventName,omitempty"`
+	// GroupKeyPath is the path of the JSON field, as names joined by dots,
+	// whose text or integer value joins deliveries into one piece of work.
+	// Absent, or a value that is missing or not safe text, means no grouping.
+	// +optional
+	// +kubebuilder:validation:MaxLength=200
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`
+	GroupKeyPath *string `json:"groupKeyPath,omitempty"`
 }
 
 // GitLabProject is one listed GitLab project.

@@ -13533,5 +13533,165 @@
     "role": "operator",
     "summary": "Reject a Matrix request",
     "tag": "matrix"
+  },
+  {
+    "allow_agent": false,
+    "description": "Whether the owner gets a Matrix message when something needs a person, which kinds, the delay, the pause and the quiet hours.",
+    "input": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "alert_settings_get",
+    "output": {
+      "properties": {
+        "delay_seconds": {
+          "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+          "type": "integer"
+        },
+        "enabled": {
+          "description": "false sends nothing",
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pause_seconds": {
+          "description": "the least time between two messages, 0 to 86400",
+          "type": "integer"
+        },
+        "quiet_from": {
+          "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+          "type": "string"
+        },
+        "quiet_to": {
+          "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "IANA time zone of the quiet hours, required with them",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "kinds",
+        "delay_seconds",
+        "pause_seconds"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/alerts/settings",
+    "role": "viewer",
+    "summary": "Get the alert settings",
+    "tag": "alerts"
+  },
+  {
+    "allow_agent": false,
+    "description": "Replaces the alert settings. A message that the connector refused for the owner room is tried again after this.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "delay_seconds": {
+          "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+          "type": "integer"
+        },
+        "enabled": {
+          "description": "false sends nothing",
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pause_seconds": {
+          "description": "the least time between two messages, 0 to 86400",
+          "type": "integer"
+        },
+        "quiet_from": {
+          "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+          "type": "string"
+        },
+        "quiet_to": {
+          "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "IANA time zone of the quiet hours, required with them",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "kinds",
+        "delay_seconds",
+        "pause_seconds"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "PUT",
+    "name": "alert_settings_put",
+    "output": {
+      "properties": {
+        "delay_seconds": {
+          "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+          "type": "integer"
+        },
+        "enabled": {
+          "description": "false sends nothing",
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pause_seconds": {
+          "description": "the least time between two messages, 0 to 86400",
+          "type": "integer"
+        },
+        "quiet_from": {
+          "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+          "type": "string"
+        },
+        "quiet_to": {
+          "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "IANA time zone of the quiet hours, required with them",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "kinds",
+        "delay_seconds",
+        "pause_seconds"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/alerts/settings",
+    "role": "admin",
+    "summary": "Change the alert settings",
+    "tag": "alerts"
   }
 ]

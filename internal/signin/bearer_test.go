@@ -204,7 +204,7 @@ func TestSettingsAreChecked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := good
 			mod(&s)
-			if _, err := signin.New(signin.Options{Settings: s}); err == nil {
+			if _, err := signin.New(t.Context(), signin.Options{Settings: s}); err == nil {
 				t.Fatal("accepted")
 			}
 		})

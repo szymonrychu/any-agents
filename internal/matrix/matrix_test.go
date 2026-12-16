@@ -339,7 +339,7 @@ func TestConnectorErrorsBecomeOurErrorsWithoutTheirWords(t *testing.T) {
 		{409, "changed", ops.CodeConflict}, {409, "already_decided", ops.CodeConflict}, {409, "managed_in_git", ops.CodeManagedByCode},
 		{409, "chat_never", ops.CodeConflict}, {422, "no_agent", ops.CodeInvalid}, {422, "agent_missing", ops.CodeInvalid}, {422, "bad_pick", ops.CodeInvalid},
 		{503, "cluster_unavailable", ops.CodeUnavailable}, {503, "kagent_unavailable", ops.CodeUnavailable},
-		{500, "", ops.CodeUnavailable}, {418, "teapot", ops.CodeInternal},
+		{429, "rate_limited", ops.CodeLimitReached}, {500, "", ops.CodeUnavailable}, {418, "teapot", ops.CodeInternal},
 	} {
 		t.Run(c.code, func(t *testing.T) {
 			f := newFixture(t, nil)

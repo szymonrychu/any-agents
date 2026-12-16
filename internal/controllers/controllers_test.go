@@ -34,10 +34,14 @@ type rig struct {
 }
 
 func start(t *testing.T) *rig {
+	return startWith(t, nil, func(d dynamic.Interface) dynamic.Interface { return d })
+}
+
+func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynamic.Interface) *rig {
 	t.Helper()
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
-	c, err := controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
+	c, err := controllers.New(controllers.Options{Kinds: kinds, Dyn: wrap(dyn), Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,14 +313,14 @@ func TestARunPolicySaysWhatTheQueueCannotDo(t *testing.T) {
 }
 
 func TestARepositoryNeedsItsCredentials(t *testing.T) {
-	r := start(t)
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
 	o := example(t, "repository-app-a.yaml")
 	r.create(t, "repositories", o)
 	r.ready(t, "repositories", o.GetName(), notReady("SecretNotFound"))
 }
 
 func TestARepositoryWithoutAgentsSaysSo(t *testing.T) {
-	r := start(t)
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
 	r.secret(t, "github-read", map[string]any{"token": "x"})
 	r.secret(t, "github-write", map[string]any{"token": "x"})
 	o := example(t, "repository-app-a.yaml")
@@ -341,7 +345,7 @@ func TestARepositoryWithoutAgentsSaysSo(t *testing.T) {
 
 // Two objects for one repository are two sets of rules: neither is in force, and both say so.
 func TestTwoObjectsForOneRepository(t *testing.T) {
-	r := start(t)
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
 	r.secret(t, "github-read", map[string]any{"token": "x"})
 	r.secret(t, "github-write", map[string]any{"token": "x"})
 	first := example(t, "repository-app-a.yaml")
@@ -362,4 +366,39 @@ func TestTwoObjectsForOneRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.ready(t, "repositories", first.GetName(), isReady)
+}
+
+func TestASecretTheServiceMayNotReadIsReportedAsThatAndNotAsMissing(t *testing.T) {
+	r := startWith(t, append(controllers.ServerKinds(), controllers.GateKinds()...), kubetest.DenySecrets)
+	for _, p := range []string{"reviewer-limits", "implementor-limits"} {
+		o := example(t, "runpolicy-reviewer.yaml")
+		o.SetName(p)
+		r.create(t, "runpolicies", o)
+	}
+	r.create(t, "webhooks", example(t, "webhook-github.yaml"))
+	c := r.ready(t, "webhooks", "github", notReady("SecretNotReadable"))
+	if !strings.Contains(c.Message, "github-webhook") || !strings.Contains(c.Message, "server.readableSecrets") {
+		t.Fatalf("message: %q", c.Message)
+	}
+	o := example(t, "repository-app-a.yaml")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), notReady("SecretNotReadable"))
+}
+
+func TestTheServerSetNeverReadsASecretOfARepositoryNorWritesItsStatus(t *testing.T) {
+	r := startWith(t, controllers.ServerKinds(), kubetest.DenySecrets)
+	o := example(t, "repository-app-a.yaml")
+	r.create(t, "repositories", o)
+	p := example(t, "runpolicy-reviewer.yaml")
+	p.SetName("control")
+	r.create(t, "runpolicies", p)
+	r.ready(t, "runpolicies", "control", isReady)
+	time.Sleep(3 * time.Second)
+	got, err := r.dyn.Resource(gvr("repositories")).Namespace(r.ns).Get(t.Context(), o.GetName(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, _ := unstructured.NestedMap(got.Object, "status"); found {
+		t.Fatalf("the server wrote a Repository status: %v", got.Object["status"])
+	}
 }

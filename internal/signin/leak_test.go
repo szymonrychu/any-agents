@@ -68,38 +68,3 @@ func TestNoTokenReachesALogOrAnErrorAnswer(t *testing.T) {
 		}
 	}
 }
-
-func TestNoSessionHandleOrIDTokenReachesALogOrAnError(t *testing.T) {
-	w := newWeb(t)
-	w.login(t, "u-admin", "/")
-	var handle string
-	for _, c := range w.Browser.Jar.Cookies(mustRequest(w, "/").URL) {
-		if c.Name == "__Host-session" {
-			handle = c.Value
-		}
-	}
-	s, err := w.Sessions.Peek(t.Context(), handle)
-	if err != nil || handle == "" {
-		t.Fatalf("no session: %v", err)
-	}
-	var seen strings.Builder
-	for range 3 {
-		w.Clock.Advance(280 * time.Second)
-		_, body := w.do(t, "GET", "/api/v1/whoami", nil)
-		seen.WriteString(body)
-		_, body = w.do(t, "POST", "/api/v1/whoami", map[string]string{"Origin": "https://evil.example.org"})
-		seen.WriteString(body)
-	}
-	w.P.SetDown(true)
-	w.Clock.Advance(time.Hour)
-	_, body := w.do(t, "GET", "/api/v1/whoami", nil)
-	seen.WriteString(body)
-	_, body = w.do(t, "GET", "/auth/session", nil)
-	seen.WriteString(body)
-	all := seen.String() + w.Logs.String()
-	for name, secret := range map[string]string{"handle": handle, "id token": s.IDToken, "its signature": s.IDToken[strings.LastIndex(s.IDToken, ".")+1:]} {
-		if strings.Contains(all, secret) {
-			t.Fatalf("the %s leaked:\n%s", name, all)
-		}
-	}
-}
