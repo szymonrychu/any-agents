@@ -604,7 +604,7 @@ func (d *Dispatcher) drive(ctx context.Context, c claim, res *StepResult) error 
 
 // cancelNow ends a run on a request that was stored on it.
 func (d *Dispatcher) cancelNow(ctx context.Context, tx pgx.Tx, r Run, message string, now time.Time) error {
-	if err := finish(ctx, tx, r.ID, StateCancelled, Outcome{Code: "cancelled", Message: message}, now); err != nil {
+	if err := finishStopped(ctx, tx, r, Outcome{Code: "cancelled", Message: message}, now); err != nil {
 		return err
 	}
 	done, err := getRun(ctx, tx, r.ID, false)

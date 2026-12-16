@@ -107,6 +107,8 @@ type Recovery struct {
 	Tries     int        `json:"tries,omitempty"`
 	LastError string     `json:"last_error,omitempty"`
 	NextTry   *time.Time `json:"next_try,omitempty"`
+	// Failed is set when the tries are used up: the run waits for a confirmed stop and then ends with it.
+	Failed *Outcome `json:"failed,omitempty"`
 }
 
 // Run is one piece of agent work.
