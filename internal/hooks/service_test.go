@@ -248,3 +248,21 @@ func TestReplayQueuesTheWorkAgainWithAnAuditRecord(t *testing.T) {
 		t.Fatalf("unknown: %v", err)
 	}
 }
+
+func TestAWebhookManagedByHelmCannotBeWritten(t *testing.T) {
+	r := newRig(t)
+	obj := exampleObject(t, "webhook-github.yaml")
+	obj["metadata"] = map[string]any{"name": "github", "labels": map[string]any{kube.LabelManagedBy: "Helm"}}
+	r.createWebhook(t, obj)
+	ctx := actx(t)
+	got, err := r.svc.WebhookGet(ctx, contract.WebhookNameIn{Name: "github"})
+	if err != nil || got.ManagedBy.Source != contract.ManagedHelm || got.ManagedBy.Writable {
+		t.Fatalf("get: %+v %v", got.ManagedBy, err)
+	}
+	if _, err := r.svc.WebhookPut(ctx, contract.WebhookPutIn{Name: "github", Spec: exampleSpec(t), Version: got.Version}); opsErr(t, err).Code != ops.CodeManagedByCode {
+		t.Fatalf("put: %v", err)
+	}
+	if _, err := r.svc.WebhookDelete(ctx, contract.WebhookDeleteIn{Name: "github", Version: got.Version}); opsErr(t, err).Code != ops.CodeManagedByCode {
+		t.Fatalf("delete: %v", err)
+	}
+}

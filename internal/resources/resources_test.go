@@ -2,6 +2,7 @@ package resources_test
 
 import (
 	"encoding/json"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"reflect"
 	"strings"
 	"testing"
@@ -217,6 +218,31 @@ func (r *rig) deleteErr(name, version string) error {
 	return err
 }
 
+// The guard looks at the object as it is stored, not at the body that is sent: a body that has
+// dropped the Helm label or the git annotation must not make the object writable.
+func TestAReplaceThatRemovesTheMarkerOfAManagedObjectIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.raw(t, harnessGVR, true, map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": "Harness",
+		"metadata": map[string]any{"name": "from-git", "annotations": map[string]any{
+			kube.AnnotationSourceRepository: "https://git.example.com/ops/deploy", kube.AnnotationSourcePath: "raw/harness.yaml"}},
+		"spec": harnessSpec()})
+	r.raw(t, harnessGVR, true, map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": "Harness",
+		"metadata": map[string]any{"name": "from-helm", "labels": map[string]any{kube.LabelManagedBy: "Helm"}},
+		"spec":     harnessSpec()})
+	for _, name := range []string{"from-git", "from-helm"} {
+		cur := r.get(t, "harnesses", name)
+		body := map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": "Harness",
+			"metadata": map[string]any{"name": name}, "spec": harnessSpec()}
+		_, err := r.apply(t, "harnesses", name, body, cur.Version)
+		if oe := opsErr(t, err); oe.Code != ops.CodeManagedByCode {
+			t.Fatalf("%s replace without the marker: %v", name, err)
+		}
+		if got := r.get(t, "harnesses", name); got.Version != cur.Version || got.ManagedBy.Writable {
+			t.Fatalf("%s changed: %+v", name, got.ManagedBy)
+		}
+	}
+}
+
 func TestCopyAsNewMustNotCarryTheMarkersOfGitOrHelm(t *testing.T) {
 	r := newRig(t)
 	for name, meta := range map[string]map[string]any{
@@ -265,7 +291,7 @@ func TestUsedByAndConditions(t *testing.T) {
 	}
 	u.Object["status"] = map[string]any{"observedGeneration": int64(1), "conditions": []any{map[string]any{
 		"type": "Ready", "status": "True", "reason": "Ready", "message": "fine", "lastTransitionTime": "2026-12-16T10:00:00Z", "observedGeneration": int64(1)}}}
-	if _, err := access.UpdateStatus(t.Context(), srv, u); err != nil {
+	if _, err := r.dyn.Resource(srv.GVR).Namespace(r.ns).UpdateStatus(t.Context(), u, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	p = r.get(t, "runpolicies", "reviewer-limits")

@@ -178,11 +178,6 @@ func (a *Access) Delete(ctx context.Context, s Served, namespace, name, resource
 	return a.resource(s, namespace).Delete(ctx, name, opts)
 }
 
-// UpdateStatus writes the status subresource of a kind.
-func (a *Access) UpdateStatus(ctx context.Context, s Served, o *unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	return a.resource(s, o.GetNamespace()).UpdateStatus(ctx, o, metav1.UpdateOptions{})
-}
-
 // SecretShape is what the console may know of a Secret: its name and the names of its keys.
 type SecretShape struct {
 	Namespace, Name, Version string

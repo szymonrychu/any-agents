@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
@@ -420,6 +422,35 @@ func TestOverlapSkipSkipsAndOverlapQueueWaitsItsTurn(t *testing.T) {
 	for _, run := range r2.runs(t) {
 		if run.ID != first.ID && (run.State != queue.StateQueued || run.GroupKey != first.GroupKey || run.GroupKey == "") {
 			t.Fatalf("the second run must queue in the group of the first: %+v", run)
+		}
+	}
+}
+
+func TestAScheduleManagedByGitOrHelmCannotBePutPausedOrDeleted(t *testing.T) {
+	r := newRig(t)
+	ctx := actx(t)
+	scheduleGVR := schema.GroupVersionResource{Group: "console.szymonrychu.github.io", Version: "v1alpha1", Resource: "schedules"}
+	for name, meta := range map[string]map[string]any{
+		"from-git":  {"annotations": map[string]any{kube.AnnotationSourceRepository: "https://git.example.com/ops/deploy", kube.AnnotationSourcePath: "schedules/a.yaml"}},
+		"from-helm": {"labels": map[string]any{kube.LabelManagedBy: "Helm"}},
+	} {
+		meta["name"] = name
+		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "console.szymonrychu.github.io/v1alpha1", "kind": "Schedule", "metadata": meta, "spec": spec("0 3 * * *")}}
+		if _, err := r.dyn.Resource(scheduleGVR).Namespace(r.ns).Create(ctx, u, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.svc.ScheduleGet(ctx, contract.ScheduleNameIn{Name: name})
+		if err != nil || got.ManagedBy.Writable {
+			t.Fatalf("%s get: %+v %v", name, got.ManagedBy, err)
+		}
+		if _, err := r.svc.SchedulePut(ctx, contract.SchedulePutIn{Name: name, Spec: spec("0 4 * * *"), Version: got.Version}); opsErr(t, err).Code != ops.CodeManagedByCode {
+			t.Fatalf("%s put: %v", name, err)
+		}
+		if _, err := r.svc.ScheduleSetPaused(ctx, contract.ScheduleSetPausedIn{Name: name, Paused: true}); opsErr(t, err).Code != ops.CodeManagedByCode {
+			t.Fatalf("%s pause: %v", name, err)
+		}
+		if _, err := r.svc.ScheduleDelete(ctx, contract.ScheduleDeleteIn{Name: name, Version: got.Version}); opsErr(t, err).Code != ops.CodeManagedByCode {
+			t.Fatalf("%s delete: %v", name, err)
 		}
 	}
 }
