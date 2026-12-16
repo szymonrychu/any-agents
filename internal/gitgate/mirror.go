@@ -117,11 +117,11 @@ func mayUse(agents []string, agent string) bool {
 func (g *Gate) credential(ctx context.Context, t *target, ref v1alpha1.SecretKeyReference) (*credential, error) {
 	token, err := g.o.Secrets.Secret(ctx, t.object.Namespace, ref)
 	if err != nil {
-		return nil, fmt.Errorf("read secret %s: %w", ref.Name, err)
+		return nil, fmt.Errorf("%w: read secret %s: %w", errSecret, ref.Name, err)
 	}
 	token = strings.TrimSpace(token)
 	if token == "" || strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return nil, fmt.Errorf("secret %s: key %s does not hold a token", ref.Name, ref.Key)
+		return nil, fmt.Errorf("%w: key %s of secret %s does not hold one", errSecret, ref.Key, ref.Name)
 	}
 	user := "x-access-token"
 	if t.object.Spec.Forge == v1alpha1.ProviderGitLab {
@@ -142,7 +142,8 @@ func mirrored(p v1alpha1.Provider) []string {
 }
 
 // refresh brings the mirror to what the forge has now. Callers at the same time
-// share one run, when it began after they asked. The caller holds r.use.
+// share one run, when it began after they asked. A failure that may be gone in a
+// moment is tried once more. The caller holds r.use.
 func (g *Gate) refresh(ctx context.Context, t *target, r *repo) error {
 	asked := time.Now()
 	select {
@@ -154,6 +155,41 @@ func (g *Gate) refresh(ctx context.Context, t *target, r *repo) error {
 	if r.refreshed.After(asked) {
 		return nil
 	}
+	err := g.refreshOnce(ctx, t, r)
+	if err == nil {
+		return nil
+	}
+	why := causeOf(err)
+	again := (why == causeRefLock || why == causeNetwork) && ctx.Err() == nil
+	g.refreshFailed(ctx, t, why, again, err)
+	if !again {
+		return err
+	}
+	if why == causeRefLock { // nobody else writes these refs now, so the lock is of a git that was killed
+		for _, dir := range []string{r.mirror(), r.held()} {
+			if err := removeLocks(dir); err != nil {
+				return err
+			}
+		}
+	}
+	select {
+	case <-time.After(250 * time.Millisecond):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err = g.refreshOnce(ctx, t, r); err != nil {
+		g.refreshFailed(ctx, t, causeOf(err), false, err)
+	}
+	return err
+}
+
+func (g *Gate) refreshFailed(ctx context.Context, t *target, why cause, again bool, err error) {
+	g.failures.add(why)
+	g.log.WarnContext(ctx, "the mirror could not be refreshed", "repository", t.name, "cause", string(why), "again", again, "error", err)
+}
+
+// refreshOnce is one try of refresh, which is the only one at this time.
+func (g *Gate) refreshOnce(ctx context.Context, t *target, r *repo) error {
 	began := time.Now()
 	cred, err := g.credential(ctx, t, t.object.Spec.ReadCredentialRef)
 	if err != nil {

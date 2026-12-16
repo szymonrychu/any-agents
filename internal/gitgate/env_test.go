@@ -50,6 +50,8 @@ type env struct {
 	sessions  *sessions
 	logs      *syncBuffer
 	argv      string // file with the arguments of every git the gate ran
+	pids      string // file with their process ids, which are their process groups too
+	full      string // file that names a git command for which the disk is full
 	stop      func()
 }
 
@@ -60,7 +62,8 @@ func newEnv(t *testing.T, change func(*gitgate.Options)) *env {
 	e := &env{t: t, forge: newForge(t), pool: storetest.New(t), clock: &store.Clock{}, sessions: &sessions{}, logs: &syncBuffer{}}
 	e.upstream = e.forge.create(app)
 	e.repos = &repositories{list: []v1alpha1.Repository{e.repository("app-a", app)}}
-	e.argv = filepath.Join(t.TempDir(), "argv")
+	dir := t.TempDir()
+	e.argv, e.pids, e.full = filepath.Join(dir, "argv"), filepath.Join(dir, "pids"), filepath.Join(dir, "full")
 	e.opts = gitgate.Options{
 		Pool: e.pool, Clock: e.clock, Dir: filepath.Join(t.TempDir(), "gate"), Git: e.gitWrapper(), CAFile: e.forge.ca,
 		Repositories: e.repos, Secrets: secrets{e.forge}, Agents: headerAgents{}, Sessions: e.sessions,
@@ -79,14 +82,17 @@ func newEnv(t *testing.T, change func(*gitgate.Options)) *env {
 	return e
 }
 
-// gitWrapper is a git that writes down its arguments, to look for tokens in them.
+// gitWrapper is a git that writes down its arguments, to look for tokens in them,
+// and its process id. For the command that e.full names no file can grow, as on a
+// full disk: each write fails.
 func (e *env) gitWrapper() string {
 	git, err := exec.LookPath("git")
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	p := filepath.Join(e.t.TempDir(), "git")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + e.argv + "'\nexec '" + git + "' \"$@\"\n"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + e.argv + "'\necho $$ >> '" + e.pids + "'\n" +
+		"if [ -s '" + e.full + "' ]; then case \" $* \" in *\" $(cat '" + e.full + "') \"*) trap '' XFSZ; ulimit -f 0;; esac; fi\nexec '" + git + "' \"$@\"\n"
 	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
 		e.t.Fatal(err)
 	}

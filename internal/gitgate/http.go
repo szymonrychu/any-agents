@@ -34,6 +34,12 @@ var protocolRE = regexp.MustCompile(`^version=[0-2]$`)
 func (g *Gate) Handler() http.Handler { return http.HandlerFunc(g.serve) }
 
 func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		// net/http takes a request with both Content-Length and Transfer-Encoding for
+		// a chunked one and removes the Content-Length, so it cannot be refused here.
+		// What stands behind a body is never read as another request instead.
+		w.Header().Set("Connection", "close")
+	}
 	path, service, advertise := route(r)
 	if service == "" {
 		if strings.Contains(r.URL.Path, "/info/lfs/") {
@@ -118,7 +124,11 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error, other *op
 	if e.Code == ops.CodeUnauthenticated {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	http.Error(w, e.Message, e.HTTPStatus())
+	status := e.HTTPStatus()
+	if status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", "5")
+	}
+	http.Error(w, e.Message, status)
 }
 
 // advertise refreshes the mirror and lists its refs.

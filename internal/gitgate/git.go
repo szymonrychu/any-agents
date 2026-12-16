@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -88,7 +90,8 @@ func (e *gitError) Error() string {
 	return "git " + e.args + ": exit code " + strconv.Itoa(e.code) + ": " + e.stderr
 }
 
-// git runs one command. When ctx ends, git and everything it started is killed.
+// git runs one command. When ctx ends, git and everything it started is ended:
+// asked first, because a git that is killed leaves its lock files behind.
 func (g *Gate) git(ctx context.Context, c command) error {
 	cmd := exec.CommandContext(ctx, g.o.Git, c.args...)
 	cmd.Dir = c.dir
@@ -108,9 +111,12 @@ func (g *Gate) git(ctx context.Context, c command) error {
 	stderr := &cutWriter{left: maxStderr}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.stdin, c.stdout, stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
+	if ctx.Err() != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what did not listen
+	}
 	if err == nil {
 		return nil
 	}
@@ -153,6 +159,26 @@ func (g *Gate) yes(ctx context.Context, dir string, args ...string) (bool, error
 		return false, nil
 	}
 	return err == nil, err
+}
+
+var versionRE = regexp.MustCompile(`^git version ([0-9]+)\.([0-9]+)`)
+
+// CheckGit fails when a git binary is not good enough for the gate: 2.45 or
+// newer, with the helper for https.
+func CheckGit(ctx context.Context, git string) error {
+	out, err := exec.CommandContext(ctx, git, "version").Output()
+	if err != nil {
+		return fmt.Errorf("gitgate: %s version: %w", git, err)
+	}
+	m := versionRE.FindStringSubmatch(string(out))
+	if m == nil || number(m[1], 0) < 2 || number(m[1], 0) == 2 && number(m[2], 0) < 45 {
+		return fmt.Errorf("gitgate: git 2.45 or newer is needed, this is %.60q", out)
+	}
+	// Without arguments the helper says how to use it, and git that it has none.
+	if out, _ := exec.CommandContext(ctx, git, "remote-https").CombinedOutput(); !strings.Contains(string(out), "usage: git remote-curl") {
+		return fmt.Errorf("gitgate: git-remote-https does not work: %.200q", out)
+	}
+	return nil
 }
 
 // cleanText makes a text of git or a forge safe to store and show: without the

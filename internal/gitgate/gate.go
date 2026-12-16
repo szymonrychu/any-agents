@@ -17,6 +17,18 @@
 // to a forge is forward, and it only runs for a change in state approved: after
 // a decision (Decide), or after a rule of the Repository that says Allow.
 //
+// # Exactly one process
+//
+// Exactly one gate process per database and per data directory is supported. A
+// second one is refused at the start: a lock on the file Dir/lock covers the
+// directory, an advisory lock of Postgres the database, whatever directory the
+// other one has. Neither of the two covers both. Deploy it with one replica that
+// is stopped before the next one starts (strategy Recreate), apart from replicas
+// that serve the API. The database lock needs a direct connection, no pooler in
+// transaction mode. When its connection breaks, Run takes the lock again and
+// pushes nothing until it has it; when another gate was faster, Run and Serve
+// end with an error or with nil, and the process must exit.
+//
 // # Wiring
 //
 // New(Options) returns a *Gate. It implements contract.Changes and the
@@ -24,13 +36,19 @@
 //
 //   - call HookMain first thing in main (and in TestMain of a test that pushes),
 //   - serve the git port with Serve, on its own listener that only agents reach,
-//   - run Run in the background: pushes to the forge, messages, retention,
+//   - run Run in the background: pushes to the forge, messages, retention; it
+//     returns an error when this process must not go on,
+//   - add WriteMetrics to what the service serves as /metrics,
 //   - call Close at the end.
 //
-// Configuration values: the data directory (a volume; one process at a time, New
-// fails while another one has it), the path of git (2.45 or newer, with
-// git-remote-https), a CA bundle for the forges, Limits, Retention, AllowedRefs.
+// Configuration values: the data directory (a volume), the path of git (2.45 or
+// newer, with git-remote-https; New checks it), a CA bundle for the forges,
+// Limits, Retention, AllowedRefs. Next to Dir only the directory for temporary
+// files has to be writable: the sockets of the hook are there.
 // The interfaces Repositories, Secrets, Agents and Sessions come from other parts.
+//
+// An agent may use a repository only when the Repository object lists it in
+// agents, as namespace/name, or lists "*". For any other agent it does not exist.
 //
 // Agents address a repository as http://<gate>/<forge host>/<path>, which a
 // git "insteadOf" rule for https://<forge host>/ produces.
@@ -164,13 +182,15 @@ type Gate struct {
 	hooks  string   // directory with the proc-receive hook
 	tmp    string   // sockets of running pushes
 	lock   *os.File // keeps other processes off Dir
+	single *single  // keeps other gates off the database
 
 	// ctx ends with Close.
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	wakeup  chan struct{}
-	sockets atomic.Int64
+	failures counter // of refresh
+	wakeup   chan struct{}
+	sockets  atomic.Int64
 
 	mu       sync.Mutex
 	repos    map[string]*repo
@@ -200,6 +220,9 @@ func New(o Options) (_ *Gate, err error) {
 	if o.Git, err = exec.LookPath(o.Git); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
+	if err := CheckGit(context.Background(), o.Git); err != nil {
+		return nil, err
+	}
 	if o.Dir, err = filepath.Abs(o.Dir); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
@@ -223,6 +246,24 @@ func New(o Options) (_ *Gate, err error) {
 	if err := syscall.Flock(int(g.lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return nil, fmt.Errorf("gitgate: another process uses %s: %w", o.Dir, err)
 	}
+	g.single = &single{config: o.Pool.Config().ConnConfig.Copy()}
+	if err := g.single.hold(context.Background()); err != nil {
+		return nil, fmt.Errorf("gitgate: the lock of the database: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			g.single.release()
+		}
+	}()
+	dirs, err := filepath.Glob(filepath.Join(o.Dir, "repos", "*", "*.git"))
+	if err != nil {
+		return nil, fmt.Errorf("gitgate: %w", err)
+	}
+	for _, dir := range dirs {
+		if err := removeLocks(dir); err != nil {
+			return nil, fmt.Errorf("gitgate: %w", err)
+		}
+	}
 	if err := g.installHook(); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
@@ -238,12 +279,16 @@ func New(o Options) (_ *Gate, err error) {
 func (g *Gate) Close() {
 	g.cancel()
 	_ = os.RemoveAll(g.tmp)
+	g.single.release()
 	_ = syscall.Flock(int(g.lock.Fd()), syscall.LOCK_UN) // a git that just starts may share the file
 	_ = g.lock.Close()
 }
 
-// Serve answers git on ln until ctx ends.
+// Serve answers git on ln until ctx ends, or until another gate has taken over.
 func (g *Gate) Serve(ctx context.Context, ln net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(g.ctx, cancel)()
 	hs := &http.Server{Handler: g.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 64 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	stopped := context.AfterFunc(ctx, func() {

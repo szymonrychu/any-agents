@@ -336,7 +336,8 @@ func rejection(c contract.Change, comment string) string {
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // Run pushes approved changes, delivers messages and cleans up, until ctx ends.
-// It starts with what a process that died has left.
+// It starts with what a process that died has left. It returns an error when
+// another gate took over.
 func (g *Gate) Run(ctx context.Context) error {
 	var work sync.WaitGroup
 	defer work.Wait()
@@ -345,23 +346,37 @@ func (g *Gate) Run(ctx context.Context) error {
 	defer tick.Stop()
 	var cleaned time.Time
 	for {
-		if err := g.forwardDue(ctx, &work, slots); err != nil && ctx.Err() == nil {
-			g.log.ErrorContext(ctx, "look for approved changes", "error", err)
-		}
-		if err := g.notify(ctx); err != nil && ctx.Err() == nil {
-			g.log.ErrorContext(ctx, "send messages to sessions", "error", err)
-		}
-		if time.Since(cleaned) > cleanEvery || g.anyGarbage() {
-			cleaned = time.Now()
-			if err := g.clean(ctx); err != nil && ctx.Err() == nil {
-				g.log.ErrorContext(ctx, "clean up", "error", err)
+		if err := g.single.hold(ctx); errors.Is(err, errOther) {
+			g.cancel()
+			return err
+		} else if err != nil {
+			if ctx.Err() == nil {
+				g.log.ErrorContext(ctx, "the lock of the database", "error", err)
 			}
+		} else {
+			g.round(ctx, &work, slots, &cleaned)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-g.wakeup:
 		case <-tick.C:
+		}
+	}
+}
+
+// round does what is due now.
+func (g *Gate) round(ctx context.Context, work *sync.WaitGroup, slots chan struct{}, cleaned *time.Time) {
+	if err := g.forwardDue(ctx, work, slots); err != nil && ctx.Err() == nil {
+		g.log.ErrorContext(ctx, "look for approved changes", "error", err)
+	}
+	if err := g.notify(ctx); err != nil && ctx.Err() == nil {
+		g.log.ErrorContext(ctx, "send messages to sessions", "error", err)
+	}
+	if time.Since(*cleaned) > cleanEvery || g.anyGarbage() {
+		*cleaned = time.Now()
+		if err := g.clean(ctx); err != nil && ctx.Err() == nil {
+			g.log.ErrorContext(ctx, "clean up", "error", err)
 		}
 	}
 }
