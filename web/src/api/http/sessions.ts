@@ -288,7 +288,7 @@ export const sessionsApi: SessionsApi = {
   async getTranscript(sessionId, opts = {}) {
     if (isRunId(sessionId)) return { items: [], olderCursor: null }
     const limit = opts.limit ?? PAGE
-    const query = (opts.before ? { before: opts.before, limit } : { tail: true, limit }) as unknown as SessionItemsData['query']
+    const query: SessionItemsData['query'] = opts.before ? { before: opts.before, limit } : { tail: true, limit }
     const { data } = await sessionItems({ ...ok, path: { id: sessionId }, query })
     const items = toItems(data.items)
     const older = data.items.length >= limit && data.items[0] ? String(data.items[0].seq) : null

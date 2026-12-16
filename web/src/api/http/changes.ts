@@ -43,12 +43,7 @@ export interface ChangesApi {
   sendBackChangeSet(sessionId: string, input: SendBackInput): Promise<ChangeSet>
 }
 
-/** The fields of a change that are on origin/git-gate but not in the generated types yet. */
-type Hidden = { count: number; places: { kind: string; characters: number; path?: string; line?: number; commit?: string; size?: number }[] }
-type Warn = { code: string; message: string; path?: string; line?: number; commit?: string }
-export type WireChange = Change & { hidden?: Hidden; warnings?: Warn[]; warning_totals?: { code: string; count: number }[] }
-
-export function toChange(c: WireChange, decidedBy?: ChangeSet['decidedBy']): ChangeSet {
+export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeSet {
   const places: HiddenPlace[] = (c.hidden?.places ?? []).map((p) => ({
     kind: p.kind,
     characters: p.characters,
@@ -98,7 +93,7 @@ function toComment(c: WireComment): ReviewComment {
   return { id: c.id, path: c.path, side: c.side as 'old' | 'new', line: c.line, body: c.body, author: c.author.name, headSha: c.head_sha, createdAt: c.created_at, outdated: c.outdated }
 }
 
-export function toReview(sessionId: string, c: WireChange): Review {
+export function toReview(sessionId: string, c: Change): Review {
   return { sessionId, changeSetId: c.id, comments: c.comments.map(toComment), viewed: c.viewed_paths.map((path) => ({ path, headSha: c.head_sha })) }
 }
 
@@ -110,17 +105,17 @@ async function changeIdOf(sessionId: string): Promise<string> {
   return (await load(sessionId)).id
 }
 
-async function load(sessionId: string): Promise<WireChange> {
+async function load(sessionId: string): Promise<Change> {
   const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: sessionId, cursor, limit: 200 } }).then((r) => r.data))
   const pick = list.find((c) => c.state === 'pending') ?? [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   if (!pick) throw new ApiError({ code: 'not_found', message: 'This session has no changes.', status: 404 })
   changeIds.set(sessionId, pick.id)
-  return pick as WireChange
+  return pick as Change
 }
 
-async function get(id: string): Promise<WireChange> {
+async function get(id: string): Promise<Change> {
   const { data } = await changeGet({ ...ok, path: { id } })
-  return data as WireChange
+  return data as Change
 }
 
 /** Builds a unified diff of one file from its structured hunks. */
@@ -136,7 +131,7 @@ export function hunksToDiff(oldPath: string, newPath: string, hunks: { header: s
 /** A refusal that carries the current change: the cache gets the mapped one, not the wire object. */
 function withCurrent(e: unknown): never {
   if (isApiError(e) && e.current && typeof e.current === 'object' && 'head_sha' in e.current) {
-    const cur = e.current as WireChange
+    const cur = e.current as Change
     throw new ApiError({ code: e.code, message: e.message, detail: e.detail, retryable: e.retryable, status: e.status, current: toChange(cur), fields: e.fields })
   }
   throw e
@@ -218,7 +213,7 @@ export const changesApi: ChangesApi = {
 
 export const changesEvents: EventMappers = {
   'change.updated': (d) => {
-    const c = d as WireChange
+    const c = d as Change
     const e: ServerEventInput[] = [{ type: 'changeset.update', changeSet: toChange(c) }, { type: 'review.update', review: toReview(c.session_id, c) }]
     return e
   },

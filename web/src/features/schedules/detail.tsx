@@ -1,7 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { isApiError, keys, useCan, useDeleteSchedule, usePutSchedule, useRunScheduleNow, useSchedule, useSetSchedulePaused, useSpecSchema } from "@/api";
+import {
+  isApiError,
+  keys,
+  useCan,
+  useDeleteSchedule,
+  usePutSchedule,
+  useRunScheduleNow,
+  useSchedule,
+  useSetSchedulePaused,
+  useSpecSchema,
+} from "@/api";
 import type { Schedule } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Button, Switch, useSnackbar } from "@/ui";
@@ -27,7 +37,15 @@ export default function ScheduleDetail() {
       <>
         <PaneHeader title="Schedule" />
         <div className="trg-detail">
-          <ErrorState what={missing ? "This schedule does not exist" : "The schedule did not load"} error={q.error} onRetry={() => void q.refetch()} />
+          <ErrorState
+            what={
+              missing
+                ? "This schedule does not exist"
+                : "The schedule did not load"
+            }
+            error={q.error}
+            onRetry={() => void q.refetch()}
+          />
         </div>
       </>
     );
@@ -35,7 +53,13 @@ export default function ScheduleDetail() {
   return (
     <>
       <PaneHeader title="Schedule" />
-      <div className="trg-detail">{slow ? <ListSkeleton rows={5} /> : <p className="visually-hidden">Loading the schedule.</p>}</div>
+      <div className="trg-detail">
+        {slow ? (
+          <ListSkeleton rows={5} />
+        ) : (
+          <p className="visually-hidden">Loading the schedule.</p>
+        )}
+      </div>
     </>
   );
 }
@@ -59,7 +83,9 @@ function ScheduleBody({ s }: { s: Schedule }) {
 
   const editable = s.managedBy.writable && canPut;
   const failed = s.lastRun?.state === "failed";
-  const lastFailure = failed ? "The last run failed. Open it to see why." : null;
+  const lastFailure = failed
+    ? "The last run failed. Open it to see why."
+    : null;
 
   const toggle = async (on: boolean) => {
     setToggling(on);
@@ -67,7 +93,9 @@ function ScheduleBody({ s }: { s: Schedule }) {
       await pause.mutateAsync(!on);
       snackbar.show({ message: on ? "Resumed" : "Paused" });
     } catch (e) {
-      snackbar.show({ message: `Could not ${on ? "resume" : "pause"} it. ${e instanceof Error ? e.message : ""}` });
+      snackbar.show({
+        message: `Could not ${on ? "resume" : "pause"} it. ${e instanceof Error ? e.message : ""}`,
+      });
     } finally {
       setToggling(null);
     }
@@ -76,9 +104,19 @@ function ScheduleBody({ s }: { s: Schedule }) {
   const runNow = async () => {
     try {
       const r = await run.mutateAsync();
-      snackbar.show({ message: "Run started", action: r.sessionId ? { label: "Open session", onClick: () => void navigate({ to: `/agents/${r.sessionId}` }) } : undefined });
+      snackbar.show({
+        message: "Run started",
+        action: r.sessionId
+          ? {
+              label: "Open session",
+              onClick: () => void navigate({ to: `/agents/${r.sessionId}` }),
+            }
+          : undefined,
+      });
     } catch (e) {
-      snackbar.show({ message: `Could not start a run. ${e instanceof Error ? e.message : ""}` });
+      snackbar.show({
+        message: `Could not start a run. ${e instanceof Error ? e.message : ""}`,
+      });
     }
   };
 
@@ -100,7 +138,8 @@ function ScheduleBody({ s }: { s: Schedule }) {
       deleteWhat={
         <>
           <p>
-            Deleting {s.name} stops it starting {agentOf(s) || "agent"} runs: {timeWords(s.cron).toLowerCase()}, {s.timeZone}.
+            Deleting {s.name} stops it starting {agentOf(s) || "agent"} runs:{" "}
+            {timeWords(s.cron).toLowerCase()}, {s.timeZone}.
           </p>
           <p>Runs it already started keep going.</p>
         </>
@@ -108,40 +147,67 @@ function ScheduleBody({ s }: { s: Schedule }) {
       actions={
         <>
           {canRun && (
-            <Button variant="tonal" icon="play_arrow" onClick={() => void runNow()} disabled={run.isPending}>
+            <Button
+              variant="tonal"
+              icon="play_arrow"
+              onClick={() => void runNow()}
+              disabled={run.isPending}
+            >
               Run now
             </Button>
           )}
-          <Switch label="Running" checked={toggling ?? !s.paused} disabled={!mayChangeState || toggling !== null} onChange={(on) => void toggle(on)} />
+          <Switch
+            label="Running"
+            checked={toggling ?? !s.paused}
+            disabled={!mayChangeState || toggling !== null}
+            onChange={(on) => void toggle(on)}
+          />
         </>
       }
     >
-      <section className="trg-section" aria-labelledby="sc-when">
-        <h2 id="sc-when" className="type-title-medium">
-          What starts it
-        </h2>
-        <p className="type-body-large" data-testid="when-words">
-          {timeWords(s.cron)}, {s.timeZone}
-        </p>
-        <p className="type-body-medium trg-muted">
-          Cron <code>{s.cron}</code>
-        </p>
-        <h3 className="type-title-small">Next runs</h3>
-        {s.nextRuns.length > 0 ? (
-          <ol className="trg-next type-body-large" data-testid="schedule-next-runs">
-            {s.nextRuns.map((t) => (
-              <li key={t}>{dateText(Date.parse(t), s.timeZone, now)}</li>
-            ))}
-          </ol>
-        ) : (
-          <p className="type-body-medium trg-muted">{s.paused ? "It is paused, so nothing is planned." : "No day matches, so it never runs."}</p>
-        )}
-        {s.lastRun && (
+      {editable ? (
+        s.lastRun && (
           <p className="type-body-medium trg-muted">
-            Last run: {s.lastRun.state}, {dateText(Date.parse(s.lastRun.at), s.timeZone, now)}.
+            Last run: {s.lastRun.state},{" "}
+            {dateText(Date.parse(s.lastRun.at), s.timeZone, now)}.
           </p>
-        )}
-      </section>
+        )
+      ) : (
+        <section className="trg-section" aria-labelledby="sc-when">
+          <h2 id="sc-when" className="type-title-medium">
+            What starts it
+          </h2>
+          <p className="type-body-large" data-testid="when-words">
+            {timeWords(s.cron)}, {s.timeZone}
+          </p>
+          <p className="type-body-medium trg-muted">
+            Cron <code>{s.cron}</code>
+          </p>
+          <h3 className="type-title-small">Next runs</h3>
+          {s.nextRuns.length > 0 ? (
+            <ol
+              className="trg-next type-body-large"
+              data-testid="schedule-next-runs"
+            >
+              {s.nextRuns.map((t) => (
+                <li key={t}>{dateText(Date.parse(t), s.timeZone, now)}</li>
+              ))}
+            </ol>
+          ) : (
+            <p className="type-body-medium trg-muted">
+              {s.paused
+                ? "It is paused, so nothing is planned."
+                : "No day matches, so it never runs."}
+            </p>
+          )}
+          {s.lastRun && (
+            <p className="type-body-medium trg-muted">
+              Last run: {s.lastRun.state},{" "}
+              {dateText(Date.parse(s.lastRun.at), s.timeZone, now)}.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="trg-section" aria-labelledby="sc-edit">
         <h2 id="sc-edit" className="type-title-medium">
@@ -162,7 +228,11 @@ function ScheduleBody({ s }: { s: Schedule }) {
             onConflict={(current) => {
               if (current) {
                 qc.setQueryData(keys.schedule(s.name), current);
-                qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((x) => (x.name === s.name ? (current as Schedule) : x)));
+                qc.setQueryData<Schedule[]>(keys.schedules, (l) =>
+                  l?.map((x) =>
+                    x.name === s.name ? (current as Schedule) : x,
+                  ),
+                );
               }
             }}
           >
@@ -170,7 +240,11 @@ function ScheduleBody({ s }: { s: Schedule }) {
           </SpecEditor>
         ) : (
           <>
-            {s.managedBy.writable && <p className="type-body-medium trg-muted">Your login may look at this schedule, not change it.</p>}
+            {s.managedBy.writable && (
+              <p className="type-body-medium trg-muted">
+                Your login may look at this schedule, not change it.
+              </p>
+            )}
             <SpecList spec={s.spec} />
           </>
         )}

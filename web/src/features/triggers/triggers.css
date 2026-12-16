@@ -422,11 +422,11 @@
 }
 
 .trg-event {
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
 }
 
-.trg-event > :first-child {
-  flex: 1;
+.trg-event > * {
   min-width: 0;
 }
 
@@ -463,4 +463,9 @@
 .trg-speclist__list {
   margin: 0;
   padding-left: var(--app-space-4);
+}
+
+.trg-address code {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

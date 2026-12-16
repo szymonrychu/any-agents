@@ -13,7 +13,10 @@ export const test = base.extend({
     page.on("console", (m) => {
       if (m.type() === "error") problems.push(`console: ${m.text()}`);
     });
-    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+    // WebKit reports this harmless layout notice of the virtual list as an error
+    page.on("pageerror", (e) => {
+      if (!/ResizeObserver loop/.test(e.message)) problems.push(`pageerror: ${e.message}`);
+    });
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (e) => {
         (window.__csp ??= []).push(`${e.violatedDirective} ${e.blockedURI}`);

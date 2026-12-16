@@ -12,6 +12,6 @@ test.describe("schedules", () => {
     await dialog.getByRole("button", { name: "Create schedule" }).click();
     await expect(page).toHaveURL(/\/schedules\/e2e-schedule$/);
     await expect(page.getByRole("heading", { level: 1, name: "e2e-schedule" })).toBeVisible();
-    await expect(page.getByTestId("schedule-next-runs").getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByTestId("next-runs").getByRole("listitem")).toHaveCount(3);
   });
 });

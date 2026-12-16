@@ -337,6 +337,44 @@ export type Change = {
      */
     head_sha: string;
     /**
+     * the parts of the pushed content that are replaced by a marker, because they look like secrets
+     */
+    hidden: {
+        /**
+         * hidden parts in total; above 0 an approval needs acknowledge_hidden
+         */
+        count: number;
+        /**
+         * where they are, the first 200
+         */
+        places: Array<{
+            /**
+             * how many characters are hidden, 0 when not known
+             */
+            characters: number;
+            /**
+             * the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary
+             */
+            commit?: string;
+            /**
+             * what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes
+             */
+            kind: string;
+            /**
+             * line in that version of the file; absent when it is in the path or in a commit message
+             */
+            line?: number;
+            /**
+             * the file, when it is in one
+             */
+            path?: string;
+            /**
+             * size in bytes of a binary file version
+             */
+            size?: number;
+        }>;
+    };
+    /**
      * change id
      */
     id: string;
@@ -388,6 +426,44 @@ export type Change = {
      * files the caller marked viewed at this head
      */
     viewed_paths: Array<string>;
+    /**
+     * the number of warnings of each kind there is, the most severe kind first
+     */
+    warning_totals: Array<{
+        /**
+         * the kind
+         */
+        code: string;
+        /**
+         * all warnings of the kind, also those that are not in the list
+         */
+        count: number;
+    }>;
+    /**
+     * what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again; the most severe kind first, at most 20 of a kind
+     */
+    warnings: Array<{
+        /**
+         * what it is about
+         */
+        code: string;
+        /**
+         * the commit that holds it, when the final state does not: pushing still publishes it
+         */
+        commit?: string;
+        /**
+         * line in that version of the file, when known
+         */
+        line?: number;
+        /**
+         * the warning for a person
+         */
+        message: string;
+        /**
+         * the file, when it is about one
+         */
+        path?: string;
+    }>;
 };
 
 export type ChangeFile = {
@@ -404,7 +480,7 @@ export type ChangeFile = {
      */
     deletions: number;
     /**
-     * the file is generated: collapsed by default
+     * a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file
      */
     generated: boolean;
     /**
@@ -2099,6 +2175,10 @@ export type ApprovalGetResponse = ApprovalGetResponses[keyof ApprovalGetResponse
 export type ApprovalDecideData = {
     body: {
         /**
+         * required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read
+         */
+        acknowledge_hidden?: boolean;
+        /**
          * the answers, for a question
          */
         answers?: null | Array<{
@@ -2433,6 +2513,44 @@ export type ChangeGetResponses = {
          */
         head_sha: string;
         /**
+         * the parts of the pushed content that are replaced by a marker, because they look like secrets
+         */
+        hidden: {
+            /**
+             * hidden parts in total; above 0 an approval needs acknowledge_hidden
+             */
+            count: number;
+            /**
+             * where they are, the first 200
+             */
+            places: Array<{
+                /**
+                 * how many characters are hidden, 0 when not known
+                 */
+                characters: number;
+                /**
+                 * the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary
+                 */
+                commit?: string;
+                /**
+                 * what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes
+                 */
+                kind: string;
+                /**
+                 * line in that version of the file; absent when it is in the path or in a commit message
+                 */
+                line?: number;
+                /**
+                 * the file, when it is in one
+                 */
+                path?: string;
+                /**
+                 * size in bytes of a binary file version
+                 */
+                size?: number;
+            }>;
+        };
+        /**
          * change id
          */
         id: string;
@@ -2484,6 +2602,44 @@ export type ChangeGetResponses = {
          * files the caller marked viewed at this head
          */
         viewed_paths: Array<string>;
+        /**
+         * the number of warnings of each kind there is, the most severe kind first
+         */
+        warning_totals: Array<{
+            /**
+             * the kind
+             */
+            code: string;
+            /**
+             * all warnings of the kind, also those that are not in the list
+             */
+            count: number;
+        }>;
+        /**
+         * what to look at before approving: CI files, hidden characters, text that looks like a secret, also in commits whose content is gone again; the most severe kind first, at most 20 of a kind
+         */
+        warnings: Array<{
+            /**
+             * what it is about
+             */
+            code: string;
+            /**
+             * the commit that holds it, when the final state does not: pushing still publishes it
+             */
+            commit?: string;
+            /**
+             * line in that version of the file, when known
+             */
+            line?: number;
+            /**
+             * the warning for a person
+             */
+            message: string;
+            /**
+             * the file, when it is about one
+             */
+            path?: string;
+        }>;
     };
 };
 
@@ -2781,6 +2937,10 @@ export type ChangePatchGetData = {
         id: string;
     };
     query?: {
+        /**
+         * only this commit of the change, with its whole message (a sha from commits)
+         */
+        commit?: string;
         /**
          * cut the diff at this many bytes (server default when absent)
          */
@@ -6338,15 +6498,23 @@ export type SessionItemsData = {
     };
     query?: {
         /**
-         * return items after this seq (the next_cursor of the previous call)
+         * return items after this seq, oldest first (the next_cursor of the previous call); an empty page gives back this value
          */
         after?: string;
+        /**
+         * return the newest items before this seq, oldest first; ask the older page with the seq of the first item returned; fewer items than limit means the start is reached
+         */
+        before?: string;
         /**
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
         /**
-         * long poll: wait up to this duration (at most 30s) for a new item
+         * return the newest page, oldest first; on an empty transcript next_cursor is 0, so after works from there
+         */
+        tail?: boolean;
+        /**
+         * long poll: wait up to this duration (at most 30s) for a new item; only with after or with none of after, before and tail
          */
         wait?: string;
     };

@@ -92,7 +92,7 @@ export const changeList = <ThrowOnError extends boolean = false>(options?: Optio
 /**
  * Get a change
  *
- * Commits, files with stats and checks.
+ * Commits, files with stats, warnings and checks.
  */
 export const changeGet = <ThrowOnError extends boolean = false>(options: Options<ChangeGetData, ThrowOnError>): RequestResult<ChangeGetResponses, ChangeGetErrors, ThrowOnError> => (options.client ?? client).get<ChangeGetResponses, ChangeGetErrors, ThrowOnError>({ url: '/api/v1/changes/{id}', ...options });
 
@@ -135,7 +135,7 @@ export const changeFileGet = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Get the whole patch
  *
- * The unified diff of the change as text, cut at a limit with truncated set.
+ * The unified diff of the change, or of one of its commits, as text, cut at a limit with truncated set.
  */
 export const changePatchGet = <ThrowOnError extends boolean = false>(options: Options<ChangePatchGetData, ThrowOnError>): RequestResult<ChangePatchGetResponses, ChangePatchGetErrors, ThrowOnError> => (options.client ?? client).get<ChangePatchGetResponses, ChangePatchGetErrors, ThrowOnError>({ url: '/api/v1/changes/{id}/patch', ...options });
 
@@ -611,7 +611,7 @@ export const sessionInterrupt = <ThrowOnError extends boolean = false>(options: 
 /**
  * Read a transcript
  *
- * Items after a cursor; with wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.
+ * Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.
  */
 export const sessionItems = <ThrowOnError extends boolean = false>(options: Options<SessionItemsData, ThrowOnError>): RequestResult<SessionItemsResponses, SessionItemsErrors, ThrowOnError> => (options.client ?? client).get<SessionItemsResponses, SessionItemsErrors, ThrowOnError>({ url: '/api/v1/sessions/{id}/items', ...options });
 

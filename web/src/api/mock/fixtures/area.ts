@@ -4,7 +4,7 @@ const min = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
 
 export function alertDefaults(): AlertSettings {
-  return { enabled: true, kinds: ['push_held', 'approval', 'question'], delaySeconds: 30, pauseSeconds: 600, quietFrom: '22:00', quietTo: '07:00', timeZone: 'Europe/Warsaw' }
+  return { enabled: true, kinds: ['push_held', 'approval', 'question'], delaySeconds: 30, pauseSeconds: 600, quietFrom: '22:00', quietTo: '07:00', timeZone: 'Europe/Berlin' }
 }
 
 const NOTICE = 'These names were chosen by people outside. They are shown as plain text and are not checked.'

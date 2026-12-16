@@ -118,9 +118,9 @@ function RuleForm({ index, rule, provider, variables, ruleSchema, canRemove }: R
   const events = Array.isArray(rule.events) ? rule.events : [];
   const more = useMemo(() => (ruleSchema ? describeObject(ruleSchema, base).filter((d) => RARE.includes(d.key)) : []), [ruleSchema, base]);
   const kinds = EVENTS[provider];
-  const name = String(rule.name ?? index + 1);
+  const name = `Rule ${index + 1}`;
   return (
-    <section className="trg-rule" aria-label={`Rule ${name}`}>
+    <section className="trg-rule" aria-label={name}>
       <div className="trg-rule__head">
         <h4 className="type-title-small">{name}</h4>
         {canRemove && !f.readOnly && <IconButton icon="delete" label={`Remove rule ${name}`} onClick={() => f.ops.remove([...base])} />}
