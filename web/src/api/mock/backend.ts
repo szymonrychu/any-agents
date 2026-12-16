@@ -3,7 +3,6 @@ import type { Backend, ConsoleApi, StreamTransport } from '../client'
 import { nextResourceVersion } from './fixtures/config'
 import { Core, type Area, type MockOptions } from './core'
 import { MockApi } from './api'
-import type { ScheduleInput, WebhookInput } from '../types'
 import { Simulation } from './sim'
 import { SCENARIOS, type Scenario } from './world'
 
@@ -46,8 +45,8 @@ export class MockBackend implements Backend {
   }
 
   /** Test hook: a helper session changes a webhook or a schedule over MCP, and the event stream says so. */
-  editTriggerOutside(kind: 'webhook' | 'schedule', id: string, patch: Partial<WebhookInput> & Partial<ScheduleInput>, who?: string, announce?: boolean): void {
-    ;(this.api as MockApi).editTriggerOutside(kind, id, patch, who, announce)
+  editTriggerOutside(kind: 'webhook' | 'schedule', name: string, patch: Record<string, unknown>, _who?: string, announce?: boolean): void {
+    ;(this.api as MockApi).triggers.editOutside(kind, name, patch, announce)
   }
 
   /** One step of the world, by hand (tests, or a frozen page that needs a nudge). */

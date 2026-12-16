@@ -1,28 +1,26 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
-import { isApiError, keys, useDeleteSchedule, useRunScheduleNow, useSchedule, useScheduleRuns, useSetScheduleEnabled, useUpdateSchedule } from "@/api";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { useState } from "react";
+import { isApiError, keys, useCan, useDeleteSchedule, usePutSchedule, useRunScheduleNow, useSchedule, useSetSchedulePaused, useSpecSchema } from "@/api";
 import type { Schedule } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { TextField } from "@/ui";
-import { AgentSelect } from "../triggers/AgentSelect";
-import { PromptField } from "../triggers/PromptField";
-import { RunsList } from "../triggers/RunsList";
+import { Button, Switch, useSnackbar } from "@/ui";
+import { SpecEditor } from "../triggers/SpecEditor";
+import { SpecList } from "../triggers/SpecList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
 import { TriggerFrame } from "../triggers/TriggerFrame";
 import { useTriggerActions } from "../triggers/TriggersLayout";
-import { countText, failed, parseCount, runShape } from "../triggers/format";
+import { dateText, runShape } from "../triggers/format";
 import { useDelayed } from "../triggers/useDelayed";
-import { useEditable } from "../triggers/useEditable";
 import { useNow } from "../triggers/useNow";
-import { ScheduleWhen } from "./ScheduleWhen";
-import { SCHEDULE_VARIABLES, formOf, inputOf, statusLine, timeWords, validate } from "./form";
-import type { ScheduleForm } from "./form";
+import { ScheduleForm } from "./ScheduleForm";
+import { agentOf, statusLine, timeWords } from "./model";
 
 export default function ScheduleDetail() {
-  const { id } = useParams({ strict: false });
-  const q = useSchedule(id);
+  const { name } = useParams({ strict: false });
+  const q = useSchedule(name);
   const slow = useDelayed(q.isLoading);
-  if (q.data) return <ScheduleBody key={q.data.id} s={q.data} />;
+  if (q.data) return <ScheduleBody key={q.data.name} s={q.data} />;
   if (q.error) {
     const missing = isApiError(q.error) && q.error.code === "not_found";
     return (
@@ -45,19 +43,46 @@ export default function ScheduleDetail() {
 function ScheduleBody({ s }: { s: Schedule }) {
   const now = useNow();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const snackbar = useSnackbar();
   const { startCreate } = useTriggerActions();
-  const runs = useScheduleRuns(s.id);
-  const update = useUpdateSchedule(s.id);
-  const setEnabled = useSetScheduleEnabled(s.id);
-  const runNow = useRunScheduleNow(s.id);
-  const del = useDeleteSchedule(s.id);
+  const canPut = useCan("schedule_put");
+  const canDelete = useCan("schedule_delete");
+  const canPause = useCan("schedule_set_paused");
+  const canRun = useCan("schedule_run");
+  const schema = useSpecSchema("schedules").data ?? null;
+  const put = usePutSchedule(s.name);
+  const pause = useSetSchedulePaused(s.name);
+  const run = useRunScheduleNow(s.name);
+  const del = useDeleteSchedule(s.name);
+  const [toggling, setToggling] = useState<boolean | null>(null);
 
-  const editable = useEditable<ScheduleForm>(formOf(s), s.version);
-  const f = editable.value;
-  const errors = validate(f);
-  const shown = (k: keyof ScheduleForm) => (editable.changed.includes(k) ? errors[k] : undefined);
-  const variables = [...new Set([...SCHEDULE_VARIABLES, ...s.variables])];
-  const lastFailure = s.lastRun && failed(s.lastRun) ? (s.lastRun.message ?? "It did not say why.") : null;
+  const editable = s.managedBy.writable && canPut;
+  const failed = s.lastRun?.state === "failed";
+  const lastFailure = failed ? "The last run failed. Open it to see why." : null;
+
+  const toggle = async (on: boolean) => {
+    setToggling(on);
+    try {
+      await pause.mutateAsync(!on);
+      snackbar.show({ message: on ? "Resumed" : "Paused" });
+    } catch (e) {
+      snackbar.show({ message: `Could not ${on ? "resume" : "pause"} it. ${e instanceof Error ? e.message : ""}` });
+    } finally {
+      setToggling(null);
+    }
+  };
+
+  const runNow = async () => {
+    try {
+      const r = await run.mutateAsync();
+      snackbar.show({ message: "Run started", action: r.sessionId ? { label: "Open session", onClick: () => void navigate({ to: `/agents/${r.sessionId}` }) } : undefined });
+    } catch (e) {
+      snackbar.show({ message: `Could not start a run. ${e instanceof Error ? e.message : ""}` });
+    }
+  };
+
+  const mayChangeState = canPause && s.managedBy.writable;
 
   return (
     <TriggerFrame
@@ -67,77 +92,88 @@ function ScheduleBody({ s }: { s: Schedule }) {
       status={statusLine(s, now)}
       shape={s.lastRun ? runShape(s.lastRun.state) : "queued"}
       lastFailure={lastFailure}
-      enabled={s.enabled}
-      onToggle={(on) => setEnabled.mutateAsync(on)}
-      onRunNow={() => runNow.mutateAsync()}
-      onDuplicate={() => startCreate({ ...f, enabled: false, name: `${s.name} copy` })}
-      onDelete={() => del.mutateAsync()}
+      managedBy={s.managedBy}
+      canCreate={canPut}
+      canDelete={canDelete}
+      onCopy={() => startCreate({ name: s.name, spec: s.spec })}
+      onDelete={() => del.mutateAsync(s.version)}
       deleteWhat={
         <>
           <p>
-            Deleting {s.name} stops it starting {s.agent} runs: {timeWords(s.cron).toLowerCase()}, {s.timezone}.
+            Deleting {s.name} stops it starting {agentOf(s) || "agent"} runs: {timeWords(s.cron).toLowerCase()}, {s.timeZone}.
           </p>
           <p>Runs it already started keep going.</p>
         </>
       }
-      editable={editable}
-      theirsChangedBy={s.changedBy}
-      save={() => update.mutateAsync(inputOf(f, s.enabled, editable.baseVersion))}
-      onConflict={(current) => qc.setQueryData(keys.schedule(s.id), current)}
-      blockedReason={Object.keys(errors).length > 0 ? "Fix the fields marked with an error first." : undefined}
+      actions={
+        <>
+          {canRun && (
+            <Button variant="tonal" icon="play_arrow" onClick={() => void runNow()} disabled={run.isPending}>
+              Run now
+            </Button>
+          )}
+          <Switch label="Running" checked={toggling ?? !s.paused} disabled={!mayChangeState || toggling !== null} onChange={(on) => void toggle(on)} />
+        </>
+      }
     >
       <section className="trg-section" aria-labelledby="sc-when">
         <h2 id="sc-when" className="type-title-medium">
           What starts it
         </h2>
-        <ScheduleWhen
-          cron={f.cron}
-          timezone={f.timezone}
-          onCron={(cron) => editable.set({ cron })}
-          onTimezone={(timezone) => editable.set({ timezone })}
-          cronError={errors.cron}
-          timezoneError={errors.timezone}
-          now={now}
-        />
+        <p className="type-body-large" data-testid="when-words">
+          {timeWords(s.cron)}, {s.timeZone}
+        </p>
+        <p className="type-body-medium trg-muted">
+          Cron <code>{s.cron}</code>
+        </p>
+        <h3 className="type-title-small">Next runs</h3>
+        {s.nextRuns.length > 0 ? (
+          <ol className="trg-next type-body-large" data-testid="schedule-next-runs">
+            {s.nextRuns.map((t) => (
+              <li key={t}>{dateText(Date.parse(t), s.timeZone, now)}</li>
+            ))}
+          </ol>
+        ) : (
+          <p className="type-body-medium trg-muted">{s.paused ? "It is paused, so nothing is planned." : "No day matches, so it never runs."}</p>
+        )}
+        {s.lastRun && (
+          <p className="type-body-medium trg-muted">
+            Last run: {s.lastRun.state}, {dateText(Date.parse(s.lastRun.at), s.timeZone, now)}.
+          </p>
+        )}
       </section>
 
-      <section className="trg-section" aria-labelledby="sc-prompt">
-        <h2 id="sc-prompt" className="type-title-medium">
-          Prompt
+      <section className="trg-section" aria-labelledby="sc-edit">
+        <h2 id="sc-edit" className="type-title-medium">
+          {editable ? "Settings" : "Properties"}
         </h2>
-        <PromptField
-          value={f.prompt}
-          onChange={(v) => editable.set({ prompt: v })}
-          variables={variables}
-          hideLabel
-          variablesHelp="They are filled in when the run starts."
-          error={shown("prompt")}
-        />
-      </section>
-
-      <section className="trg-section" aria-labelledby="sc-agent">
-        <h2 id="sc-agent" className="type-title-medium">
-          Agent and limits
-        </h2>
-        <TextField label="Name" value={f.name} onChange={(e) => editable.set({ name: e.target.value })} error={shown("name")} autoComplete="off" />
-        <AgentSelect value={f.agent} onChange={(v) => editable.set({ agent: v })} error={shown("agent")} />
-        <TextField
-          label="Runs at the same time"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          value={countText(f.maxConcurrent)}
-          onChange={(e) => editable.set({ maxConcurrent: parseCount(e.target.value) })}
-          error={shown("maxConcurrent")}
-          helper="How many runs of this schedule may go on at once."
-        />
-      </section>
-
-      <section className="trg-section" aria-labelledby="sc-runs">
-        <h2 id="sc-runs" className="type-title-medium">
-          Recent runs
-        </h2>
-        <RunsList runs={runs.data} loading={runs.isLoading} error={runs.error} onRetry={() => void runs.refetch()} now={now} />
+        {editable ? (
+          <SpecEditor
+            kind="Schedule"
+            name={s.name}
+            spec={s.spec}
+            version={s.version}
+            schema={schema}
+            readOnly={false}
+            save={async (spec, version) => {
+              const r = await put.mutateAsync({ spec, version });
+              return { spec: r.spec, version: r.version };
+            }}
+            onConflict={(current) => {
+              if (current) {
+                qc.setQueryData(keys.schedule(s.name), current);
+                qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((x) => (x.name === s.name ? (current as Schedule) : x)));
+              }
+            }}
+          >
+            <ScheduleForm />
+          </SpecEditor>
+        ) : (
+          <>
+            {s.managedBy.writable && <p className="type-body-medium trg-muted">Your login may look at this schedule, not change it.</p>}
+            <SpecList spec={s.spec} />
+          </>
+        )}
       </section>
     </TriggerFrame>
   );

@@ -398,32 +398,6 @@ describe('settings objects', () => {
   })
 })
 
-describe('webhooks and schedules', () => {
-  it('tests a webhook with a sample payload, renders the prompt', async () => {
-    const b = mk()
-    const r = await b.api.testWebhook('wh-github', JSON.stringify({ event: 'merge request', repository: 'example-org/deploy', title: 'Bump grafana' }))
-    expect(r.renderedPrompt).toContain('example-org/deploy')
-    expect(r.renderedPrompt).toContain('<url is missing>')
-    const created = await b.api.createWebhook({ name: 'new hook', signature: 'token', enabled: true, agent: 'researcher', prompt: 'Look at {{thing}}.', maxRunsPerDay: 3 })
-    expect(created.variables).toEqual(['thing'])
-  })
-
-  it('runs now and records the run with its session', async () => {
-    const b = mk()
-    const run = await b.api.runScheduleNow('sc-drift')
-    expect(run.sessionId).toBeTruthy()
-    const runs = await b.api.listScheduleRuns('sc-drift')
-    expect(runs[0]?.id).toBe(run.id)
-    expect((await b.api.getSession(run.sessionId!)).startedBy.kind).toBe('schedule')
-  })
-
-  it('turns a schedule off and says so in the next runs', async () => {
-    const b = mk()
-    expect((await b.api.setScheduleEnabled('sc-scan', false)).nextRuns).toEqual([])
-    expect((await b.api.getSchedule('sc-scan')).enabled).toBe(false)
-  })
-})
-
 describe('the URL picks the mock', () => {
   it('reads scenario, clock and seed, and keeps one instance per URL', async () => {
     const { getMockBackend, optionsFromSearch, resetMockBackend } = await import('./backend')

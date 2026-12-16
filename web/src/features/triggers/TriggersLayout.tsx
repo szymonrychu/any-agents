@@ -8,7 +8,6 @@ import { Button, List, ListItem, StateShape } from "@/ui";
 import { EmptyState, ErrorState, ListSkeleton } from "./States";
 import { rowText, sortRows } from "./rows";
 import type { TriggerRow } from "./rows";
-import { runShape } from "./format";
 import { useDelayed } from "./useDelayed";
 import { useNow } from "./useNow";
 import "./triggers.css";
@@ -19,7 +18,7 @@ export interface CreateRequest<I> {
 }
 
 interface Actions {
-  /** Opens the create dialog, empty or filled from an existing trigger. */
+  /** Opens the create dialog, empty or as a copy of an existing one. */
   startCreate: (initial?: unknown) => void;
 }
 
@@ -44,6 +43,8 @@ export interface TriggersLayoutProps<R extends TriggerRow, I> {
   onRetry: () => void;
   /** The one sentence of the empty state. */
   emptyText: string;
+  /** Whether the person may create one (their login allows it). */
+  canCreate: boolean;
   /** Shown in the detail pane when nothing is selected. */
   placeholder: string;
   renderCreate: (props: CreateDialogProps<I>) => ReactNode;
@@ -59,6 +60,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
   error,
   onRetry,
   emptyText,
+  canCreate,
   placeholder,
   renderCreate,
 }: TriggersLayoutProps<R, I>) {
@@ -72,7 +74,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
   const showSkeleton = useDelayed(isLoading && !rows);
   const sorted = useMemo(() => (rows ? sortRows(rows) : []), [rows]);
 
-  const newButton = (
+  const newButton = !canCreate ? undefined : (
     <Button variant="tonal" icon="add" aria-label={`New ${singular}`} onClick={() => startCreate()}>
       New
     </Button>
@@ -96,9 +98,11 @@ export function TriggersLayout<R extends TriggerRow, I>({
               <EmptyState
                 title={`No ${title.toLowerCase()} yet`}
                 action={
-                  <Button variant="filled" icon="add" onClick={() => startCreate()}>
-                    {`New ${singular}`}
-                  </Button>
+                  canCreate ? (
+                    <Button variant="filled" icon="add" onClick={() => startCreate()}>
+                      {`New ${singular}`}
+                    </Button>
+                  ) : undefined
                 }
               >
                 {emptyText}
@@ -108,13 +112,13 @@ export function TriggersLayout<R extends TriggerRow, I>({
             ) : (
               <List kind="actions" label={title}>
                 {sorted.map((r) => {
-                                    const to = `${base}/${encodeURIComponent(r.id)}`;
+                                    const to = `${base}/${encodeURIComponent(r.name)}`;
                   return (
                     <ListItem
-                      key={r.id}
+                      key={r.name}
                       href={to}
-                      selected={r.id === selectedId}
-                      leading={<StateShape state={!r.enabled ? "paused" : r.lastRun ? runShape(r.lastRun.state) : "queued"} decorative />}
+                      selected={r.name === selectedId}
+                      leading={<StateShape state={!r.on ? "paused" : (r.last?.shape ?? "queued")} decorative />}
                       supporting={rowText(r, now)}
                       onClick={(e) => {
                         e.preventDefault();

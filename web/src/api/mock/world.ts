@@ -8,17 +8,19 @@ import type {
   HealthPart,
   Person,
   Review,
+  Delivery,
   Schedule,
   Session,
   TranscriptItem,
-  TriggerRun,
   Webhook,
 } from '../types'
 import { CONFIG_SEEDS, KIND_META, seedToObject } from './fixtures/config'
 import { rotateChangeSet, type FileVersions } from './fixtures/changes'
 import { TITLE_WORDS_PL } from './fixtures/pools'
 import { generateTranscript, registryTranscript, shortTranscript, TranscriptBuilder } from './fixtures/transcripts'
+import { ALL_OPERATIONS } from './operations'
 import { createRng, type Rng } from './rng'
+import { buildTriggers } from './triggers'
 import { CRD_SCHEMAS } from './schemas'
 
 export type Scenario = 'busy' | 'calm' | 'empty' | 'offline' | 'errors' | 'long'
@@ -38,7 +40,7 @@ export interface World {
   health: HealthPart[]
   webhooks: Webhook[]
   schedules: Schedule[]
-  runs: TriggerRun[]
+  deliveries: Delivery[]
   config: Map<string, ConfigObject[]>
   limit: number
   finishedSince: string
@@ -143,50 +145,6 @@ function buildHealth(nowMs: number, allOk: boolean): HealthPart[] {
   ]
 }
 
-function buildTriggers(nowMs: number, world: Pick<World, 'sessions'>, failedSchedule: boolean) {
-  const run = (id: string, kind: 'webhook' | 'schedule', triggerId: string, agoMin: number, state: string, sessionId: string | null, message: string | null): TriggerRun => ({
-    id, triggerId, triggerKind: kind, at: iso(nowMs - agoMin * min), state, sessionId, message,
-  })
-  const has = (id: string) => world.sessions.some((s) => s.id === id)
-  const sid = (id: string) => (has(id) ? id : null)
-  const runs: TriggerRun[] = [
-    run('r-wh1-1', 'webhook', 'wh-github', 130, 'succeeded', sid('s-jf'), 'Pull request opened by renovate'),
-    run('r-wh1-2', 'webhook', 'wh-github', 12, 'succeeded', sid('s-mr42'), 'Merge request !42 updated'),
-    run('r-wh1-3', 'webhook', 'wh-github', 8, 'succeeded', sid('s-renovate'), 'Pull request opened by renovate'),
-    run('r-wh1-0', 'webhook', 'wh-github', 1400, 'skipped', null, 'Daily limit of 8 reviewer runs reached'),
-    run('r-wh2-1', 'webhook', 'wh-gitlab', 300, 'succeeded', null, 'Pipeline passed on main'),
-    run('r-wh3-1', 'webhook', 'wh-alerts', 700, 'succeeded', null, 'Alert KubePodCrashLooping resolved'),
-    run('r-sc1-1', 'schedule', 'sc-rotation', 42, 'succeeded', sid('s-registry'), null),
-    run('r-sc2-1', 'schedule', 'sc-scan', 400, 'succeeded', sid('s-market'), null),
-    run('r-sc3-1', 'schedule', 'sc-drift', 2900, 'succeeded', sid('s-drift'), null),
-    run('r-sc4-1', 'schedule', 'sc-backup', 560, failedSchedule ? 'failed' : 'succeeded', null, failedSchedule ? 'Agent researcher was updating and could not start a session. The run was not retried.' : null),
-    run('r-sc4-0', 'schedule', 'sc-backup', 1990, 'succeeded', null, null),
-  ]
-  const last = (id: string) => runs.filter((r) => r.triggerId === id).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null
-  const wh = (id: string, name: string, agent: string, sig: Webhook['signature'], prompt: string, vars: string[], max: number, enabled = true): Webhook => ({
-    id, name, url: `https://agents.example.com/hooks/${name}`, signature: sig, enabled, agent, prompt, variables: vars, maxRunsPerDay: max,
-    lastRun: last(id), version: 1,
-  })
-  const webhooks: Webhook[] = [
-    wh('wh-github', 'github-webhook', 'reviewer', 'hmac-sha256', 'A {{event}} happened on {{repository}}: {{title}} ({{url}}). Review it against its spec and post your findings as comments.', ['event', 'repository', 'title', 'url', 'sender'], 8),
-    wh('wh-gitlab', 'gitlab-pipelines', 'implementor', 'token', 'Pipeline {{pipeline_id}} on {{ref}} finished as {{status}}. If it failed, read the job log and fix the cause.', ['pipeline_id', 'ref', 'status', 'project'], 5),
-    wh('wh-alerts', 'alertmanager', 'researcher', 'token', 'Alert {{alertname}} is {{status}} in {{namespace}}. Look at the pod events and recent logs and say what you think is wrong.', ['alertname', 'status', 'namespace', 'pod'], 20),
-    wh('wh-report', 'report-trigger', 'reporter', 'hmac-sha256', 'Spend of {{team}} crossed {{level}}. Say whether the reason for the budget still stands.', ['team', 'level'], 10, false),
-  ]
-  const sch = (id: string, name: string, cron: string, human: string, agent: string, prompt: string, enabled = true): Schedule => {
-    const next: string[] = []
-    for (let i = 1; i <= 3; i++) next.push(iso(nowMs + i * 24 * 60 * min - 60 * min))
-    return { id, name, cron, timezone: 'Europe/Berlin', humanTime: human, enabled, agent, prompt, variables: ['date'], maxConcurrent: 1, nextRuns: enabled ? next : [], lastRun: last(id), version: 1 }
-  }
-  const schedules: Schedule[] = [
-    sch('sc-rotation', 'weekly rotation', '0 6 * * 1', 'Every Monday at 06:00', 'implementor', 'Rotate the Registry robot token as described in docs/runbooks/registry-robot-rotation.md.'),
-    sch('sc-scan', 'morning scan', '30 7 * * 1-5', 'Weekdays at 07:30', 'report-researcher', 'Summarise overnight spend per team on {{date}}.'),
-    sch('sc-drift', 'weekly drift', '0 8 * * 0', 'Every Sunday at 08:00', 'researcher', 'Compare live objects in the kagent namespace with the deploy raw manifests.'),
-    sch('sc-backup', 'nightly backup check', '15 3 * * *', 'Every day at 03:15', 'researcher', 'Check that last night\'s database backups exist and are not empty.'),
-  ]
-  return { runs, webhooks, schedules }
-}
-
 function buildConfig(): Map<string, ConfigObject[]> {
   const out = new Map<string, ConfigObject[]>()
   for (const [kind, seeds] of Object.entries(CONFIG_SEEDS)) out.set(kind, seeds.map((s) => seedToObject(kind, s)))
@@ -285,10 +243,10 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
   if (empty) {
     tr.webhooks.length = 0
     tr.schedules.length = 0
-    tr.runs.length = 0
+    tr.deliveries.length = 0
   } else if (!calm) {
-    const failed = tr.runs.find((r) => r.id === 'r-sc4-1')!
-    attention.push({ id: 'at-backup', kind: 'failed_trigger', sessionId: null, title: 'Schedule "nightly backup check" failed', agent: 'researcher', since: failed.at, expiresAt: null, triggerKind: 'schedule', triggerId: 'sc-backup', runId: failed.id, message: failed.message ?? '' })
+    const failed = tr.schedules.find((s) => s.name === 'nightly-backup')!.lastRun!
+    attention.push({ id: 'at-backup', kind: 'failed_trigger', sessionId: null, title: 'Schedule "nightly-backup" failed', agent: 'researcher', since: failed.at, expiresAt: null, triggerKind: 'schedule', triggerId: 'nightly-backup', runId: failed.runId, message: 'Agent researcher was updating and could not start a session. The run was not retried.' })
   }
   attention.sort((a, b) => a.since.localeCompare(b.since))
 
@@ -298,7 +256,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
   return {
     nowMs,
     scenario,
-    me: { id: 'u-owner', name: 'alex', roles: ['operator'], sessionExpiresAt: iso(nowMs + 8 * 60 * min) },
+    me: { id: 'u-owner', name: 'alex', roles: ['operator'], operations: ALL_OPERATIONS, sessionExpiresAt: iso(nowMs + 8 * 60 * min) },
     agents: buildAgents(),
     sessions,
     transcripts,
@@ -309,7 +267,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
     health: buildHealth(nowMs, calm || empty),
     webhooks: tr.webhooks,
     schedules: tr.schedules,
-    runs: tr.runs,
+    deliveries: tr.deliveries,
     config,
     limit: 3,
     finishedSince: iso(nowMs - 6 * 60 * min),

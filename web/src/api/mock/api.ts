@@ -18,9 +18,7 @@ import {
   type ReviewComment,
   type SaveConfigInput,
   type SaveConfigResult,
-  type Schedule,
   type SystemInfo,
-  type ScheduleInput,
   type SendBackInput,
   type SendMessageInput,
   type SendMessageResult,
@@ -29,10 +27,7 @@ import {
   type StopResult,
   type TranscriptItem,
   type TranscriptPage,
-  type TriggerRun,
-  type Webhook,
-  type WebhookInput,
-  type WebhookTestResult,
+  type TriggerWrite,
 } from '../types'
 import { descendants } from '../tree'
 import type { Core} from './core';
@@ -42,6 +37,7 @@ import { diffFor } from './fixtures/changes'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
+import { MockTriggers } from './triggers'
 import { configKinds } from './world'
 
 const clone = <T>(v: T): T => structuredClone(v)
@@ -50,29 +46,13 @@ function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
 }
 
-/** The input without its `baseVersion`: that one is a precondition, not a field. */
-function withoutBase<T extends { baseVersion?: number }>(input: T): Omit<T, 'baseVersion'> {
-  const copy = { ...input }
-  delete copy.baseVersion
-  return copy
-}
-
-function humanCron(cron: string): string {
-  const m = /^(\d+) (\d+) \* \* (\*|[0-6]|[0-6]-[0-6])$/.exec(cron.trim())
-  if (!m) return `Cron ${cron}`
-  const [, mi, h, d] = m
-  const time = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-  if (d === '*') return `Every day at ${time}`
-  if (d!.includes('-')) return d === '1-5' ? `Weekdays at ${time}` : `Days ${d} at ${time}`
-  return `Every ${days[Number(d)]} at ${time}`
-}
-
 export class MockApi implements ConsoleApi {
   private idem = new Map<string, SendMessageResult>()
   private seq = 0
 
-  constructor(private readonly core: Core, private readonly sim: Simulation) {}
+  constructor(private readonly core: Core, private readonly sim: Simulation) {
+    this.triggers = new MockTriggers(core, sim)
+  }
 
   private get w() {
     return this.core.world
@@ -470,207 +450,22 @@ export class MockApi implements ConsoleApi {
     })
   }
 
-  /** Counts a change of a webhook or schedule, names who made it and tells everyone. Returns a copy. */
-  private changed<T extends Webhook | Schedule>(o: T, type: 'webhook.upsert' | 'schedule.upsert', actor = this.core.person(), announce = true): T {
-    o.version += 1
-    o.changedBy = actor
-    if (announce) this.core.emit(type === 'webhook.upsert' ? { type, webhook: clone(o as Webhook) } : { type, schedule: clone(o as Schedule) }, actor)
-    return clone(o)
-  }
-
-  /**
-   * Test hook: something outside the page (a helper session over MCP) changes a webhook or a schedule.
-   * `announce: false` leaves the event stream silent, so the page learns of it only from a 409.
-   */
-  editTriggerOutside(kind: 'webhook' | 'schedule', id: string, patch: Partial<WebhookInput> & Partial<ScheduleInput>, who = 'helper session', announce = true): void {
-    const actor = this.core.actor('mcp', who)
-    const fields = withoutBase(patch)
-    if (kind === 'webhook') {
-      const w = this.webhook(id)
-      Object.assign(w, fields)
-      w.variables = this.variables(w.prompt)
-      this.changed(w, 'webhook.upsert', actor, announce)
-    } else {
-      const s = this.schedule(id)
-      Object.assign(s, fields)
-      s.humanTime = humanCron(s.cron)
-      s.variables = this.variables(s.prompt)
-      s.nextRuns = this.nextRuns(s.enabled)
-      this.changed(s, 'schedule.upsert', actor, announce)
-    }
-  }
-
-  // ----- webhooks -----
-  listWebhooks(): Promise<Webhook[]> {
-    return this.call('webhooks', () => clone(this.w.webhooks))
-  }
-  private webhook(id: string): Webhook {
-    const w = this.w.webhooks.find((x) => x.id === id)
-    if (!w) throw new ApiError({ code: 'not_found', message: 'This webhook does not exist.' })
-    return w
-  }
-  getWebhook(id: string): Promise<Webhook> {
-    return this.call('webhooks', () => clone(this.webhook(id)))
-  }
-  private variables(prompt: string): string[] {
-    return [...new Set([...prompt.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]!))]
-  }
-  private checkInput(i: { name: string; agent: string; prompt: string }) {
-    if (i.name.trim() === '') throw new ApiError({ code: 'validation', message: 'Give it a name.' })
-    if (!this.w.agents.some((a) => a.name === i.agent)) throw new ApiError({ code: 'validation', message: 'Pick an agent that exists.' })
-    if (i.prompt.trim() === '') throw new ApiError({ code: 'validation', message: 'Write the prompt.' })
-  }
-  createWebhook(input: WebhookInput): Promise<Webhook> {
-    return this.call('webhooks', () => {
-      this.checkInput(input)
-      const webhook: Webhook = {
-        id: this.id('wh'), name: input.name.trim(), url: `https://agents.example.com/hooks/${input.name.trim().replace(/\s+/g, '-')}`, signature: input.signature,
-        enabled: input.enabled, agent: input.agent, prompt: input.prompt, variables: this.variables(input.prompt), maxRunsPerDay: input.maxRunsPerDay,
-        lastRun: null, version: 1, changedBy: this.core.person(),
-      }
-      this.w.webhooks.push(webhook)
-      this.core.emit({ type: 'webhook.upsert', webhook: clone(webhook) }, this.core.person())
-      return clone(webhook)
-    })
-  }
-  updateWebhook(id: string, input: WebhookInput): Promise<Webhook> {
-    return this.call('webhooks', () => {
-      this.checkInput(input)
-      const w = this.webhook(id)
-      if (input.baseVersion !== undefined && input.baseVersion !== w.version) throw conflict('This webhook was changed while you were editing it.', clone(w))
-      const fields = withoutBase(input)
-      Object.assign(w, { ...fields, name: input.name.trim(), variables: this.variables(input.prompt) })
-      return this.changed(w, 'webhook.upsert')
-    })
-  }
-  deleteWebhook(id: string): Promise<void> {
-    return this.call('webhooks', () => {
-      this.webhook(id)
-      this.w.webhooks = this.w.webhooks.filter((x) => x.id !== id)
-      this.core.emit({ type: 'webhook.removed', webhookId: id }, this.core.person())
-    })
-  }
-  setWebhookEnabled(id: string, enabled: boolean): Promise<Webhook> {
-    return this.call('webhooks', () => {
-      const w = this.webhook(id)
-      w.enabled = enabled
-      return this.changed(w, 'webhook.upsert')
-    })
-  }
-  testWebhook(id: string, samplePayload: string): Promise<WebhookTestResult> {
-    return this.call('webhooks', () => {
-      const w = this.webhook(id)
-      let payload: Record<string, unknown>
-      try {
-        payload = JSON.parse(samplePayload) as Record<string, unknown>
-      } catch {
-        throw new ApiError({ code: 'validation', message: 'The sample payload is not valid JSON.' })
-      }
-      const renderedPrompt = w.prompt.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => (payload[k] !== undefined ? String(payload[k]) : `<${k} is missing>`))
-      return { renderedPrompt, signatureOk: true, runId: null }
-    })
-  }
-  private record(kind: 'webhook' | 'schedule', triggerId: string, agent: string, prompt: string): TriggerRun {
-    const actor = this.core.actor(kind, kind === 'webhook' ? this.webhook(triggerId).name : this.schedule(triggerId).name)
-    const running = this.w.sessions.filter((s) => s.state === 'working').length
-    const sid = this.id('s')
-    const at = this.core.iso()
-    const state = running >= this.w.limit ? 'queued' : 'working'
-    this.w.sessions.push({
-      id: sid, parentId: null, title: prompt.slice(0, 80), agent, state, startedBy: actor, createdAt: at, updatedAt: at, liveLine: state === 'working' ? 'Starting up' : null,
-      queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1,
-    })
-    this.w.transcripts.set(sid, [{ id: `${sid}-i1`, at, kind: 'person_message', text: prompt, delivery: 'delivered', actor }])
-    this.core.touch(sid, actor, () => {})
-    if (state === 'working') this.sim.startWork(sid, this.core.rng.int(8, 18))
-    const run: TriggerRun = { id: this.id('r'), triggerId, triggerKind: kind, at, state: 'succeeded', sessionId: sid, message: 'Started by hand' }
-    this.w.runs.push(run)
-    this.core.emit({ type: 'run.append', run: clone(run) }, this.core.person())
-    this.core.emitQueue()
-    return run
-  }
-  runWebhookNow(id: string): Promise<TriggerRun> {
-    return this.call('webhooks', () => {
-      const w = this.webhook(id)
-      const run = this.record('webhook', id, w.agent, w.prompt.replace(/\{\{(\w+)\}\}/g, '<$1>'))
-      w.lastRun = run
-      return clone(run)
-    })
-  }
-  listWebhookRuns(id: string): Promise<TriggerRun[]> {
-    return this.call('webhooks', () => {
-      this.webhook(id)
-      return clone(this.w.runs.filter((r) => r.triggerId === id).sort((a, b) => b.at.localeCompare(a.at)))
-    })
-  }
-
-  // ----- schedules -----
-  listSchedules(): Promise<Schedule[]> {
-    return this.call('schedules', () => clone(this.w.schedules))
-  }
-  private schedule(id: string): Schedule {
-    const s = this.w.schedules.find((x) => x.id === id)
-    if (!s) throw new ApiError({ code: 'not_found', message: 'This schedule does not exist.' })
-    return s
-  }
-  getSchedule(id: string): Promise<Schedule> {
-    return this.call('schedules', () => clone(this.schedule(id)))
-  }
-  private nextRuns(enabled: boolean): string[] {
-    if (!enabled) return []
-    return [1, 2, 3].map((d) => this.core.iso(this.core.now() + d * 24 * 3600_000))
-  }
-  private checkSchedule(i: ScheduleInput) {
-    this.checkInput(i)
-    if (!/^\S+( \S+){4}$/.test(i.cron.trim())) throw new ApiError({ code: 'validation', message: 'The cron text needs five parts, such as 0 6 * * 1.' })
-  }
-  createSchedule(input: ScheduleInput): Promise<Schedule> {
-    return this.call('schedules', () => {
-      this.checkSchedule(input)
-      const fields = withoutBase(input)
-      const s: Schedule = { id: this.id('sc'), ...fields, name: input.name.trim(), humanTime: humanCron(input.cron), variables: this.variables(input.prompt), nextRuns: this.nextRuns(input.enabled), lastRun: null, version: 1, changedBy: this.core.person() }
-      this.w.schedules.push(s)
-      this.core.emit({ type: 'schedule.upsert', schedule: clone(s) }, this.core.person())
-      return clone(s)
-    })
-  }
-  updateSchedule(id: string, input: ScheduleInput): Promise<Schedule> {
-    return this.call('schedules', () => {
-      this.checkSchedule(input)
-      const s = this.schedule(id)
-      if (input.baseVersion !== undefined && input.baseVersion !== s.version) throw conflict('This schedule was changed while you were editing it.', clone(s))
-      const fields = withoutBase(input)
-      Object.assign(s, { ...fields, name: input.name.trim(), humanTime: humanCron(input.cron), variables: this.variables(input.prompt), nextRuns: this.nextRuns(input.enabled) })
-      return this.changed(s, 'schedule.upsert')
-    })
-  }
-  deleteSchedule(id: string): Promise<void> {
-    return this.call('schedules', () => {
-      this.schedule(id)
-      this.w.schedules = this.w.schedules.filter((x) => x.id !== id)
-      this.core.emit({ type: 'schedule.removed', scheduleId: id }, this.core.person())
-    })
-  }
-  setScheduleEnabled(id: string, enabled: boolean): Promise<Schedule> {
-    return this.call('schedules', () => {
-      const s = this.schedule(id)
-      s.enabled = enabled
-      s.nextRuns = this.nextRuns(enabled)
-      return this.changed(s, 'schedule.upsert')
-    })
-  }
-  runScheduleNow(id: string): Promise<TriggerRun> {
-    return this.call('schedules', () => {
-      const s = this.schedule(id)
-      const run = this.record('schedule', id, s.agent, s.prompt.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => (k === 'date' ? this.core.iso().slice(0, 10) : `<${k}>`)))
-      s.lastRun = run
-      return clone(run)
-    })
-  }
-  listScheduleRuns(id: string): Promise<TriggerRun[]> {
-    return this.call('schedules', () => {
-      this.schedule(id)
-      return clone(this.w.runs.filter((r) => r.triggerId === id).sort((a, b) => b.at.localeCompare(a.at)))
-    })
-  }
+  // ----- webhooks and schedules: see ./triggers -----
+  readonly triggers: MockTriggers
+  listWebhooks() { return this.triggers.listWebhooks() }
+  getWebhook(name: string) { return this.triggers.getWebhook(name) }
+  putWebhook(name: string, input: TriggerWrite) { return this.triggers.putWebhook(name, input) }
+  deleteWebhook(name: string, version: string) { return this.triggers.deleteWebhook(name, version) }
+  testWebhook(name: string, event: string, payload: Record<string, unknown>) { return this.triggers.testWebhook(name, event, payload) }
+  listDeliveries(webhook: string) { return this.triggers.listDeliveries(webhook) }
+  getDelivery(id: string) { return this.triggers.getDelivery(id) }
+  replayDelivery(id: string) { return this.triggers.replayDelivery(id) }
+  getSpecSchema(kind: 'webhooks' | 'schedules') { return this.triggers.getSpecSchema(kind) }
+  listSchedules() { return this.triggers.listSchedules() }
+  getSchedule(name: string) { return this.triggers.getSchedule(name) }
+  putSchedule(name: string, input: TriggerWrite) { return this.triggers.putSchedule(name, input) }
+  deleteSchedule(name: string, version: string) { return this.triggers.deleteSchedule(name, version) }
+  setSchedulePaused(name: string, paused: boolean) { return this.triggers.setSchedulePaused(name, paused) }
+  runScheduleNow(name: string) { return this.triggers.runScheduleNow(name) }
+  previewSchedule(cron: string, timeZone: string, count: number) { return this.triggers.previewSchedule(cron, timeZone, count) }
 }

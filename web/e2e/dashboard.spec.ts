@@ -39,7 +39,7 @@ test("each decision opens the exact place @main", async ({ page }) => {
   const cases: [RegExp, RegExp][] = [
     [/Approve push/, /\/agents\/s-registry\/review$/],
     [/Run failed/, /\/agents\/s-jf#error$/],
-    [/Schedule failed/, /\/schedules\/sc-backup$/],
+    [/Schedule failed/, /\/schedules\/nightly-backup$/],
   ];
   for (const [name, url] of cases) {
     await page.goto("/?clock=frozen");

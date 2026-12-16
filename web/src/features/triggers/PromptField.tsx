@@ -2,13 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useBreakpoint } from "@/app/breakpoints";
 import { Button, TextArea } from "@/ui";
 import { FullDialog } from "./FullDialog";
+import type { Variable } from "@/api";
 import { insertAt, unknownVariables } from "./format";
 
 export interface PromptFieldProps {
   value: string;
   onChange: (value: string) => void;
   /** Variables the trigger can fill in. Shown as buttons; others used in the prompt are marked. */
-  variables: readonly string[];
+  variables: readonly Variable[];
   /** Said under the variables, for example where they come from. */
   variablesHelp?: string;
   error?: string;
@@ -57,14 +58,14 @@ interface EditorProps extends PromptFieldProps {
 function Editor({ value, onChange, variables, variablesHelp, error, label = "Prompt", hideLabel, disabled, fill }: EditorProps) {
   const grow = useGrow(value);
   const helpId = useId();
-  const unknown = unknownVariables(value, variables);
+  const unknown = unknownVariables(value, variables.map((v) => v.name));
 
   const insert = (name: string) => {
     const el = grow.current;
     if (!el) return;
     const start = el.selectionStart ?? value.length;
     const end = el.selectionEnd ?? start;
-    const next = insertAt(value, start, end, `{{${name}}}`);
+    const next = insertAt(value, start, end, `{{.${name}}}`);
     onChange(next.text);
     requestAnimationFrame(() => {
       el.focus();
@@ -94,14 +95,14 @@ function Editor({ value, onChange, variables, variablesHelp, error, label = "Pro
             <div className="trg-prompt__buttons" role="group" aria-labelledby={`${helpId}-label`}>
               {variables.map((v) => (
                 <Button
-                  key={v}
+                  key={v.name}
                   variant="outlined"
                   size="small"
                   disabled={disabled}
-                  aria-label={`Insert variable ${v}`}
-                  onClick={() => insert(v)}
+                  aria-label={`Insert variable ${v.name}${v.description ? `: ${v.description}` : ""}`}
+                  onClick={() => insert(v.name)}
                 >
-                  {`{{${v}}}`}
+                  {`{{.${v.name}}}`}
                 </Button>
               ))}
             </div>
@@ -111,7 +112,7 @@ function Editor({ value, onChange, variables, variablesHelp, error, label = "Pro
         )}
         {unknown.length > 0 && (
           <p className="type-body-small trg-unknown" data-testid="unknown-variables">
-            Not available here, so they stay as text: {unknown.map((u) => `{{${u}}}`).join(", ")}
+            Not available here, so they stay as text: {unknown.map((u) => `{{.${u}}}`).join(", ")}
           </p>
         )}
       </div>
