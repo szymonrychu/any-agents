@@ -6,6 +6,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "1.66.0",
     "@testing-library/react": "16.3.3",
     "@types/node": "26.6.12",
@@ -60,6 +61,8 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "e2e": "playwright test",
     "icons": "node scripts/build-icons.mjs",
-    "preview:shots": "node scripts/preview.mjs"
+    "preview:shots": "node scripts/preview.mjs",
+    "generate:api": "openapi-ts",
+    "check:generated": "node scripts/check-generated.mjs"
   }
 }
