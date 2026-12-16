@@ -92,6 +92,10 @@ app.kubernetes.io/component: {{ .component }}
 {{- if $v.agents }}
 {{- $_ := set $opt "ANY_AGENTS_AGENTS" (toJson $v.agents) }}
 {{- end }}
+{{- if $v.agentStarts }}
+{{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS" (toJson $v.agentStarts) }}
+{{- end }}
+{{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS_DEPTH" (toString $v.agentStartsDepth) }}
 {{- if $v.limits.agent }}
 {{- $_ := set $opt "ANY_AGENTS_LIMITS_AGENT" (toJson $v.limits.agent) }}
 {{- end }}

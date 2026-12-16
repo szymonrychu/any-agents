@@ -48,6 +48,8 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `KUBECONFIG` | a kubeconfig for development; without it the ServiceAccount of the pod is used |  |
 | `NAMESPACE`, `AGENT_NAMESPACE` | where the objects of this service live, and where the Agents live | any-agents, kagent |
 | `MATRIX_URL`, `MATRIX_TOKEN_FILE` | the API of kagent-matrix-connector (with `/api/v1`) and the ServiceAccount token for it; no address: no Matrix area and no alerts |  |
+| `AGENT_STARTS` | JSON map of agent (namespace/name) to the agents it may start, `*` for all; empty lets no agent start one |  |
+| `AGENT_STARTS_DEPTH` | how many agents may start one another in a chain | 3 |
 | `MATRIX_AGENTS` | agents (namespace/name) that may use the Matrix operations |  |
 | `START_PAUSED` | `true` pauses everything on the very first start of an empty database | false |
 | `LIMITS_QUIET`, `LIMITS_MAX`, `LIMITS_SILENT`, `LIMITS_BACKOFF`, `LIMITS_ATTEMPTS`, `LIMITS_LEASE`, `LIMITS_START`, `LIMITS_POLL` | limits of the queue and the watcher; the RunPolicy objects go over them |  |

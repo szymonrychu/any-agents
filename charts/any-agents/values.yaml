@@ -80,6 +80,11 @@ startPaused: false
 agents: {}
 agentsFile: ""
 
+# Agent (namespace/name) to the agents it may start, "*" for all. Empty: no agent starts one.
+agentStarts: {}
+# How many agents may start one another in a chain.
+agentStartsDepth: 3
+
 # Empty means the service default. Durations are Go durations ("90s").
 limits:
   quiet: ""
