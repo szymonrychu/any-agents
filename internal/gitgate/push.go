@@ -128,14 +128,14 @@ func (g *Gate) release(id int64) {
 // pushToForge returns an error when it is not known how the push went or when it
 // may work later, else the outcome.
 func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
-	t, err := g.find(ctx, c.RepoURL)
+	t, err := g.find(ctx, c.RepoURL, c.Agent)
 	if e, ok := errors.AsType[*ops.Error](err); ok && e.Code == ops.CodeNotFound {
-		return outcome{state: contract.ChangeFailed, reason: "there is no Repository object for it any more"}, nil
+		return outcome{state: contract.ChangeFailed, reason: "there is no Repository object any more that lets " + c.Agent + " use it"}, nil
 	}
 	if err != nil {
 		return outcome{}, err
 	}
-	r := g.repoFor(t.url)
+	r := g.repoFor(t.key)
 	r.use.RLock()
 	defer r.use.RUnlock()
 	if err := g.refresh(ctx, t, r); err != nil {
@@ -150,8 +150,7 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return outcome{}, err
 	}
 	why := g.forbidden(t, branch, refUpdate{Old: c.UpstreamSHA, New: c.HeadSHA, Ref: c.Ref})
-	agent := c.Agent[strings.LastIndexByte(c.Agent, '/')+1:]
-	if why == "" && action(t.object.Spec.Gate, agent, c.Ref) == v1alpha1.GateRefuse {
+	if why == "" && action(t.object.Spec.Gate, c.Agent, c.Ref) == v1alpha1.GateRefuse {
 		why = "a rule of this repository refuses this branch"
 	}
 	if why != "" {

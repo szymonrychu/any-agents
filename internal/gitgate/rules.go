@@ -36,7 +36,8 @@ func (g *Gate) forbidden(t *target, defaultBranch string, u refUpdate) string {
 	return ""
 }
 
-// action is what the rules of the repository say: the first that matches, else hold.
+// action is what the rules of the repository say to a push of agent, which is
+// namespace/name: the first that matches, else hold.
 func action(gate []v1alpha1.GateRule, agent, ref string) v1alpha1.GateAction {
 	for _, rule := range gate {
 		if len(rule.RequesterAgents) > 0 && !slices.Contains(rule.RequesterAgents, agent) {

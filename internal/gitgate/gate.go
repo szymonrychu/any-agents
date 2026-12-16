@@ -65,6 +65,9 @@ type Agent struct {
 	SessionID string
 }
 
+// String is the agent as namespace/name, the only form in which it is compared.
+func (a Agent) String() string { return a.Ref.Namespace + "/" + a.Ref.Name }
+
 // Agents tells which agent and session sends a git request. It must prove it,
 // for example from the actor token that the egress gateway adds, and never
 // believe what git itself says. An error (an *ops.Error) refuses the request.

@@ -327,7 +327,7 @@ func TestRules_FirstMatchDecides(t *testing.T) {
 	e.repos.edit(func(r *v1alpha1.Repository) {
 		r.Spec.Gate = []v1alpha1.GateRule{
 			{Refs: []string{"refs/heads/kagent/careful*"}, Action: &hold},
-			{Refs: []string{"refs/heads/kagent/*"}, RequesterAgents: []string{"implementor"}, Action: &allow},
+			{Refs: []string{"refs/heads/kagent/*"}, RequesterAgents: []string{"kagent/implementor"}, Action: &allow},
 			{Refs: []string{"refs/heads/unset"}},
 		}
 	})
@@ -353,8 +353,13 @@ func TestRules_FirstMatchDecides(t *testing.T) {
 	if got := e.sessions.all(); len(got) != 0 {
 		t.Fatalf("the agent got its answer already, and a message too: %v", got)
 	}
-	// Another agent does not have it.
+	// Another agent does not have it, also not one with the same name elsewhere.
 	e.clone("researcher", "s2").held("HEAD~0:refs/heads/kagent/fast/y")
+	e.clone("implementor", "s3", "http.extraHeader", "X-Test-Namespace: other").held("HEAD~0:refs/heads/kagent/fast/z")
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"*"}, RequesterAgents: []string{"implementor"}, Action: &allow}}
+	})
+	w.held("HEAD:refs/heads/kagent/bare") // a bare name is nobody
 }
 
 // Without a write credential nothing leaves and nothing waits.

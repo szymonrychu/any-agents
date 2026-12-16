@@ -125,6 +125,7 @@ func (e *env) repository(name, path string) v1alpha1.Repository {
 		Forge: v1alpha1.ProviderGitHub, URL: e.forge.url(path),
 		ReadCredentialRef:  v1alpha1.SecretKeyReference{Name: "forge", Key: "read"},
 		WriteCredentialRef: &v1alpha1.SecretKeyReference{Name: "forge", Key: "write"},
+		Agents:             []string{"*"},
 	}}
 }
 
@@ -268,15 +269,18 @@ func (s secrets) Secret(_ context.Context, namespace string, ref v1alpha1.Secret
 	return map[string]string{"read": s.f.read, "write": s.f.write}[ref.Key], nil
 }
 
-// headerAgents believes two headers; the real one checks the token of the actor.
+// headerAgents believes some headers; the real one checks the token of the actor.
 type headerAgents struct{}
 
 func (headerAgents) Agent(r *http.Request) (gitgate.Agent, error) {
-	name, session := r.Header.Get("X-Test-Agent"), r.Header.Get("X-Test-Session")
+	name, session, namespace := r.Header.Get("X-Test-Agent"), r.Header.Get("X-Test-Session"), "kagent"
+	if n := r.Header.Get("X-Test-Namespace"); n != "" {
+		namespace = n
+	}
 	if name == "" {
 		return gitgate.Agent{}, ops.Unauthenticated("no actor token")
 	}
-	return gitgate.Agent{Ref: contract.AgentRef{Namespace: "kagent", Name: name}, SessionID: session}, nil
+	return gitgate.Agent{Ref: contract.AgentRef{Namespace: namespace, Name: name}, SessionID: session}, nil
 }
 
 type message struct{ session, key, text string }

@@ -282,6 +282,11 @@ func (in *RepositorySpec) DeepCopyInto(out *RepositorySpec) {
 		*out = new(SecretKeyReference)
 		**out = **in
 	}
+	if in.Agents != nil {
+		in, out := &in.Agents, &out.Agents
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.Gate != nil {
 		in, out := &in.Gate, &out.Gate
 		*out = make([]GateRule, len(*in))

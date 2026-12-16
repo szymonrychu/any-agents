@@ -352,9 +352,15 @@ func TestRepositorySchema(t *testing.T) {
   writeCredentialRef: {name: gitlab-write, key: token}
   gate:
   - {refs: ["refs/heads/main", "refs/tags/*"], action: Refuse}
-  - {refs: ["refs/heads/kagent/*"], requesterAgents: [implementor], action: Allow}
+  - {refs: ["refs/heads/kagent/*"], requesterAgents: [kagent/implementor], action: Allow}
   - {refs: ["refs/heads/*"]}
+  agents: [kagent/implementor, other/implementor]
 `},
+		{name: "every agent", spec: repositoryBase + "  agents: [\"*\"]\n"},
+		{name: "an agent has a namespace", spec: repositoryBase + "  agents: [implementor]\n", want: "agents"},
+		{name: "an agent is no pattern", spec: repositoryBase + "  agents: [\"kagent/*\"]\n", want: "agents"},
+		{name: "agents are a set", spec: repositoryBase + "  agents: [a/b, a/b]\n", want: "Duplicate"},
+		{name: "a requester agent has a namespace", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], requesterAgents: [implementor]}]\n", want: "requesterAgents"},
 		{name: "forge is required", spec: strings.Replace(repositoryBase, "  forge: GitHub\n", "", 1), want: "forge"},
 		{name: "forge is an enum", spec: strings.Replace(repositoryBase, "GitHub", "Bitbucket", 1), want: "forge"},
 		{name: "the url is https", spec: strings.Replace(repositoryBase, "https://", "http://", 1), want: "url"},
@@ -365,7 +371,7 @@ func TestRepositorySchema(t *testing.T) {
 		{name: "a gate action is an enum", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], action: Maybe}]\n", want: "action"},
 		{name: "a gate rule needs refs", spec: repositoryBase + "  gate: [{action: Allow}]\n", want: "refs"},
 		{name: "a gate rule needs non-empty refs", spec: repositoryBase + "  gate: [{refs: [], action: Allow}]\n", want: "refs"},
-		{name: "a requester agent is a DNS label", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], requesterAgents: [Bad_Agent]}]\n", want: "requesterAgents"},
+		{name: "a requester agent is two DNS labels", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], requesterAgents: [kagent/Bad_Agent]}]\n", want: "requesterAgents"},
 	})
 	k := loadKind(t, "repositories")
 	obj, errs := k.admit(t, k.header()+"spec:\n"+repositoryBase+"  gate: [{refs: [\"refs/heads/*\"]}]\n")

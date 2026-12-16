@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -85,6 +86,18 @@ func New(o Options) (*Controllers, error) {
 		}); err != nil {
 			return nil, err
 		}
+		if plural == "repositories" {
+			// An object that appears, or changes its URL, changes what its twins are.
+			if _, err := inf.AddEventHandler(cache.ResourceEventHandlerFuncs{
+				AddFunc: func(any) { c.touchDependents(plural) }, UpdateFunc: func(old, now any) {
+					if generation(old) != generation(now) {
+						c.touchDependents(plural)
+					}
+				},
+			}); err != nil {
+				return nil, err
+			}
+		}
 		if plural == "runpolicies" {
 			// A policy that appears or goes changes what the objects that name it are.
 			if _, err := inf.AddEventHandler(cache.ResourceEventHandlerFuncs{
@@ -102,12 +115,17 @@ func (c *Controllers) gvr(plural string) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: v1alpha1.GroupVersion.Group, Version: v1alpha1.GroupVersion.Version, Resource: plural}
 }
 
+func generation(obj any) int64 {
+	if o, ok := obj.(metav1.Object); ok {
+		return o.GetGeneration()
+	}
+	return 0
+}
+
 // touchDependents queues the objects that read what changed.
 func (c *Controllers) touchDependents(plural string) {
-	if plural != "runpolicies" {
-		return
-	}
-	for _, dep := range []string{"webhooks", "schedules"} {
+	dependents := map[string][]string{"runpolicies": {"webhooks", "schedules"}, "repositories": {"repositories"}}
+	for _, dep := range dependents[plural] {
 		for _, key := range c.informers[dep].GetStore().ListKeys() {
 			c.queues[dep].Add(key)
 		}

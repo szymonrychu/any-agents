@@ -314,3 +314,52 @@ func TestARepositoryNeedsItsCredentials(t *testing.T) {
 	r.create(t, "repositories", o)
 	r.ready(t, "repositories", o.GetName(), notReady("SecretNotFound"))
 }
+
+func TestARepositoryWithoutAgentsSaysSo(t *testing.T) {
+	r := start(t)
+	r.secret(t, "github-read", map[string]any{"token": "x"})
+	r.secret(t, "github-write", map[string]any{"token": "x"})
+	o := example(t, "repository-app-a.yaml")
+	agents, _, _ := unstructured.NestedSlice(o.Object, "spec", "agents")
+	unstructured.RemoveNestedField(o.Object, "spec", "agents")
+	made := r.create(t, "repositories", o)
+	if c := r.ready(t, "repositories", o.GetName(), notReady("NoAgents")); !strings.Contains(c.Message, "agents") {
+		t.Errorf("message %q", c.Message)
+	}
+	made, err := r.dyn.Resource(gvr("repositories")).Namespace(r.ns).Get(t.Context(), made.GetName(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unstructured.SetNestedSlice(made.Object, agents, "spec", "agents"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.dyn.Resource(gvr("repositories")).Namespace(r.ns).Update(t.Context(), made, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.ready(t, "repositories", o.GetName(), isReady)
+}
+
+// Two objects for one repository are two sets of rules: neither is in force, and both say so.
+func TestTwoObjectsForOneRepository(t *testing.T) {
+	r := start(t)
+	r.secret(t, "github-read", map[string]any{"token": "x"})
+	r.secret(t, "github-write", map[string]any{"token": "x"})
+	first := example(t, "repository-app-a.yaml")
+	r.create(t, "repositories", first)
+	r.ready(t, "repositories", first.GetName(), isReady)
+	second := example(t, "repository-app-a.yaml")
+	second.SetName("twin")
+	if err := unstructured.SetNestedField(second.Object, "https://GitHub.com/Example-Owner/app-a.git", "spec", "url"); err != nil {
+		t.Fatal(err)
+	}
+	r.create(t, "repositories", second)
+	for name, other := range map[string]string{first.GetName(): "twin", "twin": first.GetName()} {
+		if c := r.ready(t, "repositories", name, notReady("DuplicateURL")); !strings.Contains(c.Message, other) {
+			t.Errorf("%s: message %q", name, c.Message)
+		}
+	}
+	if err := r.dyn.Resource(gvr("repositories")).Namespace(r.ns).Delete(t.Context(), "twin", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.ready(t, "repositories", first.GetName(), isReady)
+}

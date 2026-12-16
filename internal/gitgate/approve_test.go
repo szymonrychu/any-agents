@@ -336,8 +336,11 @@ func TestApprove_LooksAtTheRulesAgain(t *testing.T) {
 		"the branch became the default": func(e *env) { e.forge.git(app, "symbolic-ref", "HEAD", branch) },
 		"a rule refuses it now": func(e *env) {
 			e.repos.edit(func(r *v1alpha1.Repository) {
-				r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"refs/heads/kagent/*"}, RequesterAgents: []string{"implementor"}, Action: &refuse}}
+				r.Spec.Gate = []v1alpha1.GateRule{{Refs: []string{"refs/heads/kagent/*"}, RequesterAgents: []string{"kagent/implementor"}, Action: &refuse}}
 			})
+		},
+		"the agent may not use it any more": func(e *env) {
+			e.repos.edit(func(r *v1alpha1.Repository) { r.Spec.Agents = []string{"other/implementor"} })
 		},
 		"the write credential went": func(e *env) {
 			e.repos.edit(func(r *v1alpha1.Repository) { r.Spec.WriteCredentialRef = nil })

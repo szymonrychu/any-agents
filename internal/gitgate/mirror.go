@@ -7,10 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/repourl"
 )
 
 // repo is one repository on disk.
@@ -40,10 +40,10 @@ func (r *repo) used() string   { return filepath.Join(r.dir, "used") }
 
 func heldRef(id int64) string { return fmt.Sprintf("refs/held/%d", id) }
 
-// repoFor returns the repository of a forge URL. Its directory name is a hash,
+// repoFor returns the repository with the key of a forge URL. Its directory name is a hash,
 // so nothing a name holds can lead out of the data directory.
-func (g *Gate) repoFor(url string) *repo {
-	sum := sha256.Sum256([]byte(url))
+func (g *Gate) repoFor(key string) *repo {
+	sum := sha256.Sum256([]byte(key))
 	return g.repoAt(hex.EncodeToString(sum[:16]))
 }
 
@@ -62,64 +62,55 @@ func (g *Gate) repoAt(name string) *repo {
 // target is a repository that is configured.
 type target struct {
 	object v1alpha1.Repository
-	url    string // canonical https URL on the forge, without .git
+	key    string // equal for all spellings of its URL
+	url    string // https URL on the forge, without .git
 	name   string // path on the forge, owner/name
 }
 
 // remote is the address git talks to. The suffix matters: GitLab redirects without it.
 func (t *target) remote() string { return t.url + ".git" }
 
-var (
-	hostRE    = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`)
-	segmentRE = regexp.MustCompile(`^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$`)
-)
-
-// canonicalURL brings a forge URL into the one form that is compared and used.
-func canonicalURL(raw string) (full, path string, err error) {
-	bad := errors.New("not a plain https repository URL")
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" {
-		return "", "", bad
-	}
-	host := strings.ToLower(u.Host)
-	path = strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), ".git")
-	if !hostRE.MatchString(host) || path == "" {
-		return "", "", bad
-	}
-	for _, s := range strings.Split(path, "/") {
-		if !segmentRE.MatchString(s) {
-			return "", "", bad
-		}
-	}
-	return "https://" + host + "/" + path, path, nil
-}
-
-// find returns the configured repository with this URL.
-func (g *Gate) find(ctx context.Context, want string) (*target, error) {
-	canonical, path, err := canonicalURL(want)
-	if err != nil {
-		return nil, ops.NotFound("no such repository")
+// find returns the configured repository with this URL for an agent. One that the
+// agent may not use is not told apart from one that does not exist.
+func (g *Gate) find(ctx context.Context, want, agent string) (*target, error) {
+	key := repourl.Key(want)
+	if key == "" {
+		return nil, errNoRepository
 	}
 	list, err := g.o.Repositories.Repositories(ctx)
 	if err != nil {
 		g.log.ErrorContext(ctx, "list repositories", "error", err)
 		return nil, ops.Unavailable("the list of repositories cannot be read, try again")
 	}
-	var found *target
+	var found []v1alpha1.Repository
+	allowed := false
 	for _, r := range list {
-		u, _, err := canonicalURL(r.Spec.URL)
-		if err != nil || u != canonical {
-			continue
+		if repourl.Key(r.Spec.URL) == key {
+			found = append(found, r)
+			allowed = allowed || mayUse(r.Spec.Agents, agent)
 		}
-		if found != nil { // two sets of rules: none of them is right
-			return nil, ops.Unavailable("more than one Repository object describes %s", path)
+	}
+	if !allowed {
+		if len(found) > 0 {
+			g.log.WarnContext(ctx, "the agent is not one of this repository", "repository", found[0].Name, "agent", agent)
 		}
-		found = &target{object: r, url: canonical, name: path}
+		return nil, errNoRepository
 	}
-	if found == nil {
-		return nil, ops.NotFound("no such repository")
+	url, path, err := repourl.Canonical(found[0].Spec.URL)
+	if err != nil {
+		return nil, err
 	}
-	return found, nil
+	if len(found) > 1 { // two sets of rules: none of them is right
+		return nil, ops.Unavailable("more than one Repository object describes %s", path)
+	}
+	return &target{object: found[0], key: key, url: url, name: path}, nil
+}
+
+var errNoRepository = ops.NotFound("no such repository")
+
+// mayUse reports whether the agent, as namespace/name, is in the list.
+func mayUse(agents []string, agent string) bool {
+	return slices.Contains(agents, "*") || slices.Contains(agents, agent)
 }
 
 // credential reads a token for the repository from its Secret.

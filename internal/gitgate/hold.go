@@ -26,7 +26,7 @@ func (g *Gate) judge(ctx context.Context, p push, u refUpdate) (verdict, error) 
 	if why := g.forbidden(p.target, branch, u); why != "" {
 		return refused(u.Ref, "%s", why), nil
 	}
-	what := action(p.target.object.Spec.Gate, p.agent.Ref.Name, u.Ref)
+	what := action(p.target.object.Spec.Gate, p.agent.String(), u.Ref)
 	if what == v1alpha1.GateRefuse {
 		return refused(u.Ref, "a rule of this repository refuses this branch"), nil
 	}
@@ -84,7 +84,7 @@ type waiting struct {
 // person has to decide. The same push again returns the change there is; a newer
 // one replaces the change that waits. A change that is decided already is left alone.
 func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, a *analysis, what v1alpha1.GateAction) (int64, error) {
-	by := store.Actor{Subject: p.agent.Ref.Namespace + "/" + p.agent.Ref.Name, Name: p.agent.Ref.Name, Kind: string(ops.ActorAgent), Via: string(ops.ViaAPI)}
+	by := store.Actor{Subject: p.agent.String(), Name: p.agent.String(), Kind: string(ops.ActorAgent), Via: string(ops.ViaAPI)}
 	commits, err := json.Marshal(nonNil(a.commits))
 	if err != nil {
 		return 0, err
@@ -107,14 +107,14 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 	}
 	var id int64
 	err = store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) error {
-		if err := store.Lock(ctx, tx, "push:"+p.target.url+" "+u.Ref); err != nil {
+		if err := store.Lock(ctx, tx, "push:"+p.target.key+" "+u.Ref); err != nil {
 			return err
 		}
 		now, err := g.o.Clock.Now(ctx, tx)
 		if err != nil {
 			return err
 		}
-		old, err := g.waiting(ctx, tx, p.target.url, u.Ref)
+		old, err := g.waiting(ctx, tx, p.target.key, u.Ref)
 		if err != nil {
 			return err
 		}
@@ -141,7 +141,7 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 			commits, warnings, additions, deletions, version, thread_id, target_branch, created_at, updated_at, push_after, warning_totals, hidden)
 			VALUES ($1, (SELECT id FROM runs WHERE session_id = $1 ORDER BY id DESC LIMIT 1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
 			$11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21) RETURNING id`,
-			p.agent.SessionID, by.Subject, p.target.name, p.target.url, u.Ref, a.base, u.New, seen, string(state), a.title,
+			p.agent.SessionID, by.Subject, p.target.name, p.target.key, u.Ref, a.base, u.New, seen, string(state), a.title,
 			commits, warnings, a.additions, a.deletions, version, thread, a.target, now, after, totals, hidden).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("store change: %w", err)

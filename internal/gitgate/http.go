@@ -46,7 +46,7 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	agent, err := g.o.Agents.Agent(r)
-	if err == nil && (agent.Ref.Name == "" || agent.SessionID == "") {
+	if err == nil && (agent.Ref.Namespace == "" || agent.Ref.Name == "" || agent.SessionID == "") {
 		err = ops.Unauthenticated("the request does not come from a session of an agent")
 	}
 	if err != nil {
@@ -61,7 +61,7 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	_ = rc.SetReadDeadline(deadline)
 	_ = rc.SetWriteDeadline(deadline.Add(10 * time.Second))
 
-	t, err := g.find(ctx, "https://"+path)
+	t, err := g.find(ctx, "https://"+path, agent.String())
 	if err != nil {
 		g.fail(w, r, err, ops.Internal())
 		return
@@ -70,7 +70,7 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 		g.fail(w, r, ops.Forbidden("this repository is read only here"), nil)
 		return
 	}
-	rp := g.repoFor(t.url)
+	rp := g.repoFor(t.key)
 	rp.use.RLock()
 	defer rp.use.RUnlock()
 	w.Header().Set("Cache-Control", "no-cache")
@@ -331,7 +331,7 @@ func (g *Gate) serveHook(ctx context.Context, ln net.Listener, p push) {
 			p.repo.garbage.Store(true)
 		}
 		g.log.LogAttrs(ctx, slog.LevelInfo, "push", slog.String("repository", p.target.name), slog.String("ref", u.Ref), slog.String("new", u.New),
-			slog.String("agent", p.agent.Ref.Name), slog.String("session", p.agent.SessionID), slog.String("answer", v.Reason))
+			slog.String("agent", p.agent.String()), slog.String("session", p.agent.SessionID), slog.String("answer", v.Reason))
 		verdicts = append(verdicts, v)
 	}
 	_ = json.NewEncoder(conn).Encode(verdicts)

@@ -24,30 +24,3 @@ func TestMatches(t *testing.T) {
 		}
 	}
 }
-
-func TestCanonicalURL(t *testing.T) {
-	for raw, want := range map[string]string{
-		"https://Example.com/Owner/app.git":    "https://example.com/Owner/app",
-		"https://example.com:8443/g/sub/app":   "https://example.com:8443/g/sub/app",
-		"https://user:pw@example.com/a/b":      "",
-		"http://example.com/a/b":               "",
-		"https://example.com/a/../b":           "",
-		"https://example.com/a//b":             "",
-		"https://example.com/a/b/":             "",
-		"https://example.com/a/b?x=1":          "",
-		"https://example.com/a%2fb":            "",
-		"https://example.com/-o/b":             "https://example.com/-o/b",
-		"https://example.com/.git":             "",
-		"https://example.com/a/.hidden":        "",
-		"https://exa mple.com/a/b":             "",
-		"https://example.com/a/b#f":            "",
-		"file:///etc/passwd":                   "",
-		"https://example.com/a/b\nx: y":        "",
-		"https://--upload-pack=x.example.com/": "",
-	} {
-		got, _, err := canonicalURL(raw)
-		if got != want || (err == nil) != (want != "") {
-			t.Errorf("canonicalURL(%q) = %q, %v", raw, got, err)
-		}
-	}
-}

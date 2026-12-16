@@ -2,9 +2,12 @@ package gitgate_test
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
@@ -144,5 +147,70 @@ func TestAttack_AFloodOfWarnings(t *testing.T) {
 	want := []contract.WarningTotal{{Code: contract.WarnCI, Count: 1}, {Code: contract.WarnOnlyInCommit, Count: 1}, {Code: contract.WarnExecutable, Count: 300}}
 	if fmt.Sprint(c.WarningTotals) != fmt.Sprint(want) || len(c.Warnings) != 22 || c.Warnings[0].Code != contract.WarnCI || c.Warnings[21].Code != contract.WarnExecutable {
 		t.Errorf("totals %+v, %d warnings", c.WarningTotals, len(c.Warnings))
+	}
+}
+
+// Who may use a repository: the full name counts, and a refused agent learns no
+// more than it does about a repository that does not exist.
+func TestRepository_OnlyItsAgents(t *testing.T) {
+	e := newEnv(t, nil)
+	set := func(agents ...string) {
+		e.repos.edit(func(r *v1alpha1.Repository) { r.Spec.Agents = agents })
+	}
+	ask := func(path, service, namespace string) string {
+		t.Helper()
+		method, url := http.MethodGet, e.gateURL(path)+"/info/refs?service="+service
+		if service == "POST" {
+			method, url = http.MethodPost, e.gateURL(path)+"/git-receive-pack"
+		}
+		req, _ := http.NewRequestWithContext(t.Context(), method, url, nil)
+		for k, v := range map[string]string{"X-Test-Agent": "implementor", "X-Test-Session": "s1", "X-Test-Namespace": namespace} {
+			req.Header.Set(k, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		body, _ := io.ReadAll(res.Body)
+		res.Header.Del("Date")
+		if res.StatusCode == http.StatusOK {
+			return "ok"
+		}
+		return fmt.Sprint(res.StatusCode, res.Header, string(body))
+	}
+	set("kagent/implementor")
+	if got := ask(app, "git-upload-pack", "kagent"); got != "ok" {
+		t.Fatalf("a listed agent: %s", got)
+	}
+	e.clone("implementor", "s1")
+	refused := func(when string) {
+		t.Helper()
+		for _, service := range []string{"git-upload-pack", "git-receive-pack", "POST"} {
+			got, unknown := ask(app, service, "other"), ask("example-owner/unknown", service, "other")
+			if got != unknown || !strings.HasPrefix(got, "404") {
+				t.Errorf("%s, %s: %s, want %s", when, service, got, unknown)
+			}
+		}
+	}
+	refused("an agent of another namespace")
+	set()
+	refused("no agents at all")
+	set("implementor", "other/implementor-2", "*/*", "other/*")
+	refused("names that are like it")
+	// Two objects for it are no news for who may use neither.
+	e.repos.mu.Lock()
+	e.repos.list = append(e.repos.list, e.repos.list[0])
+	e.repos.mu.Unlock()
+	refused("two objects")
+	set("other/reviewer", "*")
+	if got := ask(app, "git-upload-pack", "other"); !strings.HasPrefix(got, "503") {
+		t.Errorf("two objects: %s", got)
+	}
+	e.repos.mu.Lock()
+	e.repos.list = e.repos.list[:1]
+	e.repos.mu.Unlock()
+	if got := ask(app, "git-receive-pack", "other"); got != "ok" {
+		t.Errorf("a star: %s", got)
 	}
 }
