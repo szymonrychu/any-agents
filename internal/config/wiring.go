@@ -1,0 +1,225 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/store"
+)
+
+// Secret is a value that must not show: it prints, marshals and logs as a placeholder. Reveal is
+// the one way to read it.
+type Secret string
+
+const redacted = "[redacted]"
+
+// String implements fmt.Stringer.
+func (Secret) String() string { return redacted }
+
+// GoString implements fmt.GoStringer.
+func (Secret) GoString() string { return redacted }
+
+// LogValue implements slog.LogValuer.
+func (Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalText implements encoding.TextMarshaler, so JSON and YAML show the placeholder.
+func (Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+
+// Reveal returns the value.
+func (s Secret) Reveal() string { return string(s) }
+
+// Database says where Postgres is. Set one of the two: the URL in the environment, or the path of a
+// file that holds it (a mounted Secret).
+type Database struct {
+	URL  Secret `koanf:"url"`
+	File string `koanf:"file"`
+}
+
+// Kagent is the controller the service drives. CA is the path of a PEM bundle that is trusted in
+// addition to the system roots, for an https address.
+type Kagent struct {
+	URL string `koanf:"url"`
+	CA  string `koanf:"ca"`
+}
+
+// Owner is the identity the service acts as in kagent.
+type Owner struct {
+	Issuer  string `koanf:"issuer"`
+	Subject string `koanf:"subject"`
+}
+
+// Limits are the limits of the queue and the watcher. Agent and Quota are JSON maps by agent
+// (namespace/name), because an environment variable cannot hold a map.
+type Limits struct {
+	HoldQuiet time.Duration `koanf:"quiet"`
+	HoldMax   time.Duration `koanf:"max"`
+	Silent    time.Duration `koanf:"silent"`
+	Backoff   time.Duration `koanf:"backoff"`
+	Attempts  int           `koanf:"attempts"`
+	Agent     string        `koanf:"agent"`
+	Quota     string        `koanf:"quota"`
+	// Poll is how often the watcher looks at a running session besides what its stream says.
+	Poll time.Duration `koanf:"poll"`
+}
+
+// Retention is how long rows are kept; zero keeps a table for ever.
+type Retention struct {
+	Events time.Duration `koanf:"events"`
+	Audit  time.Duration `koanf:"audit"`
+	Keys   time.Duration `koanf:"keys"`
+	Visits time.Duration `koanf:"visits"`
+	Quotas time.Duration `koanf:"quotas"`
+}
+
+// keysMin is how long idempotency keys are kept at least.
+const keysMin = 24 * time.Hour
+
+func defaultWiring(c *Config) {
+	c.Limits.Poll = 5 * time.Second
+	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour}
+}
+
+// AgentEntry says which actor template an agent uses and, optionally, which worker pool
+// (namespace/name) its sessions count against.
+type AgentEntry struct {
+	Template string `json:"template"`
+	Pool     string `json:"pool,omitempty"`
+}
+
+// resolveFiles reads what a file holds in place of the environment.
+func (c *Config) resolveFiles() error {
+	if c.Database.File == "" {
+		if c.Agents == "" && c.AgentsFile != "" {
+			return c.readAgents()
+		}
+		return nil
+	}
+	if c.Database.URL != "" {
+		return errors.New("database: set the url or the file, not both")
+	}
+	b, err := os.ReadFile(c.Database.File)
+	if err != nil {
+		return fmt.Errorf("database file: %w", err)
+	}
+	c.Database.URL = Secret(strings.TrimSpace(string(b)))
+	if c.Agents == "" && c.AgentsFile != "" {
+		return c.readAgents()
+	}
+	return nil
+}
+
+func (c *Config) readAgents() error {
+	b, err := os.ReadFile(c.AgentsFile)
+	if err != nil {
+		return fmt.Errorf("agents file: %w", err)
+	}
+	c.Agents = string(b)
+	return nil
+}
+
+func (c *Config) validateWiring() error {
+	if c.Retention.Keys < keysMin {
+		return fmt.Errorf("retention.keys %s is shorter than 24h: idempotency keys are kept 24h", c.Retention.Keys)
+	}
+	for name, d := range map[string]time.Duration{"limits.quiet": c.Limits.HoldQuiet, "limits.max": c.Limits.HoldMax, "limits.silent": c.Limits.Silent,
+		"limits.backoff": c.Limits.Backoff, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
+		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas} {
+		if d < 0 {
+			return fmt.Errorf("%s must not be negative", name)
+		}
+	}
+	if c.Limits.Attempts < 0 {
+		return errors.New("limits.attempts must not be negative")
+	}
+	if c.Limits.Poll == 0 {
+		return errors.New("limits.poll must be positive")
+	}
+	return nil
+}
+
+// Require refuses a configuration that cannot run the service, and names every missing setting.
+func (c *Config) Require() error {
+	var missing []string
+	if c.Database.URL == "" {
+		missing = append(missing, "the database (set "+brand.EnvPrefix+"DATABASE_URL or "+brand.EnvPrefix+"DATABASE_FILE)")
+	}
+	if c.Kagent.URL == "" {
+		missing = append(missing, "the kagent address (set "+brand.EnvPrefix+"KAGENT_URL)")
+	}
+	if c.Owner.Issuer == "" || c.Owner.Subject == "" {
+		missing = append(missing, "the owner identity (set "+brand.EnvPrefix+"OWNER_ISSUER and "+brand.EnvPrefix+"OWNER_SUBJECT)")
+	}
+	if len(missing) > 0 {
+		return errors.New("not configured: " + strings.Join(missing, "; "))
+	}
+	return nil
+}
+
+// AgentMap parses the agents setting: agent (namespace/name) to its template and pool.
+func (c *Config) AgentMap() (map[string]AgentEntry, error) {
+	out := map[string]AgentEntry{}
+	if strings.TrimSpace(c.Agents) == "" {
+		return out, nil
+	}
+	if err := json.Unmarshal([]byte(c.Agents), &out); err != nil {
+		return nil, fmt.Errorf("agents is not a JSON map of agent to {template, pool}: %w", err)
+	}
+	for agent, e := range out {
+		if !strings.Contains(agent, "/") || !strings.Contains(e.Template, "/") {
+			return nil, fmt.Errorf("agents: %q and its template %q must both be namespace/name", agent, e.Template)
+		}
+	}
+	return out, nil
+}
+
+// QueuePolicy builds the limits of the queue; what is not set takes the queue's default.
+func (c *Config) QueuePolicy() (queue.Policy, error) {
+	p := queue.Policy{
+		Hold:     queue.HoldPolicy{Quiet: c.Limits.HoldQuiet, Max: c.Limits.HoldMax},
+		Recovery: queue.RecoveryPolicy{SilentAfter: c.Limits.Silent, MaxAttempts: c.Limits.Attempts, Backoff: c.Limits.Backoff},
+	}
+	if c.Limits.Agent != "" {
+		if err := json.Unmarshal([]byte(c.Limits.Agent), &p.AgentLimits); err != nil {
+			return p, fmt.Errorf("limits.agent is not a JSON map of agent to a number: %w", err)
+		}
+	}
+	if c.Limits.Quota != "" {
+		var raw map[string]struct {
+			Max    int    `json:"max"`
+			Window string `json:"window"`
+		}
+		if err := json.Unmarshal([]byte(c.Limits.Quota), &raw); err != nil {
+			return p, fmt.Errorf("limits.quota is not a JSON map of agent to {max, window}: %w", err)
+		}
+		p.Quotas = map[string]queue.Quota{}
+		for agent, q := range raw {
+			w, err := time.ParseDuration(q.Window)
+			if err != nil || w <= 0 {
+				return p, fmt.Errorf("limits.quota: window %q of %s is not a duration", q.Window, agent)
+			}
+			p.Quotas[agent] = queue.Quota{Max: q.Max, Window: w}
+		}
+	}
+	return p, nil
+}
+
+// StoreRetention is the retention of the store tables.
+func (c *Config) StoreRetention() store.Retention {
+	return store.Retention{Events: c.Retention.Events, Audit: c.Retention.Audit, IdempotencyKeys: c.Retention.Keys,
+		Visits: c.Retention.Visits, Quotas: c.Retention.Quotas}
+}
+
+// Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.
+func (c *Config) Scrub(text string) string {
+	if v := c.Database.URL.Reveal(); v != "" {
+		text = strings.ReplaceAll(text, v, redacted)
+	}
+	return text
+}

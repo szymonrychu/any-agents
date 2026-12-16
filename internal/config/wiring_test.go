@@ -1,0 +1,122 @@
+package config_test
+
+import (
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/config"
+)
+
+const dbURL = "postgres://console:hunter2-canary@db.example.com:5432/console"
+
+func TestDatabaseURLComesFromEnvOrFileAndNeverPrints(t *testing.T) {
+	c, err := config.Load([]string{brand.EnvPrefix + "DATABASE_URL=" + dbURL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Database.URL.Reveal() != dbURL {
+		t.Fatalf("url = %q", c.Database.URL.Reveal())
+	}
+	file := filepath.Join(t.TempDir(), "db")
+	if err := os.WriteFile(file, []byte(dbURL+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err = config.Load([]string{brand.EnvPrefix + "DATABASE_FILE=" + file}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Database.URL.Reveal() != dbURL {
+		t.Fatalf("url from file = %q", c.Database.URL.Reveal())
+	}
+	var logged strings.Builder
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("config", "config", c, "url", c.Database.URL)
+	for what, text := range map[string]string{
+		"%v": fmt.Sprintf("%v", c), "%+v": fmt.Sprintf("%+v", c), "%#v": fmt.Sprintf("%#v", c), "%s": fmt.Sprint(c.Database.URL), "log": logged.String(),
+	} {
+		if strings.Contains(text, "hunter2-canary") {
+			t.Errorf("%s shows the password: %s", what, text)
+		}
+	}
+}
+
+func TestDatabaseURLAndFileTogetherAreRefused(t *testing.T) {
+	env := []string{brand.EnvPrefix + "DATABASE_URL=" + dbURL, brand.EnvPrefix + "DATABASE_FILE=/nonexistent"}
+	if _, err := config.Load(env, nil); err == nil || !strings.Contains(err.Error(), "database") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRequireNamesWhatIsMissing(t *testing.T) {
+	c, err := config.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Require()
+	if err == nil {
+		t.Fatal("an empty configuration was accepted")
+	}
+	for _, want := range []string{brand.EnvPrefix + "DATABASE_URL", brand.EnvPrefix + "DATABASE_FILE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%v does not name %s", err, want)
+		}
+	}
+}
+
+func TestLimitsAgentsAndRetention(t *testing.T) {
+	env := []string{
+		brand.EnvPrefix + "DATABASE_URL=" + dbURL,
+		brand.EnvPrefix + "KAGENT_URL=https://kagent.example.com",
+		brand.EnvPrefix + "OWNER_ISSUER=https://id.example.com",
+		brand.EnvPrefix + "OWNER_SUBJECT=owner",
+		brand.EnvPrefix + `AGENTS={"agents/implementor":{"template":"agents/implementor-tpl","pool":"workers/default"}}`,
+		brand.EnvPrefix + "LIMITS_SILENT=10m",
+		brand.EnvPrefix + "LIMITS_ATTEMPTS=5",
+		brand.EnvPrefix + `LIMITS_AGENT={"agents/implementor":2}`,
+		brand.EnvPrefix + `LIMITS_QUOTA={"agents/implementor":{"max":3,"window":"12h"}}`,
+		brand.EnvPrefix + "RETENTION_EVENTS=48h",
+	}
+	c, err := config.Load(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Require(); err != nil {
+		t.Fatal(err)
+	}
+	agents, err := c.AgentMap()
+	if err != nil || agents["agents/implementor"].Template != "agents/implementor-tpl" || agents["agents/implementor"].Pool != "workers/default" {
+		t.Fatalf("agents = %+v, %v", agents, err)
+	}
+	p, err := c.QueuePolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Recovery.SilentAfter != 10*time.Minute || p.Recovery.MaxAttempts != 5 || p.AgentLimits["agents/implementor"] != 2 ||
+		p.Quotas["agents/implementor"].Max != 3 || p.Quotas["agents/implementor"].Window != 12*time.Hour {
+		t.Fatalf("policy = %+v", p)
+	}
+	if r := c.StoreRetention(); r.Events != 48*time.Hour || r.IdempotencyKeys != 24*time.Hour {
+		t.Fatalf("retention = %+v", r)
+	}
+}
+
+func TestIdempotencyKeysAreKeptAtLeast24Hours(t *testing.T) {
+	if _, err := config.Load([]string{brand.EnvPrefix + "RETENTION_KEYS=1h"}, nil); err == nil || !strings.Contains(err.Error(), "24h") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestMalformedAgentMapIsRefused(t *testing.T) {
+	c, err := config.Load([]string{brand.EnvPrefix + "AGENTS={not json"}, nil)
+	if err == nil {
+		_, err = c.AgentMap()
+	}
+	if err == nil {
+		t.Fatal("malformed agents were accepted")
+	}
+}

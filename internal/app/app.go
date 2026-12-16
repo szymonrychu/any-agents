@@ -1,0 +1,136 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/httpapi"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/server"
+	"github.com/szymonrychu/any-agents/internal/store"
+)
+
+// Options are what the caller decides; everything else comes from the configuration.
+type Options struct {
+	Auth     httpapi.Authenticator
+	Identity httpapi.IdentitySource
+	Log      *slog.Logger
+}
+
+// App is the composed service.
+type App struct {
+	Config   *config.Config
+	Log      *slog.Logger
+	Pool     *pgxpool.Pool
+	Services Services
+	Registry *ops.Registry
+	Server   *server.Server
+	Leader   *Leader
+
+	mu     sync.Mutex
+	loops  []Loop
+	cancel context.CancelFunc
+	done   chan struct{}
+	closes []func()
+}
+
+// New connects to the database, migrates it, and composes the areas. It does not start the loops
+// and does not listen: see Start and Handler.
+func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
+	if err := cfg.Require(); err != nil {
+		return nil, err
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	url := cfg.Database.URL.Reveal()
+	if err := store.Migrate(ctx, url); err != nil {
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
+	a := &App{Config: cfg, Log: o.Log, Pool: pool, Services: NewServices()}
+	a.closes = append(a.closes, pool.Close)
+	a.Leader = NewLeader(LeaderOptions{URL: url, Log: o.Log, Loops: a.currentLoops})
+
+	if err := a.compose(ctx, o); err != nil {
+		a.Close()
+		return nil, err
+	}
+	a.Registry = ops.NewRegistry(ops.Options{Logger: o.Log, Auditor: ops.NewSlogAuditor(o.Log)})
+	if err := contract.Register(a.Registry, a.Services); err != nil {
+		a.Close()
+		return nil, err
+	}
+	a.Server = server.New(server.Options{Registry: a.Registry, Auth: o.Auth, Identity: o.Identity,
+		Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
+	return a, nil
+}
+
+// compose plugs the area packages into Services and collects their loops.
+func (a *App) compose(context.Context, Options) error { return nil }
+
+// AddLoop adds a background job of the leader. Call it while composing, before Start.
+func (a *App) AddLoop(l Loop) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loops = append(a.loops, l)
+}
+
+func (a *App) currentLoops() []Loop {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]Loop(nil), a.loops...)
+}
+
+// OnClose registers f to run, last registered first, when the App is closed.
+func (a *App) OnClose(f func()) { a.closes = append(a.closes, f) }
+
+// Handler is the whole service: API, MCP, streams and probes.
+func (a *App) Handler() http.Handler { return a.Server.Handler() }
+
+// Start begins to contest the leadership; the loops run on the replica that holds it. It returns at
+// once. Stop ends it.
+func (a *App) Start(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancel != nil {
+		return
+	}
+	ctx, a.cancel = context.WithCancel(ctx)
+	a.done = make(chan struct{})
+	go func() {
+		defer close(a.done)
+		_ = a.Leader.Run(ctx)
+	}()
+}
+
+// Stop ends the loops and gives the leadership up, and waits for both.
+func (a *App) Stop() {
+	a.mu.Lock()
+	cancel, done := a.cancel, a.done
+	a.cancel = nil
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+}
+
+// Close stops the App and releases what it holds.
+func (a *App) Close() {
+	a.Stop()
+	for i := len(a.closes) - 1; i >= 0; i-- {
+		a.closes[i]()
+	}
+	a.closes = nil
+}

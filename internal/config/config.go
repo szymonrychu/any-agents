@@ -19,6 +19,15 @@ type Config struct {
 	Listen string `koanf:"listen"`
 	Log    Log    `koanf:"log"`
 	Auth   Auth   `koanf:"auth"`
+
+	Database Database `koanf:"database"`
+	Kagent   Kagent   `koanf:"kagent"`
+	Owner    Owner    `koanf:"owner"`
+	// Agents is a JSON map of agent (namespace/name) to {template, pool}; AgentsFile names a file that holds it.
+	Agents     string    `koanf:"agents"`
+	AgentsFile string    `koanf:"agentsfile"`
+	Limits     Limits    `koanf:"limits"`
+	Retention  Retention `koanf:"retention"`
 }
 
 // Log configures logging.
@@ -42,7 +51,9 @@ var FlagKeys = map[string]string{
 
 // Default is the configuration with nothing set.
 func Default() Config {
-	return Config{Listen: "127.0.0.1:8080", Log: Log{Level: "info", Format: "text"}}
+	c := Config{Listen: "127.0.0.1:8080", Log: Log{Level: "info", Format: "text"}}
+	defaultWiring(&c)
+	return c
 }
 
 // Load merges defaults, env (a list of KEY=value) and flags (by flag name, see
@@ -86,6 +97,9 @@ func Load(env []string, flags map[string]string) (*Config, error) {
 	if err := k.Unmarshal("", &c); err != nil {
 		return nil, err
 	}
+	if err := c.resolveFiles(); err != nil {
+		return nil, err
+	}
 	return &c, c.validate()
 }
 
@@ -106,5 +120,5 @@ func (c *Config) validate() error {
 	if c.Auth.Mode != "" {
 		return fmt.Errorf("auth.mode %q is not built yet: only the loopback development mode (empty) exists", c.Auth.Mode)
 	}
-	return nil
+	return c.validateWiring()
 }

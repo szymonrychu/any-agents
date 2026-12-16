@@ -75,9 +75,12 @@ type EnqueueInput struct {
 	SourceRef       string
 	GroupKey        string
 	Prompt          string
+	Project         string
 	Priority        int
 	NotBefore       *time.Time
 	ParentSessionID string
+	// ContinueSessionID makes the run continue that session, for a message to a session that no run holds.
+	ContinueSessionID string
 	// Event is what happened; without it the run's source is recorded as its only event.
 	Event *EventRef
 	// Hold overrides the grouping window of the policy.
@@ -311,7 +314,7 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 		holdUntil, holdMax, reason = &until, &max, heldReason(nil, now, until)
 	}
 	var parent *int64
-	var continueSession string
+	continueSession := in.ContinueSessionID
 	if in.GroupKey != "" {
 		var pid int64
 		var psess string
@@ -327,11 +330,11 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
-			hold_until, hold_max_until, not_before, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $15) RETURNING id`,
+			hold_until, hold_max_until, not_before, project, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $15) RETURNING id`,
 		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.policy.MaxPromptBytes), jsonArg(reason),
 		parent, in.ParentSessionID, continueSession, s.policy.Recovery.MaxAttempts, actor.Subject, now,
-		holdUntil, holdMax, in.NotBefore).Scan(&id)
+		holdUntil, holdMax, in.NotBefore, in.Project).Scan(&id)
 	if err != nil {
 		return Run{}, err
 	}
@@ -560,10 +563,10 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		}
 		var newID int64
 		err = tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, parent_run_id,
-				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, updated_at)
-			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $13) RETURNING id`,
+				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, updated_at)
+			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $13) RETURNING id`,
 			old.Title, old.Agent, old.Source, old.SourceRef, old.Priority, old.GroupKey, old.Prompt, old.ID,
-			old.ParentSessionID, old.SessionID, s.policy.Recovery.MaxAttempts, actor.Subject, now).Scan(&newID)
+			old.ParentSessionID, old.SessionID, s.policy.Recovery.MaxAttempts, actor.Subject, now, old.Project).Scan(&newID)
 		if err != nil {
 			return err
 		}
