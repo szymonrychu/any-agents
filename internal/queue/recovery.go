@@ -221,7 +221,7 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
 		if r.CancelRequestedAt != nil {
-			return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled", Message: "cancelled on request while it was recovering"}, now)
+			return finishStopped(ctx, tx, r, Outcome{Code: "cancelled", Message: "cancelled on request while it was recovering"}, now)
 		}
 		_, err := tx.Exec(ctx, `UPDATE runs SET state = 'queued', retry_until = $2, retry_code = 'retry_backoff', wait_reason = NULL,
 			lease_owner = '', lease_until = NULL, slot_until = NULL, updated_at = $3 WHERE id = $1`, id, r.Recovery.RetryAt, now)
@@ -252,8 +252,10 @@ func (s *Service) Reopen(ctx context.Context, actor store.Actor, id int64) (Run,
 // RecoverFailed records that the revert or cancel of a recovering run failed, with an answer of the
 // agent platform: a try that could not reach it is no try and does not come here. The tries get
 // longer pauses, and when the policy's tries or its reachable time are used up the run fails with the
-// cause of the recovery and the last error. gaveUp is true then. A run that is being cancelled is
-// never given up here, because its session may still work: the dispatcher ends it.
+// cause of the recovery and the last error. gaveUp is true then. The run does not end at once: nothing
+// confirmed that the session stopped, so it goes to the state of an unconfirmed stop, keeps its slot,
+// and the dispatcher ends it failed (recovery_failed) when a stop is confirmed. A run that is being
+// cancelled is never given up here, because its session may still work: the dispatcher ends it.
 func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64, cause error) (gaveUp bool, err error) {
 	text := cut(s.safe(cause.Error()), 500)
 	_, err = s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
@@ -272,7 +274,12 @@ func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64
 			gaveUp = true
 			msg := fmt.Sprintf("the session could not be %s after %d tries over %s (cause: %s); last error: %s",
 				sideWord(rec.Action), rec.Tries, spent.Round(time.Second), rec.Cause, text)
-			return finish(ctx, tx, id, StateFailed, Outcome{Code: "recovery_failed", Message: msg, Cause: rec.Cause}, now)
+			rec.Failed = &Outcome{Code: "recovery_failed", Message: msg, Cause: rec.Cause}
+			reason := &WaitReason{Code: WaitStopNotConfirmed, Since: now, Message: "Stop not confirmed: " + msg +
+				". The session may still be running, so the run keeps its slot until the agent platform says that the session is gone or its turn is over, or until an admin releases the run"}
+			_, err = tx.Exec(ctx, `UPDATE runs SET recovery = $2, cancel_requested_at = $3, last_stop_error = $4, stop_failing_since = $3, stop_failures = 0,
+				stop_retry_until = NULL, wait_reason = $5, updated_at = $3 WHERE id = $1`, id, jsonArg(&rec), now, text, jsonArg(reason))
+			return err
 		}
 		pause := p.SideBackoff
 		for i := 1; i < rec.Tries && pause < p.SideBackoffMax; i++ {
@@ -291,4 +298,13 @@ func sideWord(a Action) string {
 		return "reverted"
 	}
 	return "cancelled"
+}
+
+// finishStopped ends a run whose session is confirmed stopped: cancelled, as the cancel is the reason,
+// or failed with the outcome that the recovery gave up with.
+func finishStopped(ctx context.Context, tx pgx.Tx, r Run, cancelled Outcome, now time.Time) error {
+	if r.Recovery != nil && r.Recovery.Failed != nil {
+		return finish(ctx, tx, r.ID, StateFailed, *r.Recovery.Failed, now)
+	}
+	return finish(ctx, tx, r.ID, StateCancelled, cancelled, now)
 }

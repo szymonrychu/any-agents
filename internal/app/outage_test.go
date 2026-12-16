@@ -397,11 +397,11 @@ func TestASessionThatFailsAloneStillEnds(t *testing.T) {
 			if run := r.run(id); str(run, "state") != state || run["wait_reason"] != nil {
 				t.Fatalf("after ten minutes: %v", run)
 			}
-			eventually(t, "the run to fail because its recovery could not be done", func() bool {
+			eventually(t, "the run to wait for a confirmed stop because its recovery could not be done", func() bool {
 				r.Clock.Advance(5 * time.Minute)
 				time.Sleep(100 * time.Millisecond)
 				run := r.run(id)
-				return str(run, "state") == "failed" && str(run, "outcome", "code") == "recovery_failed"
+				return str(run, "state") == "recovering" && str(run, "wait_reason", "code") == "stop_not_confirmed" && run["outcome"] == nil
 			})
 			if since, err := reach.DownSince(t.Context(), r.Pool); since != nil || err != nil {
 				t.Fatalf("one broken session counts as an outage since %v (%v)", since, err)

@@ -561,7 +561,7 @@ func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, t
 			return err
 		}
 		if r.CancelRequestedAt != nil { // the cancel wins, and the outcome says what happened
-			return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled",
+			return finishStopped(ctx, tx, r, Outcome{Code: "cancelled",
 				Message: fmt.Sprintf("cancelled on request; the turn ended by itself (%s) before the session was stopped", to)}, now)
 		}
 		o := Outcome{Code: string(to), Message: string(to)}

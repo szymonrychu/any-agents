@@ -270,9 +270,11 @@ func TestRecover_ARunThatWaitsForAPersonIsRecoveredOnlyWhenItsSessionIsLostOrKag
 	}
 }
 
-func TestRecoverFailed_TriesGetLongerPausesThenTheRunFailsWithTheCauseAndTheError(t *testing.T) {
+func TestRecoverFailed_TriesGetLongerPausesThenTheRunWaitsForAConfirmedStopAndEndsFailed(t *testing.T) {
 	e := newEnv(t, queue.Policy{})
-	run := startRun(t, e, e.dispatcher(&fakeCapacity{}, newStarter()))
+	starter := newStarter()
+	d := e.dispatcher(&fakeCapacity{}, starter)
+	run := startRun(t, e, d)
 	if _, err := e.svc.Recover(t.Context(), actor, run.ID, queue.RecoverInput{LastActivity: e.dbNow(t), Actor: queue.ActorCrashed, CrashMessage: "OOMKilled"}); err != nil {
 		t.Fatal(err)
 	}
@@ -291,9 +293,23 @@ func TestRecoverFailed_TriesGetLongerPausesThenTheRunFailsWithTheCauseAndTheErro
 	}
 	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent unavailable"))
 	got := e.get(t, run.ID)
-	if err != nil || !gaveUp || got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" || got.Outcome.Cause != queue.CauseMemoryLimit ||
-		!strings.Contains(got.Outcome.Message, "kagent unavailable") || !strings.Contains(got.Outcome.Message, "reverted") {
+	if err != nil || !gaveUp || got.State != queue.StateRecovering || got.CancelRequestedAt == nil || got.Outcome != nil ||
+		got.WaitReason == nil || got.WaitReason.Code != queue.WaitStopNotConfirmed || !strings.Contains(got.WaitReason.Message, "kagent unavailable") ||
+		!strings.Contains(got.WaitReason.Message, "reverted") || got.LastStopError == "" {
 		t.Fatalf("run = %+v", got)
+	}
+	starter.stopErr = errBoom
+	e.step(t, d)
+	if got := e.get(t, run.ID); got.State != queue.StateRecovering || got.Outcome != nil {
+		t.Fatalf("a stop that failed must keep the run and its slot: %+v", got)
+	}
+	starter.stopErr = nil
+	e.clock.Advance(time.Hour)
+	e.step(t, d)
+	got = e.get(t, run.ID)
+	if got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" || got.Outcome.Cause != queue.CauseMemoryLimit ||
+		!strings.Contains(got.Outcome.Message, "kagent unavailable") || !strings.Contains(got.Outcome.Message, "reverted") {
+		t.Fatalf("after the stop was confirmed: %+v", got)
 	}
 }
 
@@ -306,12 +322,12 @@ func TestRecoverFailed_OnlyReachableTimeEndsItAndThenEvenWithFewTries(t *testing
 	k := e.kagent(t)
 	k.outage(t, 72*time.Hour)
 	gaveUp, err := e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent says no"))
-	if got := e.get(t, run.ID); err != nil || gaveUp || got.State != queue.StateRecovering {
+	if got := e.get(t, run.ID); err != nil || gaveUp || got.State != queue.StateRecovering || got.CancelRequestedAt != nil {
 		t.Fatalf("after three days without kagent: run = %+v, err %v", got, err)
 	}
 	e.clock.Advance(queue.DefaultPolicy().Recovery.SideFor + time.Second)
 	gaveUp, err = e.svc.RecoverFailed(t.Context(), actor, run.ID, errors.New("kagent says no"))
-	if got := e.get(t, run.ID); err != nil || !gaveUp || got.State != queue.StateFailed || got.Outcome.Code != "recovery_failed" {
+	if got := e.get(t, run.ID); err != nil || !gaveUp || got.CancelRequestedAt == nil || got.WaitReason == nil || got.WaitReason.Code != queue.WaitStopNotConfirmed {
 		t.Fatalf("run = %+v, err %v", got, err)
 	}
 }

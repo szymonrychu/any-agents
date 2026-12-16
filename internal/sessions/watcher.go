@@ -685,7 +685,7 @@ func (w *Watcher) overAfterAll(ctx context.Context, run queue.Run) (bool, error)
 // because kagent was out of reach is no try. Before every try it looks at the turn: one that has
 // completed after all, or asks a person, gives the run back to the watch of the turn.
 func (w *Watcher) recoverSide(ctx context.Context, run queue.Run) error {
-	if run.Recovery == nil || (run.CancelRequestedAt != nil && run.Recovery.Action == queue.ActionCancelAndContinue) {
+	if run.Recovery == nil || run.Recovery.Failed != nil || (run.CancelRequestedAt != nil && run.Recovery.Action == queue.ActionCancelAndContinue) {
 		return nil // the dispatcher stops the session of a cancelled run
 	}
 	if next := run.Recovery.NextTry; next != nil {
