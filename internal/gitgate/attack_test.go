@@ -151,6 +151,23 @@ func TestAttack_ReplacedBlobsCountOneByOne(t *testing.T) {
 	}
 }
 
+// A binary file, a script with a NUL byte too, is pushed without its content being shown: that is a hidden place.
+func TestAttack_BinaryIsHidden(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.clone("implementor", "s1")
+	w.commit("binary", map[string]string{"run.sh": "#!/bin/sh\necho hi\x00\n", "text.txt": "plain\n"})
+	c := e.change(w.held("HEAD:" + branch)[0])
+	sha := c.Commits[len(c.Commits)-1].SHA
+	want := []contract.HiddenPlace{{Kind: "binary", Path: "run.sh", Commit: sha, Size: 19}}
+	if c.Hidden.Count != 1 || !slices.Equal(c.Hidden.Places, want) {
+		t.Errorf("hidden %+v", c.Hidden)
+	}
+	_, err := e.approvals.ApprovalDecide(person(t.Context()), contract.ApprovalDecideIn{ID: c.ApprovalID, Decision: contract.DecisionApprove, ExpectedHead: c.HeadSHA})
+	if err == nil {
+		t.Error("approved without acknowledging the hidden binary")
+	}
+}
+
 // Many cheap warnings do not push out the ones that matter.
 func TestAttack_AFloodOfWarnings(t *testing.T) {
 	e := newEnv(t, nil)

@@ -2038,11 +2038,11 @@
                     "type": "integer"
                   },
                   "commit": {
-                    "description": "the commit that holds it, when it is in a message or when the final state does not have it",
+                    "description": "the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary",
                     "type": "string"
                   },
                   "kind": {
-                    "description": "what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file that is too large to be searched, so anything in it may be hidden",
+                    "description": "what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes",
                     "type": "string"
                   },
                   "line": {
@@ -2052,6 +2052,10 @@
                   "path": {
                     "description": "the file, when it is in one",
                     "type": "string"
+                  },
+                  "size": {
+                    "description": "size in bytes of a binary file version",
+                    "type": "integer"
                   }
                 },
                 "required": [

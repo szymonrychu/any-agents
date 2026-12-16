@@ -105,11 +105,12 @@ type WarningTotal struct {
 
 // HiddenPlace is a part of what a change pushes that nobody gets to see.
 type HiddenPlace struct {
-	Kind       string `json:"kind" jsonschema:"what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file that is too large to be searched, so anything in it may be hidden"`
+	Kind       string `json:"kind" jsonschema:"what it looks like, as in the marker [REDACTED:kind:characters] that stands for it, e.g. github or private-key; not_scanned for a file version that is too large to be searched, so anything in it may be hidden; binary for a file version with a NUL byte, whose content is never shown, with its size in bytes"`
 	Characters int    `json:"characters" jsonschema:"how many characters are hidden, 0 when not known"`
 	Path       string `json:"path,omitempty" jsonschema:"the file, when it is in one"`
 	Line       int    `json:"line,omitempty" jsonschema:"line in that version of the file; absent when it is in the path or in a commit message"`
-	Commit     string `json:"commit,omitempty" jsonschema:"the commit that holds it, when it is in a message or when the final state does not have it"`
+	Commit     string `json:"commit,omitempty" jsonschema:"the commit that holds it, when it is in a message, when the final state does not have it, or for a file version that is not searched or binary"`
+	Size       int64  `json:"size,omitempty" jsonschema:"size in bytes of a binary file version"`
 }
 
 // ChangeHidden says what a change pushes without showing it.

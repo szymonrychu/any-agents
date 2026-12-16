@@ -75,6 +75,7 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 			return errStop
 		}
 		if isBinary(text) {
+			s.place(contract.HiddenPlace{Kind: "binary", Path: showPath(b.path), Commit: b.commit, Size: b.size})
 			return nil
 		}
 		found, hidden := findings(text, nil), hiddenLines(text)
