@@ -228,6 +228,7 @@ var probeSetting = strings.ReplaceAll(brand.Name, "-", "_") + ".probe"
 func LeaderHeld(ctx context.Context, pool *pgxpool.Pool) bool {
 	var held bool
 	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
 		AND ((classid::bigint << 32) | objid::bigint) = `+lockSQL+`)`, leaderKey).Scan(&held)
 	return err == nil && held
 }
