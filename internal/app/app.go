@@ -50,6 +50,7 @@ type App struct {
 	Kagent   *kagent.Client
 	Capacity *kagent.CapacitySource
 	Hub      *events.Hub
+	Events   *events.Log
 
 	mu     sync.Mutex
 	loops  []Loop
@@ -89,7 +90,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		return nil, err
 	}
 	a.Server = server.New(server.Options{Registry: a.Registry, Auth: o.Auth, Identity: o.Identity,
-		Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
+		Events: a.Events, Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
 	return a, nil
 }
 

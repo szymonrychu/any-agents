@@ -22,6 +22,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/auth"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -587,5 +588,132 @@ func TestASecretInAgentOutputNeverReachesTheAPIMCPLogOrEvents(t *testing.T) {
 	}
 	if strings.Contains(w.log.String(), canary) {
 		t.Fatalf("the secret is in the log: %s", w.log.String())
+	}
+}
+
+// sse reads a stream until it has n frames or the time ends, and returns them as "id|event|data".
+func (r *replica) sse(t *testing.T, path, lastID string, n int) []string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, r.base+"/api/v1"+path, nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var frames []string
+	var id, name, data string
+	buf := make([]byte, 0, 1<<16)
+	tmp := make([]byte, 4096)
+	for len(frames) < n {
+		k, err := resp.Body.Read(tmp)
+		buf = append(buf, tmp[:k]...)
+		for {
+			i := bytes.Index(buf, []byte("\n\n"))
+			if i < 0 {
+				break
+			}
+			id, name, data = "", "", ""
+			for _, line := range strings.Split(string(buf[:i]), "\n") {
+				switch {
+				case strings.HasPrefix(line, "id: "):
+					id = line[4:]
+				case strings.HasPrefix(line, "event: "):
+					name = line[7:]
+				case strings.HasPrefix(line, "data: "):
+					data = line[6:]
+				}
+			}
+			buf = buf[i+2:]
+			if name != "" && name != "session" {
+				frames = append(frames, id+"|"+name+"|"+data)
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	return frames
+}
+
+func TestTheEventLogStreamsResumesByIDAndResetsWhenTheCursorIsTooOld(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Say("ok"); tn.Finish() })
+	r := w.start(t, nil)
+	id := createRun(t, r, "one")
+	r.waitRun(t, id, "succeeded")
+	all := r.sse(t, "/events", "0", 4)
+	if len(all) < 4 || !strings.HasPrefix(all[0], "1|run.created|") || !strings.Contains(all[0], `"id":"`+id+`"`) {
+		t.Fatalf("events = %v", all)
+	}
+	// Resume after the second event: the stream goes on with the third.
+	secondID := strings.SplitN(all[1], "|", 2)[0]
+	rest := r.sse(t, "/events", secondID, 1)
+	if len(rest) == 0 || strings.SplitN(rest[0], "|", 2)[0] != strings.SplitN(all[2], "|", 2)[0] {
+		t.Fatalf("resumed = %v, want after %s: %v", rest, secondID, all)
+	}
+	// A cursor before what retention removed gets a reset.
+	if _, err := r.Pool.Exec(t.Context(), "SELECT purge_events(now() + interval '1 hour')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.sse(t, "/events", "1", 1); len(got) != 1 || !strings.Contains(got[0], "reset|") || !strings.Contains(got[0], "cursor_too_old") {
+		t.Fatalf("too old = %v", got)
+	}
+}
+
+func TestEventListWaitsForNewsAndThePageResumes(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Say("ok"); tn.Finish() })
+	r := w.start(t, nil)
+	first, err := r.Events.List(t.Context(), contract.EventListIn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan []contract.Event, 1)
+	go func() {
+		got, err := r.Events.List(t.Context(), contract.EventListIn{After: first.NextCursor, Wait: "20s", Topics: []string{"run.created"}})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- got.Items
+	}()
+	time.Sleep(200 * time.Millisecond)
+	id := createRun(t, r, "wake the poll")
+	select {
+	case got := <-done:
+		if len(got) != 1 || got[0].Type != "run.created" || got[0].Subject.ID != id || got[0].Data["prompt"] != "wake the poll" {
+			t.Fatalf("events = %+v", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the long poll did not return")
+	}
+	if _, err := r.Events.List(t.Context(), contract.EventListIn{After: "abc"}); err == nil {
+		t.Fatal("a cursor that is not a number was accepted")
+	}
+}
+
+func TestTheSessionStreamSendsItemsWithTheirSeqAndResumes(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Think("hm"); tn.Say("ok"); tn.Finish() })
+	r := w.start(t, nil)
+	id := createRun(t, r, "stream me")
+	session := str(r.waitRun(t, id, "succeeded"), "session_id")
+	eventually(t, "the items", func() bool {
+		_, items := r.call("GET", "/sessions/"+session+"/items", nil)
+		return len(list(items, "items")) >= 4
+	})
+	got := r.sse(t, "/sessions/"+session+"/stream", "1", 4)
+	var items []string
+	for _, f := range got {
+		if strings.Contains(f, "|item|") {
+			items = append(items, strings.SplitN(f, "|", 2)[0])
+		}
+	}
+	if len(items) < 3 || items[0] != "2" || items[1] != "3" {
+		t.Fatalf("frames = %v", got)
 	}
 }

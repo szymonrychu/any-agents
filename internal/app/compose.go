@@ -91,6 +91,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub,
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
+	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 
 	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, kagent.NewStarter(a.Kagent), o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
