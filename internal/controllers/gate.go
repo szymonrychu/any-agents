@@ -7,8 +7,10 @@ import (
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 )
 
-func (c *Controllers) Repositories(context.Context) ([]v1alpha1.Repository, error) {
-	if c.informers["repositories"] == nil || !c.synced() {
+func (c *Controllers) Repositories(ctx context.Context) ([]v1alpha1.Repository, error) {
+	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+	defer cancel()
+	if c.informers["repositories"] == nil || c.WaitSynced(ctx) != nil {
 		return nil, errors.New("controllers: the repositories are not known yet")
 	}
 	return all[v1alpha1.Repository](c, "repositories"), nil

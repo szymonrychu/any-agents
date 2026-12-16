@@ -85,21 +85,13 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	url := cfg.Database.URL.Plain()
-	if err := store.Migrate(ctx, url); err != nil {
-		return nil, errors.New(cfg.Scrub(err.Error()))
-	}
-	pool, err := store.Open(ctx, url)
+	pool, err := openDatabase(ctx, cfg)
 	if err != nil {
-		return nil, errors.New(cfg.Scrub(err.Error()))
-	}
-	if err := CheckDirect(ctx, url); err != nil {
-		pool.Close()
-		return nil, errors.New(cfg.Scrub(err.Error()))
+		return nil, err
 	}
 	a := &App{Config: cfg, Log: o.Log, Pool: pool, Services: NewServices()}
 	a.closes = append(a.closes, pool.Close)
-	a.Leader = NewLeader(LeaderOptions{URL: url, Log: o.Log, Loops: a.currentLoops, Retry: o.LeaderRetry, Check: o.LeaderCheck})
+	a.Leader = NewLeader(LeaderOptions{URL: cfg.Database.URL.Plain(), Log: o.Log, Loops: a.currentLoops, Retry: o.LeaderRetry, Check: o.LeaderCheck})
 
 	if err := a.compose(ctx, o); err != nil {
 		a.Close()
@@ -119,6 +111,22 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+func openDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
+	url := cfg.Database.URL.Plain()
+	if err := store.Migrate(ctx, url); err != nil {
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
+	if err := CheckDirect(ctx, url); err != nil {
+		pool.Close()
+		return nil, errors.New(cfg.Scrub(err.Error()))
+	}
+	return pool, nil
 }
 
 // AddLoop adds a background job of the leader. Call it while composing, before Start.

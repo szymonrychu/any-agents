@@ -1,7 +1,9 @@
 package controllers_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"k8s.io/client-go/dynamic"
 
@@ -33,7 +35,9 @@ func TestTheGateGetsTheRepositoriesAndOnlyTheSecretsTheyName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := idle.Repositories(t.Context()); err == nil {
+	soon, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := idle.Repositories(soon); err == nil {
 		t.Error("a cache that never synced says that there are no repositories")
 	}
 }

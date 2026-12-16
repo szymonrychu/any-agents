@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/gatelink"
@@ -36,9 +37,9 @@ const (
 	messagesEvery = 2 * time.Second
 )
 
-func kagentConfig(a *App) (kagent.Config, error) {
-	cfg := kagent.Config{URL: a.Config.Kagent.URL, OwnerIssuer: a.Config.Owner.Issuer, OwnerSubject: a.Config.Owner.Subject}
-	if ca := a.Config.Kagent.CA; ca != "" {
+func kagentConfig(c config.Kagent) (kagent.Config, error) {
+	cfg := kagent.Config{URL: c.URL}
+	if ca := c.CA; ca != "" {
 		pem, err := os.ReadFile(ca)
 		if err != nil {
 			return cfg, fmt.Errorf("kagent ca: %w", err)
@@ -80,10 +81,11 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	kc, err := kagentConfig(a)
+	kc, err := kagentConfig(a.Config.Kagent)
 	if err != nil {
 		return err
 	}
+	kc.OwnerIssuer, kc.OwnerSubject = a.Config.Owner.Issuer, a.Config.Owner.Subject
 	if a.Kagent, err = kagent.New(kc); err != nil {
 		return fmt.Errorf("kagent: %w", err)
 	}

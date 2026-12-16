@@ -1,4 +1,4 @@
-// Package cli is the command line: serve and version.
+// Package cli is the command line: serve, gate and version.
 package cli
 
 import (
@@ -45,7 +45,7 @@ type deps struct {
 // Option changes the root command, for tests.
 type Option func(*deps)
 
-// WithOnListen calls f with the bound address once serve listens (tests use it
+// WithOnListen calls f with the bound address once serve or gate listens (tests use it
 // to find the port of ":0").
 func WithOnListen(f func(net.Addr)) Option { return func(d *deps) { d.onListen = f } }
 
@@ -57,7 +57,7 @@ func NewRootCmd(opts ...Option) *cobra.Command {
 	}
 	root := &cobra.Command{Use: brand.Name, SilenceUsage: true, SilenceErrors: true}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &UsageError{Err: err} })
-	root.AddCommand(newServeCmd(d), &cobra.Command{
+	root.AddCommand(newServeCmd(d), newGateCmd(d), &cobra.Command{
 		Use: "version", Short: "Print the version", Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), brand.Name, brand.Version)
