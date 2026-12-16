@@ -2,7 +2,7 @@ import type { Backend, ConsoleApi } from '../client'
 import { accountApi, accountEvents } from './account'
 import { alertsApi, alertsEvents } from './alerts'
 import { changesApi, changesEvents } from './changes'
-import { onSignedOut, type EventMappers } from './core'
+import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
 import { matrixApi, matrixEvents } from './matrix'
 import { queueApi, queueEvents } from './queue'
@@ -25,18 +25,18 @@ const api: ConsoleApi = {
   ...queueApi,
 }
 
-const events: EventMappers = {
-  ...accountEvents,
-  ...dashboardEvents,
-  ...sessionsEvents,
-  ...changesEvents,
-  ...settingsEvents,
-  ...webhooksEvents,
-  ...schedulesEvents,
-  ...matrixEvents,
-  ...alertsEvents,
-  ...queueEvents,
-}
+const events: EventMappers = mergeMappers(
+  accountEvents,
+  dashboardEvents,
+  sessionsEvents,
+  changesEvents,
+  settingsEvents,
+  webhooksEvents,
+  schedulesEvents,
+  matrixEvents,
+  alertsEvents,
+  queueEvents,
+)
 
 /** The data source of the shipped app: the server's own API on the same origin. */
 export function createHttpBackend(): Backend {

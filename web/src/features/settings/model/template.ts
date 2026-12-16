@@ -1,5 +1,5 @@
 import { stringify } from "yaml";
-import type { ConfigKind } from "@/api";
+import type { ConfigCrd } from "@/api";
 import { setAt } from "./doc";
 import { describeObject } from "./schema";
 import type { FieldDesc } from "./schema";
@@ -32,7 +32,7 @@ export function emptyValue(f: FieldDesc): unknown {
 }
 
 /** The text of a new object: kind, name and the required fields of the schema. */
-export function newObjectText(kind: ConfigKind, name: string, namespace: string): string {
+export function newObjectText(kind: ConfigCrd, name: string, namespace: string): string {
   const head = stringify({ apiVersion: `${kind.group}/${kind.version}`, kind: kind.kind, metadata: { name, namespace } }, { lineWidth: 0 });
   const req = (kind.schema.spec.required as string[] | undefined) ?? [];
   const fields = describeObject(kind.schema.spec, ["spec"]).filter((f) => req.includes(f.key));

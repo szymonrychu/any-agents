@@ -1,6 +1,6 @@
 import type { UsedBy } from "@/api";
 import { Button, Dialog } from "@/ui";
-import { entryForKind } from "./kinds";
+import { useKindLabel } from "./parts";
 
 export function LeaveDialog({ open, onKeep, onLeave }: { open: boolean; onKeep: () => void; onLeave: () => void }) {
   return (
@@ -26,6 +26,7 @@ export function LeaveDialog({ open, onKeep, onLeave }: { open: boolean; onKeep: 
 }
 
 export function DeleteDialog({ open, name, usedBy, busy, error, onCancel, onDelete }: { open: boolean; name: string; usedBy: UsedBy[]; busy: boolean; error?: string; onCancel: () => void; onDelete: () => void }) {
+  const label = useKindLabel();
   return (
     <Dialog
       open={open}
@@ -51,7 +52,7 @@ export function DeleteDialog({ open, name, usedBy, busy, error, onCancel, onDele
           <ul className="type-body-medium">
             {usedBy.map((u) => (
               <li key={`${u.kind}/${u.name}`}>
-                {u.name} ({entryForKind(u.kind)?.singular.toLowerCase() ?? u.kind})
+                {u.name} ({label(u.kind).toLowerCase()})
               </li>
             ))}
           </ul>

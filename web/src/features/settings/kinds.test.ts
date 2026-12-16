@@ -1,14 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { ago, changedLine, entryForKind, entryForSlug, listSlug, objectPath } from "./kinds";
+import type { ConfigKind } from "@/api";
+import { ago, changedLine, groupKinds, nsFromSegment, objectPath, safeHttpUrl, singular } from "./kinds";
 import { statusSentence } from "./parts";
 
+const kind = (id: string, section: string, name = id): ConfigKind => ({ id, kind: name, group: "g", version: "v1", title: id, section, namespaced: true, writable: true });
+
 describe("kinds", () => {
-  it("maps slugs and kinds, with agents listed under agent templates", () => {
-    expect(entryForSlug("models")?.kind).toBe("ModelConfig");
-    expect(entryForKind("Agent")?.slug).toBe("agents");
-    expect(listSlug("agents")).toBe("agent-templates");
-    expect(objectPath("RemoteMCPServer", "a b")).toBe("/settings/mcp-servers/a%20b");
-    expect(entryForSlug("nope")).toBeUndefined();
+  it("groups the kinds the server lists: kagent, this service, Matrix, secrets", () => {
+    const g = groupKinds([kind("matrixrooms", "matrix"), kind("secrets", "console"), kind("webhooks", "console"), kind("modelconfigs", "models"), kind("agents", "agents")]);
+    expect(g.map((x) => [x.title, x.kinds.map((k) => k.id)])).toEqual([
+      ["kagent", ["agents", "modelconfigs"]],
+      ["This service", ["webhooks"]],
+      ["Matrix connector", ["matrixrooms"]],
+      ["Secrets", ["secrets"]],
+    ]);
+  });
+  it("addresses an object by kind, namespace and name, with - for no namespace", () => {
+    expect(objectPath("remotemcpservers", "kagent", "a b")).toBe("/settings/remotemcpservers/kagent/a%20b");
+    expect(objectPath("sandboxconfigs", "", "x")).toBe("/settings/sandboxconfigs/-/x");
+    expect(nsFromSegment("-")).toBe("");
+    expect(singular({ kind: "ModelConfig" })).toBe("Model config");
+  });
+  it("links a page address only when it is http or https", () => {
+    expect(safeHttpUrl("https://example.com/a")).toBe("https://example.com/a");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeUndefined();
+    expect(safeHttpUrl("//example.com")).toBeUndefined();
   });
   it("says who changed an object and when", () => {
     const now = Date.parse("2026-12-16T12:00:00Z");
@@ -21,9 +37,9 @@ describe("kinds", () => {
 });
 
 describe("status line", () => {
-  it("is plain words from the conditions", () => {
+  it("shows the reason and message of Ready as they are", () => {
     expect(statusSentence({ readiness: "ready", conditions: [] })).toBe("Ready.");
-    expect(statusSentence({ readiness: "not_ready", conditions: [{ type: "Ready", status: "False", reason: "x", message: "waiting for the snapshot.", lastTransitionTime: "" }] })).toBe("Not ready: waiting for the snapshot.");
+    expect(statusSentence({ readiness: "not_ready", conditions: [{ type: "Ready", status: "False", reason: "Paused", message: "The chat is paused.", lastTransitionTime: "" }] })).toBe("Not ready. Paused: The chat is paused.");
     expect(statusSentence({ readiness: "unknown", conditions: [] })).toBe("Status unknown.");
   });
 });

@@ -3,8 +3,8 @@ import type { StreamHandlers } from '../client'
 import { createRng, type Rng } from './rng'
 import { buildWorld, refreshDerived, type Scenario, type World } from './world'
 
-export type Area = 'dashboard' | 'sessions' | 'transcript' | 'changes' | 'config' | 'webhooks' | 'schedules'
-export const AREAS: readonly Area[] = ['dashboard', 'sessions', 'transcript', 'changes', 'config', 'webhooks', 'schedules']
+export type Area = 'dashboard' | 'sessions' | 'transcript' | 'changes' | 'config' | 'webhooks' | 'schedules' | 'matrix' | 'queue'
+export const AREAS: readonly Area[] = ['dashboard', 'sessions', 'transcript', 'changes', 'config', 'webhooks', 'schedules', 'matrix', 'queue']
 
 export interface MockOptions {
   scenario?: Scenario

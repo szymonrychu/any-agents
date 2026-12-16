@@ -1,12 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button, Dialog, RadioGroup, Select, TextField } from "@/ui";
-import type { KindEntry } from "./kinds";
+import type { ConfigKind } from "@/api";
+import { nsSegment, kindPath, singular } from "./kinds";
 
 const NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 
 /** Name and starting point of a new object. The editor opens on it; nothing is stored until it is reviewed. */
-export function CreateDialog({ open, entry, names, onClose }: { open: boolean; entry: KindEntry; names: string[]; onClose: () => void }) {
+export function CreateDialog({ open, kind, namespace, names, onClose }: { open: boolean; kind: ConfigKind; namespace: string; names: string[]; onClose: () => void }) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [start, setStart] = useState<"empty" | "copy">("empty");
@@ -20,13 +21,13 @@ export function CreateDialog({ open, entry, names, onClose }: { open: boolean; e
     const q = new URLSearchParams({ name });
     if (from) q.set("from", from);
     onClose();
-    void navigate({ href: `/settings/${entry.slug}/_new?${q.toString()}` });
+    void navigate({ href: `${kindPath(kind.id)}/${nsSegment(namespace)}/_new?${q.toString()}` });
   };
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={`New ${entry.singular.toLowerCase()}`}
+      title={`New ${singular(kind).toLowerCase()}`}
       actions={
         <>
           <Button variant="text" onClick={onClose}>

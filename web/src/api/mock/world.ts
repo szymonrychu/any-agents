@@ -15,6 +15,7 @@ import type {
   Webhook,
 } from '../types'
 import { CONFIG_SEEDS, KIND_META, seedToObject } from './fixtures/config'
+import { MATRIX_SEEDS } from './fixtures/matrix'
 import { rotateChangeSet, type FileVersions } from './fixtures/changes'
 import { TITLE_WORDS_PL } from './fixtures/pools'
 import { generateTranscript, registryTranscript, shortTranscript, TranscriptBuilder } from './fixtures/transcripts'
@@ -43,6 +44,13 @@ export interface World {
   limit: number
   finishedSince: string
 }
+
+/** What an operator may call. */
+export const ALL_OPERATIONS = [
+  'resource_apply', 'resource_delete', 'matrix_chat_allow', 'matrix_chat_block', 'matrix_request_approve', 'matrix_request_reject',
+  'session_interrupt', 'session_recover', 'session_delete', 'session_send', 'session_archive', 'session_rename', 'run_create', 'run_cancel', 'run_retry', 'approval_decide',
+  'alert_settings_put', 'queue_pause', 'queue_resume', 'run_move', 'run_release', 'quota_reset', 'audit_list',
+]
 
 const min = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -114,8 +122,6 @@ export function refreshDerived(sessions: Session[]): void {
   }
 }
 
-/** The mock lets this person call everything. */
-const ALL_OPERATIONS = ['session_interrupt', 'session_recover', 'session_delete', 'session_send', 'session_archive', 'session_rename', 'run_create', 'run_cancel', 'run_retry', 'approval_decide']
 
 export function buildAgents(): AgentOption[] {
   return [
@@ -191,24 +197,17 @@ function buildTriggers(nowMs: number, world: Pick<World, 'sessions'>, failedSche
 
 function buildConfig(): Map<string, ConfigObject[]> {
   const out = new Map<string, ConfigObject[]>()
-  for (const [kind, seeds] of Object.entries(CONFIG_SEEDS)) out.set(kind, seeds.map((s) => seedToObject(kind, s)))
+  for (const [kind, seeds] of Object.entries({ ...CONFIG_SEEDS, ...MATRIX_SEEDS })) out.set(kind, seeds.map((s) => seedToObject(kind, s)))
   return out
 }
 
-export function configKinds(world: World): ConfigKind[] {
-  return KIND_META.map((m) => {
+export function configKinds(): ConfigKind[] {
+  const kinds: ConfigKind[] = KIND_META.map((m) => {
     const crd = CRD_SCHEMAS[m.kind]!
-    return {
-      kind: m.kind,
-      group: crd.group,
-      version: crd.version,
-      plural: m.plural,
-      title: m.title,
-      scope: crd.scope,
-      schema: { spec: crd.spec, status: crd.status },
-      objectCount: world.config.get(m.kind)?.length ?? 0,
-    }
+    return { id: m.id, kind: m.kind, group: crd.group, version: crd.version, title: m.title, section: m.section, namespaced: crd.scope === 'Namespaced', writable: true }
   })
+  kinds.push({ id: 'secrets', kind: 'Secret', group: '', version: 'v1', title: 'Secrets (names and keys only)', section: 'console', namespaced: true, writable: false })
+  return kinds
 }
 
 export function buildWorld(scenario: Scenario, seed: number, nowMs: number): World {

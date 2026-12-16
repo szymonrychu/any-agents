@@ -250,7 +250,7 @@ export class Simulation {
       const spec = obj.object.spec as { openAI?: { maxTokens?: number } }
       if (spec.openAI) spec.openAI.maxTokens = 4096
       obj.changedBy = c.actor('mcp', 'helper session')
-      c.emit({ type: 'config.upsert', object: JSON.parse(JSON.stringify(obj)) }, obj.changedBy)
+      c.emit({ type: 'config.changed', kind: 'modelconfigs', namespace: obj.namespace, name: obj.name, deleted: false }, obj.changedBy)
     }
   }
 

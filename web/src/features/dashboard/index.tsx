@@ -210,6 +210,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
 
 function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const now = useNow();
+  const navigate = useNavigate();
   const [startOpen, setStartOpen] = useState(false);
   const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
   const needYou = data.attention.length;
@@ -269,7 +270,18 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
               <h2 id="dash-queue" className="type-title-medium">
                 Queue
               </h2>
-              <p className="type-body-medium">{queueLine(data.queue)}</p>
+              <p className="type-body-medium">
+                <a
+                  href="/queue"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    void navigate({ to: "/queue" });
+                  }}
+                >
+                  {queueLine(data.queue)}
+                </a>
+              </p>
               {data.queue.first && (
                 <p className="type-body-medium dash-queue__next">
                   Next: {data.queue.first.title}

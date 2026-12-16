@@ -3,6 +3,8 @@ import type { IconName, NavDestination } from "@/ui";
 export interface Destination extends NavDestination {
   /** Route path prefix that makes this entry selected. */
   prefix: string;
+  /** Other route prefixes that belong to this entry. */
+  also?: readonly string[];
 }
 
 /** The 8 entries of the ribbon, in the owner's order. The first four sit in the compact bar. */
@@ -14,14 +16,14 @@ export const DESTINATIONS: readonly Destination[] = [
   { id: "rag", label: "RAG", icon: "menu_book", href: "/rag", prefix: "/rag" },
   { id: "skills", label: "Skills", icon: "psychology", href: "/skills", prefix: "/skills" },
   { id: "specifications", label: "Specifications", icon: "description", href: "/specifications", prefix: "/specifications" },
-  { id: "settings", label: "Settings", icon: "settings", href: "/settings", prefix: "/settings" },
+  { id: "settings", label: "Settings", icon: "settings", href: "/settings", prefix: "/settings", also: ["/queue", "/activity"] },
 ];
 
 export const BAR_DESTINATIONS = DESTINATIONS.slice(0, 4);
 
 export function destinationFor(pathname: string): Destination | null {
   if (pathname === "/" || pathname === "") return DESTINATIONS[0] ?? null;
-  return DESTINATIONS.find((d) => d.prefix !== "/" && (pathname === d.prefix || pathname.startsWith(`${d.prefix}/`))) ?? null;
+  return DESTINATIONS.find((d) => d.prefix !== "/" && [d.prefix, ...(d.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`))) ?? null;
 }
 
 export type { IconName };
