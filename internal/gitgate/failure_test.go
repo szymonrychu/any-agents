@@ -272,6 +272,9 @@ func TestCheckGit(t *testing.T) {
 	if err := gitgate.CheckGit(t.Context(), "git"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCheckGit_RefusesOthers(t *testing.T) {
 	old := filepath.Join(t.TempDir(), "git")
 	for version, want := range map[string]string{"2.44.9": "2.45", "2.45.0": "git-remote-https", "nonsense": "2.45"} {
 		if err := os.WriteFile(old, []byte("#!/bin/sh\n[ \"$1\" = version ] && echo git version "+version+"\n"), 0o755); err != nil {

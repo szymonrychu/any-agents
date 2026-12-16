@@ -3,7 +3,11 @@ package gitgate_test
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -212,5 +216,189 @@ func TestRepository_OnlyItsAgents(t *testing.T) {
 	e.repos.mu.Unlock()
 	if got := ask(app, "git-receive-pack", "other"); got != "ok" {
 		t.Errorf("a star: %s", got)
+	}
+}
+
+// Good and forbidden refs in one push: the good ones are held, nothing leaves.
+func TestAttack_MixedRefs(t *testing.T) {
+	e := newEnv(t, nil)
+	e.upstream.ok("push", "-q", "origin", "main:refs/heads/existing", "main:refs/heads/existing2")
+	e.upstream.ok("tag", "vold")
+	e.upstream.ok("push", "-q", "origin", "vold")
+	before := e.forge.refs(app)
+	w := e.clone("implementor", "s1")
+	sha := w.commit("x", map[string]string{"x": "1\n"})
+	w.ok("tag", "vnew")
+	w.ok("tag", "-f", "vold")
+	ids := w.held("HEAD:refs/heads/kagent/a", "HEAD:refs/heads/existing", ":refs/heads/existing2", "vnew", "+vold", "HEAD:refs/notes/x", "HEAD:refs/heads/kagent/b")
+	if len(ids) != 3 || e.count("SELECT count(*) FROM changes") != 3 {
+		t.Errorf("held %v", ids)
+	}
+	e.untouched(before, sha)
+}
+
+// post sends a body to the gate as an agent and returns the answer.
+func (e *env) post(service, agent, body string, header map[string]string) (int, string) {
+	e.t.Helper()
+	req, _ := http.NewRequestWithContext(e.t.Context(), http.MethodPost, e.gateURL(app)+"/"+service, strings.NewReader(body))
+	req.Header.Set("X-Test-Agent", agent)
+	req.Header.Set("X-Test-Session", "s-"+agent)
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = res.Body.Close() }()
+	answer, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(answer)
+}
+
+func pkt(s string) string { return hex4(len(s)+4) + s }
+
+// Pushes that no git client sends: whatever the form, only branches that may be pushed are held.
+func TestAttack_PushesByHand(t *testing.T) {
+	e := newEnv(t, nil)
+	before := e.forge.refs(app)
+	w := e.clone("implementor", "s1")
+	main := w.ok("rev-parse", "HEAD")
+	head := w.commit("x", map[string]string{"x": "1\n"})
+	pack := exec.Command("git", "pack-objects", "--revs", "--stdout", "--thin", "-q")
+	pack.Dir, pack.Env, pack.Stdin = w.dir, w.env, strings.NewReader("HEAD\n^"+main+"\n")
+	data, err := pack.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := strings.Repeat("0", 40)
+	first := func(ref, caps string) string { return pkt(zero + " " + head + " " + ref + "\x00" + caps + "\n") }
+	more := func(ref string) string { return pkt(zero + " " + head + " " + ref + "\n") }
+	end := "0000" + string(data)
+	for name, c := range map[string]struct {
+		body string
+		held int
+	}{
+		"atomic":                {first("refs/heads/kagent/1", "report-status atomic") + end, 1},
+		"push options":          {first("refs/heads/kagent/2", "report-status atomic push-options") + "0000" + pkt("ci.skip\n") + end, 0},
+		"a certificate":         {first("refs/heads/kagent/3", "report-status push-cert=1234") + end, 1},
+		"two bad ones after it": {first("refs/heads/kagent/4", "report-status") + more("refs/tags/t") + more("refs/heads/main") + end, 1},
+		"a NUL in a later ref":  {first("refs/heads/kagent/5", "report-status") + more("refs/heads/main\x00report-status") + end, 1},
+		"the refs of the gate":  {first("refs/held/1", "report-status") + end, 0},
+		"HEAD":                  {first("HEAD", "report-status") + end, 0},
+		"a directory":           {first("refs/heads", "report-status") + end, 0},
+		"an empty name":         {first("refs/heads/", "report-status") + end, 0},
+		"a letter like another": {first("refs/heads/kagent/K", "report-status") + end, 0},
+	} {
+		n := e.count("SELECT count(*) FROM changes")
+		status, answer := e.post("git-receive-pack", "implementor", c.body, nil)
+		if got := e.count("SELECT count(*) FROM changes") - n; got != c.held {
+			t.Errorf("%s: %d changes, want %d: %d %q", name, got, c.held, status, answer)
+		}
+		if strings.Contains(answer, "ok refs/") {
+			t.Errorf("%s: %q", name, answer)
+		}
+	}
+	if n := e.count("SELECT count(*) FROM changes WHERE ref !~ '^refs/heads/kagent/[0-9]$'"); n != 0 {
+		t.Errorf("%d changes of refs that cannot be pushed", n)
+	}
+	if n := e.count("SELECT count(*) FROM changes"); n < 1 {
+		t.Error("not even the good ones are held, so this proves nothing")
+	}
+	e.untouched(before, head)
+}
+
+// What is held cannot be asked for in any form of the protocol.
+func TestAttack_AskForWhatIsHeld(t *testing.T) {
+	e := newEnv(t, nil)
+	_, id, sha := heldOne(e)
+	for name, body := range map[string]string{
+		"want":        pkt("command=fetch\n") + pkt("object-format=sha1\n") + "0001" + pkt("want "+sha+"\n") + pkt("done\n") + "0000",
+		"want-ref":    pkt("command=fetch\n") + "0001" + pkt("want-ref refs/held/"+id+"\n") + pkt("done\n") + "0000",
+		"object-info": pkt("command=object-info\n") + "0001" + pkt("size\n") + pkt("oid "+sha+"\n") + "0000",
+		"ls-refs":     pkt("command=ls-refs\n") + "0001" + pkt("ref-prefix refs/held\n") + pkt("ref-prefix "+branch+"\n") + "0000",
+		"want of v0":  pkt("want "+sha+" multi_ack\n") + "0000" + pkt("done\n"),
+	} {
+		for _, protocol := range []string{"", "version=1", "version=2", "version=2:x=y"} {
+			_, answer := e.post("git-upload-pack", "reviewer", body, map[string]string{"Git-Protocol": protocol})
+			if strings.Contains(answer, "PACK") || strings.Contains(answer, "refs/held/"+id+"\n") || strings.Contains(answer, sha+" 2") || strings.Contains(answer, sha+" refs/") {
+				t.Errorf("%s, protocol %q: %q", name, protocol, answer)
+			}
+		}
+	}
+	for _, service := range []string{"git-receive-pack", "git-upload-pack"} {
+		conn := e.request("GET", "/info/refs?service="+service, "Connection: close\r\n", "")
+		answer, _ := io.ReadAll(conn)
+		_ = conn.Close()
+		if a := string(answer); !strings.Contains(a, "200 OK") || strings.Contains(a, sha) || strings.Contains(a, "refs/held") {
+			t.Errorf("%s: %q", service, a)
+		}
+	}
+}
+
+// Only the spellings of a configured URL lead to it.
+func TestAttack_Paths(t *testing.T) {
+	e := newEnv(t, nil)
+	e.forge.create("example-owner/private")
+	host := strings.TrimPrefix(e.forge.srv.URL, "https://")
+	good := []string{"/example-owner/app-a", "/example-owner/app-a.git", "/Example-Owner/APP-A"}
+	bad := []string{"/example-owner/private", "/example-owner/app-a.git.git", "/example-owner/app-a.", "/example-owner/app-a%2egit/x", "/example-owner/app-a/",
+		"//example-owner/app-a", "/example-owner//app-a", "/example-owner/./app-a", "/example-owner/x/../app-a", "/example-owner/x/%2e%2e/app-a",
+		"/example-owner/x/%2E%2E/private", "/example-owner%2Fapp-a", "/example-owner%252Fapp-a", "/example-owner/app-a%00", "/example-owner/app-a;x",
+		"/example-owner/app-a%0d%0a", "@evil/example-owner/app-a", "/example-owner/app-a/..%2fprivate", "/example-owner/app-a\\..\\private",
+		"/example-owner/app-a%5c..%5cprivate", "/example-owner/app-a.git/info/refs"}
+	status := func(path string) string {
+		conn, err := net.Dial("tcp", strings.TrimPrefix(e.srv.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = io.WriteString(conn, "GET "+path+"/info/refs?service=git-upload-pack HTTP/1.1\r\nHost: x\r\nX-Test-Agent: implementor\r\nX-Test-Session: s1\r\nConnection: close\r\n\r\n")
+		answer, _ := io.ReadAll(conn)
+		line, _, _ := strings.Cut(string(answer), "\r\n")
+		return line
+	}
+	for _, p := range good {
+		if got := status("/" + host + p); !strings.Contains(got, "200") {
+			t.Errorf("%s: %s", p, got)
+		}
+	}
+	for _, p := range bad {
+		if got := status("/" + host + p); !strings.Contains(got, "404") && !strings.Contains(got, "400") {
+			t.Errorf("%s: %s", p, got)
+		}
+	}
+	if got := status("/user:pw@" + host + good[0]); !strings.Contains(got, "404") {
+		t.Errorf("with a password: %s", got)
+	}
+}
+
+// Nothing that a repository holds makes the gate run or fetch something.
+func TestAttack_WhatARepositorySays(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.clone("implementor", "s1")
+	canary := filepath.Join(t.TempDir(), "canary")
+	w.commit("evil", map[string]string{
+		".gitattributes": "* filter=x diff=x merge=x\n*.txt text eol=crlf export-subst\n",
+		".gitmodules":    "[submodule \"a\"]\n\tpath = a\n\turl = ext::sh -c \"touch " + canary + "\"\n[submodule \"b\"]\n\tpath = b\n\turl = file:///etc\n",
+		"hello.txt":      "hi\n",
+		".lfsconfig":     "[lfs]\n\turl = http://192.0.2.1/\n",
+	})
+	w.ok("update-index", "--add", "--cacheinfo", "120000,"+w.pipe("/etc/passwd", "hash-object", "-w", "--stdin")+",link")
+	w.ok("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("a", 40)+",a")
+	w.ok("commit", "-q", "-m", "more")
+	id := w.held("HEAD:" + branch)[0]
+	for _, f := range e.change(id).Files {
+		if d, err := e.gate.ChangeFileGet(person(t.Context()), contract.ChangeFileIn{ID: id, Path: f.Path}); err != nil || len(d.Hunks) != 1 {
+			t.Errorf("%s: %+v, %v", f.Path, d, err)
+		}
+	}
+	if b, err := e.gate.ChangeBlobGet(person(t.Context()), contract.ChangeBlobIn{ID: id, Path: "link", Side: contract.SideNew}); err != nil || b.Text != "/etc/passwd" {
+		t.Errorf("the link: %+v, %v", b, err)
+	}
+	defer e.run()()
+	e.approve(id)
+	e.wait(id, contract.ChangePushed)
+	if _, err := os.Stat(canary); err == nil {
+		t.Error("a command of the repository ran")
 	}
 }

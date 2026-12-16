@@ -12,6 +12,9 @@ Go service: JSON API under /api/v1, MCP server, SSE streams. Read `MEMORY.md` be
 - `internal/server`: assembly of both transports, health and the parity test
 - `internal/auth`: the `Authenticator` implementations
 - `internal/store` (+ `storetest`), `internal/queue`, `internal/kagent`, `internal/transcript`, `internal/webhook`, `internal/schedule`, `api/v1alpha1`: the parts behind the contract, not wired to it yet
+- `internal/gitgate`: the push gate, a git server between the agents and the forges that holds each push as a change until a person approves it; exactly one process per database and volume. Its package doc says how to wire it
+- `internal/approval`: the approvals table and `contract.Approvals`, with one `Decider` per kind
+- `internal/repourl`: when two URLs are one repository, for the push gate and the controller
 - `tools/gen`: writes `api/` from the registry
 - `scripts/rename.sh`: renames module, name and API group (the name any-agents is final; the script is for forks)
 
@@ -25,4 +28,4 @@ Go service: JSON API under /api/v1, MCP server, SSE streams. Read `MEMORY.md` be
 
 ## Commands
 
-    mise run test | lint | fmt | generate | check | test:postgres
+    mise run test | lint | fmt | generate | check | test:postgres | docker:build | docker:smoke

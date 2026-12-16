@@ -81,3 +81,5 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Build the image, no push
         run: mise run docker:build
+      - name: The git of the image is good enough for the push gate
+        run: mise run docker:smoke
