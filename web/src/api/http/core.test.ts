@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { client } from '../generated/client.gen'
 import { agentList } from '../generated'
-import { ApiError } from '../types'
+import type { ApiError } from '../types'
 import { allPages, loginUrl, onSignedOut } from './core'
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}) {

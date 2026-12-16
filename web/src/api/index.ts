@@ -1,6 +1,6 @@
 // Public surface of the data layer. Screens import from here, never from ./mock.
 import type { Backend } from './client'
-import { getMockBackend } from './mock/backend'
+import { createHttpBackend } from './http'
 
 export * from './types'
 export * from './tree'
@@ -8,17 +8,22 @@ export { keys } from './keys'
 export type { Backend, ConsoleApi, StreamHandlers, StreamTransport } from './client'
 export { StreamController, applyEvent } from './stream'
 export { ConsoleProvider, createQueryClient } from './provider'
-export { createEventSourceTransport } from './sse'
 export * from './hooks'
+export { loginUrl } from './http/core'
 
 /**
- * The implementation the app runs on. Until the real client exists (chunk 8) this is the in-memory
- * mock, chosen by the URL: ?scenario=busy|calm|empty|offline|errors|long and ?clock=frozen.
+ * The implementation the app runs on: the server's own API. Dev and the e2e build run the in-memory mock,
+ * chosen by the URL: ?scenario=busy|calm|empty|offline|errors|long and ?clock=frozen. A production build
+ * has no mock in it (the constant is false, the import below is dropped).
  */
-export function createBackend(): Backend {
-  const backend = getMockBackend()
-  // Test hook: Playwright drives the world through it (offline, new commits, decided elsewhere).
-  // It exists only here, where the mock is the backend in use; the real client never sets it.
-  if (typeof window !== 'undefined') (window as unknown as { __anyAgentsMock?: unknown }).__anyAgentsMock = backend
-  return backend
+export async function createBackend(): Promise<Backend> {
+  if (__WITH_MOCK__) {
+    const { getMockBackend, MOCK_MARKER } = await import('./mock/backend')
+    document.documentElement.dataset.backend = MOCK_MARKER
+    const backend = getMockBackend()
+    // Test hook: Playwright drives the world through it (offline, new commits, decided elsewhere).
+    ;(window as unknown as { __anyAgentsMock?: unknown }).__anyAgentsMock = backend
+    return backend
+  }
+  return createHttpBackend()
 }

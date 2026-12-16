@@ -5,3 +5,4 @@ playwright-report
 .vite
 *.tsbuildinfo
 e2e/shots
+dist-mock

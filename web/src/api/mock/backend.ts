@@ -7,6 +7,9 @@ import type { ScheduleInput, WebhookInput } from '../types'
 import { Simulation } from './sim'
 import { SCENARIOS, type Scenario } from './world'
 
+/** Looked for in the production bundle by `npm run check`: it must not be there. */
+export const MOCK_MARKER = 'any-agents-mock-backend-marker'
+
 /** In-memory backend: the whole ConsoleApi, the event stream and a world that moves on its own. */
 export class MockBackend implements Backend {
   readonly core: Core
