@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ConfigKind } from "@/api";
+import type { ConfigCrd } from "@/api";
 import { Banner, Button } from "@/ui";
 import { complexPaths, describeField, describeObject, unknownPaths } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
@@ -22,7 +22,7 @@ function metadataFields(): FieldDesc[] {
 }
 
 export interface FormViewProps {
-  crd: ConfigKind;
+  crd: ConfigCrd;
   js: unknown;
   ops: FormOps;
   problems: ReadonlyMap<string, readonly string[]>;

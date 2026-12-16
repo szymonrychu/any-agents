@@ -35,7 +35,6 @@ test("from the sentence to the decision and back, with the item gone @main", asy
 });
 
 test("each decision opens the exact place @main", async ({ page }) => {
-  await page.goto("/?clock=frozen");
   const cases: [RegExp, RegExp][] = [
     [/Approve push/, /\/agents\/s-registry\/review$/],
     [/Run failed/, /\/agents\/s-jf#error$/],
@@ -45,6 +44,8 @@ test("each decision opens the exact place @main", async ({ page }) => {
     await page.goto("/?clock=frozen");
     await page.getByRole("link", { name }).click();
     await expect(page).toHaveURL(url);
+    await expect(page.locator("h1").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
   }
 });
 

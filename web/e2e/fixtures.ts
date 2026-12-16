@@ -42,8 +42,12 @@ export const ROUTES = [
   "/skills",
   "/specifications",
   "/settings",
-  "/settings/models",
-  "/settings/models/claude-opus",
+  "/settings/modelconfigs",
+  "/settings/modelconfigs/kagent/claude-opus",
+  "/settings/alerts",
+  "/settings/matrix",
+  "/queue",
+  "/activity",
   "/settings/appearance",
 ];
 

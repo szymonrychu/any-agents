@@ -15,6 +15,7 @@ import type {
   Webhook,
 } from '../types'
 import { CONFIG_SEEDS, KIND_META, seedToObject } from './fixtures/config'
+import { MATRIX_SEEDS } from './fixtures/matrix'
 import { rotateChangeSet, type FileVersions } from './fixtures/changes'
 import { TITLE_WORDS_PL } from './fixtures/pools'
 import { generateTranscript, registryTranscript, shortTranscript, TranscriptBuilder } from './fixtures/transcripts'
@@ -147,24 +148,17 @@ function buildHealth(nowMs: number, allOk: boolean): HealthPart[] {
 
 function buildConfig(): Map<string, ConfigObject[]> {
   const out = new Map<string, ConfigObject[]>()
-  for (const [kind, seeds] of Object.entries(CONFIG_SEEDS)) out.set(kind, seeds.map((s) => seedToObject(kind, s)))
+  for (const [kind, seeds] of Object.entries({ ...CONFIG_SEEDS, ...MATRIX_SEEDS })) out.set(kind, seeds.map((s) => seedToObject(kind, s)))
   return out
 }
 
-export function configKinds(world: World): ConfigKind[] {
-  return KIND_META.map((m) => {
+export function configKinds(): ConfigKind[] {
+  const kinds: ConfigKind[] = KIND_META.map((m) => {
     const crd = CRD_SCHEMAS[m.kind]!
-    return {
-      kind: m.kind,
-      group: crd.group,
-      version: crd.version,
-      plural: m.plural,
-      title: m.title,
-      scope: crd.scope,
-      schema: { spec: crd.spec, status: crd.status },
-      objectCount: world.config.get(m.kind)?.length ?? 0,
-    }
+    return { id: m.id, kind: m.kind, group: crd.group, version: crd.version, title: m.title, section: m.section, namespaced: crd.scope === 'Namespaced', writable: true }
   })
+  kinds.push({ id: 'secrets', kind: 'Secret', group: '', version: 'v1', title: 'Secrets (names and keys only)', section: 'console', namespaced: true, writable: false })
+  return kinds
 }
 
 export function buildWorld(scenario: Scenario, seed: number, nowMs: number): World {

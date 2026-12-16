@@ -850,3 +850,25 @@
   padding: 0;
   background: none;
 }
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  max-width: 36rem;
+}
+
+.alerts__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.alerts__quiet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--app-space-3);
+}

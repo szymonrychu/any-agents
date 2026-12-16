@@ -17,6 +17,7 @@ import {
   type ChangeSet,
   type ConfigKind,
   type ConfigObject,
+  type ConfigSchema,
   type ConfigObjectSummary,
   type ConnectionState,
   type Dashboard,
@@ -209,14 +210,23 @@ export function useConfigKinds() {
   return useQuery<ConfigKind[]>({ queryKey: keys.configKinds, queryFn: () => api.listConfigKinds(), staleTime: 5 * 60_000 })
 }
 
+export function useConfigSchema(kind: string | undefined) {
+  const api = useApi()
+  return useQuery<ConfigSchema>({ queryKey: keys.configSchema(kind ?? ''), queryFn: () => api.getConfigSchema(kind!), enabled: !!kind, staleTime: 5 * 60_000 })
+}
+
 export function useConfigObjects(kind: string | undefined) {
   const api = useApi()
   return useQuery<ConfigObjectSummary[]>({ queryKey: keys.configObjects(kind ?? ''), queryFn: () => api.listConfigObjects(kind!), enabled: !!kind })
 }
 
-export function useConfigObject(kind: string | undefined, name: string | undefined) {
+export function useConfigObject(kind: string | undefined, namespace: string | undefined, name: string | undefined) {
   const api = useApi()
-  return useQuery<ConfigObject>({ queryKey: keys.configObject(kind ?? '', name ?? ''), queryFn: () => api.getConfigObject(kind!, name!), enabled: !!kind && !!name })
+  return useQuery<ConfigObject>({
+    queryKey: keys.configObject(kind ?? '', namespace ?? '', name ?? ''),
+    queryFn: () => api.getConfigObject(kind!, namespace!, name!),
+    enabled: !!kind && namespace !== undefined && !!name,
+  })
 }
 
 export function useWebhooks() {
@@ -252,10 +262,6 @@ export function useSchedule(name: string | undefined) {
 export function useSchedulePreview(cron: string, timeZone: string, enabled: boolean) {
   const api = useApi()
   return useQuery<string[]>({ queryKey: keys.schedulePreview(cron, timeZone), queryFn: () => api.previewSchedule(cron, timeZone, 3), enabled, staleTime: 60_000, retry: false })
-}
-/** Whether the signed-in person may call an operation. False until they are known. */
-export function useCan(operation: string): boolean {
-  return !!useMe().data?.operations.includes(operation)
 }
 
 // ---------- connection ----------
@@ -434,38 +440,40 @@ export function useSendBackChangeSet(sessionId: string) {
   })
 }
 
-export function useSaveConfigObject(kind: string, name: string) {
+export function useSaveConfigObject(kind: string, namespace: string, name: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<SaveConfigResult, Error, SaveConfigInput>({
-    mutationFn: (v) => api.saveConfigObject(kind, name, v),
+    mutationFn: (v) => api.saveConfigObject(kind, namespace, name, v),
     onSuccess: (r, v) => {
-      if (r.ok && !v.dryRun) qc.setQueryData(keys.configObject(kind, name), r.object)
+      if (r.ok && !v.dryRun) {
+        qc.setQueryData(keys.configObject(kind, namespace, name), r.object)
+        void qc.invalidateQueries({ queryKey: keys.configObjects(kind) })
+      }
     },
-    onError: (e) => keepCurrentOnConflict(qc, keys.configObject(kind, name), e, isConfigObject),
+    onError: (e) => keepCurrentOnConflict(qc, keys.configObject(kind, namespace, name), e, isConfigObject),
   })
 }
 
-export function useCreateConfigObject(kind: string) {
+export function useCreateConfigObject(kind: string, namespace: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<SaveConfigResult, Error, { yaml: string; dryRun?: boolean }>({
-    mutationFn: (v) => api.createConfigObject(kind, v.yaml, v.dryRun),
+  return useMutation<SaveConfigResult, Error, { name: string; yaml: string; dryRun?: boolean }>({
+    mutationFn: (v) => api.createConfigObject(kind, namespace, v.name, v.yaml, v.dryRun),
     onSuccess: (r, v) => {
-      if (r.ok && !v.dryRun) void qc.invalidateQueries({ queryKey: keys.configKinds })
+      if (r.ok && !v.dryRun) void qc.invalidateQueries({ queryKey: keys.configObjects(kind) })
     },
   })
 }
 
-export function useDeleteConfigObject(kind: string, name: string) {
+export function useDeleteConfigObject(kind: string, namespace: string, name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<void, Error, void>({
-    mutationFn: () => api.deleteConfigObject(kind, name),
+  return useMutation<void, Error, string | undefined>({
+    mutationFn: (resourceVersion) => api.deleteConfigObject(kind, namespace, name, resourceVersion),
     onSuccess: () => {
-      qc.setQueryData<ConfigObjectSummary[]>(keys.configObjects(kind), (l) => l?.filter((x) => x.name !== name))
-      qc.removeQueries({ queryKey: keys.configObject(kind, name) })
-      void qc.invalidateQueries({ queryKey: keys.configKinds })
+      qc.setQueryData<ConfigObjectSummary[]>(keys.configObjects(kind), (l) => l?.filter((x) => !(x.name === name && x.namespace === namespace)))
+      qc.removeQueries({ queryKey: keys.configObject(kind, namespace, name) })
     },
   })
 }

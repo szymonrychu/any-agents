@@ -39,7 +39,7 @@ export interface Person {
   id: string
   name: string
   roles: string[]
-  /** names of the operations this person may call, such as webhook_put */
+  /** names of the operations the person may call; writes and admin actions show only when listed */
   operations: string[]
   /** absolute time the browser session ends; null when the issuer gives no end */
   sessionExpiresAt: string | null
@@ -507,14 +507,6 @@ export interface StartedRun {
 
 // ---------- settings (kagent objects) ----------
 
-export type ConfigKindName =
-  | 'Agent'
-  | 'AgentTemplate'
-  | 'Harness'
-  | 'ModelConfig'
-  | 'RemoteMCPServer'
-  | 'EgressPolicy'
-
 export interface JsonSchema {
   type?: string
   description?: string
@@ -535,18 +527,27 @@ export interface JsonSchema {
   [key: string]: unknown
 }
 
+export type ConfigSection = OpenString<'agents' | 'models' | 'tools' | 'network' | 'runtime' | 'console' | 'matrix'>
+
 export interface ConfigKind {
-  kind: OpenString<ConfigKindName>
+  /** plural in lower case: the address of the kind in the API and in /settings/<id> */
+  id: string
+  kind: string
   group: string
   version: string
-  plural: string
-  /** plain title for the list, such as "Models" */
   title: string
-  scope: 'Namespaced' | 'Cluster'
-  /** OpenAPI v3 schema of spec and status, from the CRD */
-  schema: { spec: JsonSchema; status: JsonSchema | null }
-  objectCount: number
+  section: ConfigSection
+  namespaced: boolean
+  writable: boolean
 }
+
+/** OpenAPI v3 schema of spec and status, from the CRD */
+export interface ConfigSchema {
+  spec: JsonSchema
+  status: JsonSchema | null
+}
+
+export type ConfigCrd = ConfigKind & { schema: ConfigSchema }
 
 export type ManagedSource = 'git' | 'helm' | 'console' | 'unknown'
 
@@ -568,15 +569,19 @@ export interface Condition {
 }
 
 export interface UsedBy {
+  /** kind id */
   kind: string
   name: string
+  namespace?: string
 }
 
 export type Readiness = 'ready' | 'not_ready' | 'unknown'
 
 export interface ConfigObject {
+  /** the kind id, as in ConfigKind.id */
   kind: string
   name: string
+  /** empty for a cluster-scoped kind */
   namespace: string
   /** the full raw object, nothing dropped */
   object: Record<string, unknown>
@@ -607,13 +612,10 @@ export interface SaveConfigInput {
   dryRun?: boolean
 }
 
-export interface SaveConfigResult {
-  /** false when dry run found field errors */
-  ok: boolean
-  fieldErrors: FieldError[]
-  /** the stored object; the unchanged one on a dry run */
-  object: ConfigObject
-}
+export type SaveConfigResult =
+  | { ok: true; fieldErrors: []; object: ConfigObject }
+  /** the server did not accept it: the errors say where */
+  | { ok: false; fieldErrors: FieldError[]; object: null }
 
 // ---------- event stream ----------
 
@@ -635,8 +637,9 @@ export type ServerEvent =
   | (EventBase & { type: 'health.update'; parts: HealthPart[] })
   | (EventBase & { type: 'changeset.update'; changeSet: ChangeSet })
   | (EventBase & { type: 'review.update'; review: Review })
-  | (EventBase & { type: 'config.upsert'; object: ConfigObject })
-  | (EventBase & { type: 'config.removed'; kind: string; name: string })
+  | (EventBase & { type: 'config.changed'; kind: string; namespace: string; name: string; deleted: boolean })
+  /** something of this area moved: read it again */
+  | (EventBase & { type: 'invalidate'; key: readonly unknown[] })
   | (EventBase & { type: 'webhook.upsert'; webhook: Webhook })
   | (EventBase & { type: 'webhook.removed'; name: string })
   | (EventBase & { type: 'schedule.upsert'; schedule: Schedule })

@@ -1,6 +1,6 @@
 import { parse } from 'yaml'
 import type { Backend, ConsoleApi, StreamTransport } from '../client'
-import { nextResourceVersion } from './fixtures/config'
+import { KIND_META, nextResourceVersion } from './fixtures/config'
 import { Core, type Area, type MockOptions } from './core'
 import { MockApi } from './api'
 import { Simulation } from './sim'
@@ -73,7 +73,8 @@ export class MockBackend implements Backend {
     o.resourceVersion = nextResourceVersion()
     const actor = this.core.actor('mcp', who)
     o.changedBy = actor
-    this.core.emit({ type: 'config.upsert', object: structuredClone(o) }, actor)
+    const id = KIND_META.find((m) => m.kind === kind)?.id ?? kind
+    this.core.emit({ type: 'config.changed', kind: id, namespace: o.namespace, name, deleted: false }, actor)
   }
 
   setFailing(areas: Iterable<Area>): void {
