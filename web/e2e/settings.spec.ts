@@ -28,10 +28,10 @@ test.describe("settings frame", () => {
   test("lists the kinds in order and the objects of a kind", async ({ page }) => {
     await page.goto(`/settings${Q}`);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await expect(page.getByText("Theme, color, navigation")).toBeVisible();
+    await expect(page.getByText("Chats the agents answer in")).toBeVisible();
     await expect(page.getByRole("link", { name: /^Model configs/ })).toBeVisible();
     const text = await page.locator(".list-detail__list").innerText();
-    const order = ["Agents", "Agent templates", "Model configs", "MCP servers", "Egress policies", "Harnesses", "Matrix connector", "Chats and requests", "Alerts", "Queue", "Activity", "Appearance"].map((n) => text.indexOf(n));
+    const order = ["Alerts", "Chats and requests", "Queue", "Activity", "Appearance", "Agents", "Agent templates", "Model configs", "MCP servers", "Egress policies", "Harnesses", "Matrix rooms"].map((n) => text.indexOf(n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
     await page.getByRole("link", { name: /^Model configs/ }).click();

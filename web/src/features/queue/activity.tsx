@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useAudit, useCan } from "@/api";
 import type { AuditFilter, AuditRecord } from "@/api";
 import { Page } from "@/app/Page";
 import { ago } from "@/features/settings/kinds";
 import { PlainName } from "@/features/matrix/PlainName";
 import { Banner, Button, Select, Skeleton, TextField } from "@/ui";
-import { OPERATION_NAMES, operationWords } from "./model";
+import { OPERATION_NAMES, describeAudit, operationWords } from "./model";
+import "../matrix/rows.css";
 import "./queue.css";
 
 export default function Activity() {
@@ -16,7 +17,7 @@ export default function Activity() {
   const filter: AuditFilter = { ...(actor.trim() ? { actor: actor.trim() } : {}), ...(operation ? { operation } : {}) };
   const key = JSON.stringify(filter);
   return (
-    <Page title="Activity" subtitle="Who did what, newest first">
+    <Page title="Activity" back={{ to: "/settings", label: "Back to settings" }} subtitle="Who did what, newest first">
       {!can ? (
         <p className="type-body-medium" role="note">
           You may not read the activity log. <Link to="/settings">Back to settings</Link>
@@ -37,7 +38,7 @@ export default function Activity() {
 function Pages({ filter }: { filter: AuditFilter }) {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   return (
-    <ol className="queue__audit" aria-label="Activity">
+    <ol className="rows queue__audit" aria-label="Activity">
       {cursors.map((c, i) => (
         <Chunk key={c ?? "first"} filter={filter} cursor={c} last={i === cursors.length - 1} onMore={(next) => setCursors([...cursors, next])} />
       ))}
@@ -47,10 +48,10 @@ function Pages({ filter }: { filter: AuditFilter }) {
 
 function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: string | undefined; last: boolean; onMore: (cursor: string) => void }) {
   const q = useAudit(filter, cursor);
-  if (q.isPending) return <li className="queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
+  if (q.isPending) return <li className="row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
   if (q.isError) {
     return (
-      <li className="queue__audit-row">
+      <li className="row queue__audit-row">
         <Banner tone="error" title="Could not load the activity" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
           {q.error.message}
         </Banner>
@@ -59,13 +60,13 @@ function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: 
   }
   return (
     <>
-      {q.data.items.length === 0 && cursor === undefined && <li className="queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
+      {q.data.items.length === 0 && cursor === undefined && <li className="row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
       {q.data.items.map((r) => (
         <Row key={r.id} record={r} />
       ))}
       {last && q.data.nextCursor && (
-        <li className="queue__audit-row">
-          <Button variant="tonal" onClick={() => onMore(q.data.nextCursor)}>
+        <li className="row queue__audit-row">
+          <Button variant="tonal" size="medium" onClick={() => onMore(q.data.nextCursor)}>
             Show older
           </Button>
         </li>
@@ -75,19 +76,40 @@ function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: 
 }
 
 function Row({ record: r }: { record: AuditRecord }) {
-  const bad = r.outcome !== "ok";
+  const navigate = useNavigate();
+  const s = describeAudit(r);
   return (
-    <li className="queue__audit-row">
+    <li className="row queue__audit-row">
       <p className="type-body-large">
-        <PlainName>{r.actor.name}</PlainName> {operationWords(r.operation)}
-        {bad ? `, but it was ${r.outcome === "refused" ? "refused" : "not done"}${r.code ? ` (${r.code})` : ""}` : ""}.
+        <PlainName>{r.actor.name}</PlainName> {s.verb}{" "}
+        {s.href ? (
+          <a
+            href={s.href}
+            onClick={(e) => {
+              e.preventDefault();
+              void navigate({ to: s.href as string });
+            }}
+          >
+            {s.what}
+          </a>
+        ) : (
+          s.what
+        )}
+        .
       </p>
-      <p className="type-body-small">
+      {s.why && <p className="type-body-medium">{s.why}</p>}
+      <p className="type-body-small queue__line">
         <time dateTime={r.at} title={r.at}>
           {ago(r.at)}
         </time>
-        , via {r.actor.via}, on <code>{r.target}</code>
       </p>
+      <details className="queue__detail">
+        <summary className="type-label-medium">Details</summary>
+        <p className="type-body-small">
+          {r.operation} on <code>{r.target}</code>, via {r.actor.via}
+          {r.code ? `, ${r.code}` : ""}
+        </p>
+      </details>
     </li>
   );
 }

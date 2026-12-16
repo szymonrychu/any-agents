@@ -3,7 +3,7 @@ import { useConfigKinds } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { PaneHeader } from "@/app/PaneHeader";
 import { List, ListItem } from "@/ui";
-import { PAGES, groupKinds, kindById, kindPath, singular } from "./kinds";
+import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
 import "./settings.css";
 
@@ -38,8 +38,8 @@ interface PageEntry {
 }
 
 const PAGE_ENTRIES: PageEntry[] = [
-  { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix!, blurb: "Who may talk to the agents over Matrix, and what agents ask for" },
   { to: "/settings/alerts", slug: "alerts", title: PAGE_TITLES.alerts!, blurb: "When a message tells you that something needs you" },
+  { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix!, blurb: "Who may talk to the agents, and what agents ask for" },
   { to: "/queue", slug: "queue", title: "Queue", blurb: "What runs and waits, and why" },
   { to: "/activity", slug: "activity", title: "Activity", blurb: "Who did what" },
   { to: "/settings/appearance", slug: "appearance", title: PAGE_TITLES.appearance!, blurb: "Theme, color, navigation" },
@@ -54,29 +54,8 @@ function KindsPane({ active }: { active: string | undefined }) {
     <div className="list-pane">
       <PaneHeader title="Settings" />
       {kinds.isError && <p className="type-body-medium objgroup__error">Could not load the kinds. {kinds.error.message}</p>}
-      {groups.map((g) => (
-        <section key={g.title} aria-label={g.title}>
-          <h3 className="type-title-small objgroup__title">{g.title}</h3>
-          <List kind="actions" label={g.title}>
-            {g.kinds.map((k) => (
-              <ListItem
-                key={k.id}
-                href={kindPath(k.id)}
-                selected={k.id === active}
-                supporting={k.id === "secrets" ? "Names and keys only, never values" : singular(k)}
-                onClick={(ev) => {
-                  ev.preventDefault();
-                  go(kindPath(k.id));
-                }}
-              >
-                {k.title}
-              </ListItem>
-            ))}
-          </List>
-        </section>
-      ))}
       <section aria-label="Pages">
-        <h3 className="type-title-small objgroup__title">This service</h3>
+        <h3 className="type-title-small objgroup__title">Every day</h3>
         <List kind="actions" label="Pages">
           {PAGE_ENTRIES.map((e) => (
             <ListItem
@@ -94,6 +73,27 @@ function KindsPane({ active }: { active: string | undefined }) {
           ))}
         </List>
       </section>
+      {groups.map((g) => (
+        <section key={g.title} aria-label={g.title}>
+          <h3 className="type-title-small objgroup__title">{g.title}</h3>
+          <List kind="actions" label={g.title}>
+            {g.kinds.map((k) => (
+              <ListItem
+                key={k.id}
+                href={kindPath(k.id)}
+                selected={k.id === active}
+                supporting={KIND_BLURBS[k.id]}
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  go(kindPath(k.id));
+                }}
+              >
+                {k.title}
+              </ListItem>
+            ))}
+          </List>
+        </section>
+      ))}
     </div>
   );
 }

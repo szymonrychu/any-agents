@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useCan, useMatrixChats, useMatrixRequests } from "@/api";
 import { Page } from "@/app/Page";
 import { Banner, Button, Skeleton } from "@/ui";
+import type { ReactNode } from "react";
 import { ChatCard, RequestCard } from "./cards";
 import { groupChats, splitRequests } from "./model";
+import "./rows.css";
 import "./matrix.css";
 
 export default function MatrixPage() {
@@ -40,24 +42,26 @@ export default function MatrixPage() {
       )}
       {chats.data && (
         <>
-          <Section title="Chats that wait for you" empty="No chat waits for you." items={groups.waiting}>
+          <Section title="Chats that wait for you" empty="No chat waits for you." items={groups.waiting} notice={groups.waiting[0]?.names.notice}>
+            {(c, i) => <ChatCard key={c.roomId} chat={c} primary={i === 0} canAllow={canAllow} canBlock={canBlock} onSaid={setSaid} />}
+          </Section>
+          <Section title="Requests of agents" empty="No agent asks for anything." items={reqs.waiting} notice={reqs.waiting[0]?.names.notice}>
+            {(r, i) => <RequestCard key={r.id} request={r} primary={i === 0 && groups.waiting.length === 0} canApprove={canApprove} canReject={canReject} onSaid={setSaid} />}
+          </Section>
+          <Section title="Allowed chats" empty="No chat is allowed yet." items={groups.allowed} notice={groups.allowed[0]?.names.notice}>
             {(c) => <ChatCard key={c.roomId} chat={c} canAllow={canAllow} canBlock={canBlock} onSaid={setSaid} />}
           </Section>
-          <Section title="Requests of agents" empty="No agent asks for anything." items={reqs.waiting}>
-            {(r) => <RequestCard key={r.id} request={r} canApprove={canApprove} canReject={canReject} onSaid={setSaid} />}
-          </Section>
-          <Section title="Allowed chats" empty="No chat is allowed yet." items={groups.allowed}>
-            {(c) => <ChatCard key={c.roomId} chat={c} canAllow={canAllow} canBlock={canBlock} onSaid={setSaid} />}
-          </Section>
-          <Section title="Blocked chats" empty="No chat is blocked." items={groups.blocked}>
+          <Section title="Blocked chats" empty="No chat is blocked." items={groups.blocked} notice={groups.blocked[0]?.names.notice}>
             {(c) => <ChatCard key={c.roomId} chat={c} canAllow={canAllow} canBlock={canBlock} onSaid={setSaid} />}
           </Section>
           {reqs.decided.length > 0 && (
             <details className="matrix__decided">
               <summary className="type-title-small">Requests decided before ({reqs.decided.length})</summary>
-              {reqs.decided.map((r) => (
-                <RequestCard key={r.id} request={r} canApprove={false} canReject={false} onSaid={setSaid} />
-              ))}
+              <div className="rows">
+                {reqs.decided.map((r) => (
+                  <RequestCard key={r.id} request={r} canApprove={false} canReject={false} onSaid={setSaid} />
+                ))}
+              </div>
             </details>
           )}
         </>
@@ -66,13 +70,14 @@ export default function MatrixPage() {
   );
 }
 
-function Section<T>({ title, empty, items, children }: { title: string; empty: string; items: T[]; children: (item: T) => React.ReactNode }) {
+function Section<T>({ title, empty, items, notice, children }: { title: string; empty: string; items: T[]; notice?: string; children: (item: T, index: number) => ReactNode }) {
   return (
     <section className="matrix__section" aria-label={title}>
       <h2 className="type-title-medium">
         {title} ({items.length})
       </h2>
-      {items.length === 0 ? <p className="type-body-medium matrix__empty">{empty}</p> : items.map(children)}
+      {items.length === 0 ? <p className="type-body-medium matrix__empty">{empty}</p> : <div className="rows">{items.map(children)}</div>}
+      {items.length > 0 && notice && <p className="type-body-small matrix__notice">{notice}</p>}
     </section>
   );
 }

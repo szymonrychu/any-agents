@@ -41,7 +41,6 @@ function Form({ initial }: { initial: AlertSettings }) {
   const [failure, setFailure] = useState<string | null>(null);
   const dirty = JSON.stringify(s) !== JSON.stringify(initial) || quiet !== Boolean(initial.quietFrom && initial.quietTo);
   const off = !can || put.isPending;
-  const num = (key: "delaySeconds" | "pauseSeconds") => (e: React.ChangeEvent<HTMLInputElement>) => setS({ ...s, [key]: Math.max(0, Math.min(86400, Math.round(Number(e.target.value) || 0))) });
 
   const save = () => {
     setErrors({});
@@ -79,49 +78,53 @@ function Form({ initial }: { initial: AlertSettings }) {
         ))}
         {errors.kinds && <p className="field__error type-body-medium">{errors.kinds}</p>}
       </fieldset>
-      <TextField
-        label="Wait before the first message, in seconds"
-        helper="Things that need you in this time are told in one message. 0 to 86400."
-        type="number"
-        inputMode="numeric"
-        min={0}
-        max={86400}
-        value={s.delaySeconds}
-        disabled={off}
-        error={errors.delay_seconds}
-        onChange={num("delaySeconds")}
-      />
-      <TextField
-        label="Least time between two messages, in seconds"
-        helper="0 to 86400."
-        type="number"
-        inputMode="numeric"
-        min={0}
-        max={86400}
-        value={s.pauseSeconds}
-        disabled={off}
-        error={errors.pause_seconds}
-        onChange={num("pauseSeconds")}
-      />
+      <div className="alerts__pair">
+        <MinutesField label="Wait before the first message" helper="Things that need you in this time come in one message." seconds={s.delaySeconds} disabled={off} error={errors.delay_seconds} onChange={(delaySeconds) => setS({ ...s, delaySeconds })} />
+        <MinutesField label="Pause between messages" helper="At least this long between two messages." seconds={s.pauseSeconds} disabled={off} error={errors.pause_seconds} onChange={(pauseSeconds) => setS({ ...s, pauseSeconds })} />
+      </div>
       <Switch label="Quiet hours: no messages at night" checked={quiet} disabled={off} onChange={(on) => { setQuiet(on); if (on) setS({ ...s, quietFrom: s.quietFrom ?? "22:00", quietTo: s.quietTo ?? "07:00", timeZone: s.timeZone ?? zone() }); }} />
       {quiet && (
         <div className="alerts__quiet">
           <TextField label="From" type="time" value={s.quietFrom ?? ""} disabled={off} error={errors.quiet_from} onChange={(e) => setS({ ...s, quietFrom: e.target.value })} />
-          <TextField label="Until" type="time" value={s.quietTo ?? ""} disabled={off} error={errors.quiet_to} helper="Before the start means over midnight." onChange={(e) => setS({ ...s, quietTo: e.target.value })} />
-          <TextField label="Time zone" value={s.timeZone ?? ""} autoCapitalize="off" spellCheck={false} disabled={off} error={errors.time_zone} helper="For example Europe/Warsaw." onChange={(e) => setS({ ...s, timeZone: e.target.value })} />
+          <TextField label="Until" type="time" value={s.quietTo ?? ""} disabled={off} error={errors.quiet_to} onChange={(e) => setS({ ...s, quietTo: e.target.value })} />
+          <p className="type-body-small alerts__hint">An end before the start means over midnight.</p>
+          <div className="alerts__zone">
+            <TextField label="Time zone" value={s.timeZone ?? ""} autoCapitalize="off" spellCheck={false} disabled={off} error={errors.time_zone} helper="For example Europe/Berlin." onChange={(e) => setS({ ...s, timeZone: e.target.value })} />
+          </div>
         </div>
       )}
       {failure && !Object.keys(errors).length && <p className="field__error type-body-medium" role="alert">{failure}</p>}
       {can && (
         <div className="page__actions">
-          <Button variant="text" disabled={!dirty || put.isPending} onClick={() => { setS(initial); setQuiet(Boolean(initial.quietFrom && initial.quietTo)); setErrors({}); }}>
+          <Button variant="text" size="medium" disabled={!dirty || put.isPending} onClick={() => { setS(initial); setQuiet(Boolean(initial.quietFrom && initial.quietTo)); setErrors({}); }}>
             Discard
           </Button>
-          <Button variant="filled" disabled={!dirty || put.isPending} disabledInteractive onClick={save}>
+          <Button variant="filled" size="medium" disabled={!dirty || put.isPending} disabledInteractive onClick={save}>
             Save
           </Button>
         </div>
       )}
     </div>
+  );
+}
+
+const MAX_SECONDS = 86400;
+
+/** The API keeps seconds. A value that is not whole minutes shows as a decimal and stays as it is until the person types. */
+function MinutesField({ label, helper, seconds, disabled, error, onChange }: { label: string; helper: string; seconds: number; disabled: boolean; error?: string; onChange: (seconds: number) => void }) {
+  return (
+    <TextField
+      label={label}
+      helper={error ? undefined : `${helper} In minutes.`}
+      type="number"
+      inputMode="decimal"
+      min={0}
+      max={MAX_SECONDS / 60}
+      step="any"
+      value={Math.round((seconds / 60) * 100) / 100}
+      disabled={disabled}
+      error={error}
+      onChange={(e) => onChange(Math.max(0, Math.min(MAX_SECONDS, Math.round((Number(e.target.value) || 0) * 60))))}
+    />
   );
 }
