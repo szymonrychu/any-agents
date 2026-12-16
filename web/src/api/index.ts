@@ -10,6 +10,8 @@ export { StreamController, applyEvent } from './stream'
 export { ConsoleProvider, createQueryClient } from './provider'
 export * from './hooks'
 export { loginUrl } from './http/core'
+export { isRunId } from './http/map'
+export type { Target } from './http/sessions'
 
 /**
  * The implementation the app runs on: the server's own API. Dev and the e2e build run the in-memory mock,

@@ -27,7 +27,7 @@ export class TranscriptBuilder {
     return this.t
   }
 
-  person(text: string, delivery: 'delivered' | 'after_step' | 'queued' = 'delivered'): this {
+  person(text: string, delivery: 'delivered' | 'after_turn' | 'queued' = 'delivered'): this {
     const at = this.at(20)
     this.items.push({ id: this.id(), at, kind: 'person_message', text, delivery, actor: { ...PERSON, at } })
     return this
@@ -50,13 +50,15 @@ export class TranscriptBuilder {
     return this
   }
 
-  question(q: { question: string; options: string[]; multiple?: boolean; allowFreeText?: boolean; answer?: string[] | null }): this {
+  question(q: { question: string; options: string[]; multiple?: boolean; answered?: boolean }): this {
     const id = this.id()
     this.items.push({
       id,
       at: this.at(3),
       kind: 'question',
-      question: { id: `q-${id}`, question: q.question, options: q.options, multiple: q.multiple ?? false, allowFreeText: q.allowFreeText ?? true, answer: q.answer ?? null },
+      approvalId: `ap-${id}`,
+      answered: q.answered ?? false,
+      questions: [{ id: `q-${id}`, question: q.question, options: q.options, multiple: q.multiple ?? false }],
     })
     return this
   }

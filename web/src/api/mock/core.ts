@@ -154,7 +154,6 @@ export class Core {
   touch(id: string, actor: Actor, mutate: (s: Session) => void): Session {
     const s = this.session(id)
     mutate(s)
-    s.version += 1
     s.updatedAt = this.iso()
     refreshDerived(this.world.sessions)
     this.emit({ type: 'session.upsert', session: { ...s } }, actor)
@@ -180,6 +179,9 @@ export class Core {
     const first = waiting[0]
     return {
       waiting: waiting.length,
+      held: 0,
+      paused: false,
+      oldestWaitSeconds: 0,
       running,
       limit: w.limit,
       reason: first ? (running >= w.limit ? `All ${w.limit} worker slots are busy. It starts when one frees up.` : 'Starting now.') : null,

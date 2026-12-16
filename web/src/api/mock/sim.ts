@@ -141,10 +141,10 @@ export class Simulation {
         s.liveLine = null
       })
       const cs = c.world.changeSets.get(sid)!
-      c.world.changeSets.set(sid, { ...cs, status: 'open' })
+      c.world.changeSets.set(sid, { ...cs, state: 'pending' })
       c.emit({ type: 'changeset.update', changeSet: c.world.changeSets.get(sid)! }, sys)
       const s = c.session(sid)
-      c.raiseAttention({ id: `at-${sid}`, kind: 'approve_push', sessionId: sid, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: cs.id, headSha: cs.headSha, repository: cs.repository, branch: cs.branch, files: cs.files.length, additions: cs.additions, deletions: cs.deletions }, sys)
+      c.raiseAttention({ id: `at-${sid}`, kind: 'approve_push', sessionId: sid, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: cs.id, approvalId: cs.approvalId, headSha: cs.headSha, repository: cs.repository, branch: cs.branch, files: cs.files.length, additions: cs.additions, deletions: cs.deletions }, sys)
     } else {
       text('Done. I wrote the result into the task and left the branch as it is.')
       c.touch(sid, sys, (s) => {
@@ -211,11 +211,11 @@ export class Simulation {
     if (!c.rng.chance(0.06)) return
     const roll = c.rng.next()
     if (roll < 0.3 && this.outside.mcp < 6) {
-      const target = w.sessions.find((s) => s.id === 's-reporter') ?? w.sessions.find((s) => s.state === 'paused')
+      const target = w.sessions.find((s) => s.id === 's-reporter')
       if (!target) return
       this.outside.mcp += 1
       const actor = c.actor('mcp', 'helper session')
-      if (target.state === 'paused') {
+      if (target.state === 'done') {
         c.touch(target.id, actor, (s) => {
           s.state = 'working'
           s.liveLine = 'Resumed over MCP'
@@ -223,19 +223,19 @@ export class Simulation {
         this.startWork(target.id, 12)
       } else if (target.state === 'working') {
         c.touch(target.id, actor, (s) => {
-          s.state = 'paused'
+          s.state = 'done'
           s.liveLine = null
         })
         this.stopWork(target.id)
       }
     } else if (roll < 0.5 && this.outside.git < 1) {
       const cs = w.changeSets.get('s-registry')
-      if (cs && cs.status === 'open' && w.scenario !== 'empty') {
+      if (cs && cs.state === 'pending' && w.scenario !== 'empty') {
         this.outside.git += 1
         this.addCommit('s-registry', 'git')
         const s = c.session('s-registry')
         const after = w.changeSets.get('s-registry')!
-        c.raiseAttention({ id: 'at-registry', kind: 'approve_push', sessionId: s.id, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: after.id, headSha: after.headSha, repository: after.repository, branch: after.branch, files: after.files.length, additions: after.additions, deletions: after.deletions }, c.actor('git', 'push to agents/rotate-registry-robot'))
+        c.raiseAttention({ id: 'at-registry', kind: 'approve_push', sessionId: s.id, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: after.id, approvalId: after.approvalId, headSha: after.headSha, repository: after.repository, branch: after.branch, files: after.files.length, additions: after.additions, deletions: after.deletions }, c.actor('git', 'push to agents/rotate-registry-robot'))
       }
     } else if (roll < 0.8 && this.outside.schedule < 3 && w.sessions.length > 0) {
       this.outside.schedule += 1
@@ -262,7 +262,7 @@ export class Simulation {
     const actor = c.actor('schedule', sc.name)
     const session = {
       id, parentId: null, title: sc.prompt.slice(0, 60), agent: sc.agent, state: 'queued', startedBy: actor, createdAt: at, updatedAt: at,
-      liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1,
+      liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [],
     }
     c.world.sessions.push(session)
     c.world.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: sc.prompt, delivery: 'delivered', actor }])

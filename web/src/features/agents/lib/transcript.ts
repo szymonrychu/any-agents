@@ -12,6 +12,9 @@ export type TranscriptRow =
   | { kind: "child"; id: string; item: Extract<TranscriptItem, { kind: "child_session" }> }
   | { kind: "question"; id: string; item: QuestionItem }
   | { kind: "approval"; id: string; item: ApprovalItem }
+  | { kind: "thought"; id: string; item: Extract<TranscriptItem, { kind: "thought" }> }
+  | { kind: "status"; id: string; item: Extract<TranscriptItem, { kind: "status" }> }
+  | { kind: "subagent"; id: string; subagentId: string; rows: TranscriptRow[] }
   | { kind: "error"; id: string; item: Extract<TranscriptItem, { kind: "error" }> }
   | { kind: "state"; id: string; item: Extract<TranscriptItem, { kind: "state_change" }> }
   | { kind: "unknown"; id: string; item: Extract<TranscriptItem, { kind: "unknown" }> };
@@ -24,12 +27,26 @@ export function isHelperCall(c: ToolCallItem): boolean {
 /** Folds runs of tool calls into one row each; helper runs, messages and the rest keep their own row. */
 export function buildRows(items: readonly TranscriptItem[]): TranscriptRow[] {
   const rows: TranscriptRow[] = [];
+  let sub: { id: string; items: TranscriptItem[] } | null = null;
   let run: ToolCallItem[] | null = null;
   const flush = () => {
     if (run && run.length) rows.push({ kind: "tools", id: `tools:${run[0]!.id}`, calls: run });
     run = null;
   };
+  const flushSub = () => {
+    if (!sub) return;
+    const inner = buildRows(sub.items.map((i) => ({ ...i, subagentId: undefined })));
+    rows.push({ kind: "subagent", id: `sub:${sub.items[0]!.id}`, subagentId: sub.id, rows: inner });
+    sub = null;
+  };
   for (const it of items) {
+    if (it.subagentId) {
+      flush();
+      if (sub && sub.id !== it.subagentId) flushSub();
+      (sub ??= { id: it.subagentId, items: [] }).items.push(it);
+      continue;
+    }
+    flushSub();
     if (it.kind === "tool_call") {
       if (isHelperCall(it)) {
         flush();
@@ -52,6 +69,12 @@ export function buildRows(items: readonly TranscriptItem[]): TranscriptRow[] {
       case "approval_request":
         rows.push({ kind: "approval", id: it.id, item: it });
         break;
+      case "thought":
+        rows.push({ kind: "thought", id: it.id, item: it });
+        break;
+      case "status":
+        rows.push({ kind: "status", id: it.id, item: it });
+        break;
       case "error":
         rows.push({ kind: "error", id: it.id, item: it });
         break;
@@ -63,6 +86,7 @@ export function buildRows(items: readonly TranscriptItem[]): TranscriptRow[] {
     }
   }
   flush();
+  flushSub();
   return rows;
 }
 
@@ -154,11 +178,11 @@ export type Pending =
 /** The decision that blocks the agent now, or null. The one the session says it waits for comes first. */
 export function pendingDecision(session: Pick<Session, "state" | "waitingFor">, items: readonly TranscriptItem[], changeSet: ChangeSet | null | undefined): Pending | null {
   const all: Pending[] = [];
-  const question = [...items].reverse().find((i): i is QuestionItem => i.kind === "question" && i.question.answer === null);
+  const question = [...items].reverse().find((i): i is QuestionItem => i.kind === "question" && !i.answered);
   if (question) all.push({ kind: "question", item: question });
   const approval = [...items].reverse().find((i): i is ApprovalItem => i.kind === "approval_request" && i.decision === null);
   if (approval) all.push({ kind: "approval", item: approval });
-  if (changeSet && changeSet.status === "open" && session.state === "needs_you" && session.waitingFor === "approve_push") all.push({ kind: "push", changeSet });
+  if (changeSet && changeSet.state === "pending" && session.state === "needs_you" && session.waitingFor === "approve_push") all.push({ kind: "push", changeSet });
   if (all.length === 0) return null;
   const want = { approve_push: "push", answer_question: "question", approve_tool: "approval" }[String(session.waitingFor)];
   return all.find((p) => p.kind === want) ?? all[0]!;
@@ -168,9 +192,8 @@ export function pendingDecision(session: Pick<Session, "state" | "waitingFor">, 
 export function deliveryHint(state: string): string {
   switch (state) {
     case "working":
-      return "The agent reads it after its current step.";
+      return "The agent reads it after its current turn.";
     case "queued":
-    case "paused":
       return "It waits until the agent runs.";
     case "failed":
       return "This session failed, so the agent may not answer.";
@@ -183,8 +206,8 @@ export function deliveryNote(delivery: string): string | null {
   switch (delivery) {
     case "sending":
       return "Sending";
-    case "after_step":
-      return "Read after this step";
+    case "after_turn":
+      return "Read after this turn";
     case "queued":
       return "Waits until the agent runs";
     default:

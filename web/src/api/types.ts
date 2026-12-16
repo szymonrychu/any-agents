@@ -26,7 +26,7 @@ export interface SystemInfo {
 
 // ---------- actors and people ----------
 
-export type ActorKind = 'person' | 'mcp' | 'webhook' | 'schedule' | 'git' | 'system'
+export type ActorKind = 'person' | 'mcp' | 'agent' | 'webhook' | 'schedule' | 'git' | 'system'
 
 export interface Actor {
   kind: OpenString<ActorKind>
@@ -41,6 +41,10 @@ export interface Person {
   roles: string[]
   /** absolute time the browser session ends; null when the issuer gives no end */
   sessionExpiresAt: string | null
+  /** the operations this person may call, by operation name */
+  operations: string[]
+  /** the time of the last visit that was marked, null for a first visit */
+  lastVisitAt: string | null
 }
 
 // ---------- errors ----------
@@ -124,15 +128,8 @@ export function isApiError(e: unknown): e is ApiError {
 
 // ---------- sessions ----------
 
-export const SESSION_STATES = [
-  'working',
-  'needs_you',
-  'queued',
-  'paused',
-  'done',
-  'failed',
-  'stopped',
-] as const
+/** The few calm shapes a session or a run shows. The server has many states; each maps to one of these. */
+export const SESSION_STATES = ['working', 'needs_you', 'queued', 'done', 'failed', 'stopped'] as const
 export type SessionState = (typeof SESSION_STATES)[number]
 
 /** Unknown server values become 'unknown' (the UI shows "Unknown"). */
@@ -141,29 +138,40 @@ export function normalizeState(state: string): SessionState | 'unknown' {
 }
 
 export interface Session {
+  /** a session id; `run:<id>` for a queued run that has no session yet */
   id: string
   /** tree by parentId; null for a root */
   parentId: string | null
   title: string
-  /** agent template name */
+  /** agent name */
   agent: string
   state: OpenString<SessionState>
   startedBy: Actor
   createdAt: string
   updatedAt: string
-  /** "what it does now", one plain sentence */
+  /** "what it does now" or why it waits, one plain sentence */
   liveLine: string | null
   /** 1 based while queued */
   queuePosition: number | null
   /** why it needs the person, while state is needs_you */
   waitingFor: OpenString<AttentionKind> | null
   childCount: number
-  /** children that stop too when this one is stopped */
-  runningChildren: number
   archived: boolean
   failure: { reason: string; message: string } | null
-  repository: string | null
-  version: number
+  /** free text that groups the session tree */
+  project: string | null
+  /** the run that started it, when known */
+  runId: string | null
+  /** helpers inside the session (only known from the tree) */
+  subagents: Subagent[]
+}
+
+export interface Subagent {
+  id: string
+  name: string
+  running: boolean
+  startedAt: string
+  endedAt: string | null
 }
 
 export interface SessionNode {
@@ -174,11 +182,13 @@ export interface SessionNode {
 export interface StartSessionInput {
   agent: string
   prompt: string
-  repository?: string
+  /** optional free text that groups the session tree */
+  project?: string
 }
 
 export interface AgentOption {
   name: string
+  namespace: string
   description: string
   ready: boolean
 }
@@ -194,10 +204,9 @@ export interface StopResult {
 export interface Question {
   id: string
   question: string
+  /** suggested answers; any text is accepted as well */
   options: string[]
   multiple: boolean
-  allowFreeText: boolean
-  answer: string[] | null
 }
 
 export interface ToolRef {
@@ -209,11 +218,19 @@ export interface ToolRef {
 interface ItemBase {
   id: string
   at: string
+  /** the helper inside the session that produced it */
+  subagentId?: string
+  /** the item it belongs under */
+  parentItemId?: string
+  /** the text or output was cut by the server */
+  truncated?: boolean
 }
 
 export type TranscriptItem =
-  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'after_step' | 'queued'; actor: Actor })
+  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'after_turn' | 'queued'; actor: Actor })
   | (ItemBase & { kind: 'agent_text'; text: string; streaming: boolean })
+  | (ItemBase & { kind: 'thought'; text: string })
+  | (ItemBase & { kind: 'status'; text: string })
   | (ItemBase & {
       kind: 'tool_call'
       callId: string
@@ -225,7 +242,7 @@ export type TranscriptItem =
       endedAt: string | null
     })
   | (ItemBase & { kind: 'child_session'; childSessionId: string; title: string; childState: OpenString<SessionState> })
-  | (ItemBase & { kind: 'question'; question: Question })
+  | (ItemBase & { kind: 'question'; approvalId: string; questions: Question[]; answered: boolean })
   | (ItemBase & { kind: 'approval_request'; approvalId: string; tools: ToolRef[]; decision: null | { approved: boolean; note: string } })
   | (ItemBase & { kind: 'error'; message: string })
   | (ItemBase & { kind: 'state_change'; from: OpenString<SessionState>; to: OpenString<SessionState>; actor: Actor })
@@ -240,7 +257,7 @@ export interface TranscriptPage {
   olderCursor: string | null
 }
 
-export type MessageDelivery = 'delivered' | 'after_step' | 'queued'
+export type MessageDelivery = 'delivered' | 'after_turn' | 'queued'
 
 export interface SendMessageInput {
   text: string
@@ -249,8 +266,14 @@ export interface SendMessageInput {
 }
 
 export interface SendMessageResult {
-  itemId: string
   delivery: MessageDelivery
+  /** the run a queued message started */
+  runId?: string
+}
+
+export interface AnswerInput {
+  questionId: string
+  values: string[]
 }
 
 // ---------- attention ----------
@@ -259,9 +282,11 @@ export type AttentionKind =
   | 'approve_push'
   | 'approve_tool'
   | 'answer_question'
-  | 'failed_session'
+  | 'failed_run'
   | 'failed_trigger'
   | 'connector_login'
+  | 'stop_not_confirmed'
+  | 'kagent_unavailable'
 
 interface AttentionBase {
   id: string
@@ -276,6 +301,7 @@ export type AttentionItem =
   | (AttentionBase & {
       kind: 'approve_push'
       changeSetId: string
+      approvalId: string
       headSha: string
       repository: string
       branch: string
@@ -284,10 +310,12 @@ export type AttentionItem =
       deletions: number
     })
   | (AttentionBase & { kind: 'approve_tool'; approvalId: string; tools: string[] })
-  | (AttentionBase & { kind: 'answer_question'; questionId: string; question: string })
-  | (AttentionBase & { kind: 'failed_session'; reason: string })
+  | (AttentionBase & { kind: 'answer_question'; approvalId: string; question: string })
+  | (AttentionBase & { kind: 'failed_run'; runId: string; reason: string })
   | (AttentionBase & { kind: 'failed_trigger'; triggerKind: 'webhook' | 'schedule'; triggerId: string; runId: string; message: string })
   | (AttentionBase & { kind: 'connector_login'; connector: string; message: string })
+  | (AttentionBase & { kind: 'stop_not_confirmed'; runId: string | null })
+  | (AttentionBase & { kind: 'kagent_unavailable' })
   | (AttentionBase & { kind: 'unknown'; rawKind: string })
 
 // ---------- changes and review ----------
@@ -308,13 +336,40 @@ export interface ChangedFile {
   additions: number
   deletions: number
   binary: boolean
+  /** a hint only: such a file is shown like any other */
   generated: boolean
   tooLarge: boolean
+}
+
+export interface Check {
+  name: string
+  state: OpenString<'pending' | 'success' | 'failure' | 'neutral'>
+  url: string | null
+}
+
+/** A part of the pushed content that is replaced by a marker because it looks like a secret. */
+export interface HiddenPlace {
+  kind: string
+  characters: number
+  path: string | null
+  line: number | null
+  commit: string | null
+  size: number | null
+}
+
+export interface ChangeWarning {
+  code: string
+  message: string
+  path: string | null
+  line: number | null
+  commit: string | null
 }
 
 export interface ChangeSet {
   id: string
   sessionId: string
+  /** the approval that decides it */
+  approvalId: string
   /** moves with every new commit; approval carries it */
   version: number
   repository: string
@@ -324,11 +379,23 @@ export interface ChangeSet {
   commits: Commit[]
   headSha: string
   baseSha: string
+  /** the branch as the host has it now; differs from baseSha when it moved */
+  upstreamSha: string
   files: ChangedFile[]
   additions: number
   deletions: number
-  status: OpenString<'open' | 'sent_back' | 'pushed'>
-  /** who decided it and when, once status is not open */
+  /** the server's state: pending, approved, pushing, pushed, rejected, superseded, stale or failed */
+  state: OpenString<'pending' | 'approved' | 'pushing' | 'pushed' | 'rejected' | 'superseded' | 'stale' | 'failed'>
+  /** the push rewrites the ref */
+  force: boolean
+  /** why the push failed */
+  pushError: string | null
+  checks: Check[]
+  hidden: { count: number; places: HiddenPlace[] }
+  warnings: ChangeWarning[]
+  /** how many warnings of each kind there are, the most severe first; more than `warnings` lists when cut */
+  warningTotals: { code: string; count: number }[]
+  /** who decided it and when, once state is not pending */
   decidedBy?: Actor
 }
 
@@ -345,20 +412,20 @@ export interface FileText {
   side: 'old' | 'new'
   headSha: string
   text: string
+  /** the server cut the text */
+  truncated: boolean
 }
 
 export interface ReviewComment {
   id: string
   path: string
   side: 'old' | 'new'
-  /** the line, or the last line of a range */
   line: number
-  /** first line of a range on the same side; absent for a single line */
-  startLine?: number
   body: string
+  author: string
   headSha: string
   createdAt: string
-  /** the line it sits on changed in a newer head */
+  /** the head moved since the comment was made */
   outdated: boolean
 }
 
@@ -374,7 +441,6 @@ export interface NewReviewComment {
   path: string
   side: 'old' | 'new'
   line: number
-  startLine?: number
   body: string
   headSha: string
 }
@@ -382,12 +448,14 @@ export interface NewReviewComment {
 export interface ApproveInput {
   headSha: string
   version: number
+  /** the person saw that parts are hidden; required when hidden.count is above 0 */
+  acknowledgeHidden?: boolean
 }
 
 export interface SendBackInput {
   headSha: string
   version: number
-  comments: NewReviewComment[]
+  /** says what should change; the open review comments go with it */
   note: string
 }
 
@@ -395,9 +463,13 @@ export interface SendBackInput {
 
 export interface QueueSummary {
   waiting: number
+  held: number
   running: number
+  paused: boolean
+  /** slots of all pools */
   limit: number
-  /** why the first waiting session waits */
+  oldestWaitSeconds: number
+  /** why the first waiting run waits, or why the queue is paused */
   reason: string | null
   first: { sessionId: string; title: string } | null
 }
@@ -410,14 +482,43 @@ export interface HealthPart {
   effect: string
 }
 
+export interface PoolUse {
+  name: string
+  slotsUsed: number
+  slotsTotal: number
+  workers: number
+  fits: boolean
+  note: string
+}
+
+export interface QuotaUse {
+  key: string
+  used: number
+  limit: number
+  resetsAt: string
+}
+
+export interface Last24h {
+  runsSucceeded: number
+  runsFailed: number
+  recovered: number
+  quotaHits: number
+  deliveriesAccepted: number
+  deliveriesIgnored: number
+}
+
 export interface Dashboard {
   generatedAt: string
   counts: Record<string, number>
   queue: QueueSummary
   health: HealthPart[]
+  pools: PoolUse[]
+  quotas: QuotaUse[]
+  last24h: Last24h
   /** oldest first */
   attention: AttentionItem[]
   working: Session[]
+  /** finished since the person's last visit */
   finished: { since: string; sessions: Session[] }
 }
 
@@ -623,10 +724,13 @@ export type ServerEvent =
   | (EventBase & { type: 'transcript.append'; sessionId: string; item: TranscriptItem })
   | (EventBase & { type: 'transcript.text'; sessionId: string; itemId: string; append: string; streaming: boolean })
   | (EventBase & { type: 'transcript.update'; sessionId: string; item: TranscriptItem })
+  | (EventBase & { type: 'transcript.tool_result'; sessionId: string; callId: string; output: string; failed: boolean; at: string })
   | (EventBase & { type: 'attention.upsert'; item: AttentionItem })
   | (EventBase & { type: 'attention.resolved'; itemId: string })
   | (EventBase & { type: 'queue.update'; queue: QueueSummary })
   | (EventBase & { type: 'health.update'; parts: HealthPart[] })
+  | (EventBase & { type: 'health.part'; part: HealthPart })
+  | (EventBase & { type: 'refresh'; what: 'dashboard' })
   | (EventBase & { type: 'changeset.update'; changeSet: ChangeSet })
   | (EventBase & { type: 'review.update'; review: Review })
   | (EventBase & { type: 'config.upsert'; object: ConfigObject })

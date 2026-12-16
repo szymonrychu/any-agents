@@ -11,7 +11,7 @@ function session(over: Partial<Session> = {}): Session {
   return {
     id: 's1', parentId: null, title: 'T', agent: 'implementor', state: 'working', startedBy: actor,
     createdAt: actor.at, updatedAt: actor.at, liveLine: null, queuePosition: null, waitingFor: null,
-    childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1, ...over,
+    childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [], ...over,
   }
 }
 
@@ -19,10 +19,13 @@ function dashboard(): Dashboard {
   return {
     generatedAt: actor.at,
     counts: { working: 1, needs_you: 1 },
-    queue: { waiting: 0, running: 1, limit: 2, reason: null, first: null },
+    queue: { waiting: 0, held: 0, running: 1, paused: false, limit: 2, oldestWaitSeconds: 0, reason: null, first: null },
+    pools: [],
+    quotas: [],
+    last24h: { runsSucceeded: 0, runsFailed: 0, recovered: 0, quotaHits: 0, deliveriesAccepted: 0, deliveriesIgnored: 0 },
     health: [],
     attention: [
-      { id: 'a1', kind: 'answer_question', sessionId: 's2', title: 'Q', agent: 'x', since: actor.at, expiresAt: null, questionId: 'q', question: 'Q?' },
+      { id: 'a1', kind: 'answer_question', sessionId: 's2', title: 'Q', agent: 'x', since: actor.at, expiresAt: null, approvalId: 'ap', question: 'Q?' },
     ],
     working: [session()],
     finished: { since: actor.at, sessions: [] },
@@ -81,7 +84,7 @@ describe('StreamController event merge', () => {
 
   it('keeps the dashboard counts in step with a session change', () => {
     qc.setQueryData(keys.sessions, [session()])
-    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you', version: 2 }) })
+    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you' }) })
     const d = qc.getQueryData<Dashboard>(keys.dashboard)!
     expect(d.counts.working).toBe(0)
     expect(d.counts.needs_you).toBe(2)

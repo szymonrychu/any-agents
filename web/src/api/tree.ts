@@ -28,3 +28,8 @@ export function descendants(sessions: Session[], id: string): Session[] {
   walk(id)
   return out
 }
+
+/** Descendants that still run, or wait, and stop together with the session. */
+export function runningChildrenOf(sessions: Session[], id: string): number {
+  return descendants(sessions, id).filter((s) => ['working', 'needs_you', 'queued'].includes(s.state)).length
+}

@@ -546,3 +546,27 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.trow__nested {
+  margin-inline-start: 16px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--md-sys-color-outline-variant);
+}
+
+.trow__thought {
+  margin: 4px 0 0 32px;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: pre-wrap;
+}
+
+.decision-block__question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.details__helpers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

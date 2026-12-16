@@ -1,11 +1,11 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { isApiError, useChangeSet, useSession, useSessions, useStopSession, useTranscript } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
-import { Button, Dialog, IconButton, Skeleton, StateShape, Tabs, Tooltip, useSnackbar } from "@/ui";
+import { Button, Checkbox, Dialog, IconButton, Skeleton, StateShape, Tabs, Tooltip, useSnackbar } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { Composer } from "./Composer";
 import { DecisionBlock } from "./DecisionBlock";
@@ -52,6 +52,14 @@ function SessionBody({ session }: { session: Session }) {
   const changes = useChangeSet(id);
   const all = useSessions();
   const stop = useStopSession(id);
+  const recover = useRecoverSession(id);
+  const retry = useRetryRun();
+  const canInterrupt = useCan(isRunId(id) ? "run_cancel" : "session_interrupt");
+  const canRecover = useCan("session_recover") && !isRunId(id) && session.state === "failed";
+  const canRetry = useCan("run_retry") && session.runId !== null && ["failed", "stopped"].includes(session.state) && isRunId(id);
+  const running = runningChildrenOf(all.data ?? [], id);
+  const [withChildren, setWithChildren] = useState(true);
+  useSessionStream(isRunId(id) ? undefined : id);
   const [tab, setTab] = useState<"activity" | "changes" | "details">("activity");
   const [stopping, setStopping] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -63,6 +71,7 @@ function SessionBody({ session }: { session: Session }) {
 
   const wide = width >= SIDE_BY_SIDE_PX;
   const active = wide && tab === "changes" ? "activity" : tab;
+  const subagentNames = useMemo(() => new Map(session.subagents.map((h) => [h.id, h.name])), [session.subagents]);
   const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
   const cs = changes.data ?? null;
@@ -70,7 +79,7 @@ function SessionBody({ session }: { session: Session }) {
   const lastError = [...rows].reverse().find((r) => r.kind === "error");
   const focusRowId = hash === "error" && lastError ? lastError.id : null;
   const changeCount = cs?.files.length ?? 0;
-  const canStop = ["working", "queued", "paused", "needs_you"].includes(session.state);
+  const canStop = canInterrupt && ["working", "queued", "needs_you"].includes(session.state);
 
   const tabs = [
     { value: "activity", label: "Activity" },
@@ -96,6 +105,7 @@ function SessionBody({ session }: { session: Session }) {
           sessions={byId}
           now={now}
           unknown={!online}
+          subagents={subagentNames}
           hasOlder={transcript.hasOlder}
           loadingOlder={transcript.loadingOlder}
           loadOlder={transcript.loadOlder}
@@ -108,7 +118,7 @@ function SessionBody({ session }: { session: Session }) {
           key={id}
           session={session}
           focusSignal={focusSignal}
-          question={pending?.kind === "question" && pending.item.question.allowFreeText ? pending.item : null}
+          question={pending?.kind === "question" && pending.item.questions.length === 1 ? pending.item : null}
           onAnswered={() => setFocusSignal((n) => n + 1)}
         />
       </div>
@@ -131,6 +141,14 @@ function SessionBody({ session }: { session: Session }) {
                 Stop
               </Button>
             )
+          ) : canRecover ? (
+            <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
+              Recover
+            </Button>
+          ) : canRetry ? (
+            <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
+              Try again
+            </Button>
           ) : undefined
         }
       />
@@ -179,7 +197,7 @@ function SessionBody({ session }: { session: Session }) {
               variant="filled"
               disabled={stop.isPending}
               onClick={() =>
-                stop.mutate(undefined, {
+                stop.mutate({ includeChildren: running > 0 && withChildren }, {
                   onSuccess: (r) => {
                     setStopping(false);
                     snackbar.show({ message: r.stoppedChildren > 0 ? `Stopped. ${plural(r.stoppedChildren, "child", "children")} stopped too` : "Stopped" });
@@ -193,10 +211,11 @@ function SessionBody({ session }: { session: Session }) {
         }
       >
         <p className="type-body-large">
-          {session.runningChildren > 0
-            ? `This ends the run. A new message continues the session. It also stops ${plural(session.runningChildren, "child", "children")} that ${session.runningChildren === 1 ? "is" : "are"} still running.`
+          {running > 0
+            ? `This ends the run. A new message continues the session. ${plural(running, "child", "children")} ${running === 1 ? "is" : "are"} still running.`
             : "This ends the run. A new message continues the session. It has no running children."}
         </p>
+        {running > 0 && <Checkbox checked={withChildren} onChange={setWithChildren} label={`Stop the ${plural(running, "running child", "running children")} too`} />}
         {stop.isError && (
           <p className="type-body-medium" role="alert">
             {stop.error.message}

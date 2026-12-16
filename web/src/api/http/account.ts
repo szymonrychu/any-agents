@@ -11,7 +11,7 @@ export interface AccountApi {
 
 async function getMe(): Promise<Person> {
   const { data } = await meGet(ok)
-  return { id: data.actor.subject, name: data.actor.name, roles: data.roles, sessionExpiresAt: data.session.expires_at ?? null }
+  return { id: data.actor.subject, name: data.actor.name, roles: data.roles, sessionExpiresAt: data.session.expires_at ?? null, operations: data.operations, lastVisitAt: data.last_visit_at ?? null }
 }
 
 export const accountApi: AccountApi = {

@@ -73,7 +73,7 @@ const DEFS: Def[] = [
   { id: 's-jf', parentId: null, title: 'Bump the gallery chart to 10.11.4', agent: 'claude-code', state: 'failed', by: 'webhook', byName: 'github-webhook', createdAgo: 130, updatedAgo: 112, repo: 'example-org/charts', prompt: 'Renovate opened a bump of the gallery image to 10.11.4. Update appVersion and the chart version, and check the plugin compatibility notes.', end: 'failed' },
   { id: 's-mr42', parentId: null, title: 'Review !42 chat-agent', agent: 'reviewer', state: 'working', by: 'webhook', byName: 'github-webhook', createdAgo: 12, updatedAgo: 0, live: 'Reading merge request 42', repo: 'example-org/deploy', prompt: 'Review merge request !42 against its spec and post findings.' },
   { id: 's-market', parentId: null, title: 'Morning cost scan', agent: 'report-researcher', state: 'done', by: 'schedule', byName: 'morning scan', createdAgo: 400, updatedAgo: 385, prompt: 'Summarise overnight spend per team and list anything that crossed a budget level.', end: 'done' },
-  { id: 's-reporter', parentId: null, title: 'Weekly cost report', agent: 'reporter', state: 'paused', by: 'person', byName: 'alex', createdAgo: 210, updatedAgo: 25, prompt: 'Go through the open cost items and write down for each one why it is still open.' },
+  { id: 's-reporter', parentId: null, title: 'Weekly cost report', agent: 'reporter', state: 'done', by: 'person', byName: 'alex', createdAgo: 210, updatedAgo: 25, prompt: 'Go through the open cost items and write down for each one why it is still open.' },
   { id: 's-renovate', parentId: null, title: 'Renovate: grafana 12.3 values for the monitoring release', agent: 'implementor', state: 'queued', by: 'webhook', byName: 'github-webhook', createdAgo: 8, updatedAgo: 8, repo: 'example-org/deploy', prompt: 'Apply the Renovate bump of grafana to 12.3 and fix the values that changed.' },
   { id: 's-docs', parentId: null, title: 'Docs pass: deploy README', agent: 'implementor', state: 'queued', by: 'person', byName: 'alex', createdAgo: 5, updatedAgo: 5, repo: 'example-org/deploy', prompt: 'Bring the README of the deploy repository in line with the folder layout.' },
   { id: 's-local', parentId: null, title: 'Local model smoke test', agent: 'local-chat', state: 'stopped', by: 'person', byName: 'alex', createdAgo: 1500, updatedAgo: 1490, prompt: 'Say hello in one sentence.' },
@@ -94,15 +94,15 @@ function makeSession(d: Def, nowMs: number): Session {
     queuePosition: null,
     waitingFor: d.id === 's-registry' ? 'approve_push' : d.id === 's-4k' ? 'answer_question' : null,
     childCount: 0,
-    runningChildren: 0,
     archived: false,
     failure: d.state === 'failed' ? { reason: 'RuntimeCrashed', message: 'The worker ran out of memory while indexing the chart repository.' } : null,
-    repository: d.repo ?? null,
-    version: 1,
+    project: d.repo ?? null,
+    runId: null,
+    subagents: [],
   }
 }
 
-/** Keeps childCount, runningChildren and queue positions right. Call after every state change. */
+/** Keeps childCount and queue positions right. Call after every state change. */
 export function refreshDerived(sessions: Session[]): void {
   let pos = 0
   const queued = sessions.filter((s) => s.state === 'queued').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -111,20 +111,22 @@ export function refreshDerived(sessions: Session[]): void {
     if (s.state !== 'queued') s.queuePosition = null
     const kids = sessions.filter((c) => c.parentId === s.id)
     s.childCount = kids.length
-    s.runningChildren = kids.filter((c) => c.state === 'working' || c.state === 'queued').length
   }
 }
 
+/** The mock lets this person call everything. */
+const ALL_OPERATIONS = ['session_interrupt', 'session_recover', 'session_delete', 'session_send', 'session_archive', 'session_rename', 'run_create', 'run_cancel', 'run_retry', 'approval_decide']
+
 export function buildAgents(): AgentOption[] {
   return [
-    { name: 'implementor', description: 'Implements an approved spec as a PR and answers review comments', ready: true },
-    { name: 'reviewer', description: 'Reviews one merge request against its spec', ready: true },
-    { name: 'researcher', description: 'Reads, searches and reports, never changes anything', ready: true },
-    { name: 'claude-code', description: 'General coding agent in a sandbox', ready: true },
-    { name: 'chat-agent', description: 'Chat with the owner, can start other agents', ready: false },
-    { name: 'reporter', description: 'Writes the weekly cost report', ready: true },
-    { name: 'report-researcher', description: 'Cost research for the reporter', ready: true },
-    { name: 'local-chat', description: 'Local model smoke test, no tools', ready: true },
+    { name: 'implementor', namespace: 'agents', description: 'Implements an approved spec as a PR and answers review comments', ready: true },
+    { name: 'reviewer', namespace: 'agents', description: 'Reviews one merge request against its spec', ready: true },
+    { name: 'researcher', namespace: 'agents', description: 'Reads, searches and reports, never changes anything', ready: true },
+    { name: 'claude-code', namespace: 'agents', description: 'General coding agent in a sandbox', ready: true },
+    { name: 'chat-agent', namespace: 'agents', description: 'Chat with the owner, can start other agents', ready: false },
+    { name: 'reporter', namespace: 'agents', description: 'Writes the weekly cost report', ready: true },
+    { name: 'report-researcher', namespace: 'agents', description: 'Cost research for the reporter', ready: true },
+    { name: 'local-chat', namespace: 'agents', description: 'Local model smoke test, no tools', ready: true },
   ]
 }
 
@@ -243,11 +245,11 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
     if (d.id === 's-registry') {
       transcripts.set(d.id, registryTranscript(d.id, 's-registry-consumers', start))
       const { changeSet, built } = rotateChangeSet(d.id, nowMs - 4 * min)
-      if (calm) changeSet.status = 'pushed'
+      if (calm) changeSet.state = 'pushed'
       changeSets.set(d.id, changeSet)
       fileVersions.set(d.id, built.versions)
       reviews.set(d.id, { sessionId: d.id, changeSetId: changeSet.id, comments: [], viewed: [] })
-      if (!calm) attention.push({ id: 'at-registry', kind: 'approve_push', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 3 * min), expiresAt: null, changeSetId: changeSet.id, headSha: changeSet.headSha, repository: changeSet.repository, branch: changeSet.branch, files: changeSet.files.length, additions: changeSet.additions, deletions: changeSet.deletions })
+      if (!calm) attention.push({ id: 'at-registry', kind: 'approve_push', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 3 * min), expiresAt: null, changeSetId: changeSet.id, approvalId: changeSet.approvalId, headSha: changeSet.headSha, repository: changeSet.repository, branch: changeSet.branch, files: changeSet.files.length, additions: changeSet.additions, deletions: changeSet.deletions })
     } else if (d.id === 's-4k') {
       const b = new TranscriptBuilder(d.id, start)
       b.state('queued', 'working', { kind: 'system', name: 'kagent', at: '' })
@@ -257,17 +259,17 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
       b.tool('Bash', { command: "find /media/movies -name '*2160p*' | wc -l", description: 'Count 4K originals' }, '37')
       b.agent('The 4K originals take 1.3 TB. The re-encodes take 410 GB and play on every client in the house, but they lose HDR10 on 9 titles.')
       if (calm) {
-        b.question({ question: 'Keep 4K originals?', options: ['Keep all originals', 'Delete originals that have a re-encode', 'Delete only where HDR10 is not lost'], answer: ['Delete only where HDR10 is not lost'] })
+        b.question({ question: 'Keep 4K originals?', options: ['Keep all originals', 'Delete originals that have a re-encode', 'Delete only where HDR10 is not lost'], answered: true })
       } else {
         b.question({ question: 'Keep 4K originals?', options: ['Keep all originals', 'Delete originals that have a re-encode', 'Delete only where HDR10 is not lost'] })
         b.state('working', 'needs_you', { kind: 'system', name: 'kagent', at: '' })
         const q = b.items.find((i) => i.kind === 'question')
-        if (q && q.kind === 'question') attention.push({ id: 'at-4k', kind: 'answer_question', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 18 * min), expiresAt: iso(nowMs + 23 * 60 * min), questionId: q.question.id, question: q.question.question })
+        if (q && q.kind === 'question') attention.push({ id: 'at-4k', kind: 'answer_question', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 18 * min), expiresAt: iso(nowMs + 23 * 60 * min), approvalId: q.approvalId, question: q.questions[0]!.question })
       }
       transcripts.set(d.id, b.items)
     } else if (d.id === 's-jf') {
       transcripts.set(d.id, shortTranscript(d.id, start, rng, { prompt: d.prompt, end: calm ? 'done' : 'failed', errorText: 'The worker ran out of memory while indexing the chart repository. The session cannot continue.' }))
-      if (!calm) attention.push({ id: 'at-jf', kind: 'failed_session', sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 112 * min), expiresAt: null, reason: 'The worker ran out of memory while indexing the chart repository.' })
+      if (!calm) attention.push({ id: 'at-jf', kind: 'failed_run', runId: `r-${d.id}`, sessionId: d.id, title: d.title, agent: d.agent, since: iso(nowMs - 112 * min), expiresAt: null, reason: 'The worker ran out of memory while indexing the chart repository.' })
     } else {
       const items = shortTranscript(d.id, start, rng, { prompt: d.prompt, end: d.end })
       if (d.id === 's-history') {
@@ -298,7 +300,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
   return {
     nowMs,
     scenario,
-    me: { id: 'u-owner', name: 'alex', roles: ['operator'], sessionExpiresAt: iso(nowMs + 8 * 60 * min) },
+    me: { id: 'u-owner', name: 'alex', roles: ['operator'], sessionExpiresAt: iso(nowMs + 8 * 60 * min), operations: ALL_OPERATIONS, lastVisitAt: iso(nowMs - 6 * 60 * min) },
     agents: buildAgents(),
     sessions,
     transcripts,

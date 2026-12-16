@@ -57,8 +57,12 @@ export function targetOf(item: AttentionItem): Target | null {
     case "approve_tool":
     case "answer_question":
       return item.sessionId ? { path: sessionPath(item.sessionId), hash: "decision" } : null;
-    case "failed_session":
-      return item.sessionId ? { path: sessionPath(item.sessionId), hash: "error" } : null;
+    case "failed_run":
+      return item.sessionId ? { path: sessionPath(item.sessionId), hash: "error" } : { path: `/runs/${encodeURIComponent(item.runId)}` };
+    case "stop_not_confirmed":
+      return item.sessionId ? { path: sessionPath(item.sessionId) } : item.runId ? { path: `/runs/${encodeURIComponent(item.runId)}` } : null;
+    case "kagent_unavailable":
+      return { path: "/settings" };
     case "failed_trigger":
       return { path: `/${item.triggerKind === "webhook" ? "webhooks" : "schedules"}/${encodeURIComponent(item.triggerId)}` };
     case "connector_login":
@@ -80,7 +84,7 @@ export function expiresIn(iso: string | null, now: number): string | null {
 }
 
 export function isFailure(item: AttentionItem): boolean {
-  return item.kind === "failed_session" || item.kind === "failed_trigger";
+  return item.kind === "failed_run" || item.kind === "failed_trigger" || item.kind === "stop_not_confirmed" || item.kind === "kagent_unavailable";
 }
 
 export function decisionOf(item: AttentionItem, ageText: string, now: number): Decision {
@@ -94,8 +98,12 @@ export function decisionOf(item: AttentionItem, ageText: string, now: number): D
       return { ...base, kindLabel: "Approve a tool call", summary: `${item.title}: wants to use ${item.tools.join(", ")}`, action: "Review" };
     case "answer_question":
       return { ...base, kindLabel: "Answer a question", summary: `"${item.question}"`, action: "Answer" };
-    case "failed_session":
+    case "failed_run":
       return { ...base, kindLabel: "Run failed", summary: `${item.title}: ${item.reason}`, action: "Open run" };
+    case "stop_not_confirmed":
+      return { ...base, kindLabel: "Stop not confirmed", summary: `${item.title}: the stop was asked for, but the agent has not confirmed it`, action: "Open" };
+    case "kagent_unavailable":
+      return { ...base, kindLabel: "Agent runtime unavailable", summary: "Runs cannot start until the agent runtime is back", action: "Open settings" };
     case "failed_trigger":
       return { ...base, kindLabel: item.triggerKind === "webhook" ? "Webhook failed" : "Schedule failed", summary: item.message || item.title, action: "Open" };
     case "connector_login":
@@ -114,8 +122,12 @@ export function nextPhrase(item: AttentionItem): string {
       return `approve a tool call from ${item.agent}`;
     case "answer_question":
       return `answer ${item.agent}`;
-    case "failed_session":
+    case "failed_run":
       return `look at the failed run of ${item.agent}`;
+    case "stop_not_confirmed":
+      return `check the stop of ${item.agent}`;
+    case "kagent_unavailable":
+      return "look at the agent runtime";
     case "failed_trigger":
       return `look at ${item.title}`;
     case "connector_login":

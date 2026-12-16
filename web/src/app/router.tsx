@@ -17,6 +17,9 @@ const agentsIndex = createRoute({ getParentRoute: () => agents, errorComponent: 
 const session = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "$sessionId", component: lazyRouteComponent(() => import("@/features/agents/session")) });
 const review = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents/$sessionId/review", component: lazyRouteComponent(() => import("@/features/review")) });
 
+const approval = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "approvals/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "ApprovalAddress") });
+const run = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "runs/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "RunAddress") });
+
 const webhooks = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "webhooks", component: lazyRouteComponent(() => import("@/features/webhooks")) });
 const webhooksIndex = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "/", component: () => null });
 const webhook = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/webhooks/detail")) });
@@ -39,6 +42,8 @@ const routeTree = root.addChildren([
   dashboard,
   agents.addChildren([agentsIndex, session]),
   review,
+  approval,
+  run,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
   rag,

@@ -26,7 +26,7 @@ describe('scenarios', () => {
     expect(sessions).toHaveLength(14)
     expect(sessions.filter((s) => s.parentId).length).toBeGreaterThanOrEqual(3)
     const d = await b.api.getDashboard()
-    expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_session', 'failed_trigger'])
+    expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_run', 'failed_trigger'])
     const since = d.attention.map((a) => a.since)
     expect(since).toEqual([...since].sort())
     expect(d.queue.waiting).toBe(2)
@@ -168,7 +168,7 @@ describe('approval and review', () => {
     await new Promise((r) => setTimeout(r, 2))
     const cs = await b.api.getChangeSet('s-registry')
     const out = await b.api.approveChangeSet('s-registry', { headSha: cs.headSha, version: cs.version })
-    expect(out.status).toBe('pushed')
+    expect(out.state).toBe('pushed')
     expect((await b.api.getSession('s-registry')).state).toBe('done')
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'approve_push')).toBe(false)
     expect(events.map((e) => e.type)).toContain('attention.resolved')
@@ -179,18 +179,16 @@ describe('approval and review', () => {
   it('send back with comments makes the agent work again and later add a commit', async () => {
     const b = mk()
     const cs = await b.api.getChangeSet('s-registry')
-    const out = await b.api.sendBackChangeSet('s-registry', {
-      headSha: cs.headSha, version: cs.version, note: 'Check the runbook wording.',
-      comments: [{ path: 'docs/runbooks/registry-robot-rotation.md', side: 'new', line: 3, body: 'Say which job.', headSha: cs.headSha }],
-    })
-    expect(out.status).toBe('sent_back')
+    await b.api.addReviewComment('s-registry', { path: 'docs/runbooks/registry-robot-rotation.md', side: 'new', line: 3, body: 'Say which job.', headSha: cs.headSha })
+    const out = await b.api.sendBackChangeSet('s-registry', { headSha: cs.headSha, version: cs.version, note: 'Check the runbook wording.' })
+    expect(out.state).toBe('rejected')
     expect((await b.api.getSession('s-registry')).state).toBe('working')
     expect((await b.api.getReview('s-registry')).comments).toHaveLength(1)
     for (let i = 0; i < 30; i++) b.tick()
     const after = await b.api.getChangeSet('s-registry')
     expect(after.headSha).not.toBe(cs.headSha)
     expect(after.commits.length).toBe(cs.commits.length + 1)
-    expect(after.status).toBe('open')
+    expect(after.state).toBe('pending')
     expect((await b.api.getSession('s-registry')).state).toBe('needs_you')
     const review = await b.api.getReview('s-registry')
     expect(review.comments[0]?.outdated).toBe(true)
@@ -222,10 +220,10 @@ describe('sessions', () => {
     const b = mk()
     const item = b.core.world.transcripts.get('s-4k')!.find((i) => i.kind === 'question')!
     if (item.kind !== 'question') throw new Error('fixture')
-    await b.api.answerQuestion('s-4k', item.question.id, ['Keep all originals'])
+    await b.api.answerQuestion(item.approvalId, [{ questionId: item.questions[0]!.id, values: ['Keep all originals'] }])
     expect((await b.api.getSession('s-4k')).state).toBe('working')
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'answer_question')).toBe(false)
-    expect((await fails(b.api.answerQuestion('s-4k', item.question.id, ['x']))).code).toBe('conflict')
+    expect((await fails(b.api.answerQuestion(item.approvalId, [{ questionId: item.questions[0]!.id, values: ['x'] }]))).code).toBe('conflict')
   })
 
   it('stop takes the children with it and says how many', async () => {
@@ -240,7 +238,7 @@ describe('sessions', () => {
   it('a message while working is read after this step, and a repeat key is not sent twice', async () => {
     const b = mk()
     const a = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
-    expect(a.delivery).toBe('after_step')
+    expect(a.delivery).toBe('after_turn')
     const again = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
     expect(again).toEqual(a)
     const items = b.core.world.transcripts.get('s-history')!

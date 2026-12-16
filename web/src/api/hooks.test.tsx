@@ -79,7 +79,7 @@ describe('hooks on the mock', () => {
     await waitFor(() => expect(t.result.current.send.status).toBe('success'))
     const mine = t.result.current.tr.items.filter((i) => i.kind === 'person_message' && i.text === 'Use 100.')
     expect(mine).toHaveLength(1)
-    expect(mine[0]).toMatchObject({ delivery: 'after_step' })
+    expect(mine[0]).toMatchObject({ delivery: 'after_turn' })
   })
 
   it('a 409 on approve puts the current change set in the cache', async () => {

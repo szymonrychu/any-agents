@@ -15,7 +15,7 @@ import { DiffView } from "@/features/review/diff";
 
 - `files[].diff` is unified diff text (one file). `undefined` means not loaded: pass `loadDiff(file)` and the view fetches
   it when the file comes near the screen. `null` means nothing to show. `rev` (the head commit) is part of every cache key.
-- Files start folded when `foldReason(file)` says so (generated, binary, too large, over 500 changed lines, deleted), with
+- Files start folded when `foldReason(file)` says so (binary, too large, over 500 changed lines, deleted), with
   the reason in the header. Pass `folded` (a Set of paths) and `onFoldedChange` to control it, or leave both out.
 - `fileActions(file)` fills the right side of the sticky file header (the review screen puts "Viewed" there).
 - Comments: `comments` shows cards under their lines, `onComment(lineRef)` fires when a line number is activated (or a line

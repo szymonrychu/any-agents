@@ -399,3 +399,27 @@
 .review-keys__row dd {
   margin: 0;
 }
+
+.review-bar__hidden {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px;
+}
+
+.review-bar__hidden ul {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.review__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.review__warnings {
+  margin: 0;
+  padding-inline-start: 20px;
+}

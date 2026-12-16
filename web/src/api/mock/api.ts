@@ -3,6 +3,7 @@ import type { ConsoleApi } from '../client'
 import {
   ApiError,
   type AgentOption,
+  type AnswerInput,
   type ApproveInput,
   type ChangeSet,
   type ConfigKind,
@@ -34,6 +35,7 @@ import {
   type WebhookInput,
   type WebhookTestResult,
 } from '../types'
+import type { Target } from '../http/sessions'
 import { descendants } from '../tree'
 import type { Core} from './core';
 import { SYSTEM_ACTOR, type Area } from './core'
@@ -121,6 +123,9 @@ export class MockApi implements ConsoleApi {
         counts,
         queue: this.core.queueSummary(),
         health: this.w.health,
+        pools: [{ name: 'default', slotsUsed: live.filter((s) => s.state === 'working').length, slotsTotal: this.w.limit, workers: 2, fits: true, note: '' }],
+        quotas: [],
+        last24h: { runsSucceeded: 14, runsFailed: 1, recovered: 0, quotaHits: 0, deliveriesAccepted: 9, deliveriesIgnored: 2 },
         attention: [...this.w.attention].sort((a, b) => a.since.localeCompare(b.since)),
         working: live.filter((s) => s.state === 'working'),
         finished: { since: this.w.finishedSince, sessions: live.filter((s) => s.state === 'done' && s.updatedAt >= this.w.finishedSince) },
@@ -150,8 +155,8 @@ export class MockApi implements ConsoleApi {
       const state = running >= this.w.limit ? 'queued' : 'working'
       this.w.sessions.push({
         id, parentId: null, title: input.prompt.trim().split('\n')[0]!.slice(0, 80), agent: input.agent, state, startedBy: actor, createdAt: at, updatedAt: at,
-        liveLine: state === 'working' ? 'Starting up' : null, queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false,
-        failure: null, repository: input.repository ?? null, version: 1,
+        liveLine: state === 'working' ? 'Starting up' : null, queuePosition: null, waitingFor: null, childCount: 0, archived: false,
+        failure: null, project: input.project ?? null, runId: null, subagents: [],
       })
       this.w.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: input.prompt, delivery: 'delivered', actor }])
       this.core.touch(id, actor, () => {})
@@ -169,10 +174,10 @@ export class MockApi implements ConsoleApi {
   archiveSession(id: string): Promise<Session> {
     return this.call('sessions', () => clone(this.core.touch(id, this.core.person(), (s) => { s.archived = true })))
   }
-  stopSession(id: string): Promise<StopResult> {
+  stopSession(id: string, opts?: { includeChildren: boolean }): Promise<StopResult> {
     return this.call('sessions', () => {
       const actor = this.core.person()
-      const targets = [this.core.session(id), ...descendants(this.w.sessions, id)].filter((s) => ['working', 'queued', 'paused', 'needs_you'].includes(s.state))
+      const targets = [this.core.session(id), ...(opts?.includeChildren === false ? [] : descendants(this.w.sessions, id))].filter((s) => ['working', 'queued', 'needs_you'].includes(s.state))
       for (const s of targets) {
         this.sim.stopWork(s.id)
         this.core.touch(s.id, actor, (x) => { x.state = 'stopped'; x.liveLine = null; x.waitingFor = null })
@@ -181,6 +186,42 @@ export class MockApi implements ConsoleApi {
       this.core.emitQueue(actor)
       return { session: clone(this.core.session(id)), stoppedChildren: targets.filter((s) => s.id !== id).length }
     })
+  }
+
+  recoverSession(id: string): Promise<Session> {
+    return this.call('sessions', () => clone(this.core.touch(id, this.core.person(), (s) => { s.state = 'working'; s.failure = null; s.liveLine = 'Recovering' })))
+  }
+  deleteSession(id: string): Promise<void> {
+    return this.call('sessions', () => {
+      this.core.session(id)
+      this.w.sessions = this.w.sessions.filter((s) => s.id !== id)
+      this.core.emit({ type: 'session.removed', sessionId: id }, this.core.person())
+    })
+  }
+  retryRun(runId: string): Promise<Session> {
+    return this.call('sessions', () => clone(this.core.session(runId)))
+  }
+  getApprovalTarget(id: string): Promise<Target> {
+    return this.call('sessions', () => {
+      const a = this.w.attention.find((x) => 'approvalId' in x && x.approvalId === id)
+      if (a && a.sessionId) return { sessionId: a.sessionId, changeId: a.kind === 'approve_push' ? a.changeSetId : null, settled: false }
+      for (const [sessionId, items] of this.w.transcripts) {
+        const it = items.find((i) => (i.kind === 'question' || i.kind === 'approval_request') && i.approvalId === id)
+        if (it) return { sessionId, changeId: null, settled: true }
+      }
+      for (const cs of this.w.changeSets.values()) if (cs.approvalId === id) return { sessionId: cs.sessionId, changeId: cs.id, settled: cs.state !== 'pending' }
+      throw new ApiError({ code: 'not_found', message: 'This approval does not exist.' })
+    })
+  }
+  getRunTarget(id: string): Promise<Target> {
+    return this.call('sessions', () => {
+      const s = this.w.sessions.find((x) => x.id === id || `r-${x.id}` === id)
+      if (!s) throw new ApiError({ code: 'not_found', message: 'This run does not exist.' })
+      return { sessionId: s.id, changeId: null, settled: ['done', 'failed', 'stopped'].includes(s.state) }
+    })
+  }
+  markVisit(): Promise<void> {
+    return this.call(null, () => {})
   }
 
   // ----- transcript -----
@@ -207,14 +248,14 @@ export class MockApi implements ConsoleApi {
       if (input.text.trim() === '') throw new ApiError({ code: 'validation', message: 'Write a message first.' })
       const s = this.core.session(sessionId)
       const actor = this.core.person()
-      const delivery = s.state === 'working' ? 'after_step' : s.state === 'queued' || s.state === 'paused' ? 'queued' : 'delivered'
+      const delivery = s.state === 'working' ? 'after_turn' : s.state === 'queued' ? 'queued' : 'delivered'
       const item: TranscriptItem = { id: this.id(`${sessionId}-m`), at: this.core.iso(), kind: 'person_message', text: input.text, delivery, actor }
       this.pushItem(sessionId, item, actor)
       if (['done', 'needs_you', 'stopped', 'failed'].includes(s.state) && s.state !== 'failed') {
         this.core.touch(sessionId, actor, (x) => { x.state = 'working'; x.liveLine = 'Reading your message'; x.waitingFor = null })
         this.sim.startWork(sessionId, this.core.rng.int(6, 12))
       }
-      const out = { itemId: item.id, delivery } as SendMessageResult
+      const out: SendMessageResult = { delivery }
       this.idem.set(key, out)
       return out
     })
@@ -225,36 +266,41 @@ export class MockApi implements ConsoleApi {
     this.w.transcripts.set(sessionId, list)
     this.core.emit({ type: 'transcript.append', sessionId, item: clone(item) }, actor)
   }
-  answerQuestion(sessionId: string, questionId: string, answer: string[]): Promise<Session> {
+  private approvalItem(approvalId: string): { sessionId: string; item: TranscriptItem } | null {
+    for (const [sessionId, list] of this.w.transcripts) {
+      const item = list.find((i) => (i.kind === 'question' || i.kind === 'approval_request') && i.approvalId === approvalId)
+      if (item) return { sessionId, item }
+    }
+    return null
+  }
+  answerQuestion(approvalId: string, answers: AnswerInput[]): Promise<void> {
     return this.call('transcript', () => {
       const actor = this.core.person()
-      const list = this.w.transcripts.get(sessionId) ?? []
-      const item = list.find((i) => i.kind === 'question' && i.question.id === questionId)
-      if (!item || item.kind !== 'question') throw new ApiError({ code: 'not_found', message: 'This question does not exist any more.' })
-      if (item.question.answer) throw conflict('This question was already answered.', clone(item))
-      if (answer.length === 0) throw new ApiError({ code: 'validation', message: 'Pick or write an answer.' })
-      item.question.answer = answer
+      const found = this.approvalItem(approvalId)
+      if (!found || found.item.kind !== 'question') throw new ApiError({ code: 'not_found', message: 'This question does not exist any more.' })
+      const { sessionId, item } = found
+      if (item.answered) throw conflict('This question was already answered.', clone(item))
+      if (answers.length === 0 || answers.some((a) => a.values.length === 0)) throw new ApiError({ code: 'validation', message: 'Pick or write an answer.' })
+      item.answered = true
       this.core.emit({ type: 'transcript.update', sessionId, item: clone(item) }, actor)
-      this.core.resolveAttention((a) => a.kind === 'answer_question' && a.questionId === questionId, actor)
-      const out = this.core.touch(sessionId, actor, (s) => { s.state = 'working'; s.waitingFor = null; s.liveLine = 'Reading your answer' })
+      this.core.resolveAttention((a) => a.kind === 'answer_question' && a.approvalId === approvalId, actor)
+      this.core.touch(sessionId, actor, (s) => { s.state = 'working'; s.waitingFor = null; s.liveLine = 'Reading your answer' })
       this.sim.startWork(sessionId, this.core.rng.int(6, 12))
       this.core.emitQueue(actor)
-      return clone(out)
     })
   }
-  decideTool(sessionId: string, approvalId: string, decision: { approved: boolean; note: string }): Promise<Session> {
+  decideTool(approvalId: string, decision: { approved: boolean; note: string }): Promise<void> {
     return this.call('transcript', () => {
       const actor = this.core.person()
-      const list = this.w.transcripts.get(sessionId) ?? []
-      const item = list.find((i) => i.kind === 'approval_request' && i.approvalId === approvalId)
-      if (!item || item.kind !== 'approval_request') throw new ApiError({ code: 'not_found', message: 'This approval request does not exist any more.' })
+      const found = this.approvalItem(approvalId)
+      if (!found || found.item.kind !== 'approval_request') throw new ApiError({ code: 'not_found', message: 'This approval request does not exist any more.' })
+      const { sessionId, item } = found
       if (item.decision) throw conflict('This request was already decided.', clone(item))
       item.decision = decision
       this.core.emit({ type: 'transcript.update', sessionId, item: clone(item) }, actor)
       this.core.resolveAttention((a) => a.kind === 'approve_tool' && a.approvalId === approvalId, actor)
-      const out = this.core.touch(sessionId, actor, (s) => { s.state = 'working'; s.waitingFor = null })
+      this.core.touch(sessionId, actor, (s) => { s.state = 'working'; s.waitingFor = null })
       this.sim.startWork(sessionId, 6)
-      return clone(out)
     })
   }
 
@@ -281,7 +327,7 @@ export class MockApi implements ConsoleApi {
       const cs = this.changeSet(sessionId)
       const v = this.w.fileVersions.get(sessionId)?.get(path)
       if (!v) throw new ApiError({ code: 'not_found', message: 'This file is not in the change set.' })
-      return { path, side, headSha: cs.headSha, text: side === 'old' ? v.oldText : v.newText }
+      return { path, side, headSha: cs.headSha, text: side === 'old' ? v.oldText : v.newText, truncated: false }
     })
   }
   private review(sessionId: string): Review {
@@ -312,7 +358,7 @@ export class MockApi implements ConsoleApi {
       if (c.headSha !== cs.headSha) throw conflict('The agent added commits. Show the new version before commenting.', clone(cs))
       if (c.body.trim() === '') throw new ApiError({ code: 'validation', message: 'Write the comment first.' })
       const r = this.review(sessionId)
-      const comment: ReviewComment = { ...c, id: this.id('c'), createdAt: this.core.iso(), outdated: false }
+      const comment: ReviewComment = { ...c, id: this.id('c'), author: 'You', createdAt: this.core.iso(), outdated: false }
       const next = { ...r, comments: [...r.comments, comment] }
       this.w.reviews.set(sessionId, next)
       this.core.emit({ type: 'review.update', review: clone(next) }, this.core.person())
@@ -330,7 +376,7 @@ export class MockApi implements ConsoleApi {
   }
   private checkHead(sessionId: string, input: { headSha: string; version: number }): ChangeSet {
     const cs = this.changeSet(sessionId)
-    if (cs.status !== 'open') throw conflict('This change set was already decided.', clone(cs))
+    if (cs.state !== 'pending') throw conflict('This change set was already decided.', clone(cs))
     if (cs.headSha !== input.headSha || cs.version !== input.version) {
       throw conflict('The agent added commits since you opened this. Review the new version.', clone(cs))
     }
@@ -340,7 +386,7 @@ export class MockApi implements ConsoleApi {
     return this.call('changes', () => {
       const cs = this.checkHead(sessionId, input)
       const actor = this.core.person()
-      const done: ChangeSet = { ...cs, status: 'pushed', version: cs.version + 1, decidedBy: actor }
+      const done: ChangeSet = { ...cs, state: 'pushed', version: cs.version + 1, decidedBy: actor }
       this.w.changeSets.set(sessionId, done)
       this.core.emit({ type: 'changeset.update', changeSet: clone(done) }, actor)
       this.core.resolveAttention((a) => a.kind === 'approve_push' && a.sessionId === sessionId, actor)
@@ -354,17 +400,12 @@ export class MockApi implements ConsoleApi {
       const cs = this.checkHead(sessionId, input)
       const actor = this.core.person()
       const r = this.review(sessionId)
-      const same = (a: NewReviewComment, b: NewReviewComment) => a.path === b.path && a.side === b.side && a.line === b.line && a.startLine === b.startLine && a.body === b.body
-      const added: ReviewComment[] = input.comments
-        .filter((c) => !r.comments.some((x) => same(x, c)))
-        .map((c) => ({ ...c, id: this.id('c'), createdAt: this.core.iso(), outdated: false }))
-      const next = { ...r, comments: [...r.comments, ...added] }
-      this.w.reviews.set(sessionId, next)
+      const next = r
       this.core.emit({ type: 'review.update', review: clone(next) }, actor)
-      const lines = input.comments.map((c) => `${c.path}:${c.startLine ? `${c.startLine}-` : ''}${c.line} (${c.side}): ${c.body}`)
+      const lines = r.comments.map((c) => `${c.path}:${c.line} (${c.side}): ${c.body}`)
       const text = [input.note.trim(), ...lines].filter(Boolean).join('\n') || 'Please look at this again.'
       this.pushItem(sessionId, { id: this.id(`${sessionId}-m`), at: this.core.iso(), kind: 'person_message', text, delivery: 'delivered', actor }, actor)
-      const sent: ChangeSet = { ...cs, status: 'sent_back', decidedBy: actor }
+      const sent: ChangeSet = { ...cs, state: 'rejected', decidedBy: actor }
       this.w.changeSets.set(sessionId, sent)
       this.core.emit({ type: 'changeset.update', changeSet: clone(sent) }, actor)
       this.core.resolveAttention((a) => a.kind === 'approve_push' && a.sessionId === sessionId, actor)
@@ -578,7 +619,7 @@ export class MockApi implements ConsoleApi {
     const state = running >= this.w.limit ? 'queued' : 'working'
     this.w.sessions.push({
       id: sid, parentId: null, title: prompt.slice(0, 80), agent, state, startedBy: actor, createdAt: at, updatedAt: at, liveLine: state === 'working' ? 'Starting up' : null,
-      queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1,
+      queuePosition: null, waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [],
     })
     this.w.transcripts.set(sid, [{ id: `${sid}-i1`, at, kind: 'person_message', text: prompt, delivery: 'delivered', actor }])
     this.core.touch(sid, actor, () => {})

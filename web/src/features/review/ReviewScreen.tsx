@@ -24,15 +24,16 @@ import { DisplayOptions } from "./DisplayOptions";
 import { DiffView, fileAnchor, parsePatch, refKey } from "./diff";
 import type { DiffComment, DiffFile, LineRef } from "./diff";
 import { findChange } from "./diff/patch";
-import { ApproveBar } from "./ApproveBar";
+import { ApproveBar, ChangeFacts } from "./ApproveBar";
 import { Composer } from "./Composer";
 import { FileTree, orderLikeTree } from "./FileTree";
 import { SendBackSheet } from "./SendBackSheet";
 import { Sheet } from "./Sheet";
 import { Shortcuts } from "./Shortcuts";
 import {
+  acknowledgeLabel,
   decidedSentence,
-  extendTarget,
+  hiddenPlaceText,
   isFolded,
   newCommits,
   nextAfter,
@@ -112,10 +113,14 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
 
   // ----- state of the decision -----
   const deciding = approve.isPending || sendBack.isPending;
-  const decided = live.status !== "open" && !deciding;
-  const newCount = live.status === "open" ? newCommits(shown, live) : 0;
+  const decided = live.state !== "pending" && !deciding;
+  const newCount = live.state === "pending" ? newCommits(shown, live) : 0;
   const stale = newCount > 0;
   const offline = connection.state !== "live";
+  const [ackedHead, setAckedHead] = useState<string | null>(null);
+  const hiddenCount = shown.hidden.count;
+  // The tick belongs to the head it was given for: a new head asks again.
+  const acknowledged = hiddenCount === 0 || ackedHead === shown.headSha;
 
   const viewed = useMemo(() => viewedPaths(review, shown.headSha), [review, shown.headSha]);
   const ordered = useMemo(() => orderLikeTree(shown.files), [shown.files]);
@@ -152,10 +157,8 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
       if (!p?.diff) return [];
       const hunks = parsePatch(p.diff);
       const out: string[] = [];
-      for (let n = t.startLine ?? t.line; n <= t.line; n++) {
-        const c = findChange(hunks, t.side, n);
-        if (c) out.push(c.content);
-      }
+      const c = findChange(hunks, t.side, t.line);
+      if (c) out.push(c.content);
       return out;
     },
     [qc, sessionId, shown.headSha],
@@ -245,10 +248,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   // ----- comments -----
   const openComposer = useCallback(
     (t: LineRef, editing: DiffComment | null = null) => {
-      setCompose((c) => {
-        if (c && !editing && !c.editing) return { target: extendTarget(c.target, t), editing: null };
-        return { target: t, editing };
-      });
+      setCompose({ target: t, editing });
       if (editing) setDraft(editing.body);
       setComposeError(null);
     },
@@ -293,7 +293,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
     if (!body) return;
     setComposeError(null);
     addComment.mutate(
-      { path: target.path, side: target.side, line: target.line, ...(target.startLine ? { startLine: target.startLine } : {}), body, headSha: shown.headSha },
+      { path: target.path, side: target.side, line: target.line, body, headSha: shown.headSha },
       {
         onSuccess: () => {
           if (editing) removeComment.mutate(editing.id);
@@ -328,9 +328,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
 
   const doApprove = useCallback(() => {
     setConfirmOpen(false);
+    if (stale || offline || deciding || !acknowledged) return;
     setBarError(null);
     approve.mutate(
-      { headSha: shown.headSha, version: shown.version },
+      { headSha: shown.headSha, version: shown.version, ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}) },
       {
         onSuccess: () => finish("Approved and pushed"),
         onError: (e) => {
@@ -339,18 +340,21 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       },
     );
-  }, [approve, shown, finish]);
+  }, [approve, shown, finish, stale, offline, deciding, acknowledged, hiddenCount]);
 
   const onApprove = () => {
     if (unviewed > 0) setConfirmOpen(true);
     else doApprove();
   };
 
+  // The question about unviewed files must not outlive the reason to ask it.
+  if ((stale || offline) && confirmOpen) setConfirmOpen(false);
+
   const doSendBack = useCallback(
     (note: string) => {
       setSendBackError(null);
       sendBack.mutate(
-        { headSha: shown.headSha, version: shown.version, comments: (review?.comments ?? []).map(toNewComment), note },
+        { headSha: shown.headSha, version: shown.version, note: note || "Please look at the comments on the lines." },
         {
           onSuccess: () => {
             setSendBackOpen(false);
@@ -366,7 +370,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       );
     },
-    [sendBack, shown, review, finish],
+    [sendBack, shown, finish],
   );
 
   const showNewVersion = useCallback(async () => {
@@ -501,6 +505,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
                 {plural(shown.commits.length, "commit")}
               </button>
             </p>
+            <ChangeFacts cs={shown} live={live} />
             <ul id="review-commits" className="review__commits" hidden={!commitsOpen}>
               {shown.commits.map((c) => (
                 <li key={c.sha} className="type-body-small">
@@ -517,7 +522,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             comments={comments}
             readOnly={readOnly}
             onComment={readOnly ? undefined : (t) => openComposer(t)}
-            onEditComment={readOnly ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line, startLine: c.startLine }, c)}
+            onEditComment={readOnly ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line }, c)}
             onDeleteComment={readOnly ? undefined : deleteComment}
             composer={composerNode && compose ? { target: compose.target, node: composerNode } : null}
             highlight={compose?.target ?? null}
@@ -543,6 +548,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
             decided={decided ? { sentence: decidedSentence(live, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
+            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedHead(v ? shown.headSha : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);
@@ -591,7 +597,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
               <Button variant="text" onClick={() => setConfirmOpen(false)}>
                 Keep reviewing
               </Button>
-              <Button variant="filled" onClick={doApprove}>
+              <Button variant="filled" disabled={deciding || stale || offline || !acknowledged} onClick={doApprove}>
                 Approve and push
               </Button>
             </>

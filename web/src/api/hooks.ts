@@ -5,7 +5,7 @@ import {
   type QueryClient,
   type UseMutationResult,
 } from '@tanstack/react-query'
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ConsoleContext, type ConsoleContextValue } from './context'
 import type { ConsoleApi } from './client'
 import { keys } from './keys'
@@ -31,6 +31,7 @@ import {
   type SystemInfo,
   type ScheduleInput,
   type SendBackInput,
+  type AnswerInput,
   type SendMessageResult,
   type Session,
   type StartSessionInput,
@@ -63,6 +64,27 @@ export function useSystem() {
 export function useMe() {
   const api = useApi()
   return useQuery<Person>({ queryKey: keys.me, queryFn: () => api.getMe(), staleTime: 60_000 })
+}
+
+/** Whether this person may call the operation (by operation name); unknown until the person is loaded. */
+export function useCan(operation: string): boolean {
+  return useMe().data?.operations.includes(operation) ?? false
+}
+
+export function useMarkVisit() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({ mutationFn: () => api.markVisit(), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.me }) })
+}
+
+export function useApprovalTarget(id: string) {
+  const api = useApi()
+  return useQuery({ queryKey: ['approval-target', id], queryFn: () => api.getApprovalTarget(id), retry: false, staleTime: 0, gcTime: 0 })
+}
+
+export function useRunTarget(id: string) {
+  const api = useApi()
+  return useQuery({ queryKey: ['run-target', id], queryFn: () => api.getRunTarget(id), retry: false, staleTime: 0, gcTime: 0 })
 }
 
 export function useDashboard() {
@@ -112,6 +134,12 @@ export function useSessions(filter?: SessionFilter) {
 export function useSession(id: string | undefined) {
   const api = useApi()
   return useQuery<Session>({ queryKey: keys.session(id ?? ''), queryFn: () => api.getSession(id!), enabled: !!id })
+}
+
+/** Streams the open session while the screen is mounted; the one event stream of the page goes on beside it. */
+export function useSessionStream(sessionId: string | undefined) {
+  const { controller } = useConsole()
+  useEffect(() => (sessionId ? controller.watchSession(sessionId) : undefined), [controller, sessionId])
 }
 
 export interface TranscriptView {
@@ -300,7 +328,40 @@ export function useArchiveSession(id: string) {
 export function useStopSession(id: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<StopResult, Error, void>({ mutationFn: () => api.stopSession(id), onSuccess: (r) => putSession(qc, r.session) })
+  return useMutation<StopResult, Error, { includeChildren: boolean } | undefined>({
+    mutationFn: (opts) => api.stopSession(id, opts),
+    onSuccess: (r) => {
+      putSession(qc, r.session)
+      void qc.invalidateQueries({ queryKey: keys.sessions })
+    },
+  })
+}
+
+export function useRecoverSession(id: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Session, Error, void>({ mutationFn: () => api.recoverSession(id), onSuccess: (s) => putSession(qc, s) })
+}
+
+export function useDeleteSession(id: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, { force: boolean } | undefined>({
+    mutationFn: (opts) => api.deleteSession(id, opts),
+    onSuccess: () => {
+      qc.setQueryData<Session[]>(keys.sessions, (l) => l?.filter((s) => s.id !== id))
+      qc.removeQueries({ queryKey: keys.session(id) })
+    },
+  })
+}
+
+export function useRetryRun() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Session, Error, string>({
+    mutationFn: (runId) => api.retryRun(runId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.sessions }),
+  })
 }
 
 export interface SendMessageVars {
@@ -326,15 +387,11 @@ export function useSendMessage(sessionId: string): UseMutationResult<SendMessage
       qc.setQueryData<TranscriptPage>(key, (p) => (p ? { ...p, items: [...p.items, item] } : p))
       return { pendingId }
     },
-    onSuccess: (r, v, ctx) => {
-      qc.setQueryData<TranscriptPage>(key, (p) => {
-        if (!p) return p
-        const real = p.items.find((i) => i.id === r.itemId)
-        const items = p.items.filter((i) => i.id !== ctx.pendingId)
-        if (real) return { ...p, items: items.map((i) => (i.id === r.itemId && i.kind === 'person_message' ? { ...i, delivery: r.delivery } : i)) }
-        const at = new Date().toISOString()
-        return { ...p, items: [...items, { id: r.itemId, at, kind: 'person_message', text: v.text, delivery: r.delivery, actor: { kind: 'person', name: 'you', at } }] }
-      })
+    onSuccess: (r, _v, ctx) => {
+      qc.setQueryData<TranscriptPage>(key, (p) =>
+        p ? { ...p, items: p.items.map((i) => (i.id === ctx.pendingId && i.kind === 'person_message' ? { ...i, delivery: r.delivery } : i)) } : p,
+      )
+      if (r.delivery === 'queued') void qc.invalidateQueries({ queryKey: keys.sessions })
     },
     onError: (_e, _v, ctx) => {
       if (ctx) qc.setQueryData<TranscriptPage>(key, (p) => (p ? { ...p, items: p.items.filter((i) => i.id !== ctx.pendingId) } : p))
@@ -342,21 +399,35 @@ export function useSendMessage(sessionId: string): UseMutationResult<SendMessage
   })
 }
 
+function settleApproval(qc: QueryClient, sessionId: string, approvalId: string, decision: { approved: boolean; note: string } | null) {
+  qc.setQueryData<TranscriptPage>(keys.transcript(sessionId), (p) =>
+    p
+      ? {
+          ...p,
+          items: p.items.map((i) =>
+            i.kind === 'question' && i.approvalId === approvalId ? { ...i, answered: true } : i.kind === 'approval_request' && i.approvalId === approvalId ? { ...i, decision: decision ?? { approved: true, note: '' } } : i,
+          ),
+        }
+      : p,
+  )
+  void qc.invalidateQueries({ queryKey: keys.session(sessionId) })
+}
+
 export function useAnswerQuestion(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, { questionId: string; answer: string[] }>({
-    mutationFn: (v) => api.answerQuestion(sessionId, v.questionId, v.answer),
-    onSuccess: (s) => putSession(qc, s),
+  return useMutation<void, Error, { approvalId: string; answers: AnswerInput[] }>({
+    mutationFn: (v) => api.answerQuestion(v.approvalId, v.answers),
+    onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, null),
   })
 }
 
 export function useDecideTool(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, { approvalId: string; approved: boolean; note: string }>({
-    mutationFn: (v) => api.decideTool(sessionId, v.approvalId, { approved: v.approved, note: v.note }),
-    onSuccess: (s) => putSession(qc, s),
+  return useMutation<void, Error, { approvalId: string; approved: boolean; note: string }>({
+    mutationFn: (v) => api.decideTool(v.approvalId, { approved: v.approved, note: v.note }),
+    onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, { approved: v.approved, note: v.note }),
   })
 }
 

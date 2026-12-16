@@ -78,9 +78,10 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       const prev =
         qc.getQueryData<Session>(keys.session(ev.session.id)) ??
         qc.getQueryData<Session[]>(keys.sessions)?.find((s) => s.id === ev.session.id)
-      qc.setQueryData(keys.session(ev.session.id), ev.session)
-      qc.setQueryData<Session[]>(keys.sessions, (l) => (l ? upsertBy(l, ev.session, (s) => s.id === ev.session.id) : l))
-      patchDashboardForSession(qc, prev, ev.session)
+      const next = ev.session.subagents.length || !prev ? ev.session : { ...ev.session, subagents: prev.subagents }
+      qc.setQueryData(keys.session(next.id), next)
+      qc.setQueryData<Session[]>(keys.sessions, (l) => (l ? upsertBy(l, next, (s) => s.id === next.id) : l))
+      patchDashboardForSession(qc, prev, next)
       return
     }
     case 'session.removed': {
@@ -91,14 +92,21 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       return
     }
     case 'transcript.append':
-      patchTranscript(qc, ev.sessionId, (items) => upsertBy(items, ev.item, (i) => i.id === ev.item.id))
+      patchTranscript(qc, ev.sessionId, (items) => {
+        const it = ev.item
+        // the line the person just sent is replaced by the one the server stored
+        const rest = it.kind === 'person_message' ? items.filter((i) => !(i.kind === 'person_message' && i.id.startsWith('pending-') && i.text === it.text)) : items
+        return upsertBy(rest, it, (i) => i.id === it.id)
+      })
       return
     case 'transcript.update':
       patchTranscript(qc, ev.sessionId, (items) => items.map((i) => (i.id === ev.item.id ? ev.item : i)))
       return
     case 'transcript.text':
       patchTranscript(qc, ev.sessionId, (items) =>
-        items.map((i) => (i.id === ev.itemId && i.kind === 'agent_text' ? { ...i, text: i.text + ev.append, streaming: ev.streaming } : i)),
+        items.some((i) => i.id === ev.itemId)
+          ? items.map((i) => (i.id === ev.itemId && i.kind === 'agent_text' ? { ...i, text: i.text + ev.append, streaming: ev.streaming } : i))
+          : [...items, { id: ev.itemId, at: new Date().toISOString(), kind: 'agent_text', text: ev.append, streaming: ev.streaming }],
       )
       return
     case 'attention.upsert':
@@ -111,6 +119,17 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       return
     case 'queue.update':
       qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, queue: ev.queue } : d))
+      return
+    case 'health.part':
+      qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, health: upsertBy(d.health, ev.part, (h) => h.name === ev.part.name) } : d))
+      return
+    case 'refresh':
+      void qc.invalidateQueries({ queryKey: keys.dashboard })
+      return
+    case 'transcript.tool_result':
+      patchTranscript(qc, ev.sessionId, (items) =>
+        items.map((i) => (i.kind === 'tool_call' && i.callId === ev.callId ? { ...i, output: ev.output, state: ev.failed ? 'failed' : 'done', endedAt: ev.at } : i)),
+      )
       return
     case 'health.update':
       qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, health: ev.parts } : d))
