@@ -97,7 +97,8 @@ function WebhookBody({ w }: { w: Webhook }) {
       canCreate={canPut}
       canDelete={canDelete}
       onCopy={() => startCreate({ name: w.name, spec: w.spec })}
-      onDelete={() => del.mutateAsync(w.version)}
+      version={w.version}
+      onDelete={(v) => del.mutateAsync(v)}
       deleteWhat={
         <>
           <p>Deleting {w.name} stops it starting agents. Anything that posts to its address gets an error from then on.</p>

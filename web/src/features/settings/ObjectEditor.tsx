@@ -156,6 +156,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
   const [outside, setOutside] = useState<ConfigObject | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const askedVersion = useRef<string | undefined>(undefined);
   const [deleteError, setDeleteError] = useState<string | undefined>();
   const goId = useRef(0);
   const leaving = useRef(false);
@@ -351,7 +352,13 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
           </MenuItem>
           )}
           {object.managedBy.writable && canDelete && (
-            <MenuItem icon="delete" onSelect={() => setDeleting(true)}>
+            <MenuItem
+              icon="delete"
+              onSelect={() => {
+                askedVersion.current = object.resourceVersion;
+                setDeleting(true);
+              }}
+            >
               Delete
             </MenuItem>
           )}
@@ -436,13 +443,13 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
           onCancel={() => setDeleting(false)}
           onDelete={() => {
             setDeleteError(undefined);
-            del.mutate((live.data ?? object).resourceVersion, {
+            del.mutate(askedVersion.current, {
               onSuccess: () => {
                 setDeleting(false);
                 snackbar.show({ message: "Deleted" });
                 finish(listPath);
               },
-              onError: (e) => setDeleteError(e.message),
+              onError: (e) => setDeleteError(isApiError(e) && e.code === "conflict" ? "It changed meanwhile, so it was not deleted. Close this and open it again to see the new version." : e.message),
             });
           }}
         />
