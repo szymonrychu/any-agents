@@ -43,7 +43,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ModuleRAG, ModuleSkills, ModuleSpecs)
 	ops.EnumOf(r, ModulePlaceholder, ModuleExternal, ModuleNative)
 	ops.EnumOf(r, AttentionApprovePush, AttentionApproveTool, AttentionAnswerQuestion, AttentionFailedRun,
-		AttentionFailedTrigger, AttentionConnectorLogin, AttentionStopNotConfirmed, AttentionKagentUnavailable)
+		AttentionFailedTrigger, AttentionConnectorLogin, AttentionStopNotConfirmed, AttentionKagentUnavailable, AttentionAlertsBlocked)
 	ops.EnumOf(r, MatrixChatsNeedYou, MatrixChatsInvited, MatrixChatsAll)
 	ops.EnumOf(r, MatrixTriggerAll, MatrixTriggerMention)
 	ops.EnumOf(r, MatrixRequestsWaiting, MatrixRequestsRunning, MatrixRequestsFinished, MatrixRequestsAll)

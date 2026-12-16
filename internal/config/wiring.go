@@ -179,6 +179,9 @@ func (c *Config) validateWiring() error {
 			return fmt.Errorf("webhook.listen %q is taken: webhooks get a listener of their own", c.Webhook.Listen)
 		}
 	}
+	if c.Matrix.URL != "" && c.Matrix.TokenFile == "" {
+		return errors.New("matrix.url is set without matrix.token_file: the connector takes only the token of a ServiceAccount")
+	}
 	if c.Limits.Attempts < 0 {
 		return errors.New("limits.attempts must not be negative")
 	}

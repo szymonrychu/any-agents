@@ -361,7 +361,8 @@
               "failed_trigger",
               "connector_login",
               "stop_not_confirmed",
-              "kagent_unavailable"
+              "kagent_unavailable",
+              "alerts_blocked"
             ]
           },
           "resource": {
@@ -6422,7 +6423,8 @@
                             "failed_trigger",
                             "connector_login",
                             "stop_not_confirmed",
-                            "kagent_unavailable"
+                            "kagent_unavailable",
+                            "alerts_blocked"
                           ]
                         },
                         "resource": {

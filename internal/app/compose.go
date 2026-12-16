@@ -30,6 +30,7 @@ const (
 	retentionEvery = 10 * time.Minute
 	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
 	dispatchEvery = 2 * time.Second
+	loginsKept    = 24 * time.Hour
 )
 
 func kagentConfig(a *App) (kagent.Config, error) {
@@ -107,10 +108,13 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
-		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
+		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
 	if err := a.composeKubernetes(o); err != nil {
+		return err
+	}
+	if err := a.composeMatrix(); err != nil {
 		return err
 	}
 
@@ -133,8 +137,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.AddLoop(Loop{Name: "watcher", Run: watcher.Run})
 	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
-			_, err := a.Runs.Purge(ctx, a.Config.StoreRetention())
-			return err
+			if _, err := a.Runs.Purge(ctx, a.Config.StoreRetention()); err != nil {
+				return err
+			}
+			return store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept))
 		})
 	}})
 	return nil
@@ -186,6 +192,9 @@ type carefulStarter struct {
 func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
 	if err := store.CheckEpoch(ctx, c.pool); err != nil {
 		return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err) // kagent was not asked
+	}
+	if err := recordStart(ctx, c.pool, r, messageID); err != nil {
+		return queue.Started{}, err
 	}
 	st, err := c.inner.Start(ctx, r, messageID)
 	if errors.Is(err, queue.ErrUnclear) || errors.Is(err, queue.ErrStartInvalid) {
