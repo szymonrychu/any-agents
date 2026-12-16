@@ -21,36 +21,41 @@
   padding: 0 var(--app-margin) var(--app-space-2);
 }
 
-/* One row that scrolls sideways; the extra filters are its last chip. */
+/* One row as wide as the search field; what does not fit moves into the more-filters panel. */
 .agents-chips {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--app-space-2);
-  margin-inline: calc(-1 * var(--app-margin));
-  padding: var(--app-space-1) var(--app-margin);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.agents-chips::-webkit-scrollbar {
-  display: none;
+  padding-block: var(--app-space-1);
+  overflow: hidden;
 }
 
 .agents-chips > * {
   flex-shrink: 0;
 }
 
-.agents-chips m3e-filter-chip-set {
+.agents-chips m3e-filter-chip-set,
+.agents-more m3e-filter-chip-set {
   display: flex;
   flex-wrap: nowrap;
   gap: var(--app-space-2);
 }
 
+.agents-more m3e-filter-chip-set {
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+}
+
 .agents-more {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--app-space-3);
+}
+
+.agents-more > :is(m3e-form-field, m3e-select, div) {
+  min-width: 0;
+  width: 100%;
 }
 
 .agents-rows {

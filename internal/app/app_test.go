@@ -106,7 +106,8 @@ func TestLostConnectionLosesLeadershipAndStopsTheLoops(t *testing.T) {
 func killLeaderConnection(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	var n int
-	err := pool.QueryRow(t.Context(), `SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' AND granted`).Scan(&n)
+	err := pool.QueryRow(t.Context(), `SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' AND granted
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&n)
 	if err != nil || n != 1 {
 		t.Fatalf("terminated %d backends, err %v", n, err)
 	}
@@ -134,5 +135,28 @@ func TestLoopsStopWhenTheLeaderIsStopped(t *testing.T) {
 	}
 	if app.LeaderHeld(context.Background(), pool) {
 		t.Fatal("the lock is still held after the stop")
+	}
+}
+
+func TestAnotherDatabaseOnTheServerIsNeitherSeenNorKilled(t *testing.T) {
+	pool, other := storetest.New(t), storetest.New(t)
+	conn, err := other.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(t.Context(), "SELECT pg_advisory_lock(42)"); err != nil {
+		t.Fatal(err)
+	}
+	if app.LeaderHeld(t.Context(), pool) {
+		t.Fatal("a lock of another database counts as the leader")
+	}
+	var tm term
+	l := leaderOn(t, pool.Config().ConnString(), &tm)
+	go func() { _ = l.Run(t.Context()) }()
+	waitFor(t, "leadership", func() bool { return tm.running.Load() == 1 && l.IsLeader() })
+	killLeaderConnection(t, pool)
+	if err := conn.Conn().Ping(t.Context()); err != nil {
+		t.Fatalf("the connection of another database was killed: %v", err)
 	}
 }

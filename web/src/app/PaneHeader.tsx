@@ -74,7 +74,11 @@ export function PaneHeader({ title, subtitle, leading, actions, scrolled, level 
         { tabIndex: -1, className: "type-title-large pane-header__title", ...(lvl === "h1" ? { "data-page-heading": true } : {}) },
         title,
       )}
-      {subtitle && <div className="type-body-medium pane-header__subtitle">{subtitle}</div>}
+      {subtitle && (
+        <div className="type-body-medium pane-header__subtitle" title={typeof subtitle === "string" ? subtitle : undefined}>
+          {subtitle}
+        </div>
+      )}
     </div>
   );
 

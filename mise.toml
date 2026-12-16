@@ -7,7 +7,7 @@ helm = "3.19.0"
 goreleaser = "2.20.4"
 # The web/ UI: its CI job runs the web:* tasks only.
 node = "26.15.0"
-# The API server of the envtest tests (internal/kube/kubetest) comes from it: `setup-envtest use -p path`.
+# The API server of the envtest tests (internal/kube/kubetest) comes from it: `mise run test:assets` fetches it once, the tests look it up offline.
 "go:sigs.k8s.io/controller-runtime/tools/setup-envtest" = "0.25.3"
 # The Postgres of the store tests (internal/store/storetest). CI sets MISE_DISABLE_TOOLS=postgres and uses a service container instead.
 postgres = "18.4"
@@ -37,12 +37,18 @@ npx playwright test --grep @main --project=desktop-1440 --project=phone-390
 description = "Download Go module dependencies"
 run = "go mod download"
 
+[tasks."test:assets"]
+description = "Download the envtest API server once (version of internal/kube/kubetest), with retries"
+run = "scripts/test-assets.sh"
+
 [tasks.test]
 description = "Run all tests"
+depends = ["test:assets"]
 run = "go test ./..."
 
 [tasks."test:postgres"]
 description = "Run the tests that use storetest (found from the import graph) one package at a time; fails when none is found or none ran"
+depends = ["test:assets"]
 run = "scripts/test-postgres.sh"
 
 [tasks.licenses]

@@ -98,7 +98,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
+  min-height: 7rem;
 }
 
 .transcript__scroll {
@@ -107,7 +107,7 @@
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
-  padding: var(--app-space-2) var(--app-margin) 0;
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-2);
 }
 
 .transcript__scroll:focus {
@@ -375,6 +375,21 @@
   gap: var(--app-space-2);
   padding: var(--app-space-2) var(--app-margin) calc(var(--app-space-3) + var(--app-safe-bottom));
   background: var(--md-sys-color-surface-container-low);
+}
+
+/* On a short view (keyboard open) the decision gives way and scrolls; the message field and the transcript stay. */
+.session__bottom {
+  min-height: 0;
+}
+
+.session__bottom > .decision-block {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.session__bottom > .composer {
+  flex-shrink: 0;
 }
 
 .list-detail[data-panes="two"] .session__bottom {

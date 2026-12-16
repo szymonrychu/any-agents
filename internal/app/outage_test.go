@@ -130,6 +130,7 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 		id   string
 		ctx  context.Context
 		done chan struct{} // lets the turn that works finish
+		down chan struct{} // closed once the turn script has taken kagent down
 	}
 	finish := func(w *world2) { close(w.done) }
 	for _, tc := range []struct {
@@ -186,8 +187,13 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 				}
 			}},
 		{name: "starting", state: "starting", end: "succeeded", attempt: 1, turns: 1,
-			script: func(w *world2, tn fakekagent.Turn) { w.fake.SetDown(true); until(w.ctx, w.done); tn.Finish() },
-			after:  func(t *testing.T, w *world2) { finish(w); w.r.pass(t, time.Minute) }},
+			script: func(w *world2, tn fakekagent.Turn) {
+				w.fake.SetDown(true)
+				close(w.down)
+				until(w.ctx, w.done)
+				tn.Finish()
+			},
+			after: func(t *testing.T, w *world2) { finish(w); w.r.pass(t, time.Minute) }},
 		{name: "recovering", state: "recovering", end: "succeeded", attempt: 2, turns: 2,
 			script: func(_ *world2, tn fakekagent.Turn) {
 				if strings.Contains(tn.Text, "interrupted") {
@@ -233,7 +239,7 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 		for _, d := range []time.Duration{25 * time.Minute, 72 * time.Hour} {
 			t.Run(fmt.Sprintf("%s/%s", tc.name, d), func(t *testing.T) {
 				t.Parallel()
-				w := &world2{world: newWorld(t, 4), ctx: t.Context(), done: make(chan struct{})}
+				w := &world2{world: newWorld(t, 4), ctx: t.Context(), done: make(chan struct{}), down: make(chan struct{})}
 				w.fake.OnTurn(func(tn fakekagent.Turn) { tc.script(w, tn) })
 				w.r = w.start(t, nil)
 				if tc.state == "starting" {
@@ -244,12 +250,21 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 					tc.reach(t, w)
 				}
 				w.r.waitRun(t, w.id, tc.state)
+				if tc.state == "starting" {
+					until(t.Context(), w.down)
+				}
 				w.fake.SetDown(true)
 				w.r.seenDown(t)
+				if got := str(w.r.run(w.id), "state"); got != tc.state {
+					t.Fatalf("the run is %s when the outage is noticed, not %s", got, tc.state)
+				}
 				if tc.during != nil {
 					tc.during(t, w)
 				}
 				w.r.away(t, w.id, d)
+				if got := str(w.r.run(w.id), "state"); got != tc.state {
+					t.Fatalf("the run is %s at the end of the outage, not %s", got, tc.state)
+				}
 				if a := w.r.attention(t, "kagent_unavailable"); a == nil || w.r.kagentHealth(t) != "down" {
 					t.Fatalf("attention = %v, health = %s", a, w.r.kagentHealth(t))
 				}
