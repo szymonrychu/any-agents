@@ -69,3 +69,51 @@ func TestATransactionOfTheOldLeaderThatIsOpenHoldsUpTheNewTermUntilItEnds(t *tes
 		t.Fatalf("epoch = %d", e)
 	}
 }
+
+func TestTakeEpoch_WaitsALimitedTimeForAnOpenTransactionAndTriesAgain(t *testing.T) {
+	pool := storetest.New(t)
+	first, err := store.TakeEpoch(t.Context(), pool, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := store.WithEpoch(t.Context(), first)
+	hold := func() (release func()) {
+		inside, let, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		go func() {
+			done <- store.InTx(old, pool, func(pgx.Tx) error { close(inside); <-let; return nil })
+		}()
+		<-inside
+		return func() {
+			close(let)
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	// A transaction that never ends must not hang the candidate: it gets an error and can stand again.
+	release := hold()
+	start := time.Now()
+	if _, err := store.TakeEpoch(t.Context(), pool, "b"); !errors.Is(err, store.ErrEpochHeld) {
+		t.Fatalf("TakeEpoch behind a transaction that never ends = %v, want ErrEpochHeld", err)
+	}
+	if took := time.Since(start); took > 30*time.Second {
+		t.Fatalf("it took %s to give up", took)
+	}
+	if e, _ := store.CurrentEpoch(t.Context(), pool); e != first {
+		t.Fatalf("a failed take moved the epoch from %d to %d", first, e)
+	}
+	release()
+
+	// One that ends after the first lock timeout is waited out by a later try.
+	release = hold()
+	time.AfterFunc(1500*time.Millisecond, release)
+	if e, err := store.TakeEpoch(t.Context(), pool, "b"); err != nil || e != first+1 {
+		t.Fatalf("epoch = %d, %v", e, err)
+	}
+	// The limit ends with the take: it does not stay on the connection.
+	var limit string
+	if err := pool.QueryRow(t.Context(), "SHOW lock_timeout").Scan(&limit); err != nil || limit != "0" {
+		t.Fatalf("lock_timeout after the take = %q, %v", limit, err)
+	}
+}

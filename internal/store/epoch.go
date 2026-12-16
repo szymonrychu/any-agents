@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ErrFenced is returned when a leader-only loop tries to write after another replica took the lead.
@@ -24,12 +25,41 @@ func epochOf(ctx context.Context) (int64, bool) {
 	return e, ok
 }
 
+// ErrEpochHeld is returned when a transaction of the previous leader kept the epoch locked for as
+// long as TakeEpoch waits. Nothing changed; the caller can stand for the lead again.
+var ErrEpochHeld = errors.New("a transaction of the previous leader is still open")
+
+// Beginner starts a transaction: a *pgx.Conn or a *pgxpool.Pool.
+type Beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// TakeEpoch gives up a try after epochLockTimeout, so that the candidate notices a context that ended
+// or a connection that died, and makes epochTries tries.
+const (
+	epochLockTimeout = "1s"
+	epochTries       = 5
+	lockNotAvailable = "55P03"
+)
+
 // TakeEpoch starts a term: it adds one to the epoch and returns it. Call it on the connection that
-// holds the leader lock. It waits for transactions of the previous leader that are still open.
-func TakeEpoch(ctx context.Context, db DB, holder string) (int64, error) {
-	var e int64
-	err := db.QueryRow(ctx, "UPDATE leader_epoch SET epoch = epoch + 1, holder = $1, at = now() RETURNING epoch", holder).Scan(&e)
-	return e, err
+// holds the leader lock. It waits for transactions of the previous leader that are still open, for
+// a limited time: then it fails with ErrEpochHeld.
+func TakeEpoch(ctx context.Context, db Beginner, holder string) (int64, error) {
+	for range epochTries {
+		var e int64
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+epochLockTimeout+"'"); err != nil {
+				return err
+			}
+			return tx.QueryRow(ctx, "UPDATE leader_epoch SET epoch = epoch + 1, holder = $1, at = now() RETURNING epoch", holder).Scan(&e)
+		})
+		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == lockNotAvailable {
+			continue
+		}
+		return e, err
+	}
+	return 0, ErrEpochHeld
 }
 
 // CurrentEpoch reads the epoch.
