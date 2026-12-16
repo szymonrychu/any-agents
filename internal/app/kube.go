@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"k8s.io/client-go/dynamic"
@@ -138,11 +139,14 @@ func (a *App) runCluster(ctx context.Context) {
 	if a.Controllers == nil {
 		return
 	}
-	go func() {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() {
 		if a.Controllers.WaitSynced(ctx) == nil {
 			a.synced.Store(true)
 		}
-	}()
+	})
+	wg.Go(func() { a.followPolicy(ctx) })
 	if err := a.Controllers.Run(ctx); err != nil {
 		a.Log.Error("controllers", "err", kube.Safe(err.Error()))
 	}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -27,7 +28,7 @@ var NotifyChannel = strings.ReplaceAll(brand.Name, "-", "_") + "_queue"
 type Service struct {
 	pool   *pgxpool.Pool
 	clock  *store.Clock
-	policy Policy
+	policy atomic.Pointer[Policy]
 	mask   Masker
 }
 
@@ -42,18 +43,28 @@ func New(pool *pgxpool.Pool, clock *store.Clock, policy Policy, mask Masker) (*S
 	if mask == nil {
 		return nil, errors.New("queue: a mask function is required (NoMask hides nothing)")
 	}
-	policy = policy.withDefaults()
-	if err := policy.validate(); err != nil {
+	s := &Service{pool: pool, clock: clock, mask: mask}
+	if err := s.SetPolicy(policy); err != nil {
 		return nil, err
 	}
-	return &Service{pool: pool, clock: clock, policy: policy, mask: mask}, nil
+	return s, nil
 }
 
 // safe masks a text that came from outside and cuts it to a fixed length.
 func (s *Service) safe(text string) string { return cut(s.mask(text), maxTextBytes) }
 
 // Policy returns the limits in force, defaults filled in.
-func (s *Service) Policy() Policy { return s.policy }
+func (s *Service) Policy() Policy { return *s.policy.Load() }
+
+// SetPolicy changes the limits for what is decided from now on; a policy that cannot work changes nothing.
+func (s *Service) SetPolicy(p Policy) error {
+	p = p.withDefaults()
+	if err := p.validate(); err != nil {
+		return err
+	}
+	s.policy.Store(&p)
+	return nil
+}
 
 var sources = []string{"manual", "webhook", "schedule", "session", "matrix"}
 
@@ -203,7 +214,7 @@ func (s *Service) EnqueueTx(ctx context.Context, tx pgx.Tx, actor store.Actor, i
 			return res, err
 		}
 	}
-	hold := s.policy.Hold
+	hold := s.Policy().Hold
 	if in.Hold != nil {
 		hold = *in.Hold
 	}
@@ -290,7 +301,7 @@ func (s *Service) joinPrompt(prompt, add string, n int) string {
 	}
 	switch {
 	case add == "" || add == prompt:
-	case omitted > 0 || n > s.policy.MaxEventsPerRun || len(prompt)+len("\n\n")+len(add) > s.policy.MaxPromptBytes:
+	case omitted > 0 || n > s.Policy().MaxEventsPerRun || len(prompt)+len("\n\n")+len(add) > s.Policy().MaxPromptBytes:
 		omitted++
 	case prompt == "":
 		prompt = add
@@ -341,8 +352,8 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
 			hold_until, hold_max_until, not_before, project, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $15) RETURNING id`,
-		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.policy.MaxPromptBytes), jsonArg(reason),
-		parent, in.ParentSessionID, continueSession, s.policy.Recovery.MaxAttempts, actor.Subject, now,
+		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.Policy().MaxPromptBytes), jsonArg(reason),
+		parent, in.ParentSessionID, continueSession, s.Policy().Recovery.MaxAttempts, actor.Subject, now,
 		holdUntil, holdMax, in.NotBefore, in.Project).Scan(&id)
 	if err != nil {
 		return Run{}, err
@@ -623,7 +634,7 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, updated_at)
 			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $13) RETURNING id`,
 			old.Title, old.Agent, old.Source, old.SourceRef, old.Priority, old.GroupKey, old.Prompt, old.ID,
-			old.ParentSessionID, old.SessionID, s.policy.Recovery.MaxAttempts, actor.Subject, now, old.Project).Scan(&newID)
+			old.ParentSessionID, old.SessionID, s.Policy().Recovery.MaxAttempts, actor.Subject, now, old.Project).Scan(&newID)
 		if err != nil {
 			return err
 		}
@@ -710,7 +721,7 @@ type QuotaUsage struct {
 const defaultQuotaWindow = 24 * time.Hour
 
 func (s *Service) quotaWindow(agent string) time.Duration {
-	if q, ok := s.policy.Quotas[agent]; ok && q.Window > 0 {
+	if q, ok := s.Policy().Quotas[agent]; ok && q.Window > 0 {
 		return q.Window
 	}
 	return defaultQuotaWindow
@@ -744,7 +755,7 @@ func (s *Service) Quotas(ctx context.Context) ([]QuotaUsage, error) {
 			i = len(out)
 			index[k] = i
 			resets := r.StartedAt.Add(window)
-			out = append(out, QuotaUsage{Agent: r.Agent, GroupKey: r.GroupKey, Window: window, Limit: s.policy.Quotas[r.Agent].Max, ResetsAt: &resets})
+			out = append(out, QuotaUsage{Agent: r.Agent, GroupKey: r.GroupKey, Window: window, Limit: s.Policy().Quotas[r.Agent].Max, ResetsAt: &resets})
 		}
 		out[i].Used++
 	}

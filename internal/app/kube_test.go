@@ -172,6 +172,20 @@ func TestFireTimesMissedWithoutALeaderRunOnceOrSayWhyNot(t *testing.T) {
 	}
 }
 
+func TestTheRunPolicyOfTheClusterGoesOverTheConfiguredLimits(t *testing.T) {
+	c := newCluster(t)
+	c.example("runpolicies", "runpolicy-implementor.yaml", "default", func(spec map[string]any) {
+		clear(spec)
+		spec["maxAttempts"], spec["silentAfter"] = int64(7), "33m"
+	})
+	w := newWorld(t, 4)
+	r := w.start(t, append(c.env(), brand.EnvPrefix+"LIMITS_SILENT=5m", brand.EnvPrefix+`LIMITS_AGENT={"agents/chat":1}`), c.use)
+	eventually(t, "the policy to be in force", func() bool {
+		p := r.Queue.Policy()
+		return p.Recovery.MaxAttempts == 7 && p.Recovery.SilentAfter == 33*time.Minute && p.AgentLimits["agents/chat"] == 1
+	})
+}
+
 func TestWithoutTheClusterTheRestWorks(t *testing.T) {
 	w := newWorld(t, 4)
 	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
