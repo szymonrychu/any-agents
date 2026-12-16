@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/matrix"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -161,14 +162,8 @@ func recordStart(ctx context.Context, pool *pgxpool.Pool, r queue.Run, messageID
 	if r.CreatedBy == "" {
 		return fmt.Errorf("%w: nobody is recorded as the origin of the run", queue.ErrStartInvalid)
 	}
-	kind := ops.ActorPerson
-	switch prefix, _, _ := strings.Cut(r.CreatedBy, ":"); prefix {
-	case "webhook", "schedule":
-		kind = ops.ActorSystem
-	case "session":
-		kind = ops.ActorAgent
-	}
-	actor := map[string]any{"subject": r.CreatedBy, "name": r.CreatedBy, "kind": kind}
+	by := runs.ActorOfSubject(r.CreatedBy)
+	actor := map[string]any{"subject": by.Subject, "name": by.Name, "kind": by.Kind}
 	detail := map[string]any{"kind": ops.KindWrite, "input": map[string]any{"message_id": messageID, "source": r.Source, "source_ref": r.SourceRef, "agent": r.Agent}}
 	_, err := pool.Exec(ctx, `INSERT INTO audit (actor, action, target, result, detail) SELECT $1, $2, $3, 'ok', $4
 		WHERE NOT EXISTS (SELECT 1 FROM audit WHERE at > now() - interval '1 day' AND action = $2 AND target = $3 AND detail->'input'->>'message_id' = $5)`,

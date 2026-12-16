@@ -99,10 +99,14 @@ func agentRef(s string) contract.AgentRef {
 
 func agentString(a contract.AgentRef) string { return a.Namespace + "/" + a.Name }
 
-func actorOfSubject(subject string) contract.Actor {
+// ActorOfSubject tells the kind of an actor from the subject a run keeps.
+func ActorOfSubject(subject string) contract.Actor {
 	kind := ops.ActorPerson
-	if subject == store.System.Subject || strings.HasPrefix(subject, "webhook/") || strings.HasPrefix(subject, "schedule/") {
+	switch prefix, _, _ := strings.Cut(subject, ":"); {
+	case subject == store.System.Subject || prefix == "webhook" || prefix == "schedule":
 		kind = ops.ActorSystem
+	case prefix == "session":
+		kind = ops.ActorAgent
 	}
 	return contract.Actor{Subject: subject, Name: subject, Kind: kind}
 }
@@ -113,7 +117,7 @@ func ToRun(r queue.Run, mask func(string) string) contract.Run {
 		ID: strconv.FormatInt(r.ID, 10), Title: mask(r.Title), Agent: agentRef(r.Agent), Source: contract.RunSource(r.Source), SourceRef: r.SourceRef,
 		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, Prompt: mask(r.Prompt),
 		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
-		CreatedBy: actorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		CreatedBy: ActorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,
 	}
 	if out.Project == "" {

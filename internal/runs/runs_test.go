@@ -49,6 +49,15 @@ func code(err error) ops.Code {
 	return e.Code
 }
 
+func TestARunShowsWhatKindOfActorMadeIt(t *testing.T) {
+	for subject, want := range map[string]ops.ActorKind{"webhook:github": ops.ActorSystem, "schedule:nightly": ops.ActorSystem, "session:s1": ops.ActorAgent,
+		store.System.Subject: ops.ActorSystem, "alice": ops.ActorPerson} {
+		if got := runs.ToRun(queue.Run{CreatedBy: subject}, queue.NoMask).CreatedBy; got.Kind != want || got.Subject != subject {
+			t.Errorf("%s = %+v, want %s", subject, got, want)
+		}
+	}
+}
+
 func TestRunCreateQueuesARunAndTheSameKeyGivesTheSameRun(t *testing.T) {
 	svc, _, _, _ := newEnv(t, queue.Policy{})
 	ctx := person("alice")
