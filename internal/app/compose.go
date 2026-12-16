@@ -14,6 +14,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/gatelink"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -31,6 +32,7 @@ const (
 	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
 	dispatchEvery = 2 * time.Second
 	loginsKept    = 24 * time.Hour
+	messagesEvery = 2 * time.Second
 )
 
 func kagentConfig(a *App) (kagent.Config, error) {
@@ -144,12 +146,18 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}})
 	watcher := a.Sessions.NewWatcher()
 	a.AddLoop(Loop{Name: "watcher", Run: watcher.Run})
+	a.AddLoop(Loop{Name: "gate messages", Run: func(ctx context.Context) error {
+		return every(ctx, messagesEvery, func(ctx context.Context) error { return gatelink.Deliver(ctx, a.Pool, a.Sessions.SessionSend, a.Log) })
+	}})
 	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
 			if _, err := a.Runs.Purge(ctx, a.Config.StoreRetention()); err != nil {
 				return err
 			}
-			return store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept))
+			if err := store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept)); err != nil {
+				return err
+			}
+			return gatelink.PurgeMessages(ctx, a.Pool)
 		})
 	}})
 	return nil
