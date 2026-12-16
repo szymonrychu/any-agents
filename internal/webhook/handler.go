@@ -344,18 +344,27 @@ func headersOf(spec v1alpha1.WebhookSpec, header http.Header) (id, event, missin
 				return "", "", *g.DeliveryIDHeader
 			}
 		}
-		if g.EventName != nil {
-			return id, string(*g.EventName), ""
+		if g.EventName == nil {
+			event = header.Get(*g.EventHeader)
 		}
-		if event = header.Get(*g.EventHeader); !genericName.MatchString(event) {
-			return "", "", *g.EventHeader
+		if event, ok := GenericEventName(*g, event); ok {
+			return id, event, ""
 		}
-		return id, event, ""
+		return "", "", "event"
 	case v1alpha1.ProviderGitLab:
 		// Idempotency-Key is the one id GitLab keeps across retries.
 		return gitHeaders(header, "Idempotency-Key", "X-Gitlab-Event")
 	}
 	return gitHeaders(header, "X-GitHub-Delivery", "X-GitHub-Event")
+}
+
+// GenericEventName is the event of a Generic delivery: the fixed name of the
+// webhook, or the header value when that is safe text.
+func GenericEventName(g v1alpha1.GenericSource, fromHeader string) (string, bool) {
+	if g.EventName != nil {
+		return string(*g.EventName), true
+	}
+	return fromHeader, genericName.MatchString(fromHeader)
 }
 
 func gitHeaders(header http.Header, idHeader, eventHeader string) (id, event, missing string) {

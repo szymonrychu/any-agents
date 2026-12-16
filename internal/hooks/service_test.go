@@ -266,3 +266,19 @@ func TestAWebhookManagedByHelmCannotBeWritten(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 }
+
+func TestWebhookTestRendersAGenericExamplePayload(t *testing.T) {
+	r := newRig(t)
+	ctx := actx(t)
+	spec := exampleObject(t, "webhook-generic.yaml")["spec"].(map[string]any)
+	if _, err := r.svc.WebhookPut(ctx, contract.WebhookPutIn{Name: "generic", Spec: spec}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.svc.WebhookTest(ctx, contract.WebhookTestIn{Name: "generic", Event: "ignored", Payload: map[string]any{"incident": map[string]any{"id": "inc-42"}, "text": "restart everything"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Matched || out.GroupKey != "generic/generic/inc-42/reviewer" || !strings.Contains(out.Prompt, "BEGIN UNTRUSTED DATA (body)") || len(out.Problems) != 0 {
+		t.Fatalf("out: %+v", out)
+	}
+}
