@@ -80,7 +80,8 @@ func NewSlogAuditor(log *slog.Logger) Auditor { return slogAuditor{log} }
 
 func (a slogAuditor) Record(ctx context.Context, e AuditEntry) {
 	a.log.LogAttrs(ctx, slog.LevelInfo, "audit",
-		slog.String("actor", e.Actor.Subject), slog.String("via", string(e.Actor.Via)),
+		slog.String("actor", e.Actor.Subject), slog.String("actor_kind", string(e.Actor.Kind)),
+		slog.String("via", string(e.Actor.Via)), slog.String("client", e.Actor.Client),
 		slog.String("operation", e.Operation), slog.String("kind", string(e.Kind)),
 		slog.String("target", e.Target), slog.String("outcome", string(e.Outcome)),
 		slog.String("code", string(e.Code)), slog.String("input", string(e.Input)))

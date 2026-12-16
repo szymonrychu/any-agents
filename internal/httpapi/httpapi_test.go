@@ -683,3 +683,36 @@ func (c *ctxSource) Events(ctx context.Context, _ string) (<-chan httpapi.Event,
 func (c *ctxSource) SessionStream(ctx context.Context, _, _ string) (<-chan httpapi.Event, error) {
 	return c.Events(ctx, "")
 }
+
+type challengeErr struct{ err *ops.Error }
+
+func (e challengeErr) Error() string { return e.err.Error() }
+func (e challengeErr) Unwrap() error { return e.err }
+func (challengeErr) Headers() http.Header {
+	return http.Header{"Www-Authenticate": {`Bearer resource_metadata="https://example.com/m"`}, "Retry-After": {"5"}}
+}
+
+// The authenticator may answer forbidden or unavailable, and may add headers
+// (the OAuth challenge of RFC 9728, Retry-After); anything else is a plain 401.
+func TestAuthenticationFailuresKeepTheirStatusAndHeaders(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		status int
+	}{
+		"forbidden":   {ops.Forbidden("no group"), 403},
+		"unavailable": {ops.Unavailable("issuer down"), 503},
+		"with header": {challengeErr{ops.Unauthenticated("expired")}, 401},
+		"unknown":     {errors.New("boom"), 401},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := server(t, fixedAuth{err: c.err})
+			status, body, hdr := do(t, "GET", srv.URL+"/api/v1/runs/r1", "")
+			if status != c.status || !strings.Contains(body, `"error"`) || strings.Contains(body, "boom") {
+				t.Fatalf("got %d %s", status, body)
+			}
+			if name == "with header" && (hdr.Get("WWW-Authenticate") == "" || hdr.Get("Retry-After") != "5") {
+				t.Fatalf("headers lost: %v", hdr)
+			}
+		})
+	}
+}
