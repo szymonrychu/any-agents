@@ -29,6 +29,9 @@ type forge struct {
 	pushes int
 	// down makes every request fail.
 	down bool
+	// failDiscovery and failPost make the push requests fail: the one that asks for
+	// the refs, or the one that carries the commits.
+	failDiscovery, failPost bool
 	// failNext is how many requests fail before they work again.
 	failNext int
 	// every runs before each request, outside the lock.
@@ -63,6 +66,9 @@ func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
 	down, before, every := f.down, f.before, f.every
 	if f.failNext > 0 {
 		f.failNext--
+		down = true
+	}
+	if push && (r.Method == http.MethodPost && f.failPost || r.Method != http.MethodPost && f.failDiscovery) {
 		down = true
 	}
 	if r.Method == http.MethodPost && push {

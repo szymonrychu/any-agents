@@ -11,6 +11,7 @@ ALTER TABLE changes
     ADD COLUMN content_gone   boolean NOT NULL DEFAULT false,
     ADD COLUMN push_attempts  int NOT NULL DEFAULT 0,
     ADD COLUMN push_after     timestamptz NULL,
+    ADD COLUMN push_started_at timestamptz NULL,
     ADD COLUMN notice         text NOT NULL DEFAULT '',
     ADD COLUMN notice_tries   int NOT NULL DEFAULT 0,
     ADD COLUMN notice_after   timestamptz NULL;
@@ -18,6 +19,7 @@ COMMENT ON COLUMN changes.upstream_sha IS 'The ref on the forge when the agent p
 COMMENT ON COLUMN changes.thread_id IS 'The first change of a chain in which each newer push replaced a waiting one; their review comments are shown together.';
 COMMENT ON COLUMN changes.content_gone IS 'The retention removed refs/held/<id> from the mirror: the diff can no longer be read.';
 COMMENT ON COLUMN changes.push_after IS 'When the next try of the push to the forge is due.';
+COMMENT ON COLUMN changes.push_started_at IS 'Set before git pushes to the forge, cleared when the outcome is known. Found set again, the result of that push is unknown.';
 COMMENT ON COLUMN changes.notice IS 'The message to the session that is still to be sent; notice_after is when, NULL when none is due.';
 ALTER TABLE change_files ADD COLUMN position int NOT NULL DEFAULT 0;
 
@@ -31,6 +33,6 @@ CREATE INDEX changes_thread ON changes (thread_id);
 DROP INDEX changes_thread, changes_notice, changes_push, changes_one_pending;
 ALTER TABLE change_files DROP COLUMN position;
 COMMENT ON COLUMN changes.upstream_sha IS NULL;
-ALTER TABLE changes DROP COLUMN notice_after, DROP COLUMN notice_tries, DROP COLUMN notice, DROP COLUMN push_after,
+ALTER TABLE changes DROP COLUMN notice_after, DROP COLUMN notice_tries, DROP COLUMN notice, DROP COLUMN push_started_at, DROP COLUMN push_after,
     DROP COLUMN push_attempts, DROP COLUMN content_gone, DROP COLUMN updated_at, DROP COLUMN warnings, DROP COLUMN warning_totals, DROP COLUMN hidden,
     DROP COLUMN thread_id, DROP COLUMN agent, DROP COLUMN repo_url;

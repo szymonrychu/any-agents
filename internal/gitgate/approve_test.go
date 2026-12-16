@@ -228,6 +228,83 @@ func TestApprove_AKillEndsInTheRightState(t *testing.T) {
 	}
 }
 
+// When it is not known whether a push reached the forge, it is not pushed again by itself.
+func TestApprove_AnUnknownPushIsAskedAgain(t *testing.T) {
+	for _, c := range []struct {
+		name, point string
+		meanwhile   func(e *env)
+		pushes      int
+	}{
+		{name: "the branch was merged and deleted", point: "after push", pushes: 1, meanwhile: func(e *env) { e.forge.git(app, "update-ref", "-d", branch) }},
+		{name: "killed after the start was recorded", point: "started", pushes: 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			_, id, _ := heldOne(e)
+			killed := make(chan struct{})
+			var once sync.Once
+			e.gate.SetCrash(func(point string) error {
+				if point != c.point {
+					return nil
+				}
+				once.Do(func() { close(killed) })
+				return gitgate.ErrKilled
+			})
+			stop := e.run()
+			e.approve(id)
+			<-killed
+			stop()
+			if c.meanwhile != nil {
+				c.meanwhile(e)
+			}
+			e.restart()
+			defer e.run()()
+			got := e.wait(id, contract.ChangeFailed)
+			if !strings.Contains(got.PushError, "unknown") || e.forge.pushCount() != c.pushes {
+				t.Fatalf("change %+v, %d pushes", got, e.forge.pushCount())
+			}
+			time.Sleep(200 * time.Millisecond)
+			if n := e.forge.pushCount(); n != c.pushes {
+				t.Fatalf("%d pushes after a while", n)
+			}
+		})
+	}
+}
+
+// A push that did not get to the forge is tried again; one that may have is not.
+func TestApprove_FailedPushesAreTriedAgainOnlyWhenCertain(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		fail  func(f *forge)
+		clear func(f *forge)
+		want  contract.ChangeState
+	}{
+		{name: "no answer to the first request", fail: func(f *forge) { f.failDiscovery = true }, clear: func(f *forge) { f.failDiscovery = false }, want: contract.ChangePushed},
+		{name: "the commits were sent", fail: func(f *forge) { f.failPost = true }, clear: func(f *forge) { f.failPost = false }, want: contract.ChangeFailed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			_, id, _ := heldOne(e)
+			e.forge.set(func() { c.fail(e.forge) })
+			defer e.run()()
+			e.approve(id)
+			deadline := time.Now().Add(2 * time.Minute)
+			for e.change(id).PushError == "" {
+				if time.Now().After(deadline) {
+					t.Fatal("no error is shown")
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			e.forge.set(func() { c.clear(e.forge) })
+			e.clock.Advance(time.Hour)
+			got := e.wait(id, c.want)
+			if c.want == contract.ChangeFailed && !strings.Contains(got.PushError, "unknown") {
+				t.Fatalf("change %+v", got)
+			}
+		})
+	}
+}
+
 func TestReject_SendsTheCommentsToTheSession(t *testing.T) {
 	e := newEnv(t, nil)
 	before := e.forge.refs(app)

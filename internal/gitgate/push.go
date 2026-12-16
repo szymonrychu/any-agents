@@ -43,6 +43,7 @@ type toPush struct {
 	HeadSHA      string
 	UpstreamSHA  string
 	PushAttempts int
+	PushStarted  bool
 }
 
 // outcome of a try to push.
@@ -71,7 +72,7 @@ func (g *Gate) forward(ctx context.Context, id int64, tell bool) (contract.Chang
 func (g *Gate) forwardClaimed(ctx context.Context, id int64, tell bool) (contract.ChangeState, string, error) {
 	var c toPush
 	err := store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) (err error) {
-		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, push_attempts
+		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, push_attempts, push_started_at IS NOT NULL AS push_started
 			FROM changes WHERE id = $1 AND state IN ('approved', 'pushing') FOR UPDATE`, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("change %d is not approved", id)
@@ -148,6 +149,10 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 	if out, err := g.look(ctx, r, c); err != nil || out != nil {
 		return deref(out), err
 	}
+	if c.PushStarted {
+		return outcome{state: contract.ChangeFailed, reason: "the result of the earlier push is unknown: the gate stopped, or git lost the forge, while it ran, and the branch is not at the approved commit. " +
+			"Look at the forge, then approve again to push or reject"}, nil
+	}
 	// The rules may have changed since the push was held, and so may the default branch.
 	branch, err := g.defaultBranch(ctx, r)
 	if err != nil {
@@ -171,6 +176,12 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 	if err := g.crashAt("before push"); err != nil {
 		return outcome{}, err
 	}
+	if err := g.markStart(ctx, c.ID, true); err != nil {
+		return outcome{}, err
+	}
+	if err := g.crashAt("started"); err != nil {
+		return outcome{}, err
+	}
 	// The lease makes the forge refuse when the ref is not what it was when the
 	// agent pushed; an empty one says that the ref must not exist.
 	report, pushErr := g.outputWith(ctx, command{dir: r.held(), cred: cred, args: []string{"push", "--porcelain", "--no-verify", "--no-follow-tags",
@@ -180,6 +191,11 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 	}
 	if pushErr == nil {
 		return outcome{state: contract.ChangePushed}, nil
+	}
+	if e, ok := errors.AsType[*gitError](pushErr); ok && !reachedForge(e.stderr) {
+		if err := g.markStart(ctx, c.ID, false); err != nil {
+			return outcome{}, errors.Join(pushErr, err)
+		}
 	}
 	if err := g.refresh(ctx, t, r); err != nil {
 		return outcome{}, errors.Join(pushErr, err)
@@ -197,6 +213,18 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		}
 	}
 	return outcome{}, pushErr
+}
+
+// markStart records that git is about to push, or that it did not get to the forge.
+func (g *Gate) markStart(ctx context.Context, id int64, started bool) error {
+	_, err := g.o.Pool.Exec(ctx, `UPDATE changes SET push_started_at = CASE WHEN $2 THEN now() END WHERE id = $1 AND state = 'pushing'`, id, started)
+	return err
+}
+
+// reachedForge is false when git stopped before it sent anything: it asks for
+// the refs first, and an error without a failed transfer comes from that.
+func reachedForge(stderr string) bool {
+	return strings.Contains(stderr, "RPC failed") || !strings.Contains(stderr, "unable to access") && !strings.Contains(stderr, "Authentication failed")
 }
 
 func deref(o *outcome) outcome {
@@ -285,7 +313,7 @@ func (g *Gate) record(ctx context.Context, c toPush, out outcome, tell bool) err
 		if notice != "" {
 			noticeAfter = &now
 		}
-		tag, err := tx.Exec(ctx, `UPDATE changes SET state = $2, updated_at = $3, pushed_at = $4, push_after = $5, push_error = $6, push_attempts = push_attempts + 1,
+		tag, err := tx.Exec(ctx, `UPDATE changes SET state = $2, updated_at = $3, pushed_at = $4, push_after = $5, push_error = $6, push_attempts = push_attempts + 1, push_started_at = CASE WHEN $2 = 'pushing' THEN push_started_at END,
 			upstream_sha = $7, notice = $8, notice_after = $9 WHERE id = $1 AND state = 'pushing'`,
 			c.ID, string(out.state), now, pushedAt, retry, out.reason, upstream, notice, noticeAfter)
 		if err != nil {
