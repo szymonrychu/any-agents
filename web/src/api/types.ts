@@ -54,6 +54,8 @@ export type ApiErrorCode =
   | 'conflict'
   | 'validation'
   | 'read_only'
+  | 'precondition_failed'
+  | 'limit_reached'
   | 'unavailable'
   | 'offline'
   | 'internal'
@@ -64,8 +66,12 @@ export class ApiError extends Error {
   readonly detail: string
   readonly retryable: boolean
   readonly status: number
-  /** 409 carries the current object so the caller can show both versions */
+  /** 409 and 412 carry the current object so the caller can show both versions */
   readonly current: unknown
+  /** field errors of a validation failure, by dotted path */
+  readonly fields: readonly { path: string; message: string }[]
+  /** 503 with Retry-After: when to try again */
+  readonly retryAfterMs: number | null
 
   constructor(init: {
     code: OpenString<ApiErrorCode>
@@ -74,6 +80,8 @@ export class ApiError extends Error {
     retryable?: boolean
     status?: number
     current?: unknown
+    fields?: readonly { path: string; message: string }[]
+    retryAfterMs?: number | null
   }) {
     super(init.message)
     this.name = 'ApiError'
@@ -82,6 +90,8 @@ export class ApiError extends Error {
     this.retryable = init.retryable ?? false
     this.status = init.status ?? statusOf(init.code)
     this.current = init.current
+    this.fields = init.fields ?? []
+    this.retryAfterMs = init.retryAfterMs ?? null
   }
 }
 
@@ -96,6 +106,10 @@ function statusOf(code: string): number {
       return 404
     case 'conflict':
       return 409
+    case 'precondition_failed':
+      return 412
+    case 'limit_reached':
+      return 429
     case 'validation':
       return 422
     case 'unavailable':

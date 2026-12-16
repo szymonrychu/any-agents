@@ -1,0 +1,111 @@
+import { client } from '../generated/client.gen'
+import { ApiError, type ApiErrorCode, type OpenString } from '../types'
+
+const CODES: Record<string, OpenString<ApiErrorCode>> = {
+  invalid: 'validation',
+  managed_by_code: 'read_only',
+  unauthenticated: 'unauthenticated',
+  forbidden: 'forbidden',
+  not_found: 'not_found',
+  conflict: 'conflict',
+  precondition_failed: 'precondition_failed',
+  limit_reached: 'limit_reached',
+  unavailable: 'unavailable',
+  internal: 'internal',
+}
+
+interface Body {
+  error?: { code?: string; message?: string; details?: Record<string, unknown>; retryable?: boolean } | null
+}
+
+function retryAfterMs(res: Response): number | null {
+  const v = res.headers.get('Retry-After')
+  if (!v) return null
+  const secs = Number(v)
+  if (Number.isFinite(secs)) return Math.max(0, secs * 1000)
+  const at = Date.parse(v)
+  return Number.isNaN(at) ? null : Math.max(0, at - Date.now())
+}
+
+/** The one place a failed response becomes an ApiError. */
+export async function errorFromResponse(res: Response): Promise<ApiError> {
+  let body: Body = {}
+  try {
+    body = (await res.json()) as Body
+  } catch {
+    // not JSON: a proxy page
+  }
+  const e = body.error
+  const status = res.status
+  if (status === 503 || status === 502 || status === 504) {
+    return new ApiError({
+      code: 'unavailable',
+      message: 'Try again shortly.',
+      detail: e?.message,
+      retryable: true,
+      status,
+      retryAfterMs: retryAfterMs(res),
+    })
+  }
+  const details = e?.details ?? {}
+  const fields = Array.isArray(details.fields) ? (details.fields as { path: string; message: string }[]) : []
+  return new ApiError({
+    code: (e?.code && CODES[e.code]) || (status === 401 ? 'unauthenticated' : 'internal'),
+    message: e?.message || 'The server could not do that.',
+    retryable: e?.retryable ?? false,
+    status,
+    current: details.current,
+    fields,
+  })
+}
+
+const signedOutListeners = new Set<() => void>()
+
+/** Called when any request answers 401: the login is over. */
+export function onSignedOut(fn: () => void): () => void {
+  signedOutListeners.add(fn)
+  return () => signedOutListeners.delete(fn)
+}
+
+async function request(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(input, init)
+  } catch {
+    throw new ApiError({ code: 'offline', message: 'No connection to the server.', retryable: true })
+  }
+  if (res.ok) return res
+  const err = await errorFromResponse(res)
+  if (res.status === 401) for (const fn of signedOutListeners) fn()
+  throw err
+}
+
+client.setConfig({ baseUrl: '', credentials: 'same-origin', throwOnError: true, fetch: request })
+
+/** The login route of the server, returning to the page the person is on, with its full path. */
+export function loginUrl(here: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location): string {
+  let next = here.pathname + here.search + here.hash
+  if (next.length > 2048) next = here.pathname
+  return `/auth/login?next=${encodeURIComponent(next)}`
+}
+
+export interface Page<T> {
+  items: T[]
+  next_cursor: string
+}
+
+/** Follows next_cursor until it is empty. */
+export async function allPages<T>(fetchPage: (cursor: string | undefined) => Promise<Page<T>>): Promise<T[]> {
+  const out: T[] = []
+  let cursor: string | undefined
+  do {
+    const page = await fetchPage(cursor)
+    out.push(...page.items)
+    cursor = page.next_cursor || undefined
+  } while (cursor)
+  return out
+}
+
+export function unavailable(what: string): never {
+  throw new ApiError({ code: 'unavailable', message: `${what} is not available yet.`, status: 501 })
+}

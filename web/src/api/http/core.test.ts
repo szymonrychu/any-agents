@@ -1,0 +1,72 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { client } from '../generated/client.gen'
+import { agentList } from '../generated'
+import { ApiError } from '../types'
+import { allPages, loginUrl, onSignedOut } from './core'
+
+function answer(status: number, body: unknown, headers: Record<string, string> = {}) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers })))
+}
+async function fails(): Promise<ApiError> {
+  try {
+    await agentList()
+  } catch (e) {
+    return e as ApiError
+  }
+  throw new Error('did not fail')
+}
+
+beforeAll(() => client.setConfig({ baseUrl: 'http://localhost' }))
+afterEach(() => vi.unstubAllGlobals())
+
+describe('error mapping', () => {
+  it('a conflict and a failed precondition carry the current object', async () => {
+    answer(409, { error: { code: 'conflict', message: 'moved', retryable: false, details: { current: { version: 4 } } } })
+    expect(await fails()).toMatchObject({ code: 'conflict', status: 409, current: { version: 4 } })
+    answer(412, { error: { code: 'precondition_failed', message: 'head moved', retryable: false, details: { current: { head: 'b' } } } })
+    expect(await fails()).toMatchObject({ code: 'precondition_failed', current: { head: 'b' } })
+  })
+
+  it('invalid carries field errors, managed_by_code is read only', async () => {
+    answer(400, { error: { code: 'invalid', message: 'bad', retryable: false, details: { fields: [{ path: 'spec.cron', message: 'five parts' }] } } })
+    expect(await fails()).toMatchObject({ code: 'validation', fields: [{ path: 'spec.cron', message: 'five parts' }] })
+    answer(409, { error: { code: 'managed_by_code', message: 'owned by git', retryable: false } })
+    expect(await fails()).toMatchObject({ code: 'read_only' })
+  })
+
+  it('503 with Retry-After says try again shortly and is not a sign-out', async () => {
+    const out = vi.fn()
+    const off = onSignedOut(out)
+    answer(503, { error: { code: 'unavailable', message: 'issuer away', retryable: true } }, { 'Retry-After': '7' })
+    expect(await fails()).toMatchObject({ code: 'unavailable', message: 'Try again shortly.', retryAfterMs: 7000, retryable: true })
+    expect(out).not.toHaveBeenCalled()
+    off()
+  })
+
+  it('401 tells the app the login is over', async () => {
+    const out = vi.fn()
+    const off = onSignedOut(out)
+    answer(401, { error: { code: 'unauthenticated', message: 'sign in', retryable: false } })
+    expect(await fails()).toMatchObject({ code: 'unauthenticated' })
+    expect(out).toHaveBeenCalledOnce()
+    off()
+  })
+
+  it('a lost connection is offline, a proxy page is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('failed'))))
+    expect(await fails()).toMatchObject({ code: 'offline', retryable: true })
+    answer(502, '<html>bad gateway</html>')
+    expect(await fails()).toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('paging and login', () => {
+  it('follows next_cursor to the end', async () => {
+    const pages: Record<string, { items: number[]; next_cursor: string }> = { '': { items: [1, 2], next_cursor: 'a' }, a: { items: [3], next_cursor: '' } }
+    expect(await allPages(async (c) => pages[c ?? '']!)).toEqual([1, 2, 3])
+  })
+
+  it('login returns to the full current path', () => {
+    expect(loginUrl({ pathname: '/agents/s1', search: '?tab=review', hash: '#x' })).toBe('/auth/login?next=%2Fagents%2Fs1%3Ftab%3Dreview%23x')
+  })
+})
