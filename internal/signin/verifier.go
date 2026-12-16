@@ -6,7 +6,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -41,10 +40,8 @@ const (
 )
 
 type metadata struct {
-	Issuer      string `json:"issuer"`
-	AuthURL     string `json:"authorization_endpoint"`
-	JWKSURI     string `json:"jwks_uri"`
-	EndSessions string `json:"end_session_endpoint"`
+	Issuer  string `json:"issuer"`
+	JWKSURI string `json:"jwks_uri"`
 }
 
 // verifier checks tokens of one issuer against its published keys.
@@ -95,7 +92,7 @@ func (v *verifier) discover(ctx context.Context) (*metadata, error) {
 	if err := v.getJSON(ctx, v.issuer+"/.well-known/openid-configuration", &m); err != nil {
 		return nil, err
 	}
-	if m.Issuer != v.issuer || m.AuthURL == "" || m.JWKSURI == "" {
+	if m.Issuer != v.issuer || m.JWKSURI == "" {
 		return nil, fmt.Errorf("%w: the metadata does not belong to this issuer", ErrUnreachable)
 	}
 	v.meta = &m
@@ -216,22 +213,6 @@ func (v *verifier) access(ctx context.Context, raw string, audiences, clients []
 		ok = ok || slices.Contains(audiences, a)
 	}
 	if !ok {
-		return nil, ErrInvalidToken
-	}
-	return c, nil
-}
-
-// id checks an ID token of the web client, with the nonce of the login attempt
-// (empty when there is none, as on a refresh).
-func (v *verifier) id(ctx context.Context, raw, clientID, nonce string) (Claims, error) {
-	c, err := v.verify(ctx, raw)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.Contains(c.strings("aud"), clientID) || (c.str("azp") != "" && c.str("azp") != clientID) {
-		return nil, ErrInvalidToken
-	}
-	if nonce != "" && subtle.ConstantTimeCompare([]byte(c.str("nonce")), []byte(nonce)) != 1 {
 		return nil, ErrInvalidToken
 	}
 	return c, nil

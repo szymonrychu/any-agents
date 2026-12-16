@@ -37,7 +37,7 @@ type kindSchema struct {
 
 func loadKind(t *testing.T, plural string) *kindSchema {
 	t.Helper()
-	path := filepath.Join("..", "crds", brand.APIGroup+"_"+plural+".yaml")
+	path := filepath.Join("..", "..", "charts", "any-agents", "files", "crds", brand.APIGroup+"_"+plural+".yaml")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("generated CRD missing, run mise run generate:crds: %v", err)
@@ -166,6 +166,19 @@ const webhookBase = `  provider: GitHub
     prompt: "A delivery for you."
 `
 
+const genericBase = `  provider: Generic
+  signature:
+    type: hmac-sha256
+    secretRef: {name: webhook-secrets, key: WEBHOOK_SECRET}
+  generic: {eventName: alert}
+  rules:
+  - name: alert
+    events:
+    - {name: alert}
+    agent: reviewer
+    prompt: "An alert for you."
+`
+
 func TestWebhookSchema(t *testing.T) {
 	// replace swaps one line of the base manifest for another.
 	replace := func(old, new string) string {
@@ -181,6 +194,7 @@ func TestWebhookSchema(t *testing.T) {
 			"type: github-hmac-sha256", "type: gitlab-token",
 			"repositories: [example-owner/app-a]", "projects: [{id: 2001, path: example-owner/gl-app-a}]",
 			"authors: {logins: [example-owner]}", "authors: {ids: [1001]}",
+			"{name: pull_request, actions: [opened]}", "{name: merge_request, actions: [opened]}",
 		).Replace(webhookBase)},
 		{name: "every rule filter", spec: webhookBase + `    baseBranches: [main]
     headBranches: ["kagent/*"]
@@ -204,6 +218,14 @@ func TestWebhookSchema(t *testing.T) {
 		{name: "GitHub needs repositories", spec: replace("  repositories: [example-owner/app-a]\n", ""), want: "repositories"},
 		{name: "GitHub refuses project ids", spec: replace("repositories: [example-owner/app-a]", "repositories: [example-owner/app-a]\n  projects: [{id: 1}]"), want: "projects"},
 		{name: "GitLab refuses repositories", spec: strings.NewReplacer("provider: GitHub", "provider: GitLab", "github-hmac-sha256", "gitlab-token").Replace(webhookBase), want: "projects"},
+		{name: "Generic webhook", spec: genericBase},
+		{name: "Generic needs its source", spec: strings.Replace(genericBase, "  generic: {eventName: alert}\n", "", 1), want: "generic"},
+		{name: "Generic names its event once", spec: strings.Replace(genericBase, "{eventName: alert}", "{eventName: alert, eventHeader: X-Event}", 1), want: "generic"},
+		{name: "Generic takes no repositories", spec: genericBase + "  repositories: [a/b]\n", want: "repositories"},
+		{name: "Generic takes no senders", spec: genericBase + "  senders: {logins: [a]}\n", want: "senders"},
+		{name: "a generic header is a header name", spec: strings.Replace(genericBase, "eventName: alert", "eventName: alert, signatureHeader: \"X Sig\"", 1), want: "signatureHeader"},
+		{name: "a generic event name is safe text", spec: strings.Replace(genericBase, "{name: alert}", "{name: \"a b<\"}", 1), want: "name"},
+		{name: "GitHub keeps no generic source", spec: replace("  rules:", "  generic: {eventName: alert}\n  rules:"), want: "generic"},
 		{name: "a repository is owner/name", spec: replace("example-owner/app-a", "app-a"), want: "repositories"},
 		{name: "repositories are a set", spec: replace("[example-owner/app-a]", "[a/b, a/b]"), want: "Duplicate"},
 		{name: "senders need a login or an id", spec: replace("senders: {logins: [example-owner]}", "senders: {}"), want: "senders"},

@@ -2678,6 +2678,53 @@
   },
   {
     "payload": {
+      "properties": {
+        "delay_seconds": {
+          "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+          "type": "integer"
+        },
+        "enabled": {
+          "description": "false sends nothing",
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pause_seconds": {
+          "description": "the least time between two messages, 0 to 86400",
+          "type": "integer"
+        },
+        "quiet_from": {
+          "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+          "type": "string"
+        },
+        "quiet_to": {
+          "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "IANA time zone of the quiet hours, required with them",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "kinds",
+        "delay_seconds",
+        "pause_seconds"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "The alert settings changed.",
+    "type": "alerts.updated"
+  },
+  {
+    "payload": {
       "$defs": {
         "AgentRef": {
           "properties": {

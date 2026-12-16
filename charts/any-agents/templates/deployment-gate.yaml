@@ -1,0 +1,80 @@
+{{- $sel := dict "root" . "component" "gate" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "any-agents.fullname" . }}-gate
+  labels:
+    {{- include "any-agents.labels" $sel | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "any-agents.selectorLabels" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "any-agents.selectorLabels" $sel | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.gate.serviceAccountName }}
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: any-agents
+          image: {{ include "any-agents.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            {{- toYaml .Values.gate.args | nindent 12 }}
+          env:
+            {{- include "any-agents.commonEnv" . | nindent 12 }}
+            {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
+            {{- with .Values.gate.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - {name: git, containerPort: {{ .Values.gate.ports.git }}}
+            - {name: internal, containerPort: {{ .Values.gate.ports.internal }}}
+          livenessProbe:
+            tcpSocket: {port: git}
+            initialDelaySeconds: {{ .Values.gate.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.gate.probes.liveness.periodSeconds }}
+          readinessProbe:
+            tcpSocket: {port: git}
+            initialDelaySeconds: {{ .Values.gate.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.gate.probes.readiness.periodSeconds }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.gate.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: data, mountPath: /data}
+            {{- with .Values.gate.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "any-agents.fullname" . }}-gate
+        {{- with .Values.gate.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.gate.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gate.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gate.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

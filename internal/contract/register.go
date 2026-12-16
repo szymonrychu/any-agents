@@ -37,6 +37,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerSchedules(reg, svc)
 	registerResources(reg, svc)
 	registerMatrix(reg, svc)
+	registerAlerts(reg, svc)
 	return reg.Err()
 }
 
@@ -205,4 +206,12 @@ func registerMatrix(r *ops.Registry, s Matrix) {
 	ops.Add(r, ops.Op{Name: "matrix_request_approve", Summary: "Approve a Matrix request", Description: "Lets the connector carry the request out in the background. In state Candidates send the pick of the chosen candidate.",
 		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.MatrixRequestApprove)
 	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.MatrixRequestReject)
+}
+
+func registerAlerts(r *ops.Registry, s Alerts) {
+	const tag = "alerts"
+	ops.Add(r, ops.Op{Name: "alert_settings_get", Summary: "Get the alert settings", Description: "Whether the owner gets a Matrix message when something needs a person, which kinds, the delay, the pause and the quiet hours.",
+		Method: get, Path: "/alerts/settings", Kind: read, Role: viewer, Tag: tag}, s.AlertSettingsGet)
+	ops.Add(r, ops.Op{Name: "alert_settings_put", Summary: "Change the alert settings", Description: "Replaces the alert settings. A message that the connector refused for the owner room is tried again after this.",
+		Method: put, Path: "/alerts/settings", Kind: write, Role: admin, Tag: tag}, s.AlertSettingsPut)
 }

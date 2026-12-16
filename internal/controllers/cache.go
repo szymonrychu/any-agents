@@ -48,7 +48,7 @@ func (c *Controllers) Lookup(name string) (webhook.Hook, bool) {
 	defer cancel()
 	secret, err := c.secrets.Get(ctx, w.Spec.Signature.SecretRef.Name, w.Spec.Signature.SecretRef.Key)
 	if err != nil || len(secret) < webhook.SecretMinLength {
-		c.Log.Log(ctx, slog.LevelWarn, "webhook is not served", "webhook", name, "reason", "its secret is missing or too short")
+		c.Log.Log(ctx, slog.LevelWarn, "webhook is not served", "webhook", name, "reason", "its secret is missing, not readable or too short")
 		return webhook.Hook{}, false
 	}
 	return webhook.Hook{Webhook: w, Secret: secret}, true

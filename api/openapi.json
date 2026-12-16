@@ -2785,6 +2785,197 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/alerts/settings": {
+      "get": {
+        "description": "Whether the owner gets a Matrix message when something needs a person, which kinds, the delay, the pause and the quiet hours.",
+        "operationId": "alert_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "delay_seconds": {
+                      "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+                      "type": "integer"
+                    },
+                    "enabled": {
+                      "description": "false sends nothing",
+                      "type": "boolean"
+                    },
+                    "kinds": {
+                      "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "pause_seconds": {
+                      "description": "the least time between two messages, 0 to 86400",
+                      "type": "integer"
+                    },
+                    "quiet_from": {
+                      "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+                      "type": "string"
+                    },
+                    "quiet_to": {
+                      "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+                      "type": "string"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone of the quiet hours, required with them",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "kinds",
+                    "delay_seconds",
+                    "pause_seconds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get the alert settings",
+        "tags": [
+          "alerts"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "alert_settings_get",
+        "x-role": "viewer"
+      },
+      "put": {
+        "description": "Replaces the alert settings. A message that the connector refused for the owner room is tried again after this.",
+        "operationId": "alert_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delay_seconds": {
+                    "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+                    "type": "integer"
+                  },
+                  "enabled": {
+                    "description": "false sends nothing",
+                    "type": "boolean"
+                  },
+                  "kinds": {
+                    "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "pause_seconds": {
+                    "description": "the least time between two messages, 0 to 86400",
+                    "type": "integer"
+                  },
+                  "quiet_from": {
+                    "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+                    "type": "string"
+                  },
+                  "quiet_to": {
+                    "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "description": "IANA time zone of the quiet hours, required with them",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "delay_seconds",
+                  "enabled",
+                  "kinds",
+                  "pause_seconds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "delay_seconds": {
+                      "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+                      "type": "integer"
+                    },
+                    "enabled": {
+                      "description": "false sends nothing",
+                      "type": "boolean"
+                    },
+                    "kinds": {
+                      "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "pause_seconds": {
+                      "description": "the least time between two messages, 0 to 86400",
+                      "type": "integer"
+                    },
+                    "quiet_from": {
+                      "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+                      "type": "string"
+                    },
+                    "quiet_to": {
+                      "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+                      "type": "string"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone of the quiet hours, required with them",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "kinds",
+                    "delay_seconds",
+                    "pause_seconds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Change the alert settings",
+        "tags": [
+          "alerts"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "write",
+        "x-mcp-tool": "alert_settings_put",
+        "x-role": "admin"
+      }
+    },
     "/api/v1/approvals": {
       "get": {
         "operationId": "approval_list",
@@ -6146,6 +6337,52 @@
                     },
                     "event": "health.updated",
                     "summary": "A component changed health."
+                  },
+                  {
+                    "data": {
+                      "properties": {
+                        "delay_seconds": {
+                          "description": "how long the first item waits so that a burst becomes one message, 0 to 86400",
+                          "type": "integer"
+                        },
+                        "enabled": {
+                          "description": "false sends nothing",
+                          "type": "boolean"
+                        },
+                        "kinds": {
+                          "description": "the kinds that are sent: push_held, approval, question, run_failed, stop_unconfirmed or kagent_away",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "pause_seconds": {
+                          "description": "the least time between two messages, 0 to 86400",
+                          "type": "integer"
+                        },
+                        "quiet_from": {
+                          "description": "start of the quiet hours as HH:MM in time_zone; nothing is composed inside them",
+                          "type": "string"
+                        },
+                        "quiet_to": {
+                          "description": "end of the quiet hours as HH:MM; before quiet_from means over midnight",
+                          "type": "string"
+                        },
+                        "time_zone": {
+                          "description": "IANA time zone of the quiet hours, required with them",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "kinds",
+                        "delay_seconds",
+                        "pause_seconds"
+                      ],
+                      "type": "object"
+                    },
+                    "event": "alerts.updated",
+                    "summary": "The alert settings changed."
                   },
                   {
                     "data": {
@@ -12504,6 +12741,9 @@
     },
     {
       "name": "matrix"
+    },
+    {
+      "name": "alerts"
     },
     {
       "name": "events"

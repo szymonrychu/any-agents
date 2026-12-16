@@ -1,0 +1,1 @@
+Copied byte for byte from any-skills commit 3f3a0ff (internal/oidcsession, with internal/auth/authtest next to the tests); only the import lines name this module. Do not edit: fix it in any-skills and copy again.

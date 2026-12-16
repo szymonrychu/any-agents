@@ -1,7 +1,7 @@
 // Package signintest holds the doubles of the sign-in tests: an OIDC provider
-// that runs in process, a session manager that talks to it, and a fake agent
-// resolver. They stand in for Keycloak, for the reviewed session package and
-// for kagent, so the tests of the wiring can use them too.
+// that signs bearer tokens (the web login is tested against internal/auth/authtest),
+// and a fake agent resolver. They stand in for Keycloak and for kagent, so the
+// tests of the wiring can use them too.
 package signintest
 
 import (
@@ -9,16 +9,11 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,14 +31,7 @@ type User struct {
 	Groups []string
 }
 
-type code struct {
-	user          string
-	nonce, chal   string
-	redirect, cid string
-}
-
-// Provider is a fake OIDC provider: discovery, keys, authorization code with
-// PKCE, refresh token rotation and token lifetimes of seconds.
+// Provider is a fake OIDC provider: discovery, keys and signed bearer tokens.
 type Provider struct {
 	Server *httptest.Server
 	// Issuer is the URL of the provider.
@@ -52,21 +40,14 @@ type Provider struct {
 	Lifetime time.Duration
 	// Now is the clock of the issued tokens (time.Now when nil); tests move it to pass lifetimes without waiting.
 	Now func() time.Time
-	// OmitIDToken makes the refresh answer carry no ID token.
-	OmitIDToken bool
 
 	key, foreign *rsa.PrivateKey
 	ec           *ecdsa.PrivateKey
 	kid          string
 
-	mu        sync.Mutex
-	down      bool
-	users     map[string]*User
-	codes     map[string]code
-	refresh   map[string]string // refresh token -> user
-	spent     map[string]bool
-	ended     map[string]bool // user -> every session ended
-	tokenHits int
+	mu    sync.Mutex
+	down  bool
+	users map[string]*User
 }
 
 // NewProvider starts the provider; it stops with the test.
@@ -84,12 +65,10 @@ func NewProvider(t testing.TB) *Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Provider{ec: ec, Lifetime: 5 * time.Minute, key: key, foreign: foreign, kid: "k1", users: map[string]*User{},
-		codes: map[string]code{}, refresh: map[string]string{}, spent: map[string]bool{}, ended: map[string]bool{}}
+	p := &Provider{ec: ec, Lifetime: 5 * time.Minute, key: key, foreign: foreign, kid: "k1", users: map[string]*User{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", p.discovery)
 	mux.HandleFunc("GET /keys", p.keys)
-	mux.HandleFunc("POST /token", p.token)
 	p.Server = httptest.NewServer(mux)
 	t.Cleanup(p.Server.Close)
 	p.Issuer = p.Server.URL
@@ -105,32 +84,11 @@ func (p *Provider) AddUser(sub, name string, groups ...string) *User {
 	return u
 }
 
-// SetGroups changes the groups the next token of the person carries.
-func (p *Provider) SetGroups(sub string, groups ...string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.users[sub].Groups = groups
-}
-
-// EndSessions makes every refresh token of the person fail with invalid_grant.
-func (p *Provider) EndSessions(sub string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.ended[sub] = true
-}
-
 // SetDown makes discovery, keys and tokens answer 503.
 func (p *Provider) SetDown(down bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.down = down
-}
-
-// TokenCalls is how many times the token endpoint was called.
-func (p *Provider) TokenCalls() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.tokenHits
 }
 
 // Claims returns the claims of an access token of the person for the audience.
@@ -187,27 +145,6 @@ func (p *Provider) sign(m jwt.SigningMethod, key any, kid string, claims map[str
 	return s
 }
 
-// Authorize plays the browser at the provider: it takes the URL /auth/login
-// redirected to, lets the person in and returns the callback URL with a code.
-func (p *Provider) Authorize(authURL, sub string) (string, error) {
-	u, err := url.Parse(authURL)
-	if err != nil || !strings.HasPrefix(authURL, p.Server.URL+"/authorize") {
-		return "", fmt.Errorf("not an authorization URL of this provider: %q", authURL)
-	}
-	q := u.Query()
-	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" ||
-		q.Get("state") == "" || q.Get("nonce") == "" || !strings.Contains(q.Get("scope"), "openid") || q.Get("client_id") != ClientID {
-		return "", fmt.Errorf("incomplete authorization request: %v", q)
-	}
-	c := make([]byte, 16)
-	_, _ = rand.Read(c)
-	cd := base64.RawURLEncoding.EncodeToString(c)
-	p.mu.Lock()
-	p.codes[cd] = code{user: sub, nonce: q.Get("nonce"), chal: q.Get("code_challenge"), redirect: q.Get("redirect_uri"), cid: q.Get("client_id")}
-	p.mu.Unlock()
-	return q.Get("redirect_uri") + "?code=" + cd + "&state=" + url.QueryEscape(q.Get("state")), nil
-}
-
 func (p *Provider) isDown(w http.ResponseWriter) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -241,64 +178,4 @@ func (p *Provider) keys(w http.ResponseWriter, _ *http.Request) {
 		"kty": "EC", "alg": "ES256", "use": "sig", "kid": "ec1", "crv": "P-256",
 		"x": base64.RawURLEncoding.EncodeToString(pub[1 : 1+half]), "y": base64.RawURLEncoding.EncodeToString(pub[1+half:]),
 	}}})
-}
-
-func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
-	if p.isDown(w) {
-		return
-	}
-	_ = r.ParseForm()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.tokenHits++
-	fail := func(msg string) {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
-	}
-	var user, nonce string
-	switch r.Form.Get("grant_type") {
-	case "authorization_code":
-		c, ok := p.codes[r.Form.Get("code")]
-		delete(p.codes, r.Form.Get("code"))
-		sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-		if !ok || c.redirect != r.Form.Get("redirect_uri") || c.cid != r.Form.Get("client_id") ||
-			subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(c.chal)) != 1 {
-			fail("invalid_grant")
-			return
-		}
-		user, nonce = c.user, c.nonce
-	case "refresh_token":
-		old := r.Form.Get("refresh_token")
-		user = p.refresh[old]
-		if user == "" || p.spent[old] {
-			if user != "" { // a spent token used again destroys the session
-				p.ended[user] = true
-			}
-			fail("invalid_grant")
-			return
-		}
-		p.spent[old] = true
-	default:
-		fail("unsupported_grant_type")
-		return
-	}
-	if p.ended[user] {
-		fail("invalid_grant")
-		return
-	}
-	rt := make([]byte, 16)
-	_, _ = rand.Read(rt)
-	refresh := base64.RawURLEncoding.EncodeToString(rt)
-	p.refresh[refresh] = user
-	id := p.claims(user, ClientID, ClientID)
-	id["typ"] = "ID"
-	if nonce != "" {
-		id["nonce"] = nonce
-	}
-	out := map[string]any{"access_token": p.sign(jwt.SigningMethodRS256, p.key, p.kid, p.claims(user, "console", ClientID)),
-		"refresh_token": refresh, "token_type": "Bearer", "expires_in": int(p.Lifetime.Seconds())}
-	if !p.OmitIDToken || r.Form.Get("grant_type") == "authorization_code" {
-		out["id_token"] = p.sign(jwt.SigningMethodRS256, p.key, p.kid, id)
-	}
-	_ = json.NewEncoder(w).Encode(out)
 }
