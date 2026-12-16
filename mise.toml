@@ -17,6 +17,10 @@ CGO_ENABLED = "0"
 description = "Download Go module dependencies"
 run = "go mod download"
 
+[tasks.dev]
+description = "The whole service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres and a local Kubernetes API, filled with examples"
+run = "go run ./tools/dev"
+
 [tasks.test]
 description = "Run all tests"
 run = "go test ./..."

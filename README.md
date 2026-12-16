@@ -73,4 +73,6 @@ or when no test ran. Run the plain Go tool the same way: `env -u GOROOT go test 
 (`mise exec go@1.27.4 -- sh -c 'unset GOROOT; go ...'` or `env -u GOROOT`).
 Run the linter through mise too: `mise exec golangci-lint -- golangci-lint run ./...`.
 
-Run it: `go run ./cmd/any-agents serve` listens on 127.0.0.1:8080.
+Run it: `mise run dev` starts the service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres, a local
+Kubernetes API server and examples in each area; nothing else is needed. `ANY_AGENTS_DATABASE_URL` gives it an
+empty database instead. `go run ./cmd/any-agents serve` is the real thing and needs the settings above.
