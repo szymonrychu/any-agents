@@ -13,6 +13,8 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
@@ -33,6 +35,9 @@ type App struct {
 	Registry *ops.Registry
 	Server   *server.Server
 	Leader   *Leader
+	Clock    *store.Clock
+	Queue    *queue.Service
+	Runs     *runs.Service
 
 	mu     sync.Mutex
 	loops  []Loop
@@ -75,9 +80,6 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
 	return a, nil
 }
-
-// compose plugs the area packages into Services and collects their loops.
-func (a *App) compose(context.Context, Options) error { return nil }
 
 // AddLoop adds a background job of the leader. Call it while composing, before Start.
 func (a *App) AddLoop(l Loop) {

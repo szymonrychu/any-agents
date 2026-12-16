@@ -1,0 +1,351 @@
+package runs_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/store/storetest"
+	"github.com/szymonrychu/any-agents/internal/transcript"
+)
+
+func person(subject string) context.Context {
+	return ops.WithActor(context.Background(), ops.Actor{Subject: subject, Name: subject, Kind: ops.ActorPerson, Via: ops.ViaAPI, Roles: []ops.Role{ops.RoleAdmin}})
+}
+
+var agent = contract.AgentRef{Namespace: "kagent", Name: "implementor"}
+
+func newEnv(t *testing.T, p queue.Policy) (*runs.Service, *queue.Service, *store.Clock, func(string, ...any)) {
+	t.Helper()
+	pool := storetest.New(t)
+	clock := &store.Clock{}
+	q, err := queue.New(pool, clock, p, transcript.Mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask})
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return svc, q, clock, exec
+}
+
+func code(err error) ops.Code {
+	if err == nil {
+		return ""
+	}
+	e, _ := ops.FromError(err)
+	return e.Code
+}
+
+func TestRunCreateQueuesARunAndTheSameKeyGivesTheSameRun(t *testing.T) {
+	svc, _, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	in := contract.RunCreateIn{Agent: agent, Prompt: "fix the build", IdempotencyKey: "k1", Project: "infra"}
+	first, err := svc.RunCreate(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.State != contract.RunQueued || first.Agent != agent || first.Source != contract.SourceManual || first.CreatedBy.Subject != "alice" ||
+		first.Project != "infra" || first.Title != "fix the build" || first.MaxAttempts != 3 {
+		t.Fatalf("run = %+v", first)
+	}
+	again, err := svc.RunCreate(ctx, in)
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("same key: %+v, %v", again, err)
+	}
+	other := in
+	other.Prompt = "something else"
+	if _, err := svc.RunCreate(ctx, other); code(err) != ops.CodeConflict {
+		t.Fatalf("same key and other input: %v", err)
+	}
+	third, err := svc.RunCreate(person("bob"), in)
+	if err != nil || third.ID == first.ID {
+		t.Fatalf("the key of another actor must not match: %+v, %v", third, err)
+	}
+	list, err := svc.RunList(ctx, contract.RunListIn{})
+	if err != nil || len(list.Items) != 2 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+func TestRunCreateValidatesTheAgentAndTheSource(t *testing.T) {
+	svc, _, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	if _, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "Bad Ns", Name: "x"}, Prompt: "p"}); code(err) != ops.CodeInvalid {
+		t.Fatalf("bad agent: %v", err)
+	}
+	if _, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent}); code(err) != ops.CodeInvalid {
+		t.Fatalf("empty prompt: %v", err)
+	}
+	r, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "p", ParentSessionID: "s1"})
+	if err != nil || r.Source != contract.SourceSession || r.ParentSessionID != "s1" {
+		t.Fatalf("run = %+v, %v", r, err)
+	}
+}
+
+func TestIdempotencyKeysAreKeptTwentyFourHours(t *testing.T) {
+	svc, _, clock, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	in := contract.RunCreateIn{Agent: agent, Prompt: "p", IdempotencyKey: "k"}
+	first, err := svc.RunCreate(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(23 * time.Hour)
+	if _, err := svc.Purge(ctx, store.Retention{IdempotencyKeys: 24 * time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := svc.RunCreate(ctx, in); again.ID != first.ID {
+		t.Fatal("the key was gone after 23 hours")
+	}
+	clock.Advance(2 * time.Hour)
+	if _, err := svc.Purge(ctx, store.Retention{IdempotencyKeys: 24 * time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := svc.RunCreate(ctx, in); again.ID == first.ID {
+		t.Fatal("the key was still kept after 25 hours")
+	}
+}
+
+func TestRunListFiltersAndPages(t *testing.T) {
+	svc, q, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	for i := range 5 {
+		a := agent
+		if i%2 == 1 {
+			a = contract.AgentRef{Namespace: "kagent", Name: "reviewer"}
+		}
+		if _, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: a, Prompt: "p"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := q.Cancel(ctx, store.ActorFrom(ctx), 1); err != nil {
+		t.Fatal(err)
+	}
+	reviewer, err := svc.RunList(ctx, contract.RunListIn{Agent: "kagent/reviewer"})
+	if err != nil || len(reviewer.Items) != 2 {
+		t.Fatalf("by agent: %+v, %v", reviewer, err)
+	}
+	cancelled, err := svc.RunList(ctx, contract.RunListIn{State: contract.RunCancelled})
+	if err != nil || len(cancelled.Items) != 1 || cancelled.Items[0].ID != "1" {
+		t.Fatalf("by state: %+v, %v", cancelled, err)
+	}
+	var seen []string
+	cursor := ""
+	for {
+		page, err := svc.RunList(ctx, contract.RunListIn{Page: ops.Page{Limit: 2, Cursor: cursor}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range page.Items {
+			seen = append(seen, r.ID)
+		}
+		if cursor = page.NextCursor; cursor == "" {
+			break
+		}
+	}
+	if strings.Join(seen, ",") != "5,4,3,2,1" {
+		t.Fatalf("pages = %v", seen)
+	}
+	if _, err := svc.RunList(ctx, contract.RunListIn{Page: ops.Page{Cursor: "!!"}}); code(err) != ops.CodeInvalid {
+		t.Fatalf("bad cursor: %v", err)
+	}
+}
+
+func TestRunGetShowsAttemptsDeliveriesAndQuota(t *testing.T) {
+	svc, q, _, exec := newEnv(t, queue.Policy{Quotas: map[string]queue.Quota{"kagent/implementor": {Max: 2, Window: time.Hour}}})
+	ctx := person("alice")
+	exec(`INSERT INTO deliveries (provider, delivery_id, webhook, event, outcome, retain_until) VALUES ('github', 'd-1', 'github-main', 'pull_request', 'accepted', now() + interval '1 day')`)
+	res, err := q.Enqueue(ctx, store.ActorFrom(ctx), queue.EnqueueInput{Agent: "kagent/implementor", Source: "webhook", SourceRef: "github-main", GroupKey: "github/1/2",
+		Prompt: "review", Hold: &queue.HoldPolicy{}, Event: &queue.EventRef{Kind: "pull_request", Ref: "d-1", DeliveryID: ptr(int64(1))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO run_attempts (run_id, number, kind, message_id, state, session_id, turn_id, created_at, started_at) VALUES ($1, 1, 'start', 'run/1/1', 'started', 'sess-1', 'turn-1', now(), now())`, res.Run.ID)
+	exec(`INSERT INTO quotas (run_id, agent, group_key, started_at) VALUES ($1, 'kagent/implementor', 'github/1/2', now())`, res.Run.ID)
+	d, err := svc.RunGet(ctx, contract.RunIDIn{ID: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Attempts) != 1 || d.Attempts[0].SessionID != "sess-1" || d.Attempts[0].Kind != contract.AttemptStart {
+		t.Fatalf("attempts = %+v", d.Attempts)
+	}
+	if len(d.Deliveries) != 1 || d.Deliveries[0].Webhook != "github-main" || d.Deliveries[0].Outcome != contract.DeliveryAccepted || d.Deliveries[0].RunID != "1" {
+		t.Fatalf("deliveries = %+v", d.Deliveries)
+	}
+	if len(d.Quota) != 1 || d.Quota[0].Used != 1 || d.Quota[0].Limit != 2 || d.Quota[0].Exhausted {
+		t.Fatalf("quota = %+v", d.Quota)
+	}
+	if _, err := svc.RunGet(ctx, contract.RunIDIn{ID: "99"}); code(err) != ops.CodeNotFound {
+		t.Fatalf("missing: %v", err)
+	}
+	if _, err := svc.RunGet(ctx, contract.RunIDIn{ID: "x"}); code(err) != ops.CodeNotFound {
+		t.Fatalf("bad id: %v", err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestCancelRetryMove(t *testing.T) {
+	svc, _, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	r, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := svc.RunMove(ctx, contract.RunMoveIn{ID: r.ID, Priority: 7})
+	if err != nil || moved.Priority != 7 {
+		t.Fatalf("move: %+v, %v", moved, err)
+	}
+	c, err := svc.RunCancel(ctx, contract.RunCancelIn{ID: r.ID})
+	if err != nil || c.State != contract.RunCancelled || c.Outcome == nil || c.Outcome.Code != "cancelled" {
+		t.Fatalf("cancel: %+v, %v", c, err)
+	}
+	if _, err := svc.RunCancel(ctx, contract.RunCancelIn{ID: r.ID}); code(err) != ops.CodeConflict {
+		t.Fatalf("second cancel: %v", err)
+	}
+	if _, err := svc.RunMove(ctx, contract.RunMoveIn{ID: r.ID, Priority: 1}); code(err) != ops.CodeConflict {
+		t.Fatalf("move of a cancelled run: %v", err)
+	}
+	again, err := svc.RunRetry(ctx, contract.RunCancelIn{ID: r.ID})
+	if err != nil || again.ID == r.ID || again.State != contract.RunQueued || again.ParentRunID != r.ID {
+		t.Fatalf("retry: %+v, %v", again, err)
+	}
+	if _, err := svc.RunRetry(ctx, contract.RunCancelIn{ID: again.ID}); code(err) != ops.CodeConflict {
+		t.Fatalf("retry of a queued run: %v", err)
+	}
+}
+
+func TestQueueGetPauseResumeAndWaitReasons(t *testing.T) {
+	svc, _, _, exec := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	for range 2 {
+		if _, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "p"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE runs SET wait_reason = '{"code":"no_slot","message":"No free slot in pool \"default\"","since":"2026-12-16T10:00:00Z"}' WHERE id = 2`)
+	st, err := svc.QueueGet(ctx, contract.None{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Paused || st.Counts["queued"] != 2 || len(st.Waiting) != 2 || st.Waiting[0].Position != 1 {
+		t.Fatalf("state = %+v", st)
+	}
+	var reason *contract.WaitReason
+	for _, w := range st.Waiting {
+		if w.RunID == "2" {
+			reason = w.WaitReason
+		}
+	}
+	if reason == nil || reason.Code != contract.WaitNoSlot || !strings.Contains(reason.Message, "No free slot") {
+		t.Fatalf("reason = %+v", reason)
+	}
+	st, err = svc.QueuePause(ctx, contract.QueuePauseIn{Reason: "maintenance"})
+	if err != nil || !st.Paused || st.PauseReason != "maintenance" {
+		t.Fatalf("pause: %+v, %v", st, err)
+	}
+	ag := agent
+	st, err = svc.QueuePause(ctx, contract.QueuePauseIn{Agent: &ag, Reason: "broken"})
+	if err != nil || len(st.PausedAgents) != 1 || st.PausedAgents[0] != agent {
+		t.Fatalf("pause agent: %+v, %v", st, err)
+	}
+	st, err = svc.QueueResume(ctx, contract.QueueResumeIn{})
+	if err != nil || st.Paused || len(st.PausedAgents) != 1 {
+		t.Fatalf("resume: %+v, %v", st, err)
+	}
+	st, err = svc.QueueResume(ctx, contract.QueueResumeIn{Agent: &ag})
+	if err != nil || len(st.PausedAgents) != 0 {
+		t.Fatalf("resume agent: %+v, %v", st, err)
+	}
+}
+
+func TestQuotaListAndReset(t *testing.T) {
+	svc, q, _, exec := newEnv(t, queue.Policy{Quotas: map[string]queue.Quota{"kagent/implementor": {Max: 1, Window: 24 * time.Hour}}})
+	ctx := person("alice")
+	res, err := q.Enqueue(ctx, store.ActorFrom(ctx), queue.EnqueueInput{Agent: "kagent/implementor", Source: "webhook", GroupKey: "github/1/2", Prompt: "p", Hold: &queue.HoldPolicy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO quotas (run_id, agent, group_key, started_at) VALUES ($1, 'kagent/implementor', 'github/1/2', now())`, res.Run.ID)
+	list, err := svc.QuotaList(ctx, contract.QuotaListIn{})
+	if err != nil || len(list.Items) != 1 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	qt := list.Items[0]
+	if qt.Used != 1 || qt.Limit != 1 || !qt.Exhausted || qt.Agent == nil || *qt.Agent != agent || qt.Window != "24h0m0s" {
+		t.Fatalf("quota = %+v", qt)
+	}
+	reset, err := svc.QuotaReset(ctx, contract.QuotaResetIn{Key: qt.Key})
+	if err != nil || reset.Used != 0 || reset.Exhausted {
+		t.Fatalf("reset = %+v, %v", reset, err)
+	}
+	if list, _ = svc.QuotaList(ctx, contract.QuotaListIn{}); len(list.Items) != 0 {
+		t.Fatalf("after reset = %+v", list)
+	}
+	if _, err := svc.QuotaReset(ctx, contract.QuotaResetIn{Key: "###"}); code(err) != ops.CodeInvalid {
+		t.Fatalf("bad key: %v", err)
+	}
+	if _, err := svc.QuotaReset(ctx, contract.QuotaResetIn{Key: runs.QuotaKey("kagent/unknown", "g")}); code(err) != ops.CodeNotFound {
+		t.Fatalf("unknown quota: %v", err)
+	}
+}
+
+func TestRewriteTurnsStoredEventsIntoContractPayloads(t *testing.T) {
+	svc, q, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	if _, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Pause(ctx, store.ActorFrom(ctx), "", "x"); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := store.ListEvents(ctx, svc.DB(), 0, 10)
+	if err != nil || len(evs) != 2 {
+		t.Fatalf("events = %+v, %v", evs, err)
+	}
+	raw, err := svc.Rewrite(ctx, evs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run contract.Run
+	if err := json.Unmarshal(raw, &run); err != nil || run.ID != "1" || run.Agent != agent || run.State != contract.RunQueued {
+		t.Fatalf("run payload = %s, %v", raw, err)
+	}
+	raw, err = svc.Rewrite(ctx, evs[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st contract.QueueState
+	if err := json.Unmarshal(raw, &st); err != nil || !st.Paused {
+		t.Fatalf("queue payload = %s, %v", raw, err)
+	}
+}
+
+func TestSecretsInAgentTextNeverShowInARun(t *testing.T) {
+	svc, q, _, exec := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	canary := "ghp_" + strings.Repeat("A1b2", 6)
+	r, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "token " + canary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE runs SET state = 'failed', finished_at = now(), outcome = $2 WHERE id = $1`, 1, `{"code":"gave_up","message":"crash with `+canary+`"}`)
+	_ = q
+	got, err := svc.RunGet(ctx, contract.RunIDIn{ID: r.ID})
+	b, _ := json.Marshal(got)
+	if err != nil || strings.Contains(string(b), canary) {
+		t.Fatalf("canary shown: %s", b)
+	}
+}

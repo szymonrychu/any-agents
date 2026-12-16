@@ -395,8 +395,12 @@ type ListFilter struct {
 	Agent    string
 	GroupKey string
 	Source   string
-	Limit    int
-	Cursor   string
+	// SourceRef, SessionID and Since narrow the list further; empty values select everything.
+	SourceRef string
+	SessionID string
+	Since     time.Time
+	Limit     int
+	Cursor    string
 }
 
 // Page is one page of runs. Next is empty on the last page.
@@ -424,14 +428,19 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 			return Page{}, fmt.Errorf("%w: cursor", ErrInvalid)
 		}
 	}
+	var since *time.Time
+	if !f.Since.IsZero() {
+		since = &f.Since
+	}
 	states := make([]string, len(f.States))
 	for i, st := range f.States {
 		states[i] = string(st)
 	}
 	runs, err := store.Many[Run](ctx, s.pool, "SELECT "+runCols+` FROM runs WHERE id < $1
 		AND (cardinality($2::text[]) = 0 OR state = ANY($2)) AND ($3 = '' OR agent = $3)
-		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) ORDER BY id DESC LIMIT $6`,
-		before, states, f.Agent, f.GroupKey, f.Source, limit+1)
+		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) AND ($6 = '' OR source_ref = $6) AND ($7 = '' OR session_id = $7)
+		AND ($8::timestamptz IS NULL OR created_at >= $8) ORDER BY id DESC LIMIT $9`,
+		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1)
 	if err != nil {
 		return Page{}, err
 	}
