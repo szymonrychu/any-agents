@@ -63,6 +63,13 @@ type AgentInfo struct {
 	Ref         kagent.AgentRef
 	Description string
 	Ready       bool
+	// Revision is status.latestSuccessfulRevision; AddAgent sets it for a ready agent.
+	Revision string
+	Warnings []string
+	Harness  string
+	Model    string
+	// Message is the message of the Ready condition.
+	Message string
 }
 
 // SessionInfo describes a session of the fake.
@@ -199,9 +206,18 @@ func (s *Server) clock() kagent.Clock {
 
 // AddAgent makes ListAgents return the agent.
 func (s *Server) AddAgent(ref kagent.AgentRef, description string, ready bool) {
+	info := AgentInfo{Ref: ref, Description: description, Ready: ready}
+	if ready {
+		info.Revision = "rev-1"
+	}
+	s.AddAgentInfo(info)
+}
+
+// AddAgentInfo makes ListAgents return the agent exactly as described.
+func (s *Server) AddAgentInfo(info AgentInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.agents = append(s.agents, AgentInfo{Ref: ref, Description: description, Ready: ready})
+	s.agents = append(s.agents, info)
 }
 
 // SetVersion sets what GetVersion answers.

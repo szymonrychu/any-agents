@@ -279,10 +279,26 @@ func (g *agentSvc) ListAgents(_ context.Context, r *apiv1.ListAgentsRequest) (*a
 		if a.Ready {
 			ready = "True"
 		}
-		val, err := structpb.NewStruct(map[string]any{
-			"spec":   map[string]any{"template": map[string]any{"inline": map[string]any{"description": a.Description}}},
-			"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": ready}}},
-		})
+		inline := map[string]any{"description": a.Description}
+		if a.Model != "" {
+			inline["modelConfig"] = map[string]any{"name": a.Model}
+		}
+		spec := map[string]any{"template": map[string]any{"inline": inline}}
+		if a.Harness != "" {
+			spec["harnessRef"] = map[string]any{"name": a.Harness}
+		}
+		st := map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": ready, "message": a.Message}}}
+		if a.Revision != "" {
+			st["latestSuccessfulRevision"] = a.Revision
+		}
+		if len(a.Warnings) > 0 {
+			ws := make([]any, len(a.Warnings))
+			for i, w := range a.Warnings {
+				ws[i] = w
+			}
+			st["warnings"] = ws
+		}
+		val, err := structpb.NewStruct(map[string]any{"spec": spec, "status": st})
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}
