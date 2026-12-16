@@ -45,6 +45,8 @@ type Options struct {
 	// Kinds are the plurals this process keeps up to date: ServerKinds when empty. The server
 	// never reads the Secrets of a Repository, which belong to the gate (GateKinds).
 	Kinds []string
+	// Leads stops the status writes of a replica that does not lead; nil writes always.
+	Leads func() bool
 }
 
 // ServerKinds are the kinds the server process runs.

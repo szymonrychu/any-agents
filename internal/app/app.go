@@ -7,18 +7,22 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"k8s.io/client-go/rest"
 
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -34,6 +38,7 @@ type Options struct {
 	Dispatcher []queue.DispatcherOption
 	// LeaderRetry and LeaderCheck change the pace of the leader election, for tests.
 	LeaderRetry, LeaderCheck time.Duration
+	Kubernetes               *rest.Config
 }
 
 // App is the composed service.
@@ -54,6 +59,13 @@ type App struct {
 	Reach    *reach.Record
 	Hub      *events.Hub
 	Events   *events.Log
+
+	Controllers *controllers.Controllers
+	Schedules   *schedules.Service
+
+	synced        atomic.Bool
+	webhooks      net.Listener
+	webhookServer *http.Server
 
 	metrics      net.Addr
 	metricsCache ttl.Cache[string]
@@ -100,6 +112,10 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		a.Close()
 		return nil, err
 	}
+	if err := a.firstStart(ctx); err != nil {
+		a.Close()
+		return nil, err
+	}
 	if err := a.serve(); err != nil {
 		a.Close()
 		return nil, err
@@ -142,6 +158,8 @@ func (a *App) Start(ctx context.Context) {
 		defer close(a.done)
 		var wg sync.WaitGroup
 		wg.Go(func() { a.Hub.Run(ctx) })
+		wg.Go(func() { a.runCluster(ctx) })
+		wg.Go(func() { a.runWebhooks(ctx) })
 		_ = a.Leader.Run(ctx)
 		wg.Wait()
 	}()

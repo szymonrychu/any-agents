@@ -110,6 +110,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Mask: transcript.Mask, Clock: a.Clock, Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
+	if err := a.composeKubernetes(o); err != nil {
+		return err
+	}
+
 	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach}, o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
 		for {

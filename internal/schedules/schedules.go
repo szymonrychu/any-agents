@@ -389,8 +389,8 @@ func (s *Service) fire(ctx context.Context, sch v1alpha1.Schedule, d schedule.De
 			}
 		}
 		var fireID int64
-		err := tx.QueryRow(ctx, `INSERT INTO schedule_fires (schedule, fire_time, outcome) VALUES ($1, $2, $3)
-			ON CONFLICT (schedule, fire_time) DO NOTHING RETURNING id`, sch.Name, d.Advance, outcome).Scan(&fireID)
+		err := tx.QueryRow(ctx, `INSERT INTO schedule_fires (schedule, fire_time, outcome, reason) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (schedule, fire_time) DO NOTHING RETURNING id`, sch.Name, d.Advance, outcome, why).Scan(&fireID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // another replica claimed this fire time
 		}

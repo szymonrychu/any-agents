@@ -4,12 +4,33 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/szymonrychu/any-agents/internal/auth"
 	"github.com/szymonrychu/any-agents/internal/server"
 	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/webui"
 )
+
+func (a *App) firstStart(ctx context.Context) error {
+	return store.InTx(ctx, a.Pool, func(tx pgx.Tx) error {
+		if err := store.Lock(ctx, tx, "first_start"); err != nil {
+			return err
+		}
+		var before bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM first_start)").Scan(&before); err != nil || before {
+			return err
+		}
+		if a.Config.StartPaused {
+			if err := a.Queue.Pause(ctx, store.System, "", "paused at the first start"); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO first_start DEFAULT VALUES")
+		return err
+	})
+}
 
 func (a *App) serve() error {
 	web, err := webui.Embedded()

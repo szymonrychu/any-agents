@@ -203,6 +203,9 @@ func (c *Controllers) write(ctx context.Context, plural string, o *unstructured.
 		w.ObservedGeneration = o.GetGeneration()
 		meta.SetStatusCondition(&merged, w)
 	}
+	if c.Leads != nil && !c.Leads() {
+		return nil
+	}
 	observed, _, _ := unstructured.NestedInt64(o.Object, "status", "observedGeneration")
 	if observed == o.GetGeneration() && sameConditions(old, merged) {
 		return nil
