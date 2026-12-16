@@ -9,10 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
-	"strconv"
-	"strings"
-	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -73,7 +69,8 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker),
+		goose.WithAllowOutofOrder(true)) // the parts have number ranges of their own
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
@@ -85,26 +82,19 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 // Ready fails while the database does not answer or its schema is older than this program.
 func Ready(ctx context.Context, db DB) error {
-	var at int64
-	if err := db.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&at); err != nil {
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
 		return err
 	}
-	if want := newest(); at < want {
-		return fmt.Errorf("the schema is at %d, this program needs %d", at, want)
+	var applied int
+	if err := db.QueryRow(ctx, "SELECT count(DISTINCT version_id) FROM goose_db_version WHERE is_applied AND version_id > 0").Scan(&applied); err != nil {
+		return err
+	}
+	if applied < len(files) {
+		return fmt.Errorf("%d of %d migrations are applied", applied, len(files))
 	}
 	return nil
 }
-
-var newest = sync.OnceValue(func() int64 {
-	files, _ := fs.Glob(migrations, "migrations/*.sql")
-	var top int64
-	for _, f := range files {
-		n, _, _ := strings.Cut(path.Base(f), "_")
-		v, _ := strconv.ParseInt(n, 10, 64)
-		top = max(top, v)
-	}
-	return top
-})
 
 // InTx runs f in a transaction: commit when f returns nil, else rollback.
 //
