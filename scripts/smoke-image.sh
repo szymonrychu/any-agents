@@ -6,6 +6,7 @@ image=${1:-any-agents:ci}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 GOOS=linux GOARCH=amd64 go test -c -o "$dir/gitgate.test" ./internal/gitgate
+chmod 755 "$dir" "$dir/gitgate.test"
 
 in_image() {
 	entrypoint=$1
