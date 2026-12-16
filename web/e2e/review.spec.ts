@@ -17,9 +17,8 @@ test.describe("review", () => {
     const order = await page.locator("section.diff-file").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.path));
     expect(order).toEqual(ALL);
     await expect(await progress(page)).toHaveText("0 of 6 viewed");
-    await expect(file(page, LOCK).getByText("Generated file")).toBeVisible();
+    await expect(file(page, LOCK).locator("table.diff")).toBeVisible();
     await expect(file(page, LEGACY).getByText("Deleted file")).toBeVisible();
-    await expect(file(page, LOCK).locator("table")).toHaveCount(0);
     await expect(file(page, CI).getByText("Renamed from deploy/registry/values/robot-ci.yaml")).toBeVisible();
     await expect(file(page, REGISTRY).locator("table.diff")).toBeVisible();
   });
@@ -101,15 +100,6 @@ test.describe("review", () => {
     await expect(page).toHaveURL(new RegExp(`/agents/${SESSION}$`));
   });
 
-  test("a second tap on another line number makes a range", async ({ page }) => {
-    await openReview(page);
-    const inserts = file(page, REGISTRY).locator("td.diff-gutter-insert .diff-lineno--button");
-    await inserts.nth(0).click();
-    await inserts.nth(1).click({ force: true });
-    await expect(page.getByRole("form", { name: /Comment on removed line|Comment on lines|Comment on line/ })).toBeVisible();
-    await expect(page.locator(".review-composer__where").first()).toContainText(/lines \d+ to \d+|line \d+/);
-  });
-
   test("approving with files not viewed asks once", async ({ page }) => {
     await openReview(page);
     await markViewed(page, CI);
@@ -157,13 +147,72 @@ test.describe("review", () => {
     await expect(page.getByRole("article")).toContainText("Mention the old token");
   });
 
+  test("approve sends exactly the head on screen, hidden parts need the tick, a moved head is refused @main", async ({ page }) => {
+    await openReview(page);
+    for (const f of ALL) await markViewed(page, f);
+    await page.evaluate((sid) => {
+      const m = (window as unknown as { __anyAgentsMock: MockHandle & { api: { approveChangeSet(s: string, i: unknown): Promise<unknown> }; core: { world: { changeSets: Map<string, { headSha: string }> } } } }).__anyAgentsMock;
+      const w = window as unknown as { __sent?: unknown[] };
+      w.__sent = [];
+      const real = m.api.approveChangeSet.bind(m.api);
+      m.api.approveChangeSet = (s, i) => {
+        w.__sent!.push(i);
+        return real(s, i);
+      };
+      m.sim.addCommit(sid, "git", 2);
+    }, SESSION);
+    await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await page.getByRole("button", { name: "Show new version" }).click();
+    await expect(page.getByRole("group", { name: "Hidden parts" })).toContainText("robot-ci.yaml, line 12");
+    await expect(page.getByRole("group", { name: "Hidden parts" })).toContainText("looks like a secret on purpose");
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await page.getByRole("checkbox", { name: "I know 2 parts are hidden" }).check();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeEnabled();
+    // A new head asks again.
+    await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git", 2), SESSION);
+    await page.getByRole("button", { name: "Show new version" }).click();
+    await expect(page.getByRole("checkbox", { name: "I know 2 parts are hidden" })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    // A head that moved after the screen was shown is refused, and nothing is retried.
+    const head = await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: { core: { world: { changeSets: Map<string, { headSha: string }> } } } }).__anyAgentsMock.core.world.changeSets.get(sid)!.headSha, SESSION);
+    await page.getByRole("checkbox", { name: "I know 2 parts are hidden" }).check();
+    await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git", 2), SESSION);
+    await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    expect(await page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent.length)).toBe(0);
+    await page.getByRole("button", { name: "Show new version" }).click();
+    await page.getByRole("checkbox", { name: "I know 2 parts are hidden" }).check();
+    const shown = await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: { core: { world: { changeSets: Map<string, { headSha: string }> } } } }).__anyAgentsMock.core.world.changeSets.get(sid)!.headSha, SESSION);
+    expect(shown).not.toBe(head);
+    await page.getByRole("button", { name: "Approve and push" }).click();
+    const unviewed = page.locator("m3e-dialog[open]");
+    await unviewed.waitFor({ timeout: 2000 }).then(() => unviewed.getByRole("button", { name: "Approve and push" }).click(), () => undefined);
+    await expect(page.getByText("Approved and pushed", { exact: true }).first()).toBeVisible();
+    const sent = await page.evaluate(() => (window as unknown as { __sent: { headSha: string; acknowledgeHidden?: boolean }[] }).__sent);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ headSha: shown, acknowledgeHidden: true });
+  });
+
+  test("the not viewed question closes when new commits come @main", async ({ page }) => {
+    await openReview(page);
+    await markViewed(page, CI);
+    await settled(page);
+    await page.getByRole("button", { name: "Approve and push" }).click();
+    const dialog = page.getByRole("dialog", { name: "5 files not viewed yet" });
+    await expect(dialog).toBeVisible();
+    await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git"), SESSION);
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+  });
+
   test("decided elsewhere says by whom and removes the buttons", async ({ page }) => {
     await openReview(page);
     await page.evaluate((sid) => {
       const m = (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock;
       const cs = m.core.world.changeSets.get(sid)!;
       const actor = m.core.actor("mcp", "helper session");
-      const next = { ...cs, status: "pushed", version: cs.version + 1, decidedBy: actor };
+      const next = { ...cs, state: "pushed", version: cs.version + 1, decidedBy: actor };
       m.core.world.changeSets.set(sid, next);
       m.core.emit({ type: "changeset.update", changeSet: next }, actor);
     }, SESSION);

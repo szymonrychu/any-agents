@@ -35,7 +35,6 @@ test("from the sentence to the decision and back, with the item gone @main", asy
 });
 
 test("each decision opens the exact place @main", async ({ page }) => {
-  await page.goto("/?clock=frozen");
   const cases: [RegExp, RegExp][] = [
     [/Approve push/, /\/agents\/s-registry\/review$/],
     [/Run failed/, /\/agents\/s-jf#error$/],
@@ -134,3 +133,22 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("an attention address opens the right place and replaces itself in the history @main", async ({ page }) => {
+  await page.goto("/?clock=frozen");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("4 things need you");
+  const ids = await page.evaluate(() => {
+    const w = (window as unknown as { __anyAgentsMock: { core: { world: { attention: { kind: string; approvalId?: string; runId?: string }[] } } } }).__anyAgentsMock.core.world.attention;
+    return { push: w.find((a) => a.kind === "approve_push")!.approvalId!, question: w.find((a) => a.kind === "answer_question")!.approvalId! };
+  });
+  await page.goto(`/approvals/${ids.push}?clock=frozen`);
+  await expect(page).toHaveURL(/\/agents\/s-registry\/review/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/approvals\//);
+  await page.goto(`/approvals/${ids.question}?clock=frozen`);
+  await expect(page).toHaveURL(/\/agents\/s-4k#decision$/);
+  await page.goto("/runs/r-s-jf?clock=frozen");
+  await expect(page).toHaveURL(/\/agents\/s-jf$/);
+  await page.goto("/approvals/nope?clock=frozen");
+  await expect(page.getByText("This address does not exist")).toBeVisible();
+});

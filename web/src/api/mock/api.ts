@@ -374,7 +374,7 @@ export class MockApi implements ConsoleApi {
       return clone(next)
     })
   }
-  private checkHead(sessionId: string, input: { headSha: string; version: number }): ChangeSet {
+  private checkHead(sessionId: string, input: { headSha: string; version: number; acknowledgeHidden?: boolean }): ChangeSet {
     const cs = this.changeSet(sessionId)
     if (cs.state !== 'pending') throw conflict('This change set was already decided.', clone(cs))
     if (cs.headSha !== input.headSha || cs.version !== input.version) {
@@ -385,6 +385,7 @@ export class MockApi implements ConsoleApi {
   approveChangeSet(sessionId: string, input: ApproveInput): Promise<ChangeSet> {
     return this.call('changes', () => {
       const cs = this.checkHead(sessionId, input)
+      if (cs.hidden.count > 0 && !input.acknowledgeHidden) throw conflict('Parts of this change are hidden. Say you know.', clone(cs))
       const actor = this.core.person()
       const done: ChangeSet = { ...cs, state: 'pushed', version: cs.version + 1, decidedBy: actor }
       this.w.changeSets.set(sessionId, done)

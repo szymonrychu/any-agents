@@ -156,7 +156,7 @@ export class Simulation {
   }
 
   /** The agent adds a commit: changes the notes file, moves head and bumps the version. */
-  addCommit(sid: string, who: 'git' | 'agent'): void {
+  addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0): void {
     const c = this.core
     const cs = c.world.changeSets.get(sid)
     const versions = c.world.fileVersions.get(sid)
@@ -176,6 +176,7 @@ export class Simulation {
       files: built.files,
       additions: built.additions,
       deletions: built.deletions,
+      hidden: hiddenParts > 0 ? { count: hiddenParts, places: [{ kind: 'secret', characters: 40, path: 'deploy/registry/values/robot-ci.yaml', line: 12, commit: null, size: null }] } : { count: 0, places: [] },
       commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: who === 'git' ? 'infra-coder' : 'infra-coder', at: c.iso() }],
     }
     c.world.changeSets.set(sid, updated)
