@@ -100,6 +100,7 @@ func (w *world) start(t *testing.T, env []string, opts ...func(*app.Options)) *r
 		brand.EnvPrefix + `AGENTS={"agents/chat":{"template":"agents/chat"}}`,
 		brand.EnvPrefix + "LIMITS_POLL=100ms",
 		brand.EnvPrefix + "LIMITS_BACKOFF=100ms",
+		brand.EnvPrefix + "METRICS_LISTEN=127.0.0.1:0",
 	}, env...)
 	cfg, err := config.Load(all, nil)
 	if err != nil {
@@ -787,10 +788,19 @@ func TestMetricsAndReadinessThatFailsWithoutTheDatabase(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	code, body := get("/metrics")
-	for _, want := range []string{`any_agents_runs{state="succeeded"} 1`, "any_agents_leader 1", `any_agents_loop_last_round_seconds{loop="dispatcher"}`} {
-		if code != 200 || !strings.Contains(body, want) {
-			t.Fatalf("metrics = %d, missing %q:\n%s", code, want, body)
+	if code, _ := get("/metrics"); code != 404 {
+		t.Fatalf("/metrics on the public listener = %d, want 404", code)
+	}
+	resp, err := http.Get("http://" + r.MetricsAddr().String() + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	body := string(raw)
+	for _, want := range []string{`any_agents_runs{state="succeeded"} 1`, "any_agents_leader 1", `any_agents_loop_last_round_seconds{loop="dispatcher"}`, "any_agents_event_rewrite_errors 0"} {
+		if resp.StatusCode != 200 || !strings.Contains(body, want) {
+			t.Fatalf("metrics = %d, missing %q:\n%s", resp.StatusCode, want, body)
 		}
 	}
 	if code, _ := get("/readyz"); code != 200 {

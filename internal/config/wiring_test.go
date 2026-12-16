@@ -120,3 +120,20 @@ func TestMalformedAgentMapIsRefused(t *testing.T) {
 		t.Fatal("malformed agents were accepted")
 	}
 }
+
+func TestMetricsListenDefaultsToLoopbackAndCannotShareTheAPIListener(t *testing.T) {
+	c, err := config.Load(nil, nil)
+	if err != nil || c.Metrics.Listen != "127.0.0.1:9090" {
+		t.Fatalf("default = %+v, %v", c.Metrics, err)
+	}
+	c, err = config.Load([]string{brand.EnvPrefix + "METRICS_LISTEN="}, nil)
+	if err != nil || c.Metrics.Listen != "" {
+		t.Fatalf("an empty value must switch the metrics listener off: %+v, %v", c.Metrics, err)
+	}
+	if _, err := config.Load([]string{brand.EnvPrefix + "METRICS_LISTEN=127.0.0.1:8080"}, nil); err == nil {
+		t.Fatal("the metrics listener on the address of the API was accepted")
+	}
+	if _, err := config.Load([]string{brand.EnvPrefix + "METRICS_LISTEN=nonsense"}, nil); err == nil {
+		t.Fatal("a bad address was accepted")
+	}
+}

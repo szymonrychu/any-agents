@@ -38,6 +38,7 @@ func configure(t *testing.T) {
 	t.Setenv(brand.EnvPrefix+"DATABASE_URL", storetest.EmptyURL(t))
 	t.Setenv(brand.EnvPrefix+"KAGENT_URL", "http://kagent.example.com:8083")
 	t.Setenv(brand.EnvPrefix+"OWNER_ISSUER", "https://id.example.com")
+	t.Setenv(brand.EnvPrefix+"METRICS_LISTEN", "127.0.0.1:0")
 	t.Setenv(brand.EnvPrefix+"OWNER_SUBJECT", "owner")
 }
 
@@ -57,6 +58,7 @@ func TestServeHelpAndErrorsNeverShowTheDatabasePassword(t *testing.T) {
 	t.Setenv(brand.EnvPrefix+"DATABASE_URL", "postgres://console:hunter2-canary@127.0.0.1:1/console?connect_timeout=1")
 	t.Setenv(brand.EnvPrefix+"KAGENT_URL", "http://kagent.example.com:8083")
 	t.Setenv(brand.EnvPrefix+"OWNER_ISSUER", "https://id.example.com")
+	t.Setenv(brand.EnvPrefix+"METRICS_LISTEN", "127.0.0.1:0")
 	t.Setenv(brand.EnvPrefix+"OWNER_SUBJECT", "owner")
 	var help bytes.Buffer
 	cmd := cli.NewRootCmd()

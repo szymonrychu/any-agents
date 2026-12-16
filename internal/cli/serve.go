@@ -21,7 +21,7 @@ func newServeCmd(d *deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the API, the MCP endpoint and the health probes",
-		Long: "Serve /api/v1, /mcp, /healthz, /readyz and /metrics.\n\n" +
+		Long: "Serve /api/v1, /mcp, /healthz and /readyz; /metrics is on its own listener (METRICS_LISTEN, default 127.0.0.1:9090, empty switches it off).\n\n" +
 			"Without authentication every loopback caller acts as a local administrator, so a listen address that is not loopback is refused.\n\n" +
 			"The service needs Postgres and kagent, set through the environment (" + brand.EnvPrefix + " prefix) because some of it is secret:\n" +
 			"  DATABASE_URL or DATABASE_FILE (a file that holds the URL), KAGENT_URL, KAGENT_CA, OWNER_ISSUER, OWNER_SUBJECT,\n" +

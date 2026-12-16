@@ -3,31 +3,69 @@ package app
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
+	eventlog "github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
-// metricsTimeout bounds one scrape.
-const metricsTimeout = 5 * time.Second
+// metricsTimeout bounds one scrape; metricsFresh is how long a rendered answer is reused, so that
+// scrapes (however many, from whoever can reach the listener) cost the database one pass per period.
+const (
+	metricsTimeout = 5 * time.Second
+	metricsFresh   = 10 * time.Second
+)
 
-// metricsHandler writes the metrics in the Prometheus text format. They are counts of what is in the
-// database and the state of the leader and the loops: no names, no text from agents. It is mounted
-// without a login, as scrapers have none.
+// serveMetrics serves /metrics on a listener of its own, not the public one; without a setting
+// there is none. They are counts of what is in the database and the state of the leader and the
+// loops: no names, no text from agents.
+func (a *App) serveMetrics(ctx context.Context) error {
+	if a.Config.Metrics.Listen == "" {
+		return nil
+	}
+	ln, err := net.Listen("tcp", a.Config.Metrics.Listen)
+	if err != nil {
+		return err
+	}
+	a.metrics = ln.Addr()
+	a.metricsCache.TTL = metricsFresh
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", a.metricsHandler())
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	go func() {
+		<-ctx.Done()
+		_ = srv.Close()
+	}()
+	return nil
+}
+
+// MetricsAddr is where the metrics are served, nil when they are off or not started.
+func (a *App) MetricsAddr() net.Addr {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.metrics
+}
+
 func (a *App) metricsHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 		defer cancel()
-		var b strings.Builder
-		if err := a.writeMetrics(ctx, &b); err != nil {
+		text, err := a.metricsCache.Get(ctx, func(ctx context.Context) (string, error) {
+			var b strings.Builder
+			err := a.writeMetrics(ctx, &b)
+			return b.String(), err
+		})
+		if err != nil {
 			http.Error(w, "metrics are not available", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		_, _ = w.Write([]byte(b.String()))
+		_, _ = w.Write([]byte(text))
 	})
 }
 
@@ -61,12 +99,15 @@ func (a *App) writeMetrics(ctx context.Context, b *strings.Builder) error {
 			gauge(b, q.name, "", float64(c.N), fmt.Sprintf("state=%q", c.State))
 		}
 	}
+	// The size of the event log is the planner's estimate: an exact count scans the table.
 	var pending, events int
-	if err := a.Pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM approvals WHERE state = 'pending')::int, (SELECT count(*) FROM events)::int").Scan(&pending, &events); err != nil {
+	if err := a.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM approvals WHERE state = 'pending')::int,
+		(SELECT greatest(reltuples, 0)::bigint FROM pg_class WHERE oid = 'events'::regclass)::int`).Scan(&pending, &events); err != nil {
 		return err
 	}
+	gauge(b, "any_agents_event_rewrite_errors", "Events skipped because their payload could not be shown.", float64(eventlog.RewriteErrors()))
 	gauge(b, "any_agents_approvals_pending", "Approvals that wait for a person.", float64(pending))
-	gauge(b, "any_agents_events", "Rows of the event log.", float64(events))
+	gauge(b, "any_agents_events", "Rows of the event log, estimated.", float64(events))
 	leader := 0.0
 	if a.Leader.IsLeader() {
 		leader = 1

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/system"
 	"github.com/szymonrychu/any-agents/internal/transcript"
+	"github.com/szymonrychu/any-agents/internal/ttl"
 )
 
 // Options are what the caller decides; everything else comes from the configuration.
@@ -53,6 +55,9 @@ type App struct {
 	Capacity *kagent.CapacitySource
 	Hub      *events.Hub
 	Events   *events.Log
+
+	metrics      net.Addr
+	metricsCache ttl.Cache[string]
 
 	mu     sync.Mutex
 	loops  []Loop
@@ -93,7 +98,6 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	a.Server = server.New(server.Options{Registry: a.Registry, Auth: o.Auth, Identity: o.Identity,
 		Events: a.Events, Ready: func(ctx context.Context) error { return pool.Ping(ctx) }})
-	a.Server.Mux.Handle(http.MethodGet, "/metrics", a.metricsHandler())
 	return a, nil
 }
 
@@ -126,6 +130,9 @@ func (a *App) Start(ctx context.Context) {
 	}
 	ctx, a.cancel = context.WithCancel(ctx)
 	a.done = make(chan struct{})
+	if err := a.serveMetrics(ctx); err != nil {
+		a.Log.Error("metrics listener", "err", err)
+	}
 	go func() {
 		defer close(a.done)
 		var wg sync.WaitGroup

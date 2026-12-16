@@ -165,7 +165,8 @@ func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in R
 		waiting := r.State == StateWaitingInput || r.State == StateWaitingApproval
 		// A run that waits for a person is silent by nature: only a lost session or an
 		// unreachable platform can recover it.
-		if r.State != StateRunning && !(waiting && (in.Actor == ActorGone || in.Actor == ActorCrashed || in.Unreachable)) {
+		lost := in.Actor == ActorGone || in.Actor == ActorCrashed || in.Unreachable
+		if r.State != StateRunning && (!waiting || !lost) {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
 		dec = Decide(Observation{Now: now, LastActivity: in.LastActivity, Actor: in.Actor, CrashMessage: in.CrashMessage,
