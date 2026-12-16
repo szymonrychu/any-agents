@@ -51,7 +51,6 @@ type identitySvc struct {
 // the fake's clock and meant for kagent-agent-info (else Unauthenticated); an actor without a
 // session is PermissionDenied, a deleted agent NotFound.
 func (g *identitySvc) ResolveAgentIdentity(ctx context.Context, _ *apiv1.ResolveAgentIdentityRequest) (*apiv1.ResolveAgentIdentityResponse, error) {
-	g.s.record("ResolveAgentIdentity", "", nil, bearerOf(ctx))
 	token := strings.TrimPrefix(bearerOf(ctx), "Bearer ")
 	var c jwt.MapClaims
 	_, _, err := jwt.NewParser().ParseUnverified(token, &c)
