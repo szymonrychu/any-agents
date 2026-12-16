@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/actorcred"
@@ -43,7 +44,8 @@ type Auth struct {
 	now func() time.Time
 
 	agents AgentResolver
-	mgr    *oidcsession.Manager
+	mgr    atomic.Pointer[oidcsession.Manager] // set once the issuer answered; nil until then
+	web    bool                                // there is a Store, so a web login is configured
 	cop    *http.CrossOriginProtection
 }
 
@@ -52,9 +54,8 @@ var (
 	_ httpapi.IdentitySource = (*Auth)(nil)
 )
 
-// New checks the settings and returns the authenticator. With a Store it reads
-// the issuer's discovery document for the web login; without one the issuer is
-// contacted on first use only.
+// New checks the settings and returns the authenticator; it fails on wrong settings only. The issuer is
+// never needed to start: with a Store its discovery document is read in the background (see doc.go).
 func New(ctx context.Context, o Options) (*Auth, error) {
 	if err := o.Settings.Validate(); err != nil {
 		return nil, err
@@ -81,23 +82,53 @@ func New(ctx context.Context, o Options) (*Auth, error) {
 	}
 	a.v = newVerifier(a.set.Issuer, client, a.now)
 	if o.Store != nil {
-		a.mgr, err = oidcsession.New(ctx, oidcsession.Config{
+		if o.SessionKey == "" {
+			return nil, errors.New("signin: session key is empty")
+		}
+		a.web = true
+		go a.discover(ctx, oidcsession.Config{
 			Issuer: a.set.Issuer, ClientID: a.set.ClientID, RedirectURL: a.set.PublicURL + callbackPath, Key: o.SessionKey,
 			Name: brand.Name, Scopes: []string{"openid", "offline_access", "profile"}, Store: o.Store, Log: a.log, Now: a.now, Map: a.mapIdentity,
 		})
-		if err != nil {
-			return nil, fmt.Errorf("signin: web login: %w", err)
-		}
 	}
 	return a, nil
 }
 
+// discover builds the session manager as soon as the issuer answers, retrying with a growing pause until ctx ends.
+// Until then the web login answers 503, and the rest of the service runs.
+func (a *Auth) discover(ctx context.Context, c oidcsession.Config) {
+	for pause := time.Second; ; pause = min(2*pause, time.Minute) {
+		m, err := oidcsession.New(ctx, c)
+		if err == nil {
+			a.mgr.Store(m)
+			return
+		}
+		a.log.WarnContext(ctx, "the web login waits for the identity provider", "retry_in", pause.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+	}
+}
+
+// manager returns the session manager, or the 503 to answer while the issuer has not been read yet.
+func (a *Auth) manager() (*oidcsession.Manager, error) {
+	if m := a.mgr.Load(); m != nil {
+		return m, nil
+	}
+	return nil, unavailable("the sign-in is starting; the identity provider cannot be reached, try again shortly")
+}
+
 // Middleware makes a request's login resolve once, however often the handlers ask. Wrap the mux in it.
 func (a *Auth) Middleware(next http.Handler) http.Handler {
-	if a.mgr == nil {
-		return next
-	}
-	return a.mgr.Middleware(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m := a.mgr.Load(); m != nil {
+			m.Middleware(next).ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // identity is who a request is and until when.
@@ -169,7 +200,7 @@ func (a *Auth) identify(r *http.Request, renew bool) (identity, error) {
 		}
 		return a.identifyBearer(r, tok)
 	}
-	if a.mgr != nil && r.URL.Path != mcpPath {
+	if a.web && r.URL.Path != mcpPath {
 		id, err := a.identifyCookie(r, renew)
 		if !errors.Is(err, oidcsession.ErrNoSession) {
 			return id, err

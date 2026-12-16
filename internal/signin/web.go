@@ -58,12 +58,22 @@ func writeErr(w http.ResponseWriter, err error) {
 }
 
 func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
+	m, err := a.manager()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	a.mgr.Start(w, r, localPath(r.URL.Query().Get("next")))
+	m.Start(w, r, localPath(r.URL.Query().Get("next")))
 }
 
 func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
-	l, err := a.mgr.Callback(w, r)
+	m, err := a.manager()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	l, err := m.Callback(w, r)
 	if err != nil {
 		a.log.InfoContext(r.Context(), "login refused", "reason", err.Error())
 		writeErr(w, ops.Unauthenticated("the login was refused or took too long, start again"))
@@ -82,7 +92,12 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, ops.Forbidden("cross-origin requests that change something are refused"))
 		return
 	}
-	to, err := a.mgr.Logout(w, r)
+	m, err := a.manager()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	to, err := m.Logout(w, r)
 	if err != nil {
 		writeErr(w, unavailable("the logout could not be finished, try again"))
 		return

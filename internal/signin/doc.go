@@ -11,8 +11,11 @@
 // renewed only by a request a person causes (internal/oidcsession, S-24).
 //
 // The web login is internal/oidcsession over store.NewLogins(pool) (migration
-// 00040). With a Store, New reads the issuer's discovery document, so the issuer
-// must be reachable at start. SessionKey (a secret) seals the
+// 00040). With a Store, New starts reading the issuer's discovery document in the
+// background (a pause of 1 s growing to 1 min, until ctx ends), so the service starts
+// while the issuer is away: until it is read, the web login routes and every request
+// with a session cookie answer 503 with Retry-After, the cookie is kept, and bearer and
+// agent requests are not affected. SessionKey (a secret) seals the
 // rows and the cookies; it is never logged. The cookies are named after brand.Name.
 //
 // Settings (embed signin.Settings in the config, koanf keys as tagged): issuer,

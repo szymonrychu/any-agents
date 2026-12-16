@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/szymonrychu/any-agents/internal/auth/authtest"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/ops"
@@ -62,6 +64,8 @@ func (s *syncBuffer) String() string {
 type web struct {
 	Iss     *authtest.Issuer
 	Auths   []*signin.Auth
+	pool    *pgxpool.Pool
+	public  string
 	Srv     *httptest.Server
 	Clock   *clock
 	Browser *http.Client
@@ -83,28 +87,14 @@ func newWeb(t *testing.T) *web {
 	t.Cleanup(srv.Close)
 	w := &web{Iss: iss, Srv: srv, Clock: clk, Logs: logs}
 	public := "http://" + srv.Listener.Addr().String()
+	w.pool, w.public = pool, public
 	var handlers []http.Handler
 	for range 2 {
-		a, err := signin.New(t.Context(), signin.Options{
-			Settings: signin.Settings{Issuer: iss.URL, ClientID: webClient, PublicURL: public, Audiences: []string{"console"}, Clients: []string{"claude"},
-				ViewerGroups: []string{"viewers"}, OperatorGroups: []string{"ops"}, AdminGroups: []string{"admins"}},
-			Store: store.NewLogins(pool), SessionKey: strings.Repeat("k", 32), Now: clk.Now, Logger: slogTo(logs),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		mux := httpapi.NewMux()
-		a.Mount(mux)
-		mux.Handle("", "/api/v1/whoami", httpapi.Authenticated(a, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			actor, _ := ops.ActorFrom(r.Context())
-			roles := make([]string, 0, 3)
-			for _, ro := range actor.Roles {
-				roles = append(roles, string(ro))
-			}
-			_ = json.NewEncoder(rw).Encode(map[string]any{"subject": actor.Subject, "kind": actor.Kind, "via": actor.Via, "roles": roles})
-		})))
-		w.Auths = append(w.Auths, a)
-		handlers = append(handlers, a.Middleware(mux))
+		_, h := w.replica(t)
+		handlers = append(handlers, h)
+	}
+	for _, h := range handlers {
+		waitReady(t, h)
 	}
 	srv.Config.Handler = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		handlers[map[string]int{"1": 1}[r.Header.Get("X-Replica")]].ServeHTTP(rw, r)
@@ -129,6 +119,44 @@ func newWeb(t *testing.T) *web {
 		return out
 	}
 	return w
+}
+
+// waitReady waits for the replica to have read the issuer: until then the web login answers 503.
+func waitReady(t *testing.T, h http.Handler) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/auth/login", nil))
+		if rec.Code != 503 {
+			return
+		}
+	}
+	t.Fatal("the replica never read the issuer")
+}
+
+// replica starts one more copy of the service on the shared database.
+func (w *web) replica(t *testing.T) (*signin.Auth, http.Handler) {
+	t.Helper()
+	a, err := signin.New(t.Context(), signin.Options{
+		Settings: signin.Settings{Issuer: w.Iss.URL, ClientID: webClient, PublicURL: w.public, Audiences: []string{"console"}, Clients: []string{"claude"},
+			ViewerGroups: []string{"viewers"}, OperatorGroups: []string{"ops"}, AdminGroups: []string{"admins"}},
+		Store: store.NewLogins(w.pool), SessionKey: strings.Repeat("k", 32), Now: w.Clock.Now, Logger: slogTo(w.Logs),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := httpapi.NewMux()
+	a.Mount(mux)
+	mux.Handle("", "/api/v1/whoami", httpapi.Authenticated(a, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		actor, _ := ops.ActorFrom(r.Context())
+		roles := make([]string, 0, 3)
+		for _, ro := range actor.Roles {
+			roles = append(roles, string(ro))
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"subject": actor.Subject, "kind": actor.Kind, "via": actor.Via, "roles": roles})
+	})))
+	w.Auths = append(w.Auths, a)
+	return a, a.Middleware(mux)
 }
 
 func setGroups(iss *authtest.Issuer, groups ...string) {
@@ -511,5 +539,44 @@ func TestNoTokenReachesTheLogsTheAnswersOrTheDatabaseInPlain(t *testing.T) {
 				t.Errorf("the %s is in %s:\n%s", name, place, text)
 			}
 		}
+	}
+}
+
+func TestAnIssuerThatIsAwayAtStartKeepsTheCookieAnd503sUntilItIsBack(t *testing.T) {
+	w := newWeb(t)
+	w.login(t, "/")
+	w.Iss.SetDown(true)
+	_, h := w.replica(t) // a restart during the outage: New must not fail
+	ask := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", w.Srv.URL+"/api/v1/whoami", nil)
+		for _, c := range w.cookies() {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := ask()
+	if rec.Code != 503 || rec.Header().Get("Retry-After") == "" || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("with the issuer away: %d %v", rec.Code, rec.Header())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", w.Srv.URL+"/auth/login", nil))
+	if rec.Code != 503 {
+		t.Fatalf("login with the issuer away = %d", rec.Code)
+	}
+	if rec = httptest.NewRecorder(); true {
+		h.ServeHTTP(rec, httptest.NewRequest("GET", w.Srv.URL+"/api/v1/whoami", nil))
+		if rec.Code != 401 {
+			t.Fatalf("a request without a cookie = %d, want the plain 401", rec.Code)
+		}
+	}
+	w.Iss.SetDown(false)
+	deadline := time.Now().Add(10 * time.Second)
+	for rec = ask(); rec.Code == 503 && time.Now().Before(deadline); rec = ask() {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if rec.Code != 200 {
+		t.Fatalf("after the issuer came back: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/oidcsession"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
@@ -23,14 +24,22 @@ func (a *Auth) mapIdentity(claims map[string]any, _ string) (json.RawMessage, er
 // cookie must pass the cross-origin check first, before anything is renewed.
 // A request that is use renews the login when it is due; an open stream only reads it.
 func (a *Auth) identifyCookie(r *http.Request, renew bool) (identity, error) {
+	m := a.mgr.Load()
+	if m == nil {
+		if _, err := r.Cookie(brand.Name + "_session"); err != nil {
+			return identity{}, oidcsession.ErrNoSession
+		}
+		_, err := a.manager()
+		return identity{}, err
+	}
 	if renew && !safeMethod(r.Method) {
 		if err := a.cop.Check(r); err != nil {
 			return identity{}, ops.Forbidden("cross-origin requests that change something are refused")
 		}
 	}
-	read := a.mgr.Peek
+	read := m.Peek
 	if renew {
-		read = a.mgr.Current
+		read = m.Current
 	}
 	s, err := read(r)
 	switch {
