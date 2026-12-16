@@ -2,7 +2,9 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -105,8 +107,9 @@ func TestWithSignInNobodyUnknownReachesAnything(t *testing.T) {
 
 func TestAnAgentMayNotDecideReleaseOrChangeSettings(t *testing.T) {
 	p := signintest.NewProvider(t)
+	c := newConnector(t)
 	w := newWorld(t, 4)
-	r := w.start(t, oidcEnv(p))
+	r := w.start(t, append(c.env(), oidcEnv(p)...))
 	token := func(aud ...string) bearer {
 		tok := signintest.ActorJWT("actor/agents/a1", map[string]any{"aud": aud, "groups": []string{"admins"}, "exp": time.Now().Add(time.Hour).Unix()})
 		w.fake.AddActorToken(tok, "agents", "chat", "uid", "s1")
@@ -125,20 +128,52 @@ func TestAnAgentMayNotDecideReleaseOrChangeSettings(t *testing.T) {
 	}
 	defer func() { _ = cs.Close() }()
 	routes := paths(r)
+	names := []string{}
 	for _, name := range []string{"approval_decide", "run_release", "run_cancel", "queue_pause", "queue_resume", "quota_reset", "webhook_put", "webhook_delete",
 		"schedule_put", "schedule_delete", "schedule_set_paused", "resource_apply", "resource_delete", "alert_settings_put", "delivery_replay", "session_send"} {
+		names = append(names, name)
+	}
+	for name := range routes {
+		if strings.HasPrefix(name, "matrix_") {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
 		method, path, ok := strings.Cut(routes[name], " ")
 		if !ok {
 			t.Fatalf("no operation %s", name)
 		}
-		if code := r.as(t, agent, method, path, "{}"); code != http.StatusForbidden {
-			t.Errorf("%s over HTTP = %d, want 403", name, code)
+		args := map[string]any{}
+		if strings.HasPrefix(name, "matrix_") && !strings.HasSuffix(name, "_list") {
+			args["room_id"], args["id"], args["seen"] = "!a:example.com", 1, "x"
+			if strings.Contains(name, "request") {
+				delete(args, "room_id")
+			} else {
+				delete(args, "id")
+			}
+			if strings.HasSuffix(name, "_get") {
+				delete(args, "seen")
+			}
 		}
-		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
-		if err == nil && (!res.IsError || !strings.Contains(textOf(res), "forbidden")) {
-			t.Errorf("%s over MCP = %s", name, textOf(res))
+		body, _ := json.Marshal(map[string]any{"seen": args["seen"]})
+		path = strings.Replace(path, "/chats/1", "/chats/"+url.PathEscape("!a:example.com"), 1)
+		reason := "forbidden"
+		if strings.HasPrefix(name, "matrix_") {
+			reason = "not allowed to use the Matrix operations"
+		}
+		if code, text := r.send(t, agent, method, path, string(body)); code != http.StatusForbidden || !strings.Contains(text, reason) {
+			t.Errorf("%s over HTTP = %d %s, want 403 %q", name, code, text, reason)
+		}
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err == nil && (!res.IsError || !strings.Contains(textOf(res), reason)) {
+			t.Errorf("%s over MCP = %s, want %q", name, textOf(res), reason)
 		}
 	}
+	c.read(func() {
+		if len(c.started) != 0 {
+			t.Errorf("the Matrix connector was asked %d times for an agent that is not listed", len(c.started))
+		}
+	})
 }
 
 func textOf(res *mcp.CallToolResult) string {

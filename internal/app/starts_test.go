@@ -14,9 +14,9 @@ import (
 	"github.com/szymonrychu/any-agents/internal/signin/signintest"
 )
 
-func (r *replica) post(t *testing.T, token bearer, path, body string) (int, string) {
+func (r *replica) send(t *testing.T, token bearer, method, path, body string) (int, string) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), "POST", r.base+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), method, r.base+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +28,11 @@ func (r *replica) post(t *testing.T, token bearer, path, body string) (int, stri
 	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(b)
+}
+
+func (r *replica) post(t *testing.T, token bearer, path, body string) (int, string) {
+	t.Helper()
+	return r.send(t, token, "POST", path, body)
 }
 
 func TestAgentsStartAgentsOnlyWhereTheSettingSaysAndNeverAsSomebodyElse(t *testing.T) {
