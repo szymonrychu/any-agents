@@ -3,10 +3,11 @@ package signin
 import (
 	"errors"
 	"fmt"
-	"github.com/szymonrychu/any-agents/internal/brand"
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
 )
 
 // Settings are the sign-in settings of the service. There is no setting for how
