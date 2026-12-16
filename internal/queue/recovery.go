@@ -205,7 +205,7 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 		return err
 	})
 	if err == nil {
-		s.notify(ctx)
+		s.Notify(ctx)
 	}
 	return run, err
 }
