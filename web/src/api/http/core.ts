@@ -1,5 +1,5 @@
 import { client } from '../generated/client.gen'
-import { ApiError, type ApiErrorCode, type OpenString } from '../types'
+import { ApiError, type ApiErrorCode, type OpenString, type ServerEventInput } from '../types'
 
 const CODES: Record<string, OpenString<ApiErrorCode>> = {
   invalid: 'validation',
@@ -67,7 +67,7 @@ export function onSignedOut(fn: () => void): () => void {
   return () => signedOutListeners.delete(fn)
 }
 
-async function request(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export async function request(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let res: Response
   try {
     res = await fetch(input, init)
@@ -81,6 +81,9 @@ async function request(input: RequestInfo | URL, init?: RequestInit): Promise<Re
 }
 
 client.setConfig({ baseUrl: '', credentials: 'same-origin', throwOnError: true, fetch: request })
+
+/** Pass to every generated call: it says the answer is data, a failure throws ApiError. */
+export const ok = { throwOnError: true } as const
 
 /** The login route of the server, returning to the page the person is on, with its full path. */
 export function loginUrl(here: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location): string {
@@ -106,6 +109,11 @@ export async function allPages<T>(fetchPage: (cursor: string | undefined) => Pro
   return out
 }
 
-export function unavailable(what: string): never {
-  throw new ApiError({ code: 'unavailable', message: `${what} is not available yet.`, status: 501 })
+/** What an area does until its own step fills it in. */
+export function unavailable(what: string): Promise<never> {
+  return Promise.reject(new ApiError({ code: 'unavailable', message: `${what} is not available yet.`, status: 501 }))
 }
+
+/** Turns the data of one wire event into what the cache takes. `sessionId` is set on the stream of one session. */
+export type EventMapper = (data: unknown, ctx: { sessionId?: string }) => ServerEventInput[]
+export type EventMappers = Record<string, EventMapper>

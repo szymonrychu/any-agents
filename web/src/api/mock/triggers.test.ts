@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { StreamHandlers } from '../client'
 import { isApiError, type ServerEvent } from '../types'
 import { MockBackend } from './backend'
 
@@ -17,6 +18,8 @@ async function fails<T>(p: Promise<T>) {
 const hookInput = (w: Awaited<ReturnType<ReturnType<typeof mk>['api']['getWebhook']>>) => ({
   name: w.name, signature: w.signature, enabled: w.enabled, agent: w.agent, prompt: w.prompt, maxRunsPerDay: w.maxRunsPerDay,
 })
+
+const noop: StreamHandlers = { onOpen() {}, onEvent() {}, onReset() {}, onClose() {}, onSession() {}, onError() {} }
 
 describe('versions of webhooks and schedules', () => {
   it('counts every change of a webhook and names who made it', async () => {
@@ -48,7 +51,7 @@ describe('versions of webhooks and schedules', () => {
   it('does the same for schedules and tells the stream', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 5))
     const s = await b.api.getSchedule('sc-rotation')
     b.editTriggerOutside('schedule', 'sc-rotation', { cron: '0 7 * * 1' }, 'helper session')
@@ -62,7 +65,7 @@ describe('versions of webhooks and schedules', () => {
   it('can change something without telling the stream, so the page learns of it from a 409', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 5))
     const before = events.length
     b.editTriggerOutside('webhook', 'wh-alerts', { maxRunsPerDay: 1 }, 'helper session', false)

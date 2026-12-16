@@ -38,11 +38,9 @@ export interface Actor {
 export interface Person {
   id: string
   name: string
-  groups: string[]
-  /** absolute time the browser session ends */
-  sessionExpiresAt: string
-  /** path that renews the session without losing the page */
-  renewPath: string
+  roles: string[]
+  /** absolute time the browser session ends; null when the issuer gives no end */
+  sessionExpiresAt: string | null
 }
 
 // ---------- errors ----------
@@ -445,7 +443,6 @@ export interface Webhook {
   prompt: string
   variables: string[]
   maxRunsPerDay: number
-  secretRotatedAt: string
   lastRun: TriggerRun | null
   /** counts every change; an update that sends an older `baseVersion` is refused with 409 */
   version: number
@@ -500,11 +497,6 @@ export interface WebhookTestResult {
   renderedPrompt: string
   signatureOk: boolean
   runId: string | null
-}
-
-export interface SecretOnce {
-  /** shown once, never stored by the UI */
-  value: string
 }
 
 // ---------- settings (kagent objects) ----------
@@ -644,12 +636,14 @@ export type ServerEvent =
   | (EventBase & { type: 'schedule.upsert'; schedule: Schedule })
   | (EventBase & { type: 'schedule.removed'; scheduleId: string })
   | (EventBase & { type: 'run.append'; run: TriggerRun })
-  | (EventBase & { type: 'resync'; reason: string })
-  | (EventBase & { type: 'heartbeat' })
 
 export type ServerEventType = ServerEvent['type']
+
+/** What a mapper builds from a wire event; the transport adds the id and actor. */
+export type ServerEventInput = ServerEvent extends infer E ? (E extends ServerEvent ? Omit<E, 'id' | 'actor'> : never) : never
 
 export type ConnectionState =
   | { state: 'live'; since: string }
   | { state: 'reconnecting'; offlineSince: string; nextTryAt: string; attempt: number }
   | { state: 'signed_out'; since: string }
+  | { state: 'forbidden'; since: string }

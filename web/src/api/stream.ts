@@ -16,6 +16,7 @@ import type {
   TriggerRun,
   Webhook,
 } from './types'
+import { isApiError } from './types'
 
 // ---------- cache writes (transport independent) ----------
 
@@ -154,9 +155,6 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'run.append':
       patchRuns(qc, ev.run)
       return
-    case 'resync':
-    case 'heartbeat':
-      return
     default:
       return
   }
@@ -169,40 +167,138 @@ export interface StreamControllerOptions {
   queryClient: QueryClient
   /** reconnect delay doubles from baseMs up to maxMs */
   backoff?: { baseMs: number; maxMs: number }
-  /** how long a missing event id may be awaited before everything is refetched */
-  gapWaitMs?: number
+  /** renews the login (GET /auth/session); called while the page is visible, before the login runs out */
+  renew?: () => Promise<unknown>
 }
 
 type Listener = () => void
+type FailReason = 'network' | 'unauthenticated' | 'unavailable'
+
+const RENEW_LEAD_MS = 60_000
+
+/** One resumable connection: cursor, backoff and the retry timer. The controller owns two. */
+class Channel {
+  private cursor: string | null = null
+  private conn: { close(): void } | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  attempt = 0
+  running = false
+
+  constructor(
+    private readonly connect: (after: string | null, h: StreamHandlers) => { close(): void },
+    private readonly backoff: { baseMs: number; maxMs: number },
+    private readonly handlers: Omit<StreamHandlers, 'onEvent' | 'onReset' | 'onError'> & {
+      onEvent(ev: ServerEvent): void
+      onFailed(reason: FailReason, delayMs: number): void
+      onReset(): void
+    },
+  ) {}
+
+  get position(): string | null {
+    return this.cursor
+  }
+
+  start() {
+    this.running = true
+    this.open()
+  }
+
+  stop() {
+    this.running = false
+    this.halt()
+  }
+
+  private shut() {
+    this.conn?.close()
+    this.conn = null
+  }
+
+  /** Drops the connection and the pending retry but stays startable by open(). */
+  halt() {
+    this.shut()
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+  }
+
+  open() {
+    if (!this.running) return
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.shut()
+    this.conn = this.connect(this.cursor, {
+      onOpen: () => {
+        this.attempt = 0
+        this.handlers.onOpen()
+      },
+      onEvent: (ev, cursor) => {
+        if (cursor !== null) this.cursor = cursor
+        this.handlers.onEvent(ev)
+      },
+      onReset: () => {
+        this.cursor = null
+        this.handlers.onReset()
+        this.open()
+      },
+      onClose: (reason) => {
+        this.shut()
+        this.handlers.onClose(reason)
+      },
+      onSession: (n) => this.handlers.onSession(n),
+      onError: (reason, retryAfterMs) => this.fail(reason, retryAfterMs ?? 0),
+    })
+  }
+
+  fail(reason: FailReason, retryAfterMs = 0) {
+    this.shut()
+    if (reason === 'unauthenticated') {
+      this.handlers.onFailed(reason, 0)
+      return
+    }
+    this.attempt += 1
+    const { baseMs, maxMs } = this.backoff
+    const delay = Math.max(retryAfterMs, Math.min(maxMs, baseMs * 2 ** (this.attempt - 1)))
+    this.handlers.onFailed(reason, delay)
+    if (this.running) this.retryTimer = setTimeout(() => this.open(), delay)
+  }
+}
 
 /**
- * Merges the server events in order into the query cache, owns the connection
- * state and the reconnect loop. Transport independent.
+ * Puts the server events in order into the query cache and owns the connection state and the
+ * reconnect loop: the one event stream of the page, the stream of the open session, and the
+ * renewal of the login the server announces. Transport independent.
  */
 export class StreamController {
-  private readonly opts: Required<Omit<StreamControllerOptions, 'transport' | 'queryClient'>>
-  private readonly transport: StreamTransport
   private readonly qc: QueryClient
-  private last: number | null = null
-  private pending = new Map<number, ServerEvent>()
-  private gapTimer: ReturnType<typeof setTimeout> | null = null
-  private retryTimer: ReturnType<typeof setTimeout> | null = null
-  private conn: { close(): void } | null = null
-  private attempt = 0
+  private readonly transport: StreamTransport
+  private readonly renew: () => Promise<unknown>
+  private readonly backoff: { baseMs: number; maxMs: number }
+  private main: Channel
+  private session: { id: string; channel: Channel } | null = null
   private offlineSince: string | null = null
   private state: ConnectionState
   private listeners = new Set<Listener>()
   private running = false
+  private renewTimer: ReturnType<typeof setTimeout> | null = null
+  private renewing = false
 
   constructor(o: StreamControllerOptions) {
     this.transport = o.transport
     this.qc = o.queryClient
-    this.opts = { backoff: o.backoff ?? { baseMs: 1000, maxMs: 30000 }, gapWaitMs: o.gapWaitMs ?? 300 }
+    this.renew = o.renew ?? (() => Promise.resolve())
+    this.backoff = o.backoff ?? { baseMs: 1000, maxMs: 30000 }
     this.state = { state: 'live', since: new Date().toISOString() }
+    this.main = new Channel((after, h) => this.transport.connect(after, h), this.backoff, {
+      onOpen: () => this.opened(),
+      onEvent: (ev) => applyEvent(this.qc, ev),
+      onReset: () => void this.qc.invalidateQueries(),
+      onClose: (reason) => this.closed(reason),
+      onSession: (n) => this.scheduleRenew(n),
+      onFailed: (reason, delay) => this.failed(reason, delay),
+    })
   }
 
-  get lastEventId(): number | null {
-    return this.last
+  get cursor(): string | null {
+    return this.main.position
   }
 
   getConnection = (): ConnectionState => this.state
@@ -220,114 +316,141 @@ export class StreamController {
   start(): void {
     if (this.running) return
     this.running = true
-    this.open()
+    this.main.start()
+    document.addEventListener('visibilitychange', this.onVisible)
+    window.addEventListener('focus', this.onVisible)
   }
 
   stop(): void {
     this.running = false
-    this.conn?.close()
-    this.conn = null
-    if (this.gapTimer) clearTimeout(this.gapTimer)
-    if (this.retryTimer) clearTimeout(this.retryTimer)
-    this.gapTimer = this.retryTimer = null
+    this.main.stop()
+    this.session?.channel.stop()
+    this.session = null
+    if (this.renewTimer) clearTimeout(this.renewTimer)
+    this.renewTimer = null
+    document.removeEventListener('visibilitychange', this.onVisible)
+    window.removeEventListener('focus', this.onVisible)
   }
 
   /** "Try now": skip the wait and connect at once. */
   tryNow(): void {
     if (!this.running) return
-    if (this.retryTimer) clearTimeout(this.retryTimer)
-    this.retryTimer = null
-    this.open()
+    this.main.open()
   }
 
-  private open() {
-    this.conn?.close()
-    const handlers: StreamHandlers = {
-      onOpen: () => {
-        const wasDown = this.offlineSince !== null
-        this.attempt = 0
-        this.offlineSince = null
-        this.set({ state: 'live', since: new Date().toISOString() })
-        if (wasDown) void this.qc.refetchQueries({ predicate: (q) => q.state.status === 'error' })
+  /** A request found the login over. The page stays; the person is asked to sign in again. */
+  signedOut(): void {
+    if (this.state.state === 'signed_out') return
+    this.main.halt()
+    this.session?.channel.halt()
+    this.set({ state: 'signed_out', since: new Date().toISOString() })
+  }
+
+  /** Streams the open session; returns what stops it. Only one session is open at a time. */
+  watchSession(id: string): () => void {
+    const connect = this.transport.connectSession
+    if (!connect || !this.running) return () => {}
+    this.session?.channel.stop()
+    const channel = new Channel((after, h) => connect.call(this.transport, id, after, h), this.backoff, {
+      onOpen: () => {},
+      onEvent: (ev) => applyEvent(this.qc, ev),
+      onReset: () => {
+        void this.qc.invalidateQueries({ queryKey: keys.transcript(id) })
+        void this.qc.invalidateQueries({ queryKey: keys.session(id) })
       },
-      onEvent: (e) => this.handleEvent(e),
-      onError: (reason) => this.failed(reason),
+      onClose: (reason) => {
+        if (reason !== 'paused') this.closed(reason)
+        else void this.renewThen(() => channel.open())
+      },
+      onSession: () => {},
+      onFailed: (reason) => {
+        if (reason === 'unauthenticated') this.signedOut()
+      },
+    })
+    const mine = { id, channel }
+    this.session = mine
+    channel.start()
+    return () => {
+      channel.stop()
+      if (this.session === mine) this.session = null
     }
-    this.conn = this.transport.connect(this.last, handlers)
   }
 
-  private failed(reason: 'network' | 'unauthenticated') {
-    this.conn?.close()
-    this.conn = null
+  private opened() {
+    const wasDown = this.offlineSince !== null || this.state.state !== 'live'
+    this.offlineSince = null
+    this.set({ state: 'live', since: new Date().toISOString() })
+    if (wasDown) void this.qc.invalidateQueries()
+  }
+
+  private failed(reason: FailReason, delayMs: number) {
     if (reason === 'unauthenticated') {
       this.set({ state: 'signed_out', since: new Date().toISOString() })
       return
     }
-    this.attempt += 1
     this.offlineSince ??= new Date().toISOString()
-    const { baseMs, maxMs } = this.opts.backoff
-    const delay = Math.min(maxMs, baseMs * 2 ** (this.attempt - 1))
     this.set({
       state: 'reconnecting',
       offlineSince: this.offlineSince,
-      nextTryAt: new Date(Date.now() + delay).toISOString(),
-      attempt: this.attempt,
+      nextTryAt: new Date(Date.now() + delayMs).toISOString(),
+      attempt: this.main.attempt,
     })
-    if (this.retryTimer) clearTimeout(this.retryTimer)
-    if (this.running) {
-      this.retryTimer = setTimeout(() => {
-        this.retryTimer = null
-        this.open()
-      }, delay)
+  }
+
+  private closed(reason: 'paused' | 'ended' | 'forbidden') {
+    const since = new Date().toISOString()
+    if (reason === 'ended') this.set({ state: 'signed_out', since })
+    else if (reason === 'forbidden') this.set({ state: 'forbidden', since })
+    else void this.renewThen(() => this.main.open())
+  }
+
+  /** The server paused the stream because nobody renewed the login: renew, then go on. */
+  private async renewThen(go: () => void) {
+    try {
+      await this.renew()
+      go()
+    } catch (e) {
+      this.main.fail(isApiError(e) && e.code === 'unauthenticated' ? 'unauthenticated' : 'unavailable', isApiError(e) ? (e.retryAfterMs ?? 0) : 0)
     }
   }
 
-  /** Entry point for every server event. */
-  handleEvent(ev: ServerEvent): void {
-    if (ev.type === 'resync') {
-      this.resync(ev.id)
+  private scheduleRenew(expiresIn: number) {
+    if (this.renewTimer) clearTimeout(this.renewTimer)
+    this.renewTimer = null
+    if (expiresIn <= 0) return
+    const ms = expiresIn * 1000
+    this.renewTimer = setTimeout(() => this.renewDue(), Math.max(ms - RENEW_LEAD_MS, ms / 2))
+  }
+
+  /** Only a visible page renews: an open stream is not use. */
+  private renewDue() {
+    this.renewTimer = null
+    if (document.visibilityState !== 'visible') {
+      this.renewWhenVisible = true
       return
     }
-    if (this.last !== null && ev.id <= this.last) return
-    if (this.last !== null && ev.id > this.last + 1) {
-      this.pending.set(ev.id, ev)
-      this.gapTimer ??= setTimeout(() => this.gapExpired(), this.opts.gapWaitMs)
-      return
-    }
-    this.apply(ev)
-    this.drain()
+    void this.doRenew()
   }
+  private renewWhenVisible = false
 
-  private apply(ev: ServerEvent) {
-    this.last = ev.id
-    applyEvent(this.qc, ev)
-  }
-
-  private drain() {
-    while (this.last !== null) {
-      const next = this.pending.get(this.last + 1)
-      if (!next) break
-      this.pending.delete(next.id)
-      this.apply(next)
-    }
-    for (const id of this.pending.keys()) if (this.last !== null && id <= this.last) this.pending.delete(id)
-    if (this.pending.size === 0 && this.gapTimer) {
-      clearTimeout(this.gapTimer)
-      this.gapTimer = null
+  private async doRenew() {
+    if (this.renewing) return
+    this.renewing = true
+    try {
+      await this.renew()
+    } catch {
+      // a 401 reaches the page through the sign-out signal; anything else is tried again by the next announcement
+    } finally {
+      this.renewing = false
     }
   }
 
-  private gapExpired() {
-    this.gapTimer = null
-    const top = Math.max(this.last ?? 0, ...this.pending.keys())
-    this.resync(top)
-  }
-
-  private resync(upTo: number) {
-    this.pending.clear()
-    if (this.gapTimer) clearTimeout(this.gapTimer)
-    this.gapTimer = null
-    this.last = Math.max(this.last ?? 0, upTo)
-    void this.qc.invalidateQueries()
+  private onVisible = () => {
+    if (document.visibilityState !== 'visible') return
+    if (this.renewWhenVisible) {
+      this.renewWhenVisible = false
+      void this.doRenew()
+    }
+    if (this.state.state === 'signed_out') this.main.open()
   }
 }

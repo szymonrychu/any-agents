@@ -165,7 +165,7 @@ function buildTriggers(nowMs: number, world: Pick<World, 'sessions'>, failedSche
   const last = (id: string) => runs.filter((r) => r.triggerId === id).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null
   const wh = (id: string, name: string, agent: string, sig: Webhook['signature'], prompt: string, vars: string[], max: number, enabled = true): Webhook => ({
     id, name, url: `https://agents.example.com/hooks/${name}`, signature: sig, enabled, agent, prompt, variables: vars, maxRunsPerDay: max,
-    secretRotatedAt: iso(nowMs - 40 * 24 * 60 * min), lastRun: last(id), version: 1,
+    lastRun: last(id), version: 1,
   })
   const webhooks: Webhook[] = [
     wh('wh-github', 'github-webhook', 'reviewer', 'hmac-sha256', 'A {{event}} happened on {{repository}}: {{title}} ({{url}}). Review it against its spec and post your findings as comments.', ['event', 'repository', 'title', 'url', 'sender'], 8),
@@ -298,7 +298,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
   return {
     nowMs,
     scenario,
-    me: { id: 'u-owner', name: 'alex', groups: ['kagent'], sessionExpiresAt: iso(nowMs + 8 * 60 * min), renewPath: '/oauth2/renew' },
+    me: { id: 'u-owner', name: 'alex', roles: ['operator'], sessionExpiresAt: iso(nowMs + 8 * 60 * min) },
     agents: buildAgents(),
     sessions,
     transcripts,

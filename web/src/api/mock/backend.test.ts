@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { StreamHandlers } from '../client'
 import { isApiError, type ChangeSet, type ServerEvent, type TranscriptItem } from '../types'
 import { MockBackend } from './backend'
 import type { SCENARIOS } from './world'
@@ -15,6 +16,8 @@ async function fails<T>(p: Promise<T>) {
   }
   throw new Error('expected an ApiError')
 }
+
+const noop: StreamHandlers = { onOpen() {}, onEvent() {}, onReset() {}, onClose() {}, onSession() {}, onError() {} }
 
 describe('scenarios', () => {
   it('busy is the default shape of a busy homelab', async () => {
@@ -69,7 +72,7 @@ describe('scenarios', () => {
   it('offline loses the connection: calls fail and streams break', async () => {
     const b = mk('offline')
     const errors: string[] = []
-    const c = b.transport.connect(null, { onOpen: () => errors.push('open'), onEvent: () => {}, onError: (r) => errors.push(r) })
+    const c = b.transport.connect(null, { ...noop, onOpen: () => errors.push('open'), onError: (r) => errors.push(r) })
     await new Promise((r) => setTimeout(r, 5))
     b.setOffline(true)
     expect((await fails(b.api.listSessions())).code).toBe('offline')
@@ -161,7 +164,7 @@ describe('approval and review', () => {
   it('approve with the current head pushes, ends the session and resolves the item', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     const cs = await b.api.getChangeSet('s-registry')
     const out = await b.api.approveChangeSet('s-registry', { headSha: cs.headSha, version: cs.version })
@@ -259,7 +262,7 @@ describe('sessions', () => {
   it('streams agent text in small pieces and finishes tool calls', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     for (let i = 0; i < 80; i++) b.tick()
     const pieces = events.filter((e) => e.type === 'transcript.text')
@@ -277,14 +280,14 @@ describe('sessions', () => {
     const last = b.core.lastEventId
     expect(last).toBeGreaterThan(5)
     const got: ServerEvent[] = []
-    b.transport.connect(last - 3, { onOpen() {}, onEvent: (e) => got.push(e), onError() {} })
+    b.transport.connect(String(last - 3), { ...noop, onEvent: (e) => got.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     expect(got.map((e) => e.id)).toEqual([last - 2, last - 1, last])
-    const old: ServerEvent[] = []
+    const old: string[] = []
     b.core.log.splice(0, b.core.log.length - 2)
-    b.transport.connect(1, { onOpen() {}, onEvent: (e) => old.push(e), onError() {} })
+    b.transport.connect('1', { ...noop, onReset: () => old.push('reset') })
     await new Promise((r) => setTimeout(r, 2))
-    expect(old[0]?.type).toBe('resync')
+    expect(old).toEqual(['reset'])
   })
 })
 
@@ -396,15 +399,13 @@ describe('settings objects', () => {
 })
 
 describe('webhooks and schedules', () => {
-  it('tests a webhook with a sample payload, renders the prompt and shows a secret once', async () => {
+  it('tests a webhook with a sample payload, renders the prompt', async () => {
     const b = mk()
     const r = await b.api.testWebhook('wh-github', JSON.stringify({ event: 'merge request', repository: 'example-org/deploy', title: 'Bump grafana' }))
     expect(r.renderedPrompt).toContain('example-org/deploy')
     expect(r.renderedPrompt).toContain('<url is missing>')
     const created = await b.api.createWebhook({ name: 'new hook', signature: 'token', enabled: true, agent: 'researcher', prompt: 'Look at {{thing}}.', maxRunsPerDay: 3 })
-    expect(created.secret.value.length).toBeGreaterThan(10)
-    expect((await b.api.getWebhook(created.webhook.id) as unknown as Record<string, unknown>).secret).toBeUndefined()
-    expect(created.webhook.variables).toEqual(['thing'])
+    expect(created.variables).toEqual(['thing'])
   })
 
   it('runs now and records the run with its session', async () => {
