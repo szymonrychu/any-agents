@@ -17,13 +17,25 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
+//go:embed placeholder
+var placeholder embed.FS
+
 const nonceToken = "__CSP_NONCE__"
 
 var transportPrefixes = []string{"/api", "/mcp", "/auth", "/hooks"}
 
-// Embedded serves the web build that is compiled into the binary.
+// Embedded serves the web build that is compiled into the binary, or a placeholder page when
+// the binary was built without mise run web:build.
 func Embedded() (http.Handler, error) {
-	sub, err := fs.Sub(dist, "dist")
+	dir := "dist"
+	if _, err := fs.Stat(dist, "dist/index.html"); err != nil {
+		dir = "placeholder"
+	}
+	root := placeholder
+	if dir == "dist" {
+		root = dist
+	}
+	sub, err := fs.Sub(root, dir)
 	if err != nil {
 		return nil, err
 	}

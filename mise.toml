@@ -20,6 +20,22 @@ description = "Install the web/ dependencies from the lock file"
 dir = "web"
 run = "npm ci"
 
+[tasks."web:build"]
+description = "Build web/ into internal/webui/dist (embedded by the next go build) and fail when it holds the placeholder"
+depends = ["web:install"]
+run = """
+(cd web && npm run build)
+find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
+cp -R web/dist/. internal/webui/dist/
+scripts/check-web-dist.sh
+"""
+
+[tasks."web:licenses"]
+description = "Fail when a runtime npm dependency of web/ has a license outside the allowlist"
+depends = ["web:install"]
+dir = "web"
+run = "node ../scripts/check-npm-licenses.mjs"
+
 [tasks."web:check"]
 description = "web/: types, lint, design rules, unit tests and a build"
 dir = "web"
@@ -57,7 +73,8 @@ description = "Fail when a dependency has a license outside the allowlist"
 run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
 
 [tasks."docker:build"]
-description = "Build the image from a prebuilt linux binary without pushing it"
+description = "Build the image from a prebuilt linux binary (web build embedded) without pushing it"
+depends = ["web:build"]
 run = """
 ctx=$(mktemp -d)
 mkdir -p "$ctx/linux/amd64"
