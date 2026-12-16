@@ -64,6 +64,9 @@ func scope(spec v1alpha1.WebhookSpec, ev Event) (Event, string) {
 	if spec.Provider != ev.Provider {
 		return ev, fmt.Sprintf("the delivery comes from %s and the webhook is for %s", ev.Provider, spec.Provider)
 	}
+	if spec.Provider == v1alpha1.ProviderGeneric {
+		return ev, ""
+	}
 	switch spec.Provider {
 	case v1alpha1.ProviderGitHub:
 		if !slices.Contains(spec.Repositories, ev.Repository) {

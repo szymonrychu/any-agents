@@ -259,25 +259,26 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 	}
 
 	provider := hook.Webhook.Spec.Provider
-	idHeader, eventHeader := "X-GitHub-Delivery", "X-GitHub-Event"
-	if provider == v1alpha1.ProviderGitLab {
-		// Idempotency-Key is the one id GitLab keeps across retries.
-		idHeader, eventHeader = "Idempotency-Key", "X-Gitlab-Event"
-	}
 	if !authentic(hook, r.Header, body) {
 		h.Log.Info("webhook", "decision", "refused: "+refusal)
 		h.fail(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	id, event := r.Header.Get(idHeader), r.Header.Get(eventHeader)
-	if !deliveryID.MatchString(id) || !eventName.MatchString(event) {
+	id, event, missing := headersOf(hook.Webhook.Spec, r.Header)
+	if missing != "" {
 		h.Log.Info("webhook", "decision", "refused: bad headers")
-		h.fail(w, http.StatusBadRequest, idHeader+" and "+eventHeader+" required")
+		h.fail(w, http.StatusBadRequest, missing+" required")
 		return
 	}
 	decide := func(decision string) { h.Log.Info("webhook", "delivery", id, "event", event, "decision", decision) }
 
-	ev, err := Normalise(provider, r.Header, body)
+	var ev Event
+	var err error
+	if provider == v1alpha1.ProviderGeneric {
+		ev = NormaliseGeneric(hook.Webhook.Name, *hook.Webhook.Spec.Generic, event, body)
+	} else {
+		ev, err = Normalise(provider, r.Header, body)
+	}
 	var skip *IgnoredError
 	if errors.As(err, &skip) {
 		decide("ignored: " + skip.Reason)
@@ -301,7 +302,11 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 	}
 	digest := sha256.Sum256(append([]byte(hook.Webhook.Name+"\x00"), body...))
 	bodyDigest := hex.EncodeToString(digest[:])
-	d := Delivery{Hook: hook.Webhook.Name, ID: id, BodyDigest: bodyDigest, IDKey: hook.Webhook.Name + "/id/" + id, BodyKey: BodyKey(hook.Webhook.Name, bodyDigest), EventName: event, Provider: provider, Event: matches[0].Event, ReceivedAt: h.Now()}
+	idKey := hook.Webhook.Name + "/id/" + id
+	if id == "" {
+		idKey = BodyKey(hook.Webhook.Name, bodyDigest)
+	}
+	d := Delivery{Hook: hook.Webhook.Name, ID: id, BodyDigest: bodyDigest, IDKey: idKey, BodyKey: BodyKey(hook.Webhook.Name, bodyDigest), EventName: event, Provider: provider, Event: matches[0].Event, ReceivedAt: h.Now()}
 	agents := make([]string, 0, len(matches))
 	for _, m := range matches {
 		work, err := workOf(m)
@@ -321,6 +326,44 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 	}
 	decide("accepted: " + strings.Join(agents, ","))
 	answer(w, http.StatusAccepted, nil)
+}
+
+// headersOf reads the delivery id and the event name. A Generic webhook may
+// have no id header: the id is then empty and the body digest alone decides
+// that a delivery counts once. The second result names the header that is
+// missing or malformed, empty when all are right.
+func headersOf(spec v1alpha1.WebhookSpec, header http.Header) (id, event, missing string) {
+	switch spec.Provider {
+	case v1alpha1.ProviderGeneric:
+		g := spec.Generic
+		if g == nil || (g.EventName == nil && g.EventHeader == nil) {
+			return "", "", "event"
+		}
+		if g.DeliveryIDHeader != nil {
+			if id = header.Get(*g.DeliveryIDHeader); !deliveryID.MatchString(id) {
+				return "", "", *g.DeliveryIDHeader
+			}
+		}
+		if g.EventName != nil {
+			return id, string(*g.EventName), ""
+		}
+		if event = header.Get(*g.EventHeader); !genericName.MatchString(event) {
+			return "", "", *g.EventHeader
+		}
+		return id, event, ""
+	case v1alpha1.ProviderGitLab:
+		// Idempotency-Key is the one id GitLab keeps across retries.
+		return gitHeaders(header, "Idempotency-Key", "X-Gitlab-Event")
+	}
+	return gitHeaders(header, "X-GitHub-Delivery", "X-GitHub-Event")
+}
+
+func gitHeaders(header http.Header, idHeader, eventHeader string) (id, event, missing string) {
+	id, event = header.Get(idHeader), header.Get(eventHeader)
+	if !deliveryID.MatchString(id) || !eventName.MatchString(event) {
+		return "", "", idHeader + " and " + eventHeader
+	}
+	return id, event, ""
 }
 
 func workOf(m Matched) (Work, error) {
@@ -364,8 +407,20 @@ func authentic(hook Hook, header http.Header, body []byte) bool {
 		return equal("sha256="+hex.EncodeToString(mac.Sum(nil)), header.Get("X-Hub-Signature-256"))
 	case v1alpha1.ProviderGitLab:
 		return equal(string(hook.Secret), header.Get("X-Gitlab-Token"))
+	case v1alpha1.ProviderGeneric:
+		mac := hmac.New(sha256.New, hook.Secret)
+		mac.Write(body)
+		sig := header.Get(signatureHeader(hook.Webhook.Spec.Generic))
+		return equal(hex.EncodeToString(mac.Sum(nil)), strings.TrimPrefix(sig, "sha256="))
 	}
 	return false
+}
+
+func signatureHeader(g *v1alpha1.GenericSource) string {
+	if g == nil || g.SignatureHeader == nil {
+		return "X-Signature-256"
+	}
+	return *g.SignatureHeader
 }
 
 // equal compares in constant time, also for strings of different length: both

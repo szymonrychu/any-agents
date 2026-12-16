@@ -2,13 +2,15 @@ package v1alpha1
 
 import "time"
 
-// Provider is the forge that sends webhooks or hosts a repository.
-// +kubebuilder:validation:Enum=GitHub;GitLab
+// Provider is the forge that sends webhooks or hosts a repository. A webhook
+// may also be Generic, which a repository may not: each field lists its values.
 type Provider string
 
 const (
 	ProviderGitHub Provider = "GitHub"
 	ProviderGitLab Provider = "GitLab"
+	// ProviderGeneric is a sender that is not a forge: any system that signs a JSON body.
+	ProviderGeneric Provider = "Generic"
 )
 
 // ConditionReady is the condition type every kind reports. It describes the
