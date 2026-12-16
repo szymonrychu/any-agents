@@ -11,6 +11,7 @@
 package fakekagent
 
 import (
+	"sync/atomic"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -44,6 +45,9 @@ const (
 	reasonNotAccept = "KAGENT_SEND_NOT_ACCEPTED"
 	defaultAtespace = "agents"
 )
+
+// Refuse: 1 both, 2 a2a only, 3 grpc only
+var Refuse atomic.Int32
 
 func final(s a2a.TaskState) bool { return s.Terminal() }
 
@@ -508,6 +512,10 @@ func (s *Server) a2a(w http.ResponseWriter, r *http.Request) {
 
 	if s.lost(req.Params) {
 		panic(http.ErrAbortHandler)
+	}
+	if Refuse.Load() == 1 || Refuse.Load() == 2 {
+		http.Error(w, "login refused", http.StatusUnauthorized)
+		return
 	}
 	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -1189,6 +1197,9 @@ func (s *Server) grpcIntercept(ctx context.Context, req any, info *grpc.UnarySer
 	s.record(method, "", hdr, auth)
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return nil, status.Error(codes.Unauthenticated, "no bearer token")
+	}
+	if Refuse.Load() == 1 || Refuse.Load() == 3 {
+		return nil, status.Error(codes.Unauthenticated, "login refused")
 	}
 	s.mu.Lock()
 	var fault codes.Code
