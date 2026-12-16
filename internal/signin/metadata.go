@@ -13,6 +13,9 @@ import (
 // Each route is transport-only: add them to the transport list of the parity test.
 func (a *Auth) Mount(m *httpapi.Mux) {
 	m.Handle(http.MethodGet, "/.well-known/oauth-protected-resource"+mcpPath, http.HandlerFunc(a.protectedResource))
+	if a.sessions != nil {
+		a.mountWeb(m)
+	}
 }
 
 // protectedResource tells an MCP client where to sign in. It advertises

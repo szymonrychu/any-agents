@@ -3,6 +3,7 @@ package signin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -20,6 +21,8 @@ type Options struct {
 	// HTTPClient talks to the issuer (a client with a timeout of 5 s when nil).
 	HTTPClient *http.Client
 	Logger     *slog.Logger
+	// Sessions keeps the web logins; nil leaves the service without a web login (bearer tokens only).
+	Sessions SessionManager
 	// Agents resolves the actorJwt of a kagent session; nil refuses every agent.
 	Agents AgentResolver
 	// Now is the clock; nil means time.Now.
@@ -35,7 +38,9 @@ type Auth struct {
 	log *slog.Logger
 	now func() time.Time
 
-	agents AgentResolver
+	agents   AgentResolver
+	sessions SessionManager
+	cop      *http.CrossOriginProtection
 }
 
 var (
@@ -49,7 +54,7 @@ func New(o Options) (*Auth, error) {
 	if err := o.Settings.Validate(); err != nil {
 		return nil, err
 	}
-	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now, agents: o.Agents}
+	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now, agents: o.Agents, sessions: o.Sessions}
 	a.set.Issuer = strings.TrimSuffix(a.set.Issuer, "/")
 	a.set.PublicURL = strings.TrimSuffix(a.set.PublicURL, "/")
 	if a.log == nil {
@@ -57,6 +62,12 @@ func New(o Options) (*Auth, error) {
 	}
 	if a.now == nil {
 		a.now = time.Now
+	}
+	a.cop = http.NewCrossOriginProtection()
+	for _, origin := range append([]string{a.set.PublicURL}, a.set.TrustedOrigins...) {
+		if err := a.cop.AddTrustedOrigin(origin); err != nil {
+			return nil, fmt.Errorf("signin: trusted origin %q: %w", origin, err)
+		}
 	}
 	client := o.HTTPClient
 	if client == nil {
@@ -141,6 +152,9 @@ func (a *Auth) identify(r *http.Request, renew bool) (identity, error) {
 			return a.identifyAgent(r, tok)
 		}
 		return a.identifyBearer(r, tok)
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" && a.sessions != nil && r.URL.Path != mcpPath {
+		return a.identifyCookie(r, c.Value, renew)
 	}
 	return identity{}, a.challenge(r, ops.Unauthenticated("authentication required"), false)
 }

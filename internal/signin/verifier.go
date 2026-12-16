@@ -106,18 +106,19 @@ type jwk struct {
 	Kty, Kid, Crv, N, E, X, Y string
 }
 
-func (k jwk) public() (crypto.PublicKey, bool) {
-	dec := func(s string) *big.Int {
-		b, err := base64.RawURLEncoding.DecodeString(s)
-		if err != nil {
-			return nil
-		}
-		return new(big.Int).SetBytes(b)
+func b64(s string) []byte {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil
 	}
+	return b
+}
+
+func (k jwk) public() (crypto.PublicKey, bool) {
 	switch k.Kty {
 	case "RSA":
-		n, e := dec(k.N), dec(k.E)
-		if n == nil || e == nil || !e.IsInt64() || e.Int64() < 3 || e.Int64() > 1<<31-1 {
+		n, e := new(big.Int).SetBytes(b64(k.N)), new(big.Int).SetBytes(b64(k.E))
+		if n.Sign() == 0 || !e.IsInt64() || e.Int64() < 3 || e.Int64() > 1<<31-1 {
 			return nil, false
 		}
 		return &rsa.PublicKey{N: n, E: int(e.Int64())}, true
@@ -131,11 +132,13 @@ func (k jwk) public() (crypto.PublicKey, bool) {
 		default:
 			return nil, false
 		}
-		x, y := dec(k.X), dec(k.Y)
-		if x == nil || y == nil || !c.IsOnCurve(x, y) {
+		x, y := b64(k.X), b64(k.Y)
+		size := (c.Params().BitSize + 7) / 8
+		if len(x) != size || len(y) != size {
 			return nil, false
 		}
-		return &ecdsa.PublicKey{Curve: c, X: x, Y: y}, true
+		pk, err := ecdsa.ParseUncompressedPublicKey(c, append(append([]byte{4}, x...), y...))
+		return pk, err == nil
 	}
 	return nil, false
 }

@@ -74,7 +74,7 @@ func checkURL(name, raw string, allowPath bool) error {
 	if !allowPath && u.Path != "" {
 		return fmt.Errorf("signin: %s %q must be an origin without a path", name, raw)
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname())) {
 		return fmt.Errorf("signin: %s %q must be https", name, raw)
 	}
 	return nil

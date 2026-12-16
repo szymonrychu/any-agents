@@ -5,6 +5,8 @@
 package signintest
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -27,9 +29,6 @@ import (
 // ClientID is the client the provider issues ID tokens for.
 const ClientID = "console-web"
 
-// RedirectURI is the callback the provider accepts.
-const RedirectURI = "https://console.example.com/auth/callback"
-
 // User is a person of the provider.
 type User struct {
 	Sub    string
@@ -51,10 +50,13 @@ type Provider struct {
 	Issuer string
 	// Lifetime is the life of an access and an ID token (5 minutes by default).
 	Lifetime time.Duration
+	// Now is the clock of the issued tokens (time.Now when nil); tests move it to pass lifetimes without waiting.
+	Now func() time.Time
 	// OmitIDToken makes the refresh answer carry no ID token.
 	OmitIDToken bool
 
 	key, foreign *rsa.PrivateKey
+	ec           *ecdsa.PrivateKey
 	kid          string
 
 	mu        sync.Mutex
@@ -78,7 +80,11 @@ func NewProvider(t testing.TB) *Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Provider{Lifetime: 5 * time.Minute, key: key, foreign: foreign, kid: "k1", users: map[string]*User{},
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Provider{ec: ec, Lifetime: 5 * time.Minute, key: key, foreign: foreign, kid: "k1", users: map[string]*User{},
 		codes: map[string]code{}, refresh: map[string]string{}, spent: map[string]bool{}, ended: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", p.discovery)
@@ -136,6 +142,9 @@ func (p *Provider) Claims(sub, aud, azp string) map[string]any {
 
 func (p *Provider) claims(sub, aud, azp string) map[string]any {
 	now := time.Now()
+	if p.Now != nil {
+		now = p.Now()
+	}
 	c := map[string]any{"iss": p.Issuer, "sub": sub, "aud": aud, "azp": azp, "iat": now.Unix(), "exp": now.Add(p.Lifetime).Unix(), "typ": "Bearer"}
 	if u := p.users[sub]; u != nil {
 		c["name"], c["preferred_username"], c["groups"] = u.Name, u.Name, u.Groups
@@ -146,6 +155,11 @@ func (p *Provider) claims(sub, aud, azp string) map[string]any {
 // Sign signs the claims with the provider's key (RS256).
 func (p *Provider) Sign(claims map[string]any) string {
 	return p.sign(jwt.SigningMethodRS256, p.key, p.kid, claims)
+}
+
+// SignES256 signs with the provider's second key, an EC one (kid ec1).
+func (p *Provider) SignES256(claims map[string]any) string {
+	return p.sign(jwt.SigningMethodES256, p.ec, "ec1", claims)
 }
 
 // SignForeign signs with a key the provider does not publish, under the published kid.
@@ -218,9 +232,14 @@ func (p *Provider) keys(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	e := big.NewInt(int64(p.key.E)).Bytes()
+	pub, _ := p.ec.PublicKey.Bytes() // 0x04 || X || Y
+	half := (len(pub) - 1) / 2
 	_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
 		"kty": "RSA", "alg": "RS256", "use": "sig", "kid": p.kid,
 		"n": base64.RawURLEncoding.EncodeToString(p.key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(e),
+	}, {
+		"kty": "EC", "alg": "ES256", "use": "sig", "kid": "ec1", "crv": "P-256",
+		"x": base64.RawURLEncoding.EncodeToString(pub[1 : 1+half]), "y": base64.RawURLEncoding.EncodeToString(pub[1+half:]),
 	}}})
 }
 

@@ -98,6 +98,13 @@ func TestAudienceOrAuthorizedPartyFromTheList(t *testing.T) {
 	}
 }
 
+func TestAnEllipticCurveSignatureFromTheKeySetIsAccepted(t *testing.T) {
+	e := newEnv(t, nil)
+	if _, err := e.Auth.Authenticate(request("GET", "/api/v1/runs", e.P.SignES256(e.P.Claims("u-ops", "console", "claude")))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestServiceAccountsAreRefusedUnlessListed(t *testing.T) {
 	e := newEnv(t, func(s *signin.Settings, _ *signin.Options) { s.ServiceAccounts = []string{"rag-push"} })
 	e.P.AddUser("sa-1", "service-account-mcp-login", "ops")
