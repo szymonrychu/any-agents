@@ -32,7 +32,7 @@ const (
 // kagent checks signature, expiry and its own audience (kagent-agent-info). The
 // same token may be sent to other MCP servers, which could replay it here, so the
 // resolver also requires its own audience in the token's aud. The audience is a
-// parameter: the sign-in uses "any-agents" and the git gate "any-agents-git".
+// parameter: the sign-in uses signin.DefaultAgentAudience (the product name) and the git gate that name with -git.
 // The call carries the actor token as its only credential, never the owner login.
 // An answer is cached for at most 30 s and never past the token's exp, by a hash
 // of the token.

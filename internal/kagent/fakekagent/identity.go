@@ -26,7 +26,9 @@ func (s *Server) AddActorToken(token, namespace, name, uid, session string) {
 }
 
 // AddActorTokenWithoutSession makes the lookup answer PermissionDenied: an actor that belongs to no session.
-func (s *Server) AddActorTokenWithoutSession(token string) { s.addActor(token, actorToken{noSession: true}) }
+func (s *Server) AddActorTokenWithoutSession(token string) {
+	s.addActor(token, actorToken{noSession: true})
+}
 
 // AddActorTokenOfDeletedAgent makes the lookup answer NotFound: the agent is gone.
 func (s *Server) AddActorTokenOfDeletedAgent(token string) { s.addActor(token, actorToken{gone: true}) }

@@ -3,6 +3,7 @@ package signin
 import (
 	"errors"
 	"fmt"
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"net"
 	"net/url"
 	"strings"
@@ -37,7 +38,7 @@ type Settings struct {
 }
 
 // DefaultAgentAudience is the audience of actor tokens meant for this service.
-const DefaultAgentAudience = "any-agents"
+const DefaultAgentAudience = brand.Name
 
 // Audience returns the audience of actor tokens for this service.
 func (s Settings) Audience() string {

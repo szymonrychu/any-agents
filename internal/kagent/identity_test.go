@@ -72,7 +72,9 @@ func TestATokenForAnotherServerIsRefusedWithoutAskingKagent(t *testing.T) {
 func TestKagentsRefusalsAreAnUnknownAgent(t *testing.T) {
 	srv, c, clk := fake(t)
 	r := c.AgentResolver(ourAudience)
-	mk := func(s string) string { return actorToken(clk, s, []string{"kagent-agent-info", ourAudience}, time.Hour) }
+	mk := func(s string) string {
+		return actorToken(clk, s, []string{"kagent-agent-info", ourAudience}, time.Hour)
+	}
 	unknown, noSession, gone, expired := mk("a"), mk("b"), mk("c"), actorToken(clk, "d", []string{"kagent-agent-info", ourAudience}, -time.Hour)
 	srv.AddActorTokenWithoutSession(noSession)
 	srv.AddActorTokenOfDeletedAgent(gone)
