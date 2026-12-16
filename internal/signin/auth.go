@@ -20,6 +20,8 @@ type Options struct {
 	// HTTPClient talks to the issuer (a client with a timeout of 5 s when nil).
 	HTTPClient *http.Client
 	Logger     *slog.Logger
+	// Agents resolves the actorJwt of a kagent session; nil refuses every agent.
+	Agents AgentResolver
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -32,6 +34,8 @@ type Auth struct {
 	v   *verifier
 	log *slog.Logger
 	now func() time.Time
+
+	agents AgentResolver
 }
 
 var (
@@ -45,7 +49,7 @@ func New(o Options) (*Auth, error) {
 	if err := o.Settings.Validate(); err != nil {
 		return nil, err
 	}
-	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now}
+	a := &Auth{set: o.Settings, log: o.Logger, now: o.Now, agents: o.Agents}
 	a.set.Issuer = strings.TrimSuffix(a.set.Issuer, "/")
 	a.set.PublicURL = strings.TrimSuffix(a.set.PublicURL, "/")
 	if a.log == nil {
@@ -132,6 +136,9 @@ func (a *Auth) identify(r *http.Request, renew bool) (identity, error) {
 	if present {
 		if tok == "" {
 			return identity{}, a.challenge(r, ops.Unauthenticated("the Authorization header holds no bearer token"), true)
+		}
+		if isActorToken(tok) {
+			return a.identifyAgent(r, tok)
 		}
 		return a.identifyBearer(r, tok)
 	}
