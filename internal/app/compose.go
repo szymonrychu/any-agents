@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/approval"
+	"github.com/szymonrychu/any-agents/internal/asks"
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
@@ -130,6 +132,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 		changes.Gate = &gatelink.Client{URL: g.URL, Key: g.Key.Plain()}
 	}
 	a.Services.Changes = changes
+	waiting := asks.New(asks.Options{Pool: a.Pool, Kagent: a.Kagent, Rows: askRows{a.Clock}, Every: a.Config.Limits.Poll, Log: a.Log})
+	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: map[contract.ApprovalKind]approval.Decider{
+		contract.ApprovalPush: changes.Records, contract.ApprovalTool: waiting, contract.ApprovalQuestion: waiting}})
+	a.AddLoop(Loop{Name: "asks", Run: waiting.Run})
 
 	if err := a.composeKubernetes(o); err != nil {
 		return err
