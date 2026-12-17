@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -130,4 +131,23 @@ func (w *Work) Commit(message string, files map[string]string) string {
 	w.OK("add", "-A")
 	w.OK("commit", "-q", "-m", message)
 	return w.OK("rev-parse", "HEAD")
+}
+
+// WriteExecutable writes a script that the test runs soon after. No fork may start between open and
+// close, or its child keeps the write descriptor and exec fails with "text file busy" (golang/go#22315).
+func WriteExecutable(t testing.TB, path, content string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(content)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }

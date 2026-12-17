@@ -142,7 +142,7 @@ type ReviewComment struct {
 // Change is a set of commits an agent wants to push.
 type Change struct {
 	ID            string          `json:"id" jsonschema:"change id"`
-	Version       int             `json:"version" jsonschema:"grows with every new push to the same ref while it waits"`
+	Version       int             `json:"version" jsonschema:"counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded"`
 	ApprovalID    string          `json:"approval_id" jsonschema:"the approval that decides it"`
 	SessionID     string          `json:"session_id" jsonschema:"the session that made it"`
 	RunID         string          `json:"run_id,omitempty" jsonschema:"the run of the session"`
