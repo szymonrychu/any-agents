@@ -894,3 +894,9 @@
   color: var(--md-sys-color-on-surface-variant);
 }
 
+
+/* A long name without a break wraps inside the pane. */
+.status__line,
+.field__legend {
+  overflow-wrap: anywhere;
+}
