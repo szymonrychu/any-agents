@@ -3,6 +3,8 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -71,7 +73,58 @@ func (s *Service) SyncKagent(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return s.followChats(ctx, seen)
+}
+
+// followChats takes over the time of the newest turn of the sessions that go on elsewhere. kagent's
+// own update time of a session is for its runtime, so the turns of each agent are asked for, only
+// those that changed since the last look.
+func (s *Service) followChats(ctx context.Context, seen map[string]kagent.Session) error {
+	if s.since == nil {
+		s.since = map[kagent.AgentRef]time.Time{}
+	}
+	agents := map[kagent.AgentRef]bool{}
+	for _, ks := range seen {
+		agents[ks.Agent] = true
+	}
+	var errs []error
+	for agent := range agents {
+		after := s.since[agent]
+		if !after.IsZero() {
+			after = after.Add(-time.Second)
+		}
+		changed, err := s.o.Kagent.ChangedSessions(ctx, agent, after)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		newest := s.since[agent]
+		for id, at := range changed {
+			if err := s.moveActivity(ctx, id, at); err != nil {
+				return err
+			}
+			if at.After(newest) {
+				newest = at
+			}
+		}
+		s.since[agent] = newest
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) moveActivity(ctx context.Context, id string, at time.Time) error {
+	return store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE sessions SET last_activity_at = $2, updated_at = now() WHERE id = $1 AND origin = 'unknown' AND last_activity_at < $2
+			AND NOT EXISTS (SELECT 1 FROM runs WHERE session_id = $1 AND state IN `+activeRun+`)`, id, at)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		r, err := getRow(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return s.emit(ctx, tx, "session.updated", r, watcherActor)
+	})
 }
 
 func (s *Service) markDeleted(ctx context.Context, id string) error {

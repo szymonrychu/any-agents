@@ -48,6 +48,7 @@
 }
 
 .pane-header__subtitle {
+  overflow-wrap: anywhere;
   color: var(--md-sys-color-on-surface-variant);
 }
 
