@@ -37,5 +37,6 @@ spec:
   type: ClusterIP
   ports:
     - {name: internal, port: {{ .Values.gate.ports.internal }}, targetPort: internal}
+    - {name: metrics, port: {{ .Values.gate.ports.metrics }}, targetPort: metrics}
   selector:
     {{- include "any-agents.selectorLabels" (dict "root" . "component" "gate") | nindent 4 }}

@@ -387,7 +387,7 @@ func TestRepositorySchema(t *testing.T) {
 		{name: "forge is an enum", spec: strings.Replace(repositoryBase, "GitHub", "Bitbucket", 1), want: "forge"},
 		{name: "the url is https", spec: strings.Replace(repositoryBase, "https://", "http://", 1), want: "url"},
 		{name: "the url has no spaces", spec: strings.Replace(repositoryBase, "example-owner/app-a", "a b", 1), want: "url"},
-		{name: "read credentials are required", spec: strings.Replace(repositoryBase, "  readCredentialRef: {name: github-read, key: token}\n", "", 1), want: "readCredentialRef"},
+		{name: "read credentials are optional", spec: strings.Replace(repositoryBase, "  readCredentialRef: {name: github-read, key: token}\n", "", 1)},
 		{name: "a credential name is a DNS name", spec: strings.Replace(repositoryBase, "github-read", "GitHub_Read", 1), want: "name"},
 		{name: "a credential needs a key", spec: strings.Replace(repositoryBase, "{name: github-read, key: token}", "{name: github-read}", 1), want: "key"},
 		{name: "a gate action is an enum", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], action: Maybe}]\n", want: "action"},

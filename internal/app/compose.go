@@ -12,8 +12,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/approval"
+	"github.com/szymonrychu/any-agents/internal/asks"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/gatelink"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -31,11 +36,12 @@ const (
 	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
 	dispatchEvery = 2 * time.Second
 	loginsKept    = 24 * time.Hour
+	messagesEvery = 2 * time.Second
 )
 
-func kagentConfig(a *App) (kagent.Config, error) {
-	cfg := kagent.Config{URL: a.Config.Kagent.URL, OwnerIssuer: a.Config.Owner.Issuer, OwnerSubject: a.Config.Owner.Subject}
-	if ca := a.Config.Kagent.CA; ca != "" {
+func kagentConfig(c config.Kagent) (kagent.Config, error) {
+	cfg := kagent.Config{URL: c.URL}
+	if ca := c.CA; ca != "" {
 		pem, err := os.ReadFile(ca)
 		if err != nil {
 			return cfg, fmt.Errorf("kagent ca: %w", err)
@@ -77,10 +83,11 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	kc, err := kagentConfig(a)
+	kc, err := kagentConfig(a.Config.Kagent)
 	if err != nil {
 		return err
 	}
+	kc.OwnerIssuer, kc.OwnerSubject = a.Config.Owner.Issuer, a.Config.Owner.Subject
 	if a.Kagent, err = kagent.New(kc); err != nil {
 		return fmt.Errorf("kagent: %w", err)
 	}
@@ -120,6 +127,16 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
 
+	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}
+	if g := a.Config.Gate; g.URL != "" {
+		changes.Gate = &gatelink.Client{URL: g.URL, Key: g.Key.Plain()}
+	}
+	a.Services.Changes = changes
+	waiting := asks.New(asks.Options{Pool: a.Pool, Kagent: a.Kagent, Rows: askRows{a.Clock}, Every: a.Config.Limits.Poll, Log: a.Log})
+	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: map[contract.ApprovalKind]approval.Decider{
+		contract.ApprovalPush: changes.Records, contract.ApprovalTool: waiting, contract.ApprovalQuestion: waiting}})
+	a.AddLoop(Loop{Name: "asks", Run: waiting.Run})
+
 	if err := a.composeKubernetes(o); err != nil {
 		return err
 	}
@@ -144,12 +161,18 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}})
 	watcher := a.Sessions.NewWatcher()
 	a.AddLoop(Loop{Name: "watcher", Run: watcher.Run})
+	a.AddLoop(Loop{Name: "gate messages", Run: func(ctx context.Context) error {
+		return every(ctx, messagesEvery, func(ctx context.Context) error { return gatelink.Deliver(ctx, a.Pool, a.Sessions.SessionSend, a.Log) })
+	}})
 	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
 			if _, err := a.Runs.Purge(ctx, a.Config.StoreRetention()); err != nil {
 				return err
 			}
-			return store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept))
+			if err := store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept)); err != nil {
+				return err
+			}
+			return gatelink.PurgeMessages(ctx, a.Pool)
 		})
 	}})
 	return nil

@@ -48,6 +48,61 @@ func TestClone_ComesFromTheForgeThroughTheMirror(t *testing.T) {
 	}
 }
 
+// A public repository is read without any credential, and the gate sends none.
+func TestClone_WithoutAReadCredentialSendsNoAuthorization(t *testing.T) {
+	e := newEnv(t, nil)
+	e.forge.set(func() { e.forge.public = true })
+	e.repos.edit(func(r *v1alpha1.Repository) { r.Spec.ReadCredentialRef = nil })
+	w := e.clone("implementor", "s1")
+	if got, want := w.ok("rev-parse", "origin/main"), e.forge.ref(app, "main"); got != want {
+		t.Fatalf("cloned %s, the forge has %s", got, want)
+	}
+	if requests, auths := e.forge.seen(); requests == 0 || auths != 0 {
+		t.Fatalf("the forge saw %d requests, %d with an Authorization header", requests, auths)
+	}
+}
+
+// A named credential that is missing never turns into a read without one.
+func TestClone_AMissingReadCredentialIsSaidAndTheForgeIsNotAsked(t *testing.T) {
+	e := newEnv(t, nil)
+	e.forge.set(func() { e.forge.public = true })
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.ReadCredentialRef = &v1alpha1.SecretKeyReference{Name: "gone-secret", Key: "read"}
+	})
+	before, _ := e.forge.seen()
+	w := e.agent("implementor", "s1")
+	out, err := w.git("clone", "-q", e.gateURL(app), ".")
+	if err == nil || !strings.Contains(out, "no credential to read this repository") || strings.Contains(out, "try again") || strings.Contains(out, "gone-secret") {
+		t.Fatalf("clone: %v\n%s", err, out)
+	}
+	if after, _ := e.forge.seen(); after != before {
+		t.Fatalf("the forge was asked %d times", after-before)
+	}
+}
+
+// A push without a write credential is refused before anything is held.
+func TestPush_AMissingWriteCredentialIsRefusedAtOnce(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.clone("implementor", "s1")
+	w.commit("one", map[string]string{"one": "1\n"})
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.WriteCredentialRef = &v1alpha1.SecretKeyReference{Name: "gone-secret", Key: "write"}
+	})
+	out, err := w.git("push", "origin", "HEAD:refs/heads/kagent/one")
+	if err == nil || !strings.Contains(out, "no credential to push to this repository") || !strings.Contains(out, "owner") || strings.Contains(out, "gone-secret") {
+		t.Fatalf("push: %v\n%s", err, out)
+	}
+	if n := e.count("SELECT count(*) FROM changes") + e.count("SELECT count(*) FROM approvals"); n != 0 {
+		t.Fatalf("%d changes and approvals exist", n)
+	}
+	e.repos.edit(func(r *v1alpha1.Repository) {
+		r.Spec.WriteCredentialRef = &v1alpha1.SecretKeyReference{Name: "down", Key: "write"}
+	})
+	if out, err := w.git("push", "origin", "HEAD:refs/heads/kagent/one"); err == nil || !strings.Contains(out, "try again") {
+		t.Fatalf("push while Kubernetes does not answer: %v\n%s", err, out)
+	}
+}
+
 // noise is text that does not compress, so a pack of it has about its size.
 func noise(n int) string {
 	const digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"

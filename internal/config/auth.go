@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/szymonrychu/any-agents/internal/gatelink"
 	"github.com/szymonrychu/any-agents/internal/signin"
 )
 
@@ -40,6 +41,9 @@ func (c *Config) validateAuth() error {
 	}
 	if c.SignIn().Audience() == kagentOwn {
 		return fmt.Errorf("auth.agent_audience must not be %s: the tokens agents send to kagent would be good here", kagentOwn)
+	}
+	if c.SignIn().Audience() == gatelink.Audience {
+		return fmt.Errorf("auth.agent_audience must not be %s: the tokens agents push with would be good here", gatelink.Audience)
 	}
 	if len(c.Auth.SessionKey) < sessionKeyMin {
 		return fmt.Errorf("auth.session_key must have %d characters or more", sessionKeyMin)
