@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/gitgate"
+	"github.com/szymonrychu/any-agents/internal/gitgate/gittest"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
@@ -362,9 +363,7 @@ func TestApprove_TheForgeRefuses(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'branch is protected' >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	gittest.WriteExecutable(t, hook, "#!/bin/sh\necho 'branch is protected' >&2\nexit 1\n")
 	defer e.run()()
 	e.approve(id)
 	c := e.wait(id, contract.ChangeFailed)

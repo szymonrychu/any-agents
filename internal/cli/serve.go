@@ -30,15 +30,9 @@ func newServeCmd(d *deps) *cobra.Command {
 			"Wrong settings stop the start.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			flags := map[string]string{}
-			for name := range config.FlagKeys {
-				if cmd.Flags().Changed(name) {
-					flags[name], _ = cmd.Flags().GetString(name)
-				}
-			}
-			cfg, err := config.Load(os.Environ(), flags)
+			cfg, err := load(cmd)
 			if err != nil {
-				return &ConfigError{Err: err}
+				return err
 			}
 			if err := auth.CheckBind(cfg.Listen, cfg.OIDC()); err != nil {
 				return &ConfigError{Err: err}
@@ -55,24 +49,44 @@ func newServeCmd(d *deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("listen", "", "listen address (default 127.0.0.1:8080)")
+	logFlags(cmd)
+	return cmd
+}
+
+func logFlags(cmd *cobra.Command) {
 	cmd.Flags().String("log-level", "", "debug, info, warn or error (default info)")
 	cmd.Flags().String("log-format", "", "text or json (default text)")
-	return cmd
+}
+
+func load(cmd *cobra.Command) (*config.Config, error) {
+	flags := map[string]string{}
+	for name := range config.FlagKeys {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			flags[name] = f.Value.String()
+		}
+	}
+	cfg, err := config.Load(os.Environ(), flags)
+	if err != nil {
+		return nil, &ConfigError{Err: err}
+	}
+	return cfg, nil
+}
+
+func logger(cmd *cobra.Command, cfg *config.Config) *slog.Logger {
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(cfg.Log.Level))
+	ho := &slog.HandlerOptions{Level: level}
+	if cfg.Log.Format == "json" {
+		return slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), ho))
+	}
+	return slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), ho))
 }
 
 func run(ctx context.Context, cmd *cobra.Command, cfg *config.Config, d *deps) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	var level slog.Level
-	_ = level.UnmarshalText([]byte(cfg.Log.Level))
-	ho := &slog.HandlerOptions{Level: level}
-	var h slog.Handler = slog.NewTextHandler(cmd.ErrOrStderr(), ho)
-	if cfg.Log.Format == "json" {
-		h = slog.NewJSONHandler(cmd.ErrOrStderr(), ho)
-	}
-	log := slog.New(h)
-
+	log := logger(cmd, cfg)
 	a, err := app.New(ctx, cfg, app.Options{Log: log})
 	if err != nil {
 		return err

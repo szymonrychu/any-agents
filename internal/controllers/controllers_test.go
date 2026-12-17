@@ -321,6 +321,15 @@ func TestARepositoryNeedsItsCredentials(t *testing.T) {
 	r.ready(t, "repositories", o.GetName(), notReady("SecretNotFound"))
 }
 
+func TestARepositoryWithoutAReadCredentialIsReady(t *testing.T) {
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
+	r.secret(t, "github-write", map[string]any{"token": "t"})
+	o := example(t, "repository-app-a.yaml")
+	unstructured.RemoveNestedField(o.Object, "spec", "readCredentialRef")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), isReady)
+}
+
 func TestARepositoryWithoutAgentsSaysSo(t *testing.T) {
 	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
 	r.secret(t, "github-read", map[string]any{"token": "x"})

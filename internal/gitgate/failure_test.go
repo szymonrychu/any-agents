@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/gitgate"
+	"github.com/szymonrychu/any-agents/internal/gitgate/gittest"
 )
 
 func (e *env) metrics() string {
@@ -277,9 +278,7 @@ func TestCheckGit(t *testing.T) {
 func TestCheckGit_RefusesOthers(t *testing.T) {
 	old := filepath.Join(t.TempDir(), "git")
 	for version, want := range map[string]string{"2.44.9": "2.45", "2.45.0": "git-remote-https", "nonsense": "2.45"} {
-		if err := os.WriteFile(old, []byte("#!/bin/sh\n[ \"$1\" = version ] && echo git version "+version+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		gittest.WriteExecutable(t, old, "#!/bin/sh\n[ \"$1\" = version ] && echo git version "+version+"\n")
 		if err := gitgate.CheckGit(t.Context(), old); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("version %s: %v", version, err)
 		}

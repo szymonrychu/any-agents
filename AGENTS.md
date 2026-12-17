@@ -4,16 +4,18 @@ Go service: JSON API under /api/v1, MCP server, SSE streams. Read `MEMORY.md` be
 
 ## Layout
 
-- `cmd/any-agents`: cobra `serve` and `version`
+- `cmd/any-agents`: cobra `serve`, `gate` and `version`
 - `internal/brand`: the only place for the name, API group, version and env prefix
 - `internal/ops`: operation registry, typed errors, actor, role check, audit hook
 - `internal/contract`: every operation, its types and the `Service` interfaces
 - `internal/httpapi`, `internal/mcpserver`: the two transports over the registry
 - `internal/server`: assembly of both transports, health and the parity test
 - `internal/auth`: the `Authenticator` implementations
-- `internal/store` (+ `storetest`), `internal/queue`, `internal/kagent`, `internal/transcript`, `internal/webhook`, `internal/schedule`, `api/v1alpha1`: the parts behind the contract, not wired to it yet
-- `internal/gitgate`: the push gate, a git server between the agents and the forges that holds each push as a change until a person approves it; exactly one process per database and volume. Its package doc says how to wire it
+- `internal/store` (+ `storetest`), `internal/queue`, `internal/kagent`, `internal/transcript`, `internal/webhook`, `internal/schedule`, `api/v1alpha1`: the parts behind the contract
+- `internal/gitgate`: the push gate, a git server between the agents and the forges that holds each push as a change until a person approves it; exactly one process per database and volume. `internal/app` runs it as `any-agents gate`
 - `internal/approval`: the approvals table and `contract.Approvals`, with one `Decider` per kind
+- `internal/asks`: questions and tool calls of sessions as approvals
+- `internal/gatelink`: joins `gate` and `serve`: who pushes, the signed reads of git data, the messages to sessions
 - `internal/repourl`: when two URLs are one repository, for the push gate and the controller
 - `tools/gen`: writes `api/` from the registry
 - `scripts/rename.sh`: renames module, name and API group (the name any-agents is final; the script is for forks)

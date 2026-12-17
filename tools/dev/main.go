@@ -1,5 +1,6 @@
 // Command dev runs the whole service on this machine for work on the frontend: a fake kagent, a
-// throwaway Postgres and a local Kubernetes API server, with something to see in each area.
+// throwaway Postgres, a local Kubernetes API server, and the push gate with a forge in a temporary
+// folder, with something to see in each area.
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -27,6 +29,7 @@ import (
 )
 
 func main() {
+	gitgate.HookMain()
 	listen := flag.String("listen", "127.0.0.1:8080", "address of the API, MCP and web files")
 	hooks := flag.String("webhook-listen", "127.0.0.1:8081", "address of the webhooks")
 	flag.Parse()
@@ -55,6 +58,15 @@ func (t *tb) Fatalf(format string, a ...any) { panic(failure{fmt.Errorf(format, 
 func (t *tb) Error(args ...any)              { fmt.Fprintln(os.Stderr, args...) }
 func (t *tb) Errorf(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 
+func (t *tb) TempDir() string {
+	dir, err := os.MkdirTemp("", "any-agents-dev-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func (t *tb) close() {
 	for i := len(t.cleanups) - 1; i >= 0; i-- {
 		t.cleanups[i]()
@@ -82,11 +94,16 @@ func run(ctx context.Context, listen, hooks string, out io.Writer) (err error) {
 	demoAgents(fake)
 	ns := kubetest.Namespace(t)
 
-	cfg, err := config.Load(settings(url, fake.URL, ns, listen, hooks), nil)
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	g, err := startGate(ctx, t, fake, url, ns, log)
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Log: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})), Kubernetes: kubetest.Config(t)})
+	cfg, err := config.Load(append(settings(url, fake.URL, ns, listen, hooks), brand.EnvPrefix+"GATE_URL=http://"+g.InternalAddr().String(), brand.EnvPrefix+"GATE_KEY="+gateKey), nil)
+	if err != nil {
+		return err
+	}
+	a, err := app.New(ctx, cfg, app.Options{Log: log, Kubernetes: kubetest.Config(t)})
 	if err != nil {
 		return err
 	}
@@ -100,7 +117,7 @@ func run(ctx context.Context, listen, hooks string, out io.Writer) (err error) {
 	go func() { _ = srv.Serve(ln) }()
 	defer func() { _ = srv.Close() }()
 
-	d := demo{base: "http://" + ln.Addr().String(), hooks: "http://" + a.WebhookAddr().String(), kube: kubetest.Config(t), ns: ns}
+	d := demo{base: "http://" + ln.Addr().String(), hooks: "http://" + a.WebhookAddr().String(), kube: kubetest.Config(t), ns: ns, gate: g}
 	if err := d.fill(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil

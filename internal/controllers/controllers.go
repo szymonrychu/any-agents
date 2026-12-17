@@ -1,7 +1,7 @@
 // Package controllers keeps the status of the kinds the console owns (Webhook, Schedule,
 // RunPolicy, Repository) up to date and holds the cache that the webhook handler and the queue
 // read from. Options.Kinds picks which: the server runs ServerKinds, the gate process runs
-// GateKinds (only offered here; the composition starts it there).
+// GateKinds.
 //
 // New(Options) returns Controllers; Run(ctx) starts one informer per kind in the own namespace
 // and a worker per kind, and blocks until ctx ends. A worker writes the Ready condition and
