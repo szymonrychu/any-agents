@@ -76,6 +76,12 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 		g.fail(w, r, ops.Forbidden("this repository is read only here"), nil)
 		return
 	}
+	if service == receivePack {
+		if _, err := g.credential(ctx, t, t.object.Spec.WriteCredentialRef, "push to"); err != nil {
+			g.fail(w, r, err, ops.Unavailable("the gate cannot reach its credentials right now, try again"))
+			return
+		}
+	}
 	rp := g.repoFor(t.key)
 	rp.use.RLock()
 	defer rp.use.RUnlock()

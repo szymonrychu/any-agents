@@ -643,7 +643,7 @@
             "type": "string"
           },
           "version": {
-            "description": "grows with every new push to the same ref while it waits",
+            "description": "counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded",
             "type": "integer"
           },
           "viewed_paths": {
@@ -4049,7 +4049,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "description": "grows with every new push to the same ref while it waits",
+                      "description": "counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded",
                       "type": "integer"
                     },
                     "viewed_paths": {
@@ -6428,7 +6428,7 @@
                           "type": "string"
                         },
                         "version": {
-                          "description": "grows with every new push to the same ref while it waits",
+                          "description": "counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded",
                           "type": "integer"
                         },
                         "viewed_paths": {

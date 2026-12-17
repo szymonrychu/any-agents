@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 func (c *Controllers) Repositories(ctx context.Context) ([]v1alpha1.Repository, error) {
@@ -23,10 +24,13 @@ func (c *Controllers) Secret(ctx context.Context, namespace string, ref v1alpha1
 	}
 	for _, r := range list {
 		s := r.Spec
-		if namespace == c.Namespace && (s.ReadCredentialRef == ref || s.WriteCredentialRef != nil && *s.WriteCredentialRef == ref) {
+		if namespace == c.Namespace && (s.ReadCredentialRef != nil && *s.ReadCredentialRef == ref || s.WriteCredentialRef != nil && *s.WriteCredentialRef == ref) {
 			v, stale, err := c.secrets.Get(ctx, ref.Name, ref.Key)
 			if err == nil && stale {
 				err = errors.New("controllers: the secret cannot be read now")
+			}
+			if errors.Is(err, errSecretMissing) || errors.Is(err, errSecretNotReadable) {
+				err = ops.NotFound("the secret is missing or not readable")
 			}
 			if err != nil {
 				return "", err

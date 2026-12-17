@@ -188,7 +188,10 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 	if len(r.Spec.Agents) == 0 {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonNoAgents, "agents is empty: no agent may fetch or push, name them as namespace/name or use \"*\"")}, nil
 	}
-	refs := []v1alpha1.SecretKeyReference{r.Spec.ReadCredentialRef}
+	var refs []v1alpha1.SecretKeyReference
+	if r.Spec.ReadCredentialRef != nil {
+		refs = append(refs, *r.Spec.ReadCredentialRef)
+	}
 	if r.Spec.WriteCredentialRef != nil {
 		refs = append(refs, *r.Spec.WriteCredentialRef)
 	}
