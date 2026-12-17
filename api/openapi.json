@@ -366,6 +366,10 @@
               "alerts_blocked"
             ]
           },
+          "reason": {
+            "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+            "type": "string"
+          },
           "resource": {
             "$ref": "#/components/schemas/ObjectRef",
             "description": "the object concerned"
@@ -384,7 +388,7 @@
             "type": "string"
           },
           "title": {
-            "description": "what is asked",
+            "description": "what is asked; for a failed run the title of the run",
             "type": "string"
           }
         },
@@ -6896,6 +6900,10 @@
                             "alerts_blocked"
                           ]
                         },
+                        "reason": {
+                          "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+                          "type": "string"
+                        },
                         "resource": {
                           "$ref": "#/components/schemas/ObjectRef",
                           "description": "the object concerned"
@@ -6914,7 +6922,7 @@
                           "type": "string"
                         },
                         "title": {
-                          "description": "what is asked",
+                          "description": "what is asked; for a failed run the title of the run",
                           "type": "string"
                         }
                       },

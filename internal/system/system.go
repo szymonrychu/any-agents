@@ -161,6 +161,7 @@ type attentionRow struct {
 	Since     time.Time  `db:"since"`
 	ChangeID  *int64     `db:"change_id"`
 	Expires   *time.Time `db:"expires_at"`
+	Reason    string     `db:"reason"`
 }
 
 // AttentionList implements contract.System: pending approvals, the failed runs of the last 72 hours
@@ -173,21 +174,21 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
 	rows, err := store.Many[attentionRow](ctx, s.o.Pool, `
-		SELECT a.kind, a.id, a.title, coalesce(r.agent, '') AS agent, a.session_id, a.run_id, a.created_at AS since, a.change_id, NULL::timestamptz AS expires_at
+		SELECT a.kind, a.id, a.title, coalesce(r.agent, '') AS agent, a.session_id, a.run_id, a.created_at AS since, a.change_id, NULL::timestamptz AS expires_at, ''::text AS reason
 		  FROM approvals a LEFT JOIN runs r ON r.id = a.run_id WHERE a.state = 'pending'
 		UNION ALL
-		SELECT 'failed_run', r.id, r.title, r.agent, r.session_id, r.id, r.finished_at, NULL, NULL
+		SELECT 'failed_run', r.id, r.title, r.agent, r.session_id, r.id, r.finished_at, NULL, NULL, coalesce(r.outcome->>'message', '')
 		  FROM runs r WHERE r.state = 'failed' AND r.finished_at > now() - make_interval(secs => $1)
 		   AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.parent_run_id = r.id)
 		UNION ALL
-		SELECT 'stop_not_confirmed', r.id, r.title, r.agent, r.session_id, r.id, r.stop_failing_since, NULL, NULL
+		SELECT 'stop_not_confirmed', r.id, r.title, r.agent, r.session_id, r.id, r.stop_failing_since, NULL, NULL, ''
 		  FROM runs r WHERE r.wait_reason->>'code' = 'stop_not_confirmed'
 		UNION ALL
-		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL
+		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL, ''
 		  FROM kagent_reach k WHERE k.down_since IS NOT NULL
 		UNION ALL
 		(SELECT 'alerts_blocked', 0, 'alerts are not sent: ' || CASE reason WHEN 'owner_room_unset' THEN 'the Matrix connector knows no room of the owner'
-		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL
+		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL, ''
 		  FROM alert_outbox WHERE state = 'refused' AND $4 ORDER BY alert_outbox.id LIMIT 1)
 		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from, s.o.Alerts)
 	if err != nil {
@@ -205,7 +206,7 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 }
 
 func (s *Service) attention(r attentionRow) contract.Attention {
-	a := contract.Attention{Title: s.o.Mask(r.Title), SessionID: r.SessionID, Since: r.Since, ExpiresAt: r.Expires}
+	a := contract.Attention{Title: s.o.Mask(r.Title), Reason: s.o.Mask(r.Reason), SessionID: r.SessionID, Since: r.Since, ExpiresAt: r.Expires}
 	switch r.Kind {
 	case "push":
 		a.Kind, a.ApprovalID = contract.AttentionApprovePush, strconv.FormatInt(r.ID, 10)
