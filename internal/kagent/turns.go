@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
@@ -280,4 +281,31 @@ func (c *Client) cancelTurn(ctx context.Context, session, taskID string) (Turn, 
 		return Turn{}, err
 	}
 	return toTurn(task), nil
+}
+
+// ChangedSessions lists the sessions of an agent that have a turn whose status changed after the time,
+// each with the newest such change; it asks the agent for its tasks without their history.
+func (c *Client) ChangedSessions(ctx context.Context, agent AgentRef, after time.Time) (map[string]time.Time, error) {
+	none := 0
+	req := &a2a.ListTasksRequest{PageSize: 100, HistoryLength: &none}
+	if !after.IsZero() {
+		req.StatusTimestampAfter = &after
+	}
+	out := map[string]time.Time{}
+	for {
+		res, err := call(c, ctx, agent, c.cfg.CallTimeout, false, func(ctx context.Context, cl *a2aclient.Client) (*a2a.ListTasksResponse, error) {
+			return cl.ListTasks(ctx, req)
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range res.Tasks {
+			if t.Status.Timestamp != nil && t.Status.Timestamp.After(out[string(t.ContextID)]) {
+				out[string(t.ContextID)] = *t.Status.Timestamp
+			}
+		}
+		if req.PageToken = res.NextPageToken; req.PageToken == "" {
+			return out, nil
+		}
+	}
 }

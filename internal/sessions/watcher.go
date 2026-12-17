@@ -248,54 +248,61 @@ func (w *Watcher) touch(ctx context.Context, id string, act *contract.Activity) 
 // already stored is updated in place and keeps its seq. Only an item that is new or changed is
 // activity of the session: reading the same turn again, after a lost stream or an outage, is not.
 func (w *Watcher) storeItems(ctx context.Context, session string, items []transcript.Item) error {
+	return w.s.putItems(ctx, session, items, true)
+}
+
+func (s *Service) putItems(ctx context.Context, session string, items []transcript.Item, bump bool) error {
 	if len(items) == 0 {
 		return nil
 	}
-	err := store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
-		var next int64
-		if err := tx.QueryRow(ctx, "SELECT next_seq FROM sessions WHERE id = $1 FOR UPDATE", session).Scan(&next); err != nil {
+	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error { return putIn(ctx, tx, session, items, bump) })
+	if err == nil {
+		notify(ctx, s.o.Pool, session)
+	}
+	return err
+}
+
+// putIn stores in tx; without bump the items are not activity of the session
+func putIn(ctx context.Context, tx pgx.Tx, session string, items []transcript.Item, bump bool) error {
+	var next int64
+	if err := tx.QueryRow(ctx, "SELECT next_seq FROM sessions WHERE id = $1 FOR UPDATE", session).Scan(&next); err != nil {
+		return err
+	}
+	changed := false
+	for _, it := range items {
+		var tool any
+		if t := toolOf(it.Tool); t != nil {
+			tool = t
+		}
+		tag, err := tx.Exec(ctx, `UPDATE session_items SET text = $3, tool = $4, truncated = $5 WHERE session_id = $1 AND item_id = $2
+			AND (text IS DISTINCT FROM $3 OR tool IS DISTINCT FROM $4::jsonb OR truncated <> $5)`, session, it.ID, it.Text, tool, it.Truncated)
+		if err != nil {
 			return err
 		}
-		changed := false
-		for _, it := range items {
-			var tool any
-			if t := toolOf(it.Tool); t != nil {
-				tool = t
-			}
-			tag, err := tx.Exec(ctx, `UPDATE session_items SET text = $3, tool = $4, truncated = $5 WHERE session_id = $1 AND item_id = $2
-				AND (text IS DISTINCT FROM $3 OR tool IS DISTINCT FROM $4::jsonb OR truncated <> $5)`, session, it.ID, it.Text, tool, it.Truncated)
-			if err != nil {
+		var exists bool
+		if tag.RowsAffected() == 0 {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_items WHERE session_id = $1 AND item_id = $2)", session, it.ID).Scan(&exists); err != nil {
 				return err
 			}
-			var exists bool
-			if tag.RowsAffected() == 0 {
-				if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_items WHERE session_id = $1 AND item_id = $2)", session, it.ID).Scan(&exists); err != nil {
-					return err
-				}
-			}
-			changed = changed || tag.RowsAffected() > 0 || !exists
-			if tag.RowsAffected() > 0 || exists {
-				continue
-			}
-			var at any // kagent gave no time: the item is dated when the service first saw it
-			if !it.At.IsZero() {
-				at = it.At
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, turn_id, at, role, kind, text, tool, truncated)
-				VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, at, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
-				return err
-			}
-			next++
 		}
-		if !changed {
-			return nil
+		changed = changed || tag.RowsAffected() > 0 || !exists
+		if tag.RowsAffected() > 0 || exists {
+			continue
 		}
-		_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = now(), updated_at = now() WHERE id = $1", session, next)
-		return err
-	})
-	if err == nil {
-		notify(ctx, w.s.o.Pool, session)
+		var at any // kagent gave no time: the item is dated when the service first saw it
+		if !it.At.IsZero() {
+			at = it.At
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, turn_id, at, role, kind, text, tool, truncated)
+			VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, at, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
+			return err
+		}
+		next++
 	}
+	if !changed {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = CASE WHEN $3 THEN now() ELSE last_activity_at END, updated_at = now() WHERE id = $1", session, next, bump)
 	return err
 }
 
@@ -395,6 +402,9 @@ func (w *Watcher) flush(ctx context.Context, session string, f *follower, t *tur
 // recovery. It returns after one of those, or when the stream fails and a poll has settled what it can.
 func (w *Watcher) watchTurn(ctx context.Context, run queue.Run, f *follower) error {
 	if err := w.ensure(ctx, run); err != nil {
+		return err
+	}
+	if err := w.s.fetchHistory(ctx, run.SessionID); err != nil {
 		return err
 	}
 	turnID, err := w.turnOf(ctx, run)
