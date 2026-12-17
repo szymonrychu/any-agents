@@ -204,7 +204,7 @@ async function sessionOf(id: string): Promise<Session> {
   try {
     const { data: r } = await runGet({ ...ok, path: { id: data.run_id } })
     const said = r.run.outcome?.message
-    return said ? { ...session, failure: { reason: r.run.outcome?.cause ?? 'failed', message: said } } : session
+    return said ? { ...session, failure: { reason: r.run.outcome?.cause ?? 'failed', message: said.charAt(0).toUpperCase() + said.slice(1) } } : session
   } catch {
     return session
   }
