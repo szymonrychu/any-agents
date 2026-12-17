@@ -62,7 +62,7 @@ function subagents(n: SessionNode): Subagent[] {
   return n.subagents.map((a) => ({ id: a.id, name: a.name, running: a.state === 'running', startedAt: known(a.started_at) ?? a.started_at, endedAt: known(a.ended_at) ?? null }))
 }
 
-/** Sessions the person stopped here: the server calls them idle, the page says stopped until work starts again. */
+/** A bridge until the server says it: a session the person stopped here, which the server still calls idle. A state or outcome from the server wins; it would be read in shape() case 'idle' below. */
 export const stoppedByPerson = new Set<string>()
 
 export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Session {

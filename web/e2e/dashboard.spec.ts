@@ -146,12 +146,16 @@ test("an attention address opens the right place and replaces itself in the hist
   });
   await page.goto(`/approvals/${ids.push}?clock=frozen`);
   await expect(page).toHaveURL(/\/agents\/s-registry\/review/);
+  // The route is still loading when the address changes: wait for what it shows before the next full load
+  await expect(page.getByRole("button", { name: "Approve and push" })).toBeVisible();
   await page.goBack();
   await expect(page).not.toHaveURL(/\/approvals\//);
   await page.goto(`/approvals/${ids.question}?clock=frozen`);
   await expect(page).toHaveURL(/\/agents\/s-4k#decision$/);
+  await expect(page.locator("#decision")).toBeVisible();
   await page.goto("/runs/r-s-jf?clock=frozen");
   await expect(page).toHaveURL(/\/agents\/s-jf$/);
+  await expect(page.getByTestId("session-state")).toBeVisible();
   await page.goto("/approvals/nope?clock=frozen");
   await expect(page.getByText("This address does not exist")).toBeVisible();
 });
