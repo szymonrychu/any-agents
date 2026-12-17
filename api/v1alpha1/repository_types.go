@@ -30,9 +30,11 @@ type RepositorySpec struct {
 	// +kubebuilder:validation:Pattern=`^https://[^\s/]+(/[^\s/]+)+$`
 	URL string `json:"url"`
 	// ReadCredentialRef is the Secret key with a read-only token. Fetches and
-	// clones through the gate use it.
-	// +required
-	ReadCredentialRef SecretKeyReference `json:"readCredentialRef"`
+	// clones through the gate use it. Absent means the gate reads the repository
+	// without any credential, which is right for a public one; a named
+	// credential that cannot be used never falls back to that.
+	// +optional
+	ReadCredentialRef *SecretKeyReference `json:"readCredentialRef,omitempty"`
 	// WriteCredentialRef is the Secret key with the token that only the gate
 	// holds. Absent means no push can ever leave through the gate.
 	// +optional
