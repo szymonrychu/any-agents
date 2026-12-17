@@ -188,7 +188,7 @@ test.describe("session", () => {
 
   test("the message field says what happens to a message while the agent works", async ({ page }) => {
     await page.goto("/agents/s-history?clock=frozen");
-    await expect(page.getByText("It starts when the current work is done.")).toBeVisible();
+    await expect(page.getByText("It starts when the current work is done.").first()).toBeVisible();
   });
 
   test("the message field grows to six lines, then scrolls", async ({ page }) => {

@@ -235,3 +235,23 @@ code,
 textarea {
   unicode-bidi: isolate;
 }
+
+/* Touch: a target is at least 3rem by a hit area around it, not by a larger look. Links inside a sentence stay as they are. */
+@media (pointer: coarse) {
+  html :is(m3e-button, m3e-icon-button, m3e-filter-chip, m3e-assist-chip, .review__commits-toggle, .diff-file__path, .field__more, .queue__audit-row a) {
+    position: relative;
+  }
+
+  html :is(m3e-button, m3e-icon-button, m3e-filter-chip, m3e-assist-chip, .review__commits-toggle, .diff-file__path, .field__more, .queue__audit-row a)::after {
+    content: "";
+    position: absolute;
+    inset: auto;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    width: 3rem;
+    height: 3rem;
+    min-width: 100%;
+    min-height: 100%;
+    transform: translate(-50%, -50%);
+  }
+}
