@@ -3716,6 +3716,10 @@
               "description": "namespace of the pool",
               "type": "string"
             },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
+              "type": "string"
+            },
             "slots_total": {
               "description": "sessions the pool can host",
               "type": "integer"
@@ -3948,6 +3952,10 @@
               "description": "namespace of the pool",
               "type": "string"
             },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
+              "type": "string"
+            },
             "slots_total": {
               "description": "sessions the pool can host",
               "type": "integer"
@@ -4175,6 +4183,10 @@
             },
             "namespace": {
               "description": "namespace of the pool",
+              "type": "string"
+            },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
               "type": "string"
             },
             "slots_total": {

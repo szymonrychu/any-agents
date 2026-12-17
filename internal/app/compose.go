@@ -197,7 +197,7 @@ func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
 				ps.SlotsTotal, ps.SlotsUsed = int(ag.Total), int(ag.Used)
 			}
 		}
-		ps.SlotsUsed = max(ps.SlotsUsed, held[p.Namespace+"/"+p.Name])
+		ps.SlotsUsed, ps.Note = queue.PoolPlaces(ps.SlotsTotal, ps.SlotsUsed, held[p.Namespace+"/"+p.Name])
 		out = append(out, ps)
 	}
 	return out, nil

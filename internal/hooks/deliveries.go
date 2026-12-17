@@ -40,6 +40,8 @@ func (r deliveryRow) view(withPayload bool) contract.Delivery {
 	}
 	if r.ReplayOf != nil {
 		d.ReplayOf = strconv.FormatInt(*r.ReplayOf, 10)
+	}
+	if len(r.ReplayedBy) > 0 {
 		var by store.Actor
 		if json.Unmarshal(r.ReplayedBy, &by) == nil {
 			d.ReplayedBy = &contract.Actor{Subject: by.Subject, Name: by.Name, Kind: ops.ActorKind(by.Kind), Via: ops.Via(by.Via), Client: by.Client}

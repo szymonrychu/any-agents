@@ -1081,6 +1081,10 @@ export type PoolSlots = {
      */
     namespace: string;
     /**
+     * set when more runs hold a place than the pool reports: the pool shrank, or its size is not known
+     */
+    note?: string;
+    /**
      * sessions the pool can host
      */
     slots_total: number;

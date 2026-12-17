@@ -258,6 +258,12 @@ func TestReplayQueuesTheWorkAgainWithAnAuditRecord(t *testing.T) {
 	if action != "delivery.replay" || target != list.Items[0].ID || result != "ok" || actor != "user-1" {
 		t.Fatalf("audit: %s %s %s %s", action, target, result, actor)
 	}
+	if _, err := r.pool.Exec(t.Context(), "DELETE FROM deliveries WHERE id = $1", list.Items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := r.svc.DeliveryGet(ctx, contract.DeliveryIDIn{ID: got.ID}); err != nil || kept.ReplayedBy == nil || kept.ReplayOf != "" {
+		t.Fatalf("the replay after its original was purged: %+v %v", kept, err)
+	}
 	if _, err := r.svc.DeliveryReplay(ctx, contract.DeliveryIDIn{ID: "424242"}); opsErr(t, err).Code != ops.CodeNotFound {
 		t.Fatalf("unknown: %v", err)
 	}
