@@ -1635,6 +1635,14 @@
               "format": "date-time",
               "type": "string"
             },
+            "replay_of": {
+              "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+              "type": "string"
+            },
+            "replayed_by": {
+              "$ref": "#/$defs/Actor",
+              "description": "who asked for the replay"
+            },
             "run_id": {
               "description": "the run it started or joined",
               "type": "string"
@@ -9933,6 +9941,50 @@
     "name": "delivery_list",
     "output": {
       "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
         "Delivery": {
           "properties": {
             "event": {
@@ -9970,6 +10022,14 @@
               "description": "when it was received",
               "format": "date-time",
               "type": "string"
+            },
+            "replay_of": {
+              "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+              "type": "string"
+            },
+            "replayed_by": {
+              "$ref": "#/$defs/Actor",
+              "description": "who asked for the replay"
             },
             "run_id": {
               "description": "the run it started or joined",
@@ -10034,6 +10094,52 @@
     "method": "GET",
     "name": "delivery_get",
     "output": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        }
+      },
       "properties": {
         "event": {
           "description": "the event type the sender named",
@@ -10070,6 +10176,14 @@
           "description": "when it was received",
           "format": "date-time",
           "type": "string"
+        },
+        "replay_of": {
+          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+          "type": "string"
+        },
+        "replayed_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who asked for the replay"
         },
         "run_id": {
           "description": "the run it started or joined",
@@ -10114,6 +10228,52 @@
     "method": "POST",
     "name": "delivery_replay",
     "output": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        }
+      },
       "properties": {
         "event": {
           "description": "the event type the sender named",
@@ -10150,6 +10310,14 @@
           "description": "when it was received",
           "format": "date-time",
           "type": "string"
+        },
+        "replay_of": {
+          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+          "type": "string"
+        },
+        "replayed_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who asked for the replay"
         },
         "run_id": {
           "description": "the run it started or joined",

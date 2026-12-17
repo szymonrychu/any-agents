@@ -926,6 +926,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "replay_of": {
+            "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+            "type": "string"
+          },
+          "replayed_by": {
+            "$ref": "#/components/schemas/Actor",
+            "description": "who asked for the replay"
+          },
           "run_id": {
             "description": "the run it started or joined",
             "type": "string"
@@ -5077,6 +5085,14 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "replay_of": {
+                      "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                      "type": "string"
+                    },
+                    "replayed_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who asked for the replay"
+                    },
                     "run_id": {
                       "description": "the run it started or joined",
                       "type": "string"
@@ -5170,6 +5186,14 @@
                       "description": "when it was received",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "replay_of": {
+                      "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                      "type": "string"
+                    },
+                    "replayed_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who asked for the replay"
                     },
                     "run_id": {
                       "description": "the run it started or joined",
@@ -6558,6 +6582,14 @@
                           "description": "when it was received",
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "replay_of": {
+                          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                          "type": "string"
+                        },
+                        "replayed_by": {
+                          "$ref": "#/components/schemas/Actor",
+                          "description": "who asked for the replay"
                         },
                         "run_id": {
                           "description": "the run it started or joined",

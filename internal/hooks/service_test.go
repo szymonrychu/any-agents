@@ -236,11 +236,17 @@ func TestReplayQueuesTheWorkAgainWithAnAuditRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != list.Items[0].ID || got.RunID == "" || got.RunID == list.Items[0].RunID {
+	if got.ID == list.Items[0].ID || got.RunID == "" || got.RunID == list.Items[0].RunID || got.ReplayOf != list.Items[0].ID || got.ReplayedBy == nil || got.ReplayedBy.Subject != "user-1" {
 		t.Fatalf("replay: %+v (first run %s)", got, list.Items[0].RunID)
 	}
-	if r.count(t, "runs") != 2 || r.count(t, "deliveries") != 1 {
+	if r.count(t, "runs") != 2 || r.count(t, "deliveries") != 2 {
 		t.Fatalf("runs=%d deliveries=%d", r.count(t, "runs"), r.count(t, "deliveries"))
+	}
+	if orig, err := r.svc.DeliveryGet(ctx, contract.DeliveryIDIn{ID: list.Items[0].ID}); err != nil || orig.RunID != list.Items[0].RunID || orig.ReplayOf != "" {
+		t.Fatalf("the original after the replay: %+v %v", orig, err)
+	}
+	if again, err := r.svc.DeliveryGet(ctx, contract.DeliveryIDIn{ID: got.ID}); err != nil || again.ReplayOf != list.Items[0].ID || again.ReplayedBy == nil || again.RunID != got.RunID {
+		t.Fatalf("the replay as read: %+v %v", again, err)
 	}
 	var action, target, result, actor string
 	if err := r.pool.QueryRow(t.Context(), "SELECT action, target, result, actor->>'subject' FROM audit").Scan(&action, &target, &result, &actor); err != nil {

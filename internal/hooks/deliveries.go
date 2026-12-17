@@ -25,9 +25,11 @@ type deliveryRow struct {
 	Payload    string    `db:"payload"`
 	ReceivedAt time.Time `db:"received_at"`
 	RunID      *int64    `db:"run_id"`
+	ReplayOf   *int64    `db:"replay_of"`
+	ReplayedBy []byte    `db:"replayed_by"`
 }
 
-const deliveryCols = `d.id, d.webhook, d.event, d.outcome, d.reason, d.group_key, d.payload, d.received_at,
+const deliveryCols = `d.id, d.webhook, d.event, d.outcome, d.reason, d.group_key, d.payload, d.received_at, d.replay_of, d.replayed_by,
 	(SELECT max(run_id) FROM run_events e WHERE e.delivery_id = d.id) AS run_id`
 
 func (r deliveryRow) view(withPayload bool) contract.Delivery {
@@ -35,6 +37,13 @@ func (r deliveryRow) view(withPayload bool) contract.Delivery {
 		Outcome: contract.DeliveryOutcome(r.Outcome), Reason: r.Reason, GroupKey: r.GroupKey}
 	if r.RunID != nil {
 		d.RunID = strconv.FormatInt(*r.RunID, 10)
+	}
+	if r.ReplayOf != nil {
+		d.ReplayOf = strconv.FormatInt(*r.ReplayOf, 10)
+		var by store.Actor
+		if json.Unmarshal(r.ReplayedBy, &by) == nil {
+			d.ReplayedBy = &contract.Actor{Subject: by.Subject, Name: by.Name, Kind: ops.ActorKind(by.Kind), Via: ops.Via(by.Via), Client: by.Client}
+		}
 	}
 	if withPayload && r.Payload != "" {
 		_ = json.Unmarshal([]byte(r.Payload), &d.Payload)
@@ -124,18 +133,26 @@ func (s *Service) DeliveryReplay(ctx context.Context, in contract.DeliveryIDIn) 
 		if err := json.Unmarshal(row.Work, &works); err != nil {
 			return err
 		}
-		run, err := s.enqueue(ctx, tx, actor, id, row.Webhook, row.IDKey, row.Event, "replayed by "+actorName(actor), works)
+		actorJSON, _ := json.Marshal(actor)
+		var replayID int64
+		var received time.Time
+		if err := tx.QueryRow(ctx, `INSERT INTO deliveries (provider, delivery_id, webhook, event, outcome, reason, payload, received_at, retain_until, group_key, work, replay_of, replayed_by)
+			SELECT provider, delivery_id || '#replay-' || gen_random_uuid(), webhook, event, 'accepted', $4, payload, now(), now() + $3 * interval '1 second', group_key, work, id, $2
+			FROM deliveries WHERE id = $1 RETURNING id, received_at`, id, actorJSON, s.Retention.Seconds(), "replayed by "+actorName(actor)).Scan(&replayID, &received); err != nil {
+			return err
+		}
+		run, err := s.enqueue(ctx, tx, actor, replayID, row.Webhook, row.IDKey, row.Event, "replayed by "+actorName(actor), works)
 		if err != nil {
 			return err
 		}
 		detail, _ := json.Marshal(map[string]any{"webhook": row.Webhook, "run_id": run})
-		actorJSON, _ := json.Marshal(actor)
 		if _, err := tx.Exec(ctx, `INSERT INTO audit (actor, action, target, result, detail) VALUES ($1, 'delivery.replay', $2, 'ok', $3)`,
 			actorJSON, in.ID, detail); err != nil {
 			return err
 		}
-		out = contract.Delivery{ID: in.ID, Webhook: row.Webhook, ReceivedAt: row.ReceivedAt, Event: row.Event, Outcome: contract.DeliveryAccepted,
-			Reason: "replayed by " + actorName(actor), GroupKey: row.GroupKey, RunID: run}
+		out = contract.Delivery{ID: strconv.FormatInt(replayID, 10), Webhook: row.Webhook, ReceivedAt: received, Event: row.Event, Outcome: contract.DeliveryAccepted,
+			Reason: "replayed by " + actorName(actor), GroupKey: row.GroupKey, RunID: run, ReplayOf: in.ID,
+			ReplayedBy: &contract.Actor{Subject: actor.Subject, Name: actor.Name, Kind: ops.ActorKind(actor.Kind), Via: ops.Via(actor.Via), Client: actor.Client}}
 		_, err = store.AppendEvent(ctx, tx, store.NewEvent{Type: "delivery.received", Subject: store.Subject{Kind: "delivery", ID: in.ID}, Actor: &actor, Data: out})
 		return err
 	})
