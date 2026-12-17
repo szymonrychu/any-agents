@@ -201,7 +201,7 @@ func (e *env) approve(id string) {
 	e.t.Helper()
 	c := e.change(id)
 	if _, err := e.approvals.ApprovalDecide(person(e.t.Context()), contract.ApprovalDecideIn{ID: c.ApprovalID, Decision: contract.DecisionApprove,
-		ExpectedHead: c.HeadSHA, AcknowledgeHidden: c.Hidden.Count > 0}); err != nil {
+		ExpectedHead: c.HeadSHA, AcknowledgeHidden: c.Hidden.Count > 0, AcknowledgeLost: c.Lost.Count > 0}); err != nil {
 		e.t.Fatal(err)
 	}
 }

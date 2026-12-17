@@ -414,6 +414,15 @@
   padding-inline-start: 20px;
 }
 
+.review__lost {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+}
+
+.review__lost-more {
+  margin: 4px 0 0;
+}
+
 .review__facts {
   display: flex;
   flex-direction: column;

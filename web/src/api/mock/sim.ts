@@ -4,6 +4,20 @@ import { AGENT_SENTENCES, toolSample } from './fixtures/pools'
 import type { Core} from './core';
 import { SYSTEM_ACTOR } from './core'
 
+const LOST_SUBJECTS = ['fix(deploy): pin the registry image', 'chore: bump the chart', 'docs: how to roll back']
+
+/** The commits a force push removes: the last one was pushed by somebody else. */
+function lostOf(count: number, nowMs: number): NonNullable<ChangeSet['lost']> {
+  const commits = Array.from({ length: count }, (_, i) => ({
+    sha: (i + 1).toString(16).repeat(40),
+    subject: LOST_SUBJECTS[i % LOST_SUBJECTS.length]!,
+    author: i === count - 1 ? 'Jan Example' : 'infra-coder',
+    at: new Date(nowMs - (i + 2) * 3600_000).toISOString(),
+    foreign: i === count - 1,
+  }))
+  return { count, foreign: 1, commits }
+}
+
 type Phase = 'idle' | 'text' | 'tool'
 
 interface Sim {
@@ -168,7 +182,7 @@ export class Simulation {
   }
 
   /** A new push to the same branch: a new change (new id, version + 1); a pending one before it is superseded. */
-  addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0): void {
+  addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0, lost = 0): void {
     const c = this.core
     const cs = c.world.changeSets.get(sid)
     const versions = c.world.fileVersions.get(sid)
@@ -195,6 +209,8 @@ export class Simulation {
       deletions: built.deletions,
       hidden: hiddenParts > 0 ? { count: hiddenParts, places: [{ kind: 'secret', characters: 40, path: 'deploy/registry/values/robot-ci.yaml', line: 12, commit: null, size: null }] } : { count: 0, places: [] },
       commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: 'infra-coder', at: c.iso() }],
+      force: lost > 0,
+      lost: lost > 0 ? lostOf(lost, Date.parse(c.iso())) : null,
     }
     const actor = c.actor(who === 'git' ? 'git' : 'system', who === 'git' ? 'push to agents/rotate-registry-robot' : 'kagent')
     if (cs.state === 'pending') {

@@ -1,6 +1,7 @@
 import type { ChangeSet } from "@/api";
+import { useState } from "react";
 import { Banner, Button, Checkbox, Isolate } from "@/ui";
-import { hiddenPlaceText, plural, sendBackLabel } from "./model";
+import { ago, foreignSentence, hiddenPlaceText, lostHeadline, lostOrdered, plural, sendBackLabel } from "./model";
 
 export interface ApproveBarProps {
   target: string;
@@ -13,12 +14,14 @@ export interface ApproveBarProps {
   error: string | null;
   /** Parts the diff does not show: listed with the tick that must be given before approving. */
   hidden: { label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
+  /** Commits a force push removes: its own tick, given per change. */
+  lost: { label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
   onApprove: () => void;
   onSendBack: () => void;
 }
 
 /** The decision, docked at the bottom: the target in words, then the two buttons. */
-export function ApproveBar({ target, comments, busy, offReason, stale, decided, error, hidden, onApprove, onSendBack }: ApproveBarProps) {
+export function ApproveBar({ target, comments, busy, offReason, stale, decided, error, hidden, lost, onApprove, onSendBack }: ApproveBarProps) {
   if (decided) {
     return (
       <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
@@ -37,21 +40,23 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
       </div>
     );
   }
-  const missingTick = hidden !== null && !hidden.acknowledged;
+  const missing = [hidden, lost].filter((t) => t !== null && !t.acknowledged).length;
+  const missingTick = missing > 0;
   const off = busy !== null || offReason !== null;
   const approveOff = off || missingTick;
   const reasonId = "review-bar-reason";
   return (
     <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
       {error && <Banner tone="error">{error}</Banner>}
-      {hidden && (
+      {(hidden || lost) && (
         <div className="review-bar__hidden">
-          <Checkbox checked={hidden.acknowledged} onChange={hidden.onAcknowledge} label={hidden.label} />
+          {lost && <Checkbox checked={lost.acknowledged} onChange={lost.onAcknowledge} label={lost.label} />}
+          {hidden && <Checkbox checked={hidden.acknowledged} onChange={hidden.onAcknowledge} label={hidden.label} />}
         </div>
       )}
       <div className="review-bar__main">
         <p className="review-bar__target type-body-medium" id={reasonId}>
-          {offReason ?? (missingTick ? "Tick the box above to approve." : target)}
+          {offReason ?? (missingTick ? (missing > 1 ? "Tick the boxes above to approve." : "Tick the box above to approve.") : target)}
         </p>
         <div className="review-bar__buttons">
           <Button variant="outlined" size="medium" disabled={off} onClick={onSendBack} aria-describedby={reasonId}>
@@ -66,6 +71,41 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
   );
 }
 
+const LOST_SHOWN = 5;
+
+/** The force push in words, then what the branch loses: commits of somebody else first. */
+function ForcePush({ cs }: { cs: ChangeSet }) {
+  const [all, setAll] = useState(false);
+  const [now] = useState(Date.now);
+  const lost = cs.lost;
+  const commits = lost ? lostOrdered(lost.commits) : [];
+  const shown = all ? commits : commits.slice(0, LOST_SHOWN);
+  return (
+    <section aria-label="Commits removed">
+      <Banner tone={lost && lost.foreign > 0 ? "error" : "warning"}>
+        {lostHeadline(cs)}
+        {lost && lost.foreign > 0 ? ` ${foreignSentence(lost.foreign)}` : ""}
+      </Banner>
+      {shown.length > 0 && (
+        <ul className="review__lost type-body-small">
+          {shown.map((c) => (
+            <li key={c.sha}>
+              <Isolate>{c.subject}</Isolate>, <Isolate>{c.author}</Isolate>, {ago(c.at, now)}, <code>{c.sha.slice(0, 7)}</code>
+              {c.foreign ? ", not from this agent" : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {commits.length > LOST_SHOWN && !all && (
+        <Button variant="text" size="small" onClick={() => setAll(true)}>
+          Show all {commits.length}
+        </Button>
+      )}
+      {lost && lost.count > commits.length && <p className="type-body-small review__lost-more">and {lost.count - commits.length} more</p>}
+    </section>
+  );
+}
+
 const CHECK_WORD: Record<string, string> = { success: "passed", failure: "failed", pending: "running", running: "running" };
 
 /** What the person should know about the change before the files: warnings, checks, force push, a failed push, an old base. */
@@ -74,7 +114,7 @@ export function ChangeFacts({ cs, live }: { cs: ChangeSet; live: ChangeSet }) {
   const upstreamMoved = live.upstreamSha !== cs.upstreamSha || live.state === "stale";
   return (
     <div className="review__facts type-body-medium">
-      {cs.force && <Banner tone="warning">This is a force push. It replaces commits on the target branch.</Banner>}
+      {cs.force && <ForcePush cs={cs} />}
       {cs.pushError && <Banner tone="error">The push failed: <Isolate>{cs.pushError}</Isolate></Banner>}
       {upstreamMoved && <Banner tone="warning">The target branch has moved on since this change was made.</Banner>}
       {cs.warnings.length > 0 && (

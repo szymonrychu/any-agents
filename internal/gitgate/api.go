@@ -2,69 +2,22 @@ package gitgate
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/repourl"
 )
 
-// newAPIClient talks to the API of a forge with the CA bundle of git. It follows
-// no redirect, so a token never goes anywhere else.
-func newAPIClient(caFile string) (*http.Client, error) {
-	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if caFile == "" {
-		return c, nil
-	}
-	pem, err := os.ReadFile(caFile)
-	if err != nil {
-		return nil, err
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(pem) {
-		return nil, fmt.Errorf("%s holds no certificate", caFile)
-	}
-	c.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
-	return c, nil
-}
-
 type statusError struct{ status int }
 
-func (e statusError) Error() string { return fmt.Sprintf("ask the forge: status %d", e.status) }
-
-// ask reads the JSON answer of the API of a forge.
-func (g *Gate) ask(ctx context.Context, cred *credential, endpoint string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return err
-	}
-	if cred != nil {
-		req.Header.Set("Authorization", "Bearer "+cred.token)
-	}
-	req.Header.Set("Accept", "application/json")
-	res, err := g.api.Do(req)
-	if err != nil {
-		return fmt.Errorf("ask the forge: %s", cleanText(err.Error(), cred, maxErrorText))
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return statusError{res.StatusCode}
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(into); err != nil {
-		return errors.New("ask the forge: the answer cannot be read")
-	}
-	return nil
+func (e statusError) Error() string {
+	return fmt.Sprintf("ask the forge about the branch: status %d", e.status)
 }
 
 // HeadIn asks for the head commit of a pull request or merge request (Number), or of a branch.

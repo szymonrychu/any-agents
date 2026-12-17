@@ -3,6 +3,7 @@ package gitgate_test
 import (
 	"bytes"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cgi"
@@ -43,6 +44,8 @@ type forge struct {
 	// beforeRefs runs before a push gets to see the refs, before runs before its
 	// commits are taken; both outside the lock.
 	beforeRefs, before func()
+	// protected names the branches that the API reports as protected.
+	protected map[string]bool
 }
 
 func newForge(t *testing.T) *forge {
@@ -59,6 +62,10 @@ func newForge(t *testing.T) *forge {
 }
 
 func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v3/repos/"); ok {
+		f.api(w, r, rest)
+		return
+	}
 	push := strings.HasSuffix(r.URL.Path, "/git-receive-pack") || r.URL.Query().Get("service") == "git-receive-pack"
 	_, token, _ := r.BasicAuth()
 	f.mu.Lock()
@@ -106,6 +113,27 @@ func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
 		"GIT_PROJECT_ROOT=" + f.root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=" + f.root,
 		"GIT_PROTOCOL=" + r.Header.Get("Git-Protocol"),
 	}}).ServeHTTP(w, r)
+}
+
+// api answers what GitHub answers for a branch: whether it is protected.
+func (f *forge) api(w http.ResponseWriter, r *http.Request, rest string) {
+	if auth := r.Header.Get("Authorization"); auth != "Bearer "+f.read && auth != "Bearer "+f.write {
+		http.Error(w, "no", http.StatusUnauthorized)
+		return
+	}
+	if name, branch, ok := strings.Cut(rest, "/rules/branches/"); ok && name == app && branch != "" {
+		_, _ = w.Write([]byte(`[{"type": "deletion"}]`))
+		return
+	}
+	name, branch, _ := strings.Cut(rest, "/branches/")
+	f.mu.Lock()
+	protected := f.protected["refs/heads/"+branch]
+	f.mu.Unlock()
+	if name != app || branch == "" {
+		http.NotFound(w, r)
+		return
+	}
+	_, _ = fmt.Fprintf(w, `{"name": %q, "protected": %t}`, branch, protected)
 }
 
 func (f *forge) set(change func()) {
