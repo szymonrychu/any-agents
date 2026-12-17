@@ -349,6 +349,10 @@
                 "alerts_blocked"
               ]
             },
+            "reason": {
+              "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+              "type": "string"
+            },
             "resource": {
               "$ref": "#/$defs/ObjectRef",
               "description": "the object concerned"
@@ -367,7 +371,7 @@
               "type": "string"
             },
             "title": {
-              "description": "what is asked",
+              "description": "what is asked; for a failed run the title of the run",
               "type": "string"
             }
           },
@@ -543,18 +547,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -1190,7 +1202,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -1532,7 +1545,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "detail": {
@@ -1625,6 +1639,14 @@
               "format": "date-time",
               "type": "string"
             },
+            "replay_of": {
+              "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+              "type": "string"
+            },
+            "replayed_by": {
+              "$ref": "#/$defs/Actor",
+              "description": "who asked for the replay"
+            },
             "run_id": {
               "description": "the run it started or joined",
               "type": "string"
@@ -1654,7 +1676,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -1682,18 +1705,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -2103,7 +2134,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -2429,7 +2461,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -2755,7 +2788,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -3081,7 +3115,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -3412,7 +3447,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -3680,6 +3716,10 @@
               "description": "namespace of the pool",
               "type": "string"
             },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
+              "type": "string"
+            },
             "slots_total": {
               "description": "sessions the pool can host",
               "type": "integer"
@@ -3912,6 +3952,10 @@
               "description": "namespace of the pool",
               "type": "string"
             },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
+              "type": "string"
+            },
             "slots_total": {
               "description": "sessions the pool can host",
               "type": "integer"
@@ -4141,6 +4185,10 @@
               "description": "namespace of the pool",
               "type": "string"
             },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
+              "type": "string"
+            },
             "slots_total": {
               "description": "sessions the pool can host",
               "type": "integer"
@@ -4355,18 +4403,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -4464,18 +4520,26 @@
           "description": "used has reached limit",
           "type": "boolean"
         },
+        "group": {
+          "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+          "type": "string"
+        },
         "key": {
           "description": "quota key",
           "type": "string"
         },
         "limit": {
-          "description": "runs allowed per window",
+          "description": "runs allowed per window; 0 with unlimited true means no limit is set",
           "type": "integer"
         },
         "resets_at": {
           "description": "when the current window ends",
           "format": "date-time",
           "type": "string"
+        },
+        "unlimited": {
+          "description": "no limit is set for the agent: runs are only counted",
+          "type": "boolean"
         },
         "used": {
           "description": "runs used in the current window",
@@ -4775,7 +4839,7 @@
               "type": "boolean"
             },
             "cause": {
-              "description": "why it crashed or failed",
+              "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
               "type": "string",
               "x-extensible-enum": [
                 "memory_limit",
@@ -4783,7 +4847,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "changes": {
@@ -4943,7 +5008,7 @@
               "type": "boolean"
             },
             "cause": {
-              "description": "why it crashed or failed",
+              "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
               "type": "string",
               "x-extensible-enum": [
                 "memory_limit",
@@ -4951,7 +5016,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "changes": {
@@ -5315,7 +5381,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -5323,7 +5389,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -5817,7 +5884,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -5825,7 +5892,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -6037,7 +6105,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -6045,7 +6113,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -6262,7 +6331,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -6270,7 +6339,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -9887,6 +9957,50 @@
     "name": "delivery_list",
     "output": {
       "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        },
         "Delivery": {
           "properties": {
             "event": {
@@ -9924,6 +10038,14 @@
               "description": "when it was received",
               "format": "date-time",
               "type": "string"
+            },
+            "replay_of": {
+              "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+              "type": "string"
+            },
+            "replayed_by": {
+              "$ref": "#/$defs/Actor",
+              "description": "who asked for the replay"
             },
             "run_id": {
               "description": "the run it started or joined",
@@ -9988,6 +10110,52 @@
     "method": "GET",
     "name": "delivery_get",
     "output": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        }
+      },
       "properties": {
         "event": {
           "description": "the event type the sender named",
@@ -10024,6 +10192,14 @@
           "description": "when it was received",
           "format": "date-time",
           "type": "string"
+        },
+        "replay_of": {
+          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+          "type": "string"
+        },
+        "replayed_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who asked for the replay"
         },
         "run_id": {
           "description": "the run it started or joined",
@@ -10068,6 +10244,52 @@
     "method": "POST",
     "name": "delivery_replay",
     "output": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        }
+      },
       "properties": {
         "event": {
           "description": "the event type the sender named",
@@ -10104,6 +10326,14 @@
           "description": "when it was received",
           "format": "date-time",
           "type": "string"
+        },
+        "replay_of": {
+          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+          "type": "string"
+        },
+        "replayed_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who asked for the replay"
         },
         "run_id": {
           "description": "the run it started or joined",
@@ -10889,7 +11119,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {

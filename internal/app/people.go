@@ -30,6 +30,7 @@ const (
 func (a *App) composeMatrix() error {
 	m := a.Config.Matrix
 	if m.URL == "" {
+		a.Services.Matrix, a.Services.Alerts = contract.MatrixOff{}, contract.MatrixOff{}
 		return nil
 	}
 	c, err := matrix.New(matrix.Options{BaseURL: m.URL, Token: matrix.TokenFile(m.TokenFile), Origins: origins{a.Pool}, Agents: m.Agents, Logger: a.Log})

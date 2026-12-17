@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +72,18 @@ func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 	}
 	if kinds["push"] != 1 || kinds["tool"] != 1 {
 		t.Errorf("approvals = %v", kinds)
+	}
+	old := get("/approvals?state=superseded")["items"].([]any)
+	if len(old) != 1 || old[0].(map[string]any)["kind"] != "push" {
+		t.Fatalf("superseded = %v", old)
+	}
+	resp, err := http.Post(base+"/api/v1/approvals/"+old[0].(map[string]any)["id"].(string)+"/decision", "application/json", strings.NewReader(`{"decision":"approve","expected_head":"x","acknowledge_hidden":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode == 200 {
+		t.Error("the superseded push could be approved")
 	}
 	cancel()
 	if err := <-done; err != nil {

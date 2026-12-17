@@ -556,16 +556,19 @@ var transitions = map[State][]State{
 	StateRunning:         {StateWaitingApproval, StateWaitingInput, StateSucceeded, StateFailed},
 	StateWaitingApproval: {StateRunning, StateSucceeded, StateFailed},
 	StateWaitingInput:    {StateRunning, StateSucceeded, StateFailed},
-	StateRecovering:      {StateFailed},
 }
 
 // Transition moves a started run on: the run watcher uses it when a run waits for a person, works
-// again, or ends. A failed run needs an outcome.
-func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, to State, outcome *Outcome) (Run, error) {
+// again, or ends. A failed run needs an outcome. attempt is the attempt the caller watched: a run that
+// has moved on to another one is not changed, and a run that recovers is changed only by its recovery.
+func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, attempt int, to State, outcome *Outcome) (Run, error) {
 	if to == StateFailed && outcome == nil {
 		return Run{}, fmt.Errorf("%w: a failed run needs an outcome", ErrInvalid)
 	}
 	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.Attempt != attempt {
+			return fmt.Errorf("%w: run %d is at attempt %d, not %d", ErrConflict, id, r.Attempt, attempt)
+		}
 		if !slices.Contains(transitions[r.State], to) {
 			return fmt.Errorf("%w: run %d cannot go from %s to %s", ErrConflict, id, r.State, to)
 		}
@@ -707,6 +710,41 @@ func queueEvent(ctx context.Context, tx pgx.Tx, actor store.Actor, what, agent s
 // Pauses lists the pauses in force.
 func (s *Service) Pauses(ctx context.Context) ([]Pause, error) {
 	return store.Many[Pause](ctx, s.pool, "SELECT agent, paused_at, paused_by, reason FROM queue_pauses ORDER BY agent")
+}
+
+// HeldSlots counts, per pool, the runs that hold a slot: the same ones the dispatcher counts as handed
+// out, so that the substrate showing them late does not show the pool emptier than the queue.
+func (s *Service) HeldSlots(ctx context.Context) (map[string]int, error) {
+	now, err := s.now(ctx, s.pool)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.Many[struct {
+		Pool string `db:"pool"`
+		N    int    `db:"n"`
+	}](ctx, s.pool, `SELECT pool, count(*)::int AS n FROM runs WHERE pool <> '' AND (state = 'starting'
+		OR (state IN ('running', 'waiting_approval', 'waiting_input', 'recovering') AND slot_until > $1)) GROUP BY pool`, now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.Pool] = r.N
+	}
+	return out, nil
+}
+
+// PoolPlaces is the number of places in use in a pool that the substrate shows as used and runs hold,
+// never above the places the pool reports; the note says what is true when more runs hold one than that.
+func PoolPlaces(total, substrateUsed, held int) (used int, note string) {
+	used = max(substrateUsed, held)
+	switch {
+	case used <= total:
+		return used, ""
+	case total == 0:
+		return 0, fmt.Sprintf("the size of the pool is not known; %d runs hold a place", used)
+	}
+	return total, fmt.Sprintf("%d runs hold a place but the pool reports only %d: it has shrunk", used, total)
 }
 
 // QuotaUsage is the count of one group of one agent against its quota.

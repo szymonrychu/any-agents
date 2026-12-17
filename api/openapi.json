@@ -269,7 +269,8 @@
               "silent",
               "worker_lost",
               "timeout",
-              "unknown"
+              "unknown",
+              "stopped"
             ]
           },
           "detail": {
@@ -365,6 +366,10 @@
               "alerts_blocked"
             ]
           },
+          "reason": {
+            "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+            "type": "string"
+          },
           "resource": {
             "$ref": "#/components/schemas/ObjectRef",
             "description": "the object concerned"
@@ -383,7 +388,7 @@
             "type": "string"
           },
           "title": {
-            "description": "what is asked",
+            "description": "what is asked; for a failed run the title of the run",
             "type": "string"
           }
         },
@@ -924,6 +929,14 @@
             "description": "when it was received",
             "format": "date-time",
             "type": "string"
+          },
+          "replay_of": {
+            "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+            "type": "string"
+          },
+          "replayed_by": {
+            "$ref": "#/components/schemas/Actor",
+            "description": "who asked for the replay"
           },
           "run_id": {
             "description": "the run it started or joined",
@@ -1638,7 +1651,8 @@
               "silent",
               "worker_lost",
               "timeout",
-              "unknown"
+              "unknown",
+              "stopped"
             ]
           },
           "code": {
@@ -1664,6 +1678,10 @@
           },
           "namespace": {
             "description": "namespace of the pool",
+            "type": "string"
+          },
+          "note": {
+            "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
             "type": "string"
           },
           "slots_total": {
@@ -1810,18 +1828,26 @@
             "description": "used has reached limit",
             "type": "boolean"
           },
+          "group": {
+            "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+            "type": "string"
+          },
           "key": {
             "description": "quota key",
             "type": "string"
           },
           "limit": {
-            "description": "runs allowed per window",
+            "description": "runs allowed per window; 0 with unlimited true means no limit is set",
             "type": "integer"
           },
           "resets_at": {
             "description": "when the current window ends",
             "format": "date-time",
             "type": "string"
+          },
+          "unlimited": {
+            "description": "no limit is set for the agent: runs are only counted",
+            "type": "boolean"
           },
           "used": {
             "description": "runs used in the current window",
@@ -2286,7 +2312,7 @@
             "type": "boolean"
           },
           "cause": {
-            "description": "why it crashed or failed",
+            "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
             "type": "string",
             "x-extensible-enum": [
               "memory_limit",
@@ -2294,7 +2320,8 @@
               "silent",
               "worker_lost",
               "timeout",
-              "unknown"
+              "unknown",
+              "stopped"
             ]
           },
           "changes": {
@@ -2407,7 +2434,7 @@
             "type": "boolean"
           },
           "cause": {
-            "description": "why it crashed or failed",
+            "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
             "type": "string",
             "x-extensible-enum": [
               "memory_limit",
@@ -2415,7 +2442,8 @@
               "silent",
               "worker_lost",
               "timeout",
-              "unknown"
+              "unknown",
+              "stopped"
             ]
           },
           "changes": {
@@ -5065,6 +5093,14 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "replay_of": {
+                      "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                      "type": "string"
+                    },
+                    "replayed_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who asked for the replay"
+                    },
                     "run_id": {
                       "description": "the run it started or joined",
                       "type": "string"
@@ -5158,6 +5194,14 @@
                       "description": "when it was received",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "replay_of": {
+                      "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                      "type": "string"
+                    },
+                    "replayed_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who asked for the replay"
                     },
                     "run_id": {
                       "description": "the run it started or joined",
@@ -5710,7 +5754,7 @@
                           "type": "boolean"
                         },
                         "cause": {
-                          "description": "why it crashed or failed",
+                          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                           "type": "string",
                           "x-extensible-enum": [
                             "memory_limit",
@@ -5718,7 +5762,8 @@
                             "silent",
                             "worker_lost",
                             "timeout",
-                            "unknown"
+                            "unknown",
+                            "stopped"
                           ]
                         },
                         "changes": {
@@ -5821,7 +5866,7 @@
                           "type": "boolean"
                         },
                         "cause": {
-                          "description": "why it crashed or failed",
+                          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                           "type": "string",
                           "x-extensible-enum": [
                             "memory_limit",
@@ -5829,7 +5874,8 @@
                             "silent",
                             "worker_lost",
                             "timeout",
-                            "unknown"
+                            "unknown",
+                            "stopped"
                           ]
                         },
                         "changes": {
@@ -5932,7 +5978,7 @@
                           "type": "boolean"
                         },
                         "cause": {
-                          "description": "why it crashed or failed",
+                          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                           "type": "string",
                           "x-extensible-enum": [
                             "memory_limit",
@@ -5940,7 +5986,8 @@
                             "silent",
                             "worker_lost",
                             "timeout",
-                            "unknown"
+                            "unknown",
+                            "stopped"
                           ]
                         },
                         "changes": {
@@ -6544,6 +6591,14 @@
                           "format": "date-time",
                           "type": "string"
                         },
+                        "replay_of": {
+                          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+                          "type": "string"
+                        },
+                        "replayed_by": {
+                          "$ref": "#/components/schemas/Actor",
+                          "description": "who asked for the replay"
+                        },
                         "run_id": {
                           "description": "the run it started or joined",
                           "type": "string"
@@ -6849,6 +6904,10 @@
                             "alerts_blocked"
                           ]
                         },
+                        "reason": {
+                          "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+                          "type": "string"
+                        },
                         "resource": {
                           "$ref": "#/components/schemas/ObjectRef",
                           "description": "the object concerned"
@@ -6867,7 +6926,7 @@
                           "type": "string"
                         },
                         "title": {
-                          "description": "what is asked",
+                          "description": "what is asked; for a failed run the title of the run",
                           "type": "string"
                         }
                       },
@@ -8378,18 +8437,26 @@
                       "description": "used has reached limit",
                       "type": "boolean"
                     },
+                    "group": {
+                      "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+                      "type": "string"
+                    },
                     "key": {
                       "description": "quota key",
                       "type": "string"
                     },
                     "limit": {
-                      "description": "runs allowed per window",
+                      "description": "runs allowed per window; 0 with unlimited true means no limit is set",
                       "type": "integer"
                     },
                     "resets_at": {
                       "description": "when the current window ends",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "unlimited": {
+                      "description": "no limit is set for the agent: runs are only counted",
+                      "type": "boolean"
                     },
                     "used": {
                       "description": "runs used in the current window",
@@ -11422,7 +11489,7 @@
                       "type": "boolean"
                     },
                     "cause": {
-                      "description": "why it crashed or failed",
+                      "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                       "type": "string",
                       "x-extensible-enum": [
                         "memory_limit",
@@ -11430,7 +11497,8 @@
                         "silent",
                         "worker_lost",
                         "timeout",
-                        "unknown"
+                        "unknown",
+                        "stopped"
                       ]
                     },
                     "changes": {
@@ -11584,7 +11652,7 @@
                       "type": "boolean"
                     },
                     "cause": {
-                      "description": "why it crashed or failed",
+                      "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                       "type": "string",
                       "x-extensible-enum": [
                         "memory_limit",
@@ -11592,7 +11660,8 @@
                         "silent",
                         "worker_lost",
                         "timeout",
-                        "unknown"
+                        "unknown",
+                        "stopped"
                       ]
                     },
                     "changes": {
@@ -11749,7 +11818,7 @@
                       "type": "boolean"
                     },
                     "cause": {
-                      "description": "why it crashed or failed",
+                      "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                       "type": "string",
                       "x-extensible-enum": [
                         "memory_limit",
@@ -11757,7 +11826,8 @@
                         "silent",
                         "worker_lost",
                         "timeout",
-                        "unknown"
+                        "unknown",
+                        "stopped"
                       ]
                     },
                     "changes": {
@@ -12163,7 +12233,7 @@
                       "type": "boolean"
                     },
                     "cause": {
-                      "description": "why it crashed or failed",
+                      "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                       "type": "string",
                       "x-extensible-enum": [
                         "memory_limit",
@@ -12171,7 +12241,8 @@
                         "silent",
                         "worker_lost",
                         "timeout",
-                        "unknown"
+                        "unknown",
+                        "stopped"
                       ]
                     },
                     "changes": {
@@ -12435,7 +12506,7 @@
                           "type": "boolean"
                         },
                         "cause": {
-                          "description": "why it crashed or failed",
+                          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
                           "type": "string",
                           "x-extensible-enum": [
                             "memory_limit",
@@ -12443,7 +12514,8 @@
                             "silent",
                             "worker_lost",
                             "timeout",
-                            "unknown"
+                            "unknown",
+                            "stopped"
                           ]
                         },
                         "changes": {

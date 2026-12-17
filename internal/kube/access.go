@@ -144,8 +144,11 @@ type WriteOptions struct {
 	FieldManager string
 }
 
+// strictFields makes the cluster refuse a field the kind does not have, in a dry run too.
+const strictFields = "Strict"
+
 func (w WriteOptions) create() metav1.CreateOptions {
-	o := metav1.CreateOptions{FieldManager: w.FieldManager}
+	o := metav1.CreateOptions{FieldManager: w.FieldManager, FieldValidation: strictFields}
 	if w.DryRun {
 		o.DryRun = []string{metav1.DryRunAll}
 	}
@@ -153,7 +156,7 @@ func (w WriteOptions) create() metav1.CreateOptions {
 }
 
 func (w WriteOptions) update() metav1.UpdateOptions {
-	o := metav1.UpdateOptions{FieldManager: w.FieldManager}
+	o := metav1.UpdateOptions{FieldManager: w.FieldManager, FieldValidation: strictFields}
 	if w.DryRun {
 		o.DryRun = []string{metav1.DryRunAll}
 	}

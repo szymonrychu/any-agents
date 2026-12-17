@@ -229,6 +229,10 @@ export type Attention = {
      */
     kind: string;
     /**
+     * why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice
+     */
+    reason?: string;
+    /**
      * the object concerned
      */
     resource?: ObjectRef;
@@ -245,7 +249,7 @@ export type Attention = {
      */
     since: string;
     /**
-     * what is asked
+     * what is asked; for a failed run the title of the run
      */
     title: string;
 };
@@ -589,6 +593,14 @@ export type Delivery = {
      * when it was received
      */
     received_at: string;
+    /**
+     * set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run
+     */
+    replay_of?: string;
+    /**
+     * who asked for the replay
+     */
+    replayed_by?: Actor;
     /**
      * the run it started or joined
      */
@@ -1069,6 +1081,10 @@ export type PoolSlots = {
      */
     namespace: string;
     /**
+     * set when more runs hold a place than the pool reports: the pool shrank, or its size is not known
+     */
+    note?: string;
+    /**
      * sessions the pool can host
      */
     slots_total: number;
@@ -1173,17 +1189,25 @@ export type Quota = {
      */
     exhausted: boolean;
     /**
+     * the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group
+     */
+    group?: string;
+    /**
      * quota key
      */
     key: string;
     /**
-     * runs allowed per window
+     * runs allowed per window; 0 with unlimited true means no limit is set
      */
     limit: number;
     /**
      * when the current window ends
      */
     resets_at: string;
+    /**
+     * no limit is set for the agent: runs are only counted
+     */
+    unlimited?: boolean;
     /**
      * runs used in the current window
      */
@@ -1493,7 +1517,7 @@ export type Session = {
      */
     archived: boolean;
     /**
-     * why it crashed or failed
+     * why it crashed or failed, or stopped when a person or a helper stopped it
      */
     cause?: string;
     /**
@@ -1573,7 +1597,7 @@ export type SessionNode = {
      */
     archived: boolean;
     /**
-     * why it crashed or failed
+     * why it crashed or failed, or stopped when a person or a helper stopped it
      */
     cause?: string;
     /**
@@ -3238,6 +3262,14 @@ export type DeliveryGetResponses = {
          */
         received_at: string;
         /**
+         * set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run
+         */
+        replay_of?: string;
+        /**
+         * who asked for the replay
+         */
+        replayed_by?: Actor;
+        /**
          * the run it started or joined
          */
         run_id?: string;
@@ -3306,6 +3338,14 @@ export type DeliveryReplayResponses = {
          * when it was received
          */
         received_at: string;
+        /**
+         * set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run
+         */
+        replay_of?: string;
+        /**
+         * who asked for the replay
+         */
+        replayed_by?: Actor;
         /**
          * the run it started or joined
          */
@@ -4270,17 +4310,25 @@ export type QuotaResetResponses = {
          */
         exhausted: boolean;
         /**
+         * the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group
+         */
+        group?: string;
+        /**
          * quota key
          */
         key: string;
         /**
-         * runs allowed per window
+         * runs allowed per window; 0 with unlimited true means no limit is set
          */
         limit: number;
         /**
          * when the current window ends
          */
         resets_at: string;
+        /**
+         * no limit is set for the agent: runs are only counted
+         */
+        unlimited?: boolean;
         /**
          * runs used in the current window
          */
@@ -6200,7 +6248,7 @@ export type SessionGetResponses = {
          */
         archived: boolean;
         /**
-         * why it crashed or failed
+         * why it crashed or failed, or stopped when a person or a helper stopped it
          */
         cause?: string;
         /**
@@ -6304,7 +6352,7 @@ export type SessionRenameResponses = {
          */
         archived: boolean;
         /**
-         * why it crashed or failed
+         * why it crashed or failed, or stopped when a person or a helper stopped it
          */
         cause?: string;
         /**
@@ -6408,7 +6456,7 @@ export type SessionArchiveResponses = {
          */
         archived: boolean;
         /**
-         * why it crashed or failed
+         * why it crashed or failed, or stopped when a person or a helper stopped it
          */
         cause?: string;
         /**
@@ -6659,7 +6707,7 @@ export type SessionRecoverResponses = {
          */
         archived: boolean;
         /**
-         * why it crashed or failed
+         * why it crashed or failed, or stopped when a person or a helper stopped it
          */
         cause?: string;
         /**

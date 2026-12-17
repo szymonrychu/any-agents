@@ -96,7 +96,8 @@ const (
 type Attention struct {
 	ID         string        `json:"id" jsonschema:"attention id"`
 	Kind       AttentionKind `json:"kind" jsonschema:"what is needed"`
-	Title      string        `json:"title" jsonschema:"what is asked"`
+	Title      string        `json:"title" jsonschema:"what is asked; for a failed run the title of the run"`
+	Reason     string        `json:"reason,omitempty" jsonschema:"why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice"`
 	Agent      *AgentRef     `json:"agent,omitempty" jsonschema:"the agent concerned"`
 	SessionID  string        `json:"session_id,omitempty" jsonschema:"the session concerned"`
 	RunID      string        `json:"run_id,omitempty" jsonschema:"the run concerned"`

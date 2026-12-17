@@ -343,22 +343,22 @@ func TestSnapshot_CountsAndWaitingRunsInOrderWithReasons(t *testing.T) {
 func TestTransition_LegalMovesOnly(t *testing.T) {
 	e := newEnv(t, queue.Policy{})
 	r := e.enqueue(t, queue.EnqueueInput{}).Run
-	if _, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateSucceeded, nil); !errors.Is(err, queue.ErrConflict) {
+	if _, err := e.svc.Transition(t.Context(), actor, r.ID, r.Attempt, queue.StateSucceeded, nil); !errors.Is(err, queue.ErrConflict) {
 		t.Fatalf("queued to succeeded: %v", err)
 	}
 	e.force(t, r.ID, queue.StateRunning, "s")
-	got, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateWaitingInput, nil)
+	got, err := e.svc.Transition(t.Context(), actor, r.ID, r.Attempt, queue.StateWaitingInput, nil)
 	if err != nil || got.State != queue.StateWaitingInput {
 		t.Fatalf("running to waiting_input: %+v (%v)", got, err)
 	}
-	if _, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateFailed, nil); !errors.Is(err, queue.ErrInvalid) {
+	if _, err := e.svc.Transition(t.Context(), actor, r.ID, r.Attempt, queue.StateFailed, nil); !errors.Is(err, queue.ErrInvalid) {
 		t.Fatalf("failed without an outcome: %v", err)
 	}
-	got, err = e.svc.Transition(t.Context(), actor, r.ID, queue.StateFailed, &queue.Outcome{Code: "x", Message: "m"})
+	got, err = e.svc.Transition(t.Context(), actor, r.ID, r.Attempt, queue.StateFailed, &queue.Outcome{Code: "x", Message: "m"})
 	if err != nil || got.State != queue.StateFailed || got.FinishedAt == nil || got.Outcome.Message != "m" {
 		t.Fatalf("to failed: %+v (%v)", got, err)
 	}
-	if _, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateRunning, nil); !errors.Is(err, queue.ErrConflict) {
+	if _, err := e.svc.Transition(t.Context(), actor, r.ID, r.Attempt, queue.StateRunning, nil); !errors.Is(err, queue.ErrConflict) {
 		t.Fatalf("failed to running: %v", err)
 	}
 }

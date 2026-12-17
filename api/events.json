@@ -74,7 +74,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -377,7 +378,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -633,6 +635,10 @@
             },
             "namespace": {
               "description": "namespace of the pool",
+              "type": "string"
+            },
+            "note": {
+              "description": "set when more runs hold a place than the pool reports: the pool shrank, or its size is not known",
               "type": "string"
             },
             "slots_total": {
@@ -897,7 +903,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -905,7 +911,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -1098,7 +1105,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -1106,7 +1113,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -1299,7 +1307,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -1307,7 +1315,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -2266,6 +2275,52 @@
   },
   {
     "payload": {
+      "$defs": {
+        "Actor": {
+          "properties": {
+            "client": {
+              "description": "the client program, when known",
+              "type": "string"
+            },
+            "kind": {
+              "description": "person, helper, agent or system",
+              "type": "string",
+              "x-extensible-enum": [
+                "person",
+                "helper",
+                "agent",
+                "system"
+              ]
+            },
+            "name": {
+              "description": "display name",
+              "type": "string"
+            },
+            "subject": {
+              "description": "stable id of the actor",
+              "type": "string"
+            },
+            "via": {
+              "description": "web, mcp, api, webhook or schedule",
+              "type": "string",
+              "x-extensible-enum": [
+                "web",
+                "mcp",
+                "api",
+                "webhook",
+                "schedule"
+              ]
+            }
+          },
+          "required": [
+            "subject",
+            "name",
+            "kind",
+            "via"
+          ],
+          "type": "object"
+        }
+      },
       "properties": {
         "event": {
           "description": "the event type the sender named",
@@ -2302,6 +2357,14 @@
           "description": "when it was received",
           "format": "date-time",
           "type": "string"
+        },
+        "replay_of": {
+          "description": "set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run",
+          "type": "string"
+        },
+        "replayed_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "who asked for the replay"
         },
         "run_id": {
           "description": "the run it started or joined",
@@ -2945,6 +3008,10 @@
             "alerts_blocked"
           ]
         },
+        "reason": {
+          "description": "why it needs a person: the outcome of a failed run. Show it next to the title, never the title twice",
+          "type": "string"
+        },
         "resource": {
           "$ref": "#/$defs/ObjectRef",
           "description": "the object concerned"
@@ -2963,7 +3030,7 @@
           "type": "string"
         },
         "title": {
-          "description": "what is asked",
+          "description": "what is asked; for a failed run the title of the run",
           "type": "string"
         }
       },
@@ -3294,7 +3361,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -3302,7 +3369,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {

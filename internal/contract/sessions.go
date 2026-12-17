@@ -80,7 +80,7 @@ type Session struct {
 	Changes          int          `json:"changes" jsonschema:"changes it proposed"`
 	ChildCount       int          `json:"child_count" jsonschema:"sessions it started"`
 	Archived         bool         `json:"archived" jsonschema:"hidden from the default lists"`
-	Cause            Cause        `json:"cause,omitempty" jsonschema:"why it crashed or failed"`
+	Cause            Cause        `json:"cause,omitempty" jsonschema:"why it crashed or failed, or stopped when a person or a helper stopped it"`
 }
 
 // Subagent is a subagent run inside a session.

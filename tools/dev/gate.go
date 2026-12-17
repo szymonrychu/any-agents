@@ -78,5 +78,11 @@ func (g *gate) push(session string) error {
 	if out, err := w.Git("push", "origin", "agent/renew-the-lease"); err == nil || !strings.Contains(out, "held for approval") {
 		return errors.New("the push was not held: " + out)
 	}
+	w.Commit("Renew the lease for a minute and a half", map[string]string{
+		"queue/lease.go": "package queue\n\nimport \"time\"\n\ntype Lease struct{ until time.Time }\n\nfunc (l *Lease) Renew() { l.until = time.Now().Add(90 * time.Second) }\n",
+	})
+	if out, err := w.Git("push", "origin", "agent/renew-the-lease"); err == nil || !strings.Contains(out, "held for approval") {
+		return errors.New("the second push was not held: " + out)
+	}
 	return nil
 }

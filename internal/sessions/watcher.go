@@ -127,6 +127,7 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 			continue
 		}
 		if !run.State.Active() {
+			w.stoppedBeforeRead(ctx, run)
 			return
 		}
 		if w.s.o.Reach.Down() {
@@ -148,6 +149,24 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 		if !pause(ctx, w.s.o.Poll/5) {
 			return
 		}
+	}
+}
+
+// stoppedBeforeRead marks the session of a run that the dispatcher cancelled before the watcher read the
+// canceled turn: it says it was stopped, and its open calls end, unless another run works on it already.
+func (w *Watcher) stoppedBeforeRead(ctx context.Context, run queue.Run) {
+	if run.State != queue.StateCancelled || run.CancelRequestedAt == nil || run.SessionID == "" {
+		return
+	}
+	active, err := w.s.activeRunOf(ctx, w.s.o.Pool, run.SessionID)
+	if err == nil && active == 0 {
+		err = w.closeOpenCalls(ctx, run.SessionID)
+	}
+	if err == nil && active == 0 {
+		err = w.setState(ctx, run.SessionID, contract.SessionIdle, contract.CauseStopped)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("watcher: marking a stopped session", "run", run.ID, "err", w.s.o.Mask(err.Error()))
 	}
 }
 
@@ -258,8 +277,12 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 			if tag.RowsAffected() > 0 || exists {
 				continue
 			}
+			var at any // kagent gave no time: the item is dated when the service first saw it
+			if !it.At.IsZero() {
+				at = it.At
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, turn_id, at, role, kind, text, tool, truncated)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, it.At, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
+				VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, at, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
 				return err
 			}
 			next++
@@ -460,8 +483,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	}
 	actor := watcherActor
 	end := func(to queue.State, o *queue.Outcome, session contract.SessionState, cause contract.Cause) (bool, error) {
-		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, to, o)
-		if terr != nil && !errors.Is(terr, queue.ErrConflict) {
+		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, o)
+		if errors.Is(terr, queue.ErrConflict) {
+			return true, nil // the run has moved on: this turn changes nothing
+		}
+		if terr != nil {
 			return false, terr
 		}
 		return true, w.setState(ctx, run.SessionID, session, cause)
@@ -471,13 +497,29 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	case kagent.StateCompleted:
 		return end(queue.StateSucceeded, nil, contract.SessionIdle, "")
 	case kagent.StateFailed, kagent.StateRejected:
+		if turn.State == kagent.StateFailed {
+			if handled, over, err := w.recoverIfCrashed(ctx, run); handled {
+				return over, err
+			}
+		}
 		if msg == "" {
 			msg = "the turn " + string(turn.State)
 		}
-		return end(queue.StateFailed, &queue.Outcome{Code: "turn_" + string(turn.State), Message: msg, Cause: queue.CauseUnknown}, contract.SessionFailed, contract.CauseUnknown)
+		cause := queue.CrashCause(msg)
+		if cause == queue.CauseCrashed {
+			cause = queue.CauseUnknown
+		}
+		return end(queue.StateFailed, &queue.Outcome{Code: "turn_" + string(turn.State), Message: msg, Cause: cause}, contract.SessionFailed, contract.Cause(cause))
 	case kagent.StateCanceled:
-		if run.CancelRequestedAt != nil {
-			return true, nil // the dispatcher stops the session and cancels the run
+		cur, err := w.s.o.Queue.Get(ctx, run.ID)
+		if err != nil {
+			return false, err
+		}
+		if cur.CancelRequestedAt != nil && cur.Attempt == run.Attempt && cur.State != queue.StateRecovering {
+			if err := w.closeOpenCalls(ctx, run.SessionID); err != nil {
+				return false, err
+			}
+			return true, w.setState(ctx, run.SessionID, contract.SessionIdle, contract.CauseStopped)
 		}
 		return end(queue.StateFailed, &queue.Outcome{Code: "turn_canceled", Message: "the turn was cancelled outside the console", Cause: queue.CauseUnknown}, contract.SessionIdle, "")
 	case kagent.StateInputRequired:
@@ -485,12 +527,69 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		if turn.Ask != nil && turn.Ask.Kind == kagent.AskApproval {
 			to, state = queue.StateWaitingApproval, contract.SessionWaitingApproval
 		}
-		if _, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, to, nil); terr != nil && !errors.Is(terr, queue.ErrConflict) {
+		if _, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, nil); errors.Is(terr, queue.ErrConflict) {
+			return true, nil
+		} else if terr != nil {
 			return false, terr
 		}
 		return true, w.setState(ctx, run.SessionID, state, "")
 	}
 	return false, nil
+}
+
+// closeOpenCalls ends every tool call of the session that has no result: the stop of the turn is its result.
+func (w *Watcher) closeOpenCalls(ctx context.Context, session string) error {
+	rows, err := w.s.o.Pool.Query(ctx, `SELECT c.item_id, c.turn_id, c.tool FROM session_items c
+		WHERE c.session_id = $1 AND c.kind = 'tool_call' AND NOT EXISTS (SELECT 1 FROM session_items r
+			WHERE r.session_id = c.session_id AND r.kind = 'tool_result' AND r.tool->>'call_id' = c.tool->>'call_id')`, session)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ends []transcript.Item
+	for rows.Next() {
+		var id, turn string
+		var tool *contract.ToolCall
+		if err := rows.Scan(&id, &turn, &tool); err != nil {
+			return err
+		}
+		ends = append(ends, transcript.Item{ID: "stopped-" + id, TurnID: turn, Role: transcript.RoleAgent, Kind: transcript.KindToolResult,
+			Tool: &transcript.Tool{CallID: tool.CallID, Name: tool.Name, Output: "interrupted", IsError: true}})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return w.storeItems(ctx, session, ends)
+}
+
+// recoverIfCrashed recovers a run whose turn failed because its session crashed, the way health does. handled
+// is false when the session did not crash, or the run is no longer the one working on it. An error of kagent
+// leaves the run as it is: only an answer ends or recovers it.
+func (w *Watcher) recoverIfCrashed(ctx context.Context, run queue.Run) (handled, over bool, err error) {
+	cur, err := w.s.o.Queue.Get(ctx, run.ID)
+	if err != nil {
+		return true, false, err
+	}
+	if cur.Attempt != run.Attempt || cur.State == queue.StateRecovering {
+		return true, true, nil // the recovery, or a later attempt, has the run: this turn is not its turn
+	}
+	if cur.State != queue.StateRunning {
+		return false, false, nil
+	}
+	ks, err := w.s.o.Kagent.GetSession(ctx, run.SessionID)
+	switch {
+	case errors.Is(err, kagent.ErrSessionGone):
+		return false, false, nil
+	case err != nil && w.s.o.Reach.Outage(ctx):
+		return true, false, nil
+	case err != nil:
+		return true, false, err
+	case ks.State != kagent.RuntimeFailed:
+		return false, false, nil
+	}
+	over, err = w.recoverSession(ctx, cur, ks, true)
+	return true, over, err
 }
 
 // quiet reports whether nothing more comes from the turn by itself: it is over or asks a person.
@@ -520,7 +619,7 @@ func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run, f *follower) e
 		_, err := w.settled(ctx, run, f, turn, newTurnState())
 		return err
 	}
-	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
+	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, run.Attempt, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
 		return err
 	}
 	return w.setState(ctx, run.SessionID, contract.SessionWorking, "")
@@ -565,6 +664,11 @@ func (w *Watcher) health(ctx context.Context, run queue.Run, f *follower, turnID
 	if err == nil && (turn.State == kagent.StateCompleted || (!crashed && quiet(turn))) {
 		return w.settled(ctx, run, f, turn, newTurnState())
 	}
+	return w.recoverSession(ctx, run, ks, crashed)
+}
+
+// recoverSession hands a session that crashed, or went silent, to queue.Recover with what kagent says of its actor.
+func (w *Watcher) recoverSession(ctx context.Context, run queue.Run, ks kagent.Session, crashed bool) (over bool, err error) {
 	in := queue.RecoverInput{Actor: queue.ActorUnknown}
 	ai, err := w.s.o.Kagent.ActorOfSession(ctx, run.SessionID, "")
 	switch {

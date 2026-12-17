@@ -86,6 +86,7 @@ const (
 	CauseWorkerLost  Cause = "worker_lost"
 	CauseTimeout     Cause = "timeout"
 	CauseUnknown     Cause = "unknown"
+	CauseStopped     Cause = "stopped"
 )
 
 // ManagedBySource says who owns a Kubernetes object.
