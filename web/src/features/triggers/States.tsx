@@ -5,8 +5,8 @@ import { Button, Skeleton } from "@/ui";
 export interface EmptyStateProps {
   title: string;
   children: ReactNode;
-  /** The one action. */
-  action: ReactNode;
+  /** The one action, when the person may take it. */
+  action?: ReactNode;
 }
 
 /** What goes here, and the one thing to do about it. */
@@ -15,7 +15,7 @@ export function EmptyState({ title, children, action }: EmptyStateProps) {
     <div className="trg-empty" data-testid="empty-state">
       <h2 className="type-title-medium">{title}</h2>
       <p className="type-body-large trg-muted">{children}</p>
-      <div>{action}</div>
+      {action && <div>{action}</div>}
     </div>
   );
 }

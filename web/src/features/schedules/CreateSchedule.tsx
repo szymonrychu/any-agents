@@ -1,74 +1,66 @@
 import { useState } from "react";
-import { useAgents, useCreateSchedule } from "@/api";
+import { isApiError, useAgents, useCreateSchedule, useSchedules } from "@/api";
 import { TextField } from "@/ui";
 import { AgentSelect } from "../triggers/AgentSelect";
 import { CreateDialogFrame } from "../triggers/CreateDialog";
 import { PromptField } from "../triggers/PromptField";
 import type { CreateDialogProps } from "../triggers/TriggersLayout";
+import { NAME_RULE, copyName } from "../triggers/specdoc";
 import { useNow } from "../triggers/useNow";
-import { SCHEDULE_VARIABLES, browserZone, inputOf, validate } from "./form";
-import type { ScheduleForm } from "./form";
 import { ScheduleWhen } from "./ScheduleWhen";
+import { copiedSpec, emptyDraft, newScheduleSpec, validateDraft } from "./model";
+import type { ScheduleDraft } from "./model";
 
-export type ScheduleDraft = Partial<ScheduleForm> & { enabled?: boolean };
+/** Set for "Copy as new": the spec of the schedule to copy. */
+export interface ScheduleCopy {
+  name: string;
+  spec: Record<string, unknown>;
+}
 
-const empty = (): ScheduleForm => ({ name: "", cron: "0 6 * * *", timezone: browserZone(), agent: "", prompt: "", maxConcurrent: 1 });
-
-export function CreateSchedule({ initial, onClose, onCreated }: CreateDialogProps<ScheduleDraft>) {
+export function CreateSchedule({ initial, onClose, onCreated }: CreateDialogProps<ScheduleCopy>) {
   const now = useNow();
   const agents = useAgents();
+  const taken = useSchedules().data?.map((s) => s.name) ?? [];
   const create = useCreateSchedule();
-  const [form, setForm] = useState<ScheduleForm>(() => ({ ...empty(), ...initial }));
+  const [d, setD] = useState<ScheduleDraft>(() => ({ ...emptyDraft(), ...(initial ? { name: copyName(initial.name, taken) } : {}) }));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = (patch: Partial<ScheduleForm>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<ScheduleDraft>) => setD((x) => ({ ...x, ...patch }));
 
-  const agent = form.agent || agents.data?.find((a) => a.ready)?.name || "";
-  const value = { ...form, agent };
-  const errors = validate(value);
-  const shown = (k: keyof ScheduleForm) => (attempted ? errors[k] : undefined);
+  const agent = d.agent || agents.data?.find((a) => a.ready)?.name || "";
+  const value = { ...d, agent };
+  const errors: Record<string, string | undefined> = initial ? (NAME_RULE.test(d.name) ? {} : { name: "Use lower case letters, digits and hyphens, such as weekly-review." }) : validateDraft(value);
+  const shown = (k: keyof ScheduleDraft) => (attempted ? errors[k] : undefined);
 
   const submit = async () => {
     setAttempted(true);
     setError(null);
     if (Object.keys(errors).length > 0) return;
     try {
-      const s = await create.mutateAsync(inputOf(value, initial?.enabled ?? true));
-      onCreated(s.id);
+      const s = await create.mutateAsync({ name: d.name, spec: initial ? copiedSpec(initial.spec) : newScheduleSpec(value) });
+      onCreated(s.name);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(isApiError(e) && e.code === "conflict" ? "A schedule with this name exists. Pick another name." : e instanceof Error ? e.message : "Something went wrong.");
     }
   };
 
+  const nameField = <TextField label="Name" value={d.name} onChange={(e) => set({ name: e.target.value })} error={shown("name")} autoComplete="off" autoCapitalize="off" spellCheck={false} />;
+
+  if (initial) {
+    return (
+      <CreateDialogFrame title="Copy as new schedule" submitLabel="Create schedule" dirty busy={create.isPending} error={error} onSubmit={() => void submit()} onClose={onClose}>
+        <p className="type-body-medium trg-muted">The copy has everything of {initial.name} and starts paused, so the two do not both run. Resume it when it is ready.</p>
+        {nameField}
+      </CreateDialogFrame>
+    );
+  }
+
   return (
-    <CreateDialogFrame
-      title={initial ? "Duplicate schedule" : "New schedule"}
-      submitLabel="Create schedule"
-      dirty={form.name !== "" || form.prompt !== "" || initial !== undefined}
-      busy={create.isPending}
-      error={error}
-      onSubmit={() => void submit()}
-      onClose={onClose}
-    >
-      {initial?.enabled === false && <p className="type-body-medium trg-muted">The copy starts off, so it does not run twice. Turn it on when it is ready.</p>}
-      <TextField label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} error={shown("name")} autoComplete="off" />
-      <ScheduleWhen
-        cron={form.cron}
-        timezone={form.timezone}
-        onCron={(cron) => set({ cron })}
-        onTimezone={(timezone) => set({ timezone })}
-        cronError={errors.cron}
-        timezoneError={errors.timezone}
-        now={now}
-      />
+    <CreateDialogFrame title="New schedule" submitLabel="Create schedule" dirty={d.name !== "" || d.prompt !== ""} busy={create.isPending} error={error} onSubmit={() => void submit()} onClose={onClose}>
+      {nameField}
+      <ScheduleWhen cron={d.cron} timezone={d.timeZone} onCron={(cron) => set({ cron })} onTimezone={(timeZone) => set({ timeZone })} cronError={errors.cron} timezoneError={errors.timeZone} now={now} />
       <AgentSelect value={agent} onChange={(v) => set({ agent: v })} error={shown("agent")} />
-      <PromptField
-        value={form.prompt}
-        onChange={(v) => set({ prompt: v })}
-        variables={SCHEDULE_VARIABLES}
-        variablesHelp="They are filled in when the run starts."
-        error={shown("prompt")}
-      />
+      <PromptField label="Prompt" value={d.prompt} onChange={(v) => set({ prompt: v })} variables={[]} variablesHelp="The first message of every run." error={shown("prompt")} />
     </CreateDialogFrame>
   );
 }

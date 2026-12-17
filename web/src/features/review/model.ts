@@ -28,11 +28,11 @@ export function toDiffFile(f: ChangedFile, rev: string): DiffFile {
 }
 
 export function toDiffComment(c: ReviewComment): DiffComment {
-  return { id: c.id, path: c.path, side: c.side, line: c.line, startLine: c.startLine, body: c.body, outdated: c.outdated, author: "You" };
+  return { id: c.id, path: c.path, side: c.side, line: c.line, body: c.body, outdated: c.outdated, author: c.author };
 }
 
 export function toNewComment(c: ReviewComment): NewReviewComment {
-  return { path: c.path, side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}), body: c.body, headSha: c.headSha };
+  return { path: c.path, side: c.side, line: c.line, body: c.body, headSha: c.headSha };
 }
 
 /** A file's folded state: the person's own choice wins, then viewed, then the reason it is not worth reading. */
@@ -74,9 +74,19 @@ export function ago(iso: string, nowMs: number): string {
   return `${plural(Math.round(h / 24), "day")} ago`;
 }
 
+const DECIDED: Record<string, string> = {
+  approved: "Approved",
+  pushing: "Approved, pushing now",
+  pushed: "Approved and pushed",
+  rejected: "Sent back",
+  superseded: "Replaced by a newer change",
+  stale: "Out of date, the target branch moved on",
+  failed: "Approved, but the push failed",
+};
+
 /** "Approved and pushed by helper session over MCP, 2 minutes ago" */
 export function decidedSentence(cs: ChangeSet, nowMs: number): string {
-  const what = cs.status === "pushed" ? "Approved and pushed" : cs.status === "sent_back" ? "Sent back" : "Decided";
+  const what = DECIDED[cs.state] ?? "Decided";
   const by = cs.decidedBy;
   if (!by) return `${what} elsewhere.`;
   const who = by.kind === "person" ? "you, on another device" : by.kind === "mcp" ? `${by.name} over MCP` : by.name;
@@ -106,24 +116,28 @@ export function nextDecision(items: readonly AttentionItem[], sessionId: string)
   }
 }
 
-/** Range of lines for a second tap while a comment is open: same file and side makes a range. */
-export function extendTarget(current: LineRef, tapped: LineRef): LineRef {
-  if (current.path !== tapped.path || current.side !== tapped.side) return tapped;
-  const from = current.startLine ?? current.line;
-  const lo = Math.min(from, tapped.line);
-  const hi = Math.max(current.line, tapped.line, from);
-  // A third tap inside the range moves the end back to that line.
-  if (tapped.line >= lo && tapped.line <= hi && current.startLine !== undefined && tapped.line < current.line) {
-    return { ...current, startLine: lo, line: tapped.line };
-  }
-  return lo === hi ? { path: tapped.path, side: tapped.side, line: hi } : { path: tapped.path, side: tapped.side, startLine: lo, line: hi };
-}
-
 export function sameTarget(a: LineRef | null, b: LineRef | null): boolean {
-  return !!a && !!b && a.path === b.path && a.side === b.side && a.line === b.line && a.startLine === b.startLine;
+  return !!a && !!b && a.path === b.path && a.side === b.side && a.line === b.line;
 }
 
 export function targetTitle(t: LineRef): string {
   const side = t.side === "old" ? "removed " : "";
-  return t.startLine && t.startLine !== t.line ? `${side}lines ${t.startLine} to ${t.line}` : `${side}line ${t.line}`;
+  return `${side}line ${t.line}`;
+}
+
+/** Plain words for one place that is hidden from the diff. */
+export function hiddenPlaceText(p: { kind: string; path: string | null; line: number | null; size: number | null }): string {
+  const where = p.path ? `${p.path}${p.line ? `, line ${p.line}` : ""}` : "a commit message";
+  if (p.kind === "binary") return `${where}: a binary file${p.size ? `, ${p.size} bytes` : ""}`;
+  if (p.kind === "not_scanned") return `${where}: not checked`;
+  return `${where}: text that is not shown`;
+}
+
+export function acknowledgeLabel(count: number): string {
+  return `I know ${plural(count, "part")} ${count === 1 ? "is" : "are"} hidden`;
+}
+
+/** A viewed file stays viewed on a new head only when both patches were read and are the same text. */
+export function sameRead(before: string | null | undefined, after: string | null | undefined): boolean {
+  return typeof before === "string" && typeof after === "string" && before === after;
 }

@@ -1,4 +1,4 @@
-import { IconButton } from "@/ui";
+import { IconButton, Isolate } from "@/ui";
 import type { DiffComment } from "./types";
 
 export interface CommentCardProps {
@@ -16,10 +16,10 @@ export function CommentCard({ comment, onEdit, onDelete, showLine }: CommentCard
     <article className="diff-comment" aria-label={`Comment on ${range}`} data-comment-id={comment.id} data-outdated={comment.outdated ? "" : undefined}>
       <div className="diff-comment__main">
         <p className="diff-comment__meta type-label-medium">
-          {comment.author ?? "You"}
+          <Isolate>{comment.author ?? "You"}</Isolate>
           {showLine ? `, ${comment.side === "old" ? "old" : "new"} ${range}` : comment.startLine ? `, ${range}` : ""}
         </p>
-        <p className="diff-comment__body type-body-medium">{comment.body}</p>
+        <p className="diff-comment__body type-body-medium"><Isolate>{comment.body}</Isolate></p>
         {comment.outdated && <p className="diff-comment__note type-label-medium">This line changed in the new version</p>}
       </div>
       {(onEdit || onDelete) && (

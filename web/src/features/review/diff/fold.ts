@@ -6,7 +6,6 @@ export const LARGE_CHANGE_LINES = 500;
 export function foldReason(file: DiffFile): string | null {
   if (file.binary) return "Binary file";
   if (file.tooLarge) return "Too large to show";
-  if (file.generated) return "Generated file";
   if (file.status === "deleted") return "Deleted file";
   const changed = file.additions + file.deletions;
   if (changed > LARGE_CHANGE_LINES) return `Large change, ${changed} lines`;

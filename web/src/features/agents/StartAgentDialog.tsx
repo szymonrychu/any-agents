@@ -11,7 +11,7 @@ export interface StartAgentDialogProps {
   onClose: () => void;
 }
 
-/** "Start an agent": which agent, the first message, and optionally a repository. Full screen on compact windows. */
+/** "Start an agent": which agent, the first message, and optionally a project. Full screen on compact windows. */
 export function StartAgentDialog({ open, onClose }: StartAgentDialogProps) {
   const agents = useAgents();
   const start = useStartSession();
@@ -20,7 +20,7 @@ export function StartAgentDialog({ open, onClose }: StartAgentDialogProps) {
   const online = useOnline();
   const [agent, setAgent] = useState("");
   const [message, setMessage, clearMessage] = useDraft("start-message");
-  const [repository, setRepository] = useState("");
+  const [project, setProject] = useState("");
   const [touched, setTouched] = useState(false);
   const formId = useId();
 
@@ -36,11 +36,11 @@ export function StartAgentDialog({ open, onClose }: StartAgentDialogProps) {
     setTouched(true);
     if (emptyMessage || !chosen || !online) return;
     start.mutate(
-      { agent: chosen, prompt: message, ...(repository.trim() ? { repository: repository.trim() } : {}) },
+      { agent: chosen, prompt: message, ...(project.trim() ? { project: project.trim() } : {}) },
       {
         onSuccess: (s) => {
           clearMessage();
-          setRepository("");
+          setProject("");
           setTouched(false);
           onClose();
           snackbar.show({ message: `Started ${s.agent}` });
@@ -91,9 +91,9 @@ export function StartAgentDialog({ open, onClose }: StartAgentDialogProps) {
           helper="Say what you want done and where."
         />
         <TextField
-          label="Repository (optional)"
-          value={repository}
-          onChange={(e) => setRepository(e.target.value)}
+          label="Project (optional)"
+          value={project}
+          onChange={(e) => setProject(e.target.value)}
           helper="For example example-org/deploy"
           autoCapitalize="none"
           autoCorrect="off"

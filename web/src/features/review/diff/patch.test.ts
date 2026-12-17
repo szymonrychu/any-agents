@@ -63,7 +63,7 @@ describe("fold and paths", () => {
   it("explains why a file starts folded", () => {
     expect(foldReason(f)).toBeNull();
     expect(foldReason({ ...f, binary: true })).toBe("Binary file");
-    expect(foldReason({ ...f, generated: true })).toBe("Generated file");
+    expect(foldReason({ ...f, generated: true })).toBeNull();
     expect(foldReason({ ...f, status: "deleted" })).toBe("Deleted file");
     expect(foldReason({ ...f, additions: 400, deletions: 101 })).toBe("Large change, 501 lines");
     expect(foldReason({ ...f, tooLarge: true })).toBe("Too large to show");

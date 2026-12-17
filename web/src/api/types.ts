@@ -26,7 +26,7 @@ export interface SystemInfo {
 
 // ---------- actors and people ----------
 
-export type ActorKind = 'person' | 'mcp' | 'webhook' | 'schedule' | 'git' | 'system'
+export type ActorKind = 'person' | 'mcp' | 'agent' | 'webhook' | 'schedule' | 'git' | 'system'
 
 export interface Actor {
   kind: OpenString<ActorKind>
@@ -38,11 +38,13 @@ export interface Actor {
 export interface Person {
   id: string
   name: string
-  groups: string[]
-  /** absolute time the browser session ends */
-  sessionExpiresAt: string
-  /** path that renews the session without losing the page */
-  renewPath: string
+  roles: string[]
+  /** names of the operations the person may call; writes and admin actions show only when listed */
+  operations: string[]
+  /** absolute time the browser session ends; null when the issuer gives no end */
+  sessionExpiresAt: string | null
+  /** the time of the last visit that was marked, null for a first visit */
+  lastVisitAt: string | null
 }
 
 // ---------- errors ----------
@@ -54,6 +56,8 @@ export type ApiErrorCode =
   | 'conflict'
   | 'validation'
   | 'read_only'
+  | 'precondition_failed'
+  | 'limit_reached'
   | 'unavailable'
   | 'offline'
   | 'internal'
@@ -64,8 +68,12 @@ export class ApiError extends Error {
   readonly detail: string
   readonly retryable: boolean
   readonly status: number
-  /** 409 carries the current object so the caller can show both versions */
+  /** 409 and 412 carry the current object so the caller can show both versions */
   readonly current: unknown
+  /** field errors of a validation failure, by dotted path */
+  readonly fields: readonly { path: string; message: string }[]
+  /** 503 with Retry-After: when to try again */
+  readonly retryAfterMs: number | null
 
   constructor(init: {
     code: OpenString<ApiErrorCode>
@@ -74,6 +82,8 @@ export class ApiError extends Error {
     retryable?: boolean
     status?: number
     current?: unknown
+    fields?: readonly { path: string; message: string }[]
+    retryAfterMs?: number | null
   }) {
     super(init.message)
     this.name = 'ApiError'
@@ -82,6 +92,8 @@ export class ApiError extends Error {
     this.retryable = init.retryable ?? false
     this.status = init.status ?? statusOf(init.code)
     this.current = init.current
+    this.fields = init.fields ?? []
+    this.retryAfterMs = init.retryAfterMs ?? null
   }
 }
 
@@ -96,6 +108,10 @@ function statusOf(code: string): number {
       return 404
     case 'conflict':
       return 409
+    case 'precondition_failed':
+      return 412
+    case 'limit_reached':
+      return 429
     case 'validation':
       return 422
     case 'unavailable':
@@ -112,15 +128,8 @@ export function isApiError(e: unknown): e is ApiError {
 
 // ---------- sessions ----------
 
-export const SESSION_STATES = [
-  'working',
-  'needs_you',
-  'queued',
-  'paused',
-  'done',
-  'failed',
-  'stopped',
-] as const
+/** The few calm shapes a session or a run shows. The server has many states; each maps to one of these. */
+export const SESSION_STATES = ['working', 'needs_you', 'queued', 'done', 'failed', 'stopped'] as const
 export type SessionState = (typeof SESSION_STATES)[number]
 
 /** Unknown server values become 'unknown' (the UI shows "Unknown"). */
@@ -129,29 +138,40 @@ export function normalizeState(state: string): SessionState | 'unknown' {
 }
 
 export interface Session {
+  /** a session id; `run:<id>` for a queued run that has no session yet */
   id: string
   /** tree by parentId; null for a root */
   parentId: string | null
   title: string
-  /** agent template name */
+  /** agent name */
   agent: string
   state: OpenString<SessionState>
   startedBy: Actor
   createdAt: string
   updatedAt: string
-  /** "what it does now", one plain sentence */
+  /** "what it does now" or why it waits, one plain sentence */
   liveLine: string | null
   /** 1 based while queued */
   queuePosition: number | null
   /** why it needs the person, while state is needs_you */
   waitingFor: OpenString<AttentionKind> | null
   childCount: number
-  /** children that stop too when this one is stopped */
-  runningChildren: number
   archived: boolean
   failure: { reason: string; message: string } | null
-  repository: string | null
-  version: number
+  /** free text that groups the session tree */
+  project: string | null
+  /** the run that started it, when known */
+  runId: string | null
+  /** helpers inside the session (only known from the tree) */
+  subagents: Subagent[]
+}
+
+export interface Subagent {
+  id: string
+  name: string
+  running: boolean
+  startedAt: string
+  endedAt: string | null
 }
 
 export interface SessionNode {
@@ -162,11 +182,13 @@ export interface SessionNode {
 export interface StartSessionInput {
   agent: string
   prompt: string
-  repository?: string
+  /** optional free text that groups the session tree */
+  project?: string
 }
 
 export interface AgentOption {
   name: string
+  namespace: string
   description: string
   ready: boolean
 }
@@ -182,10 +204,9 @@ export interface StopResult {
 export interface Question {
   id: string
   question: string
+  /** suggested answers; any text is accepted as well */
   options: string[]
   multiple: boolean
-  allowFreeText: boolean
-  answer: string[] | null
 }
 
 export interface ToolRef {
@@ -197,11 +218,19 @@ export interface ToolRef {
 interface ItemBase {
   id: string
   at: string
+  /** the helper inside the session that produced it */
+  subagentId?: string
+  /** the item it belongs under */
+  parentItemId?: string
+  /** the text or output was cut by the server */
+  truncated?: boolean
 }
 
 export type TranscriptItem =
-  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'after_step' | 'queued'; actor: Actor })
+  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'after_turn' | 'queued'; actor: Actor })
   | (ItemBase & { kind: 'agent_text'; text: string; streaming: boolean })
+  | (ItemBase & { kind: 'thought'; text: string })
+  | (ItemBase & { kind: 'status'; text: string })
   | (ItemBase & {
       kind: 'tool_call'
       callId: string
@@ -213,7 +242,7 @@ export type TranscriptItem =
       endedAt: string | null
     })
   | (ItemBase & { kind: 'child_session'; childSessionId: string; title: string; childState: OpenString<SessionState> })
-  | (ItemBase & { kind: 'question'; question: Question })
+  | (ItemBase & { kind: 'question'; approvalId: string; questions: Question[]; answered: boolean })
   | (ItemBase & { kind: 'approval_request'; approvalId: string; tools: ToolRef[]; decision: null | { approved: boolean; note: string } })
   | (ItemBase & { kind: 'error'; message: string })
   | (ItemBase & { kind: 'state_change'; from: OpenString<SessionState>; to: OpenString<SessionState>; actor: Actor })
@@ -228,7 +257,7 @@ export interface TranscriptPage {
   olderCursor: string | null
 }
 
-export type MessageDelivery = 'delivered' | 'after_step' | 'queued'
+export type MessageDelivery = 'delivered' | 'after_turn' | 'queued'
 
 export interface SendMessageInput {
   text: string
@@ -237,8 +266,14 @@ export interface SendMessageInput {
 }
 
 export interface SendMessageResult {
-  itemId: string
   delivery: MessageDelivery
+  /** the run a queued message started */
+  runId?: string
+}
+
+export interface AnswerInput {
+  questionId: string
+  values: string[]
 }
 
 // ---------- attention ----------
@@ -247,9 +282,11 @@ export type AttentionKind =
   | 'approve_push'
   | 'approve_tool'
   | 'answer_question'
-  | 'failed_session'
+  | 'failed_run'
   | 'failed_trigger'
   | 'connector_login'
+  | 'stop_not_confirmed'
+  | 'kagent_unavailable'
 
 interface AttentionBase {
   id: string
@@ -264,6 +301,7 @@ export type AttentionItem =
   | (AttentionBase & {
       kind: 'approve_push'
       changeSetId: string
+      approvalId: string
       headSha: string
       repository: string
       branch: string
@@ -272,10 +310,12 @@ export type AttentionItem =
       deletions: number
     })
   | (AttentionBase & { kind: 'approve_tool'; approvalId: string; tools: string[] })
-  | (AttentionBase & { kind: 'answer_question'; questionId: string; question: string })
-  | (AttentionBase & { kind: 'failed_session'; reason: string })
+  | (AttentionBase & { kind: 'answer_question'; approvalId: string; question: string })
+  | (AttentionBase & { kind: 'failed_run'; runId: string; reason: string })
   | (AttentionBase & { kind: 'failed_trigger'; triggerKind: 'webhook' | 'schedule'; triggerId: string; runId: string; message: string })
   | (AttentionBase & { kind: 'connector_login'; connector: string; message: string })
+  | (AttentionBase & { kind: 'stop_not_confirmed'; runId: string | null })
+  | (AttentionBase & { kind: 'kagent_unavailable' })
   | (AttentionBase & { kind: 'unknown'; rawKind: string })
 
 // ---------- changes and review ----------
@@ -296,13 +336,40 @@ export interface ChangedFile {
   additions: number
   deletions: number
   binary: boolean
+  /** a hint only: such a file is shown like any other */
   generated: boolean
   tooLarge: boolean
+}
+
+export interface Check {
+  name: string
+  state: OpenString<'pending' | 'success' | 'failure' | 'neutral'>
+  url: string | null
+}
+
+/** A part of the pushed content that is replaced by a marker because it looks like a secret. */
+export interface HiddenPlace {
+  kind: string
+  characters: number
+  path: string | null
+  line: number | null
+  commit: string | null
+  size: number | null
+}
+
+export interface ChangeWarning {
+  code: string
+  message: string
+  path: string | null
+  line: number | null
+  commit: string | null
 }
 
 export interface ChangeSet {
   id: string
   sessionId: string
+  /** the approval that decides it */
+  approvalId: string
   /** moves with every new commit; approval carries it */
   version: number
   repository: string
@@ -312,18 +379,30 @@ export interface ChangeSet {
   commits: Commit[]
   headSha: string
   baseSha: string
+  /** the branch as the host has it now; differs from baseSha when it moved */
+  upstreamSha: string
   files: ChangedFile[]
   additions: number
   deletions: number
-  status: OpenString<'open' | 'sent_back' | 'pushed'>
-  /** who decided it and when, once status is not open */
+  /** the server's state: pending, approved, pushing, pushed, rejected, superseded, stale or failed */
+  state: OpenString<'pending' | 'approved' | 'pushing' | 'pushed' | 'rejected' | 'superseded' | 'stale' | 'failed'>
+  /** the push rewrites the ref */
+  force: boolean
+  /** why the push failed */
+  pushError: string | null
+  checks: Check[]
+  hidden: { count: number; places: HiddenPlace[] }
+  warnings: ChangeWarning[]
+  /** how many warnings of each kind there are, the most severe first; more than `warnings` lists when cut */
+  warningTotals: { code: string; count: number }[]
+  /** who decided it and when, once state is not pending */
   decidedBy?: Actor
 }
 
 export interface FilePatch {
   path: string
   oldPath: string | null
-  headSha: string
+  changeId: string
   /** unified diff text; null for binary or too large files */
   diff: string | null
 }
@@ -331,22 +410,24 @@ export interface FilePatch {
 export interface FileText {
   path: string
   side: 'old' | 'new'
-  headSha: string
+  changeId: string
   text: string
+  /** the server cut the text */
+  truncated: boolean
+  /** the file is not text */
+  binary: boolean
 }
 
 export interface ReviewComment {
   id: string
   path: string
   side: 'old' | 'new'
-  /** the line, or the last line of a range */
   line: number
-  /** first line of a range on the same side; absent for a single line */
-  startLine?: number
   body: string
+  author: string
   headSha: string
   createdAt: string
-  /** the line it sits on changed in a newer head */
+  /** the head moved since the comment was made */
   outdated: boolean
 }
 
@@ -362,7 +443,6 @@ export interface NewReviewComment {
   path: string
   side: 'old' | 'new'
   line: number
-  startLine?: number
   body: string
   headSha: string
 }
@@ -370,12 +450,14 @@ export interface NewReviewComment {
 export interface ApproveInput {
   headSha: string
   version: number
+  /** the person saw that parts are hidden; required when hidden.count is above 0 */
+  acknowledgeHidden?: boolean
 }
 
 export interface SendBackInput {
   headSha: string
   version: number
-  comments: NewReviewComment[]
+  /** says what should change; the open review comments go with it */
   note: string
 }
 
@@ -383,9 +465,13 @@ export interface SendBackInput {
 
 export interface QueueSummary {
   waiting: number
+  held: number
   running: number
+  paused: boolean
+  /** slots of all pools */
   limit: number
-  /** why the first waiting session waits */
+  oldestWaitSeconds: number
+  /** why the first waiting run waits, or why the queue is paused */
   reason: string | null
   first: { sessionId: string; title: string } | null
 }
@@ -398,110 +484,129 @@ export interface HealthPart {
   effect: string
 }
 
+export interface PoolUse {
+  name: string
+  slotsUsed: number
+  slotsTotal: number
+  workers: number
+  fits: boolean
+  note: string
+}
+
+export interface QuotaUse {
+  key: string
+  used: number
+  limit: number
+  resetsAt: string
+}
+
+export interface Last24h {
+  runsSucceeded: number
+  runsFailed: number
+  recovered: number
+  quotaHits: number
+  deliveriesAccepted: number
+  deliveriesIgnored: number
+}
+
 export interface Dashboard {
   generatedAt: string
   counts: Record<string, number>
   queue: QueueSummary
   health: HealthPart[]
+  pools: PoolUse[]
+  quotas: QuotaUse[]
+  last24h: Last24h
   /** oldest first */
   attention: AttentionItem[]
   working: Session[]
+  /** finished since the person's last visit */
   finished: { since: string; sessions: Session[] }
 }
 
 // ---------- webhooks and schedules ----------
 
-export interface TriggerRun {
+export interface Variable {
+  name: string
+  description: string
+  example?: string
+}
+
+export interface DeliveryRef {
   id: string
-  triggerId: string
-  triggerKind: 'webhook' | 'schedule'
   at: string
-  state: OpenString<'started' | 'succeeded' | 'failed' | 'skipped'>
-  sessionId: string | null
-  message: string | null
+  outcome: OpenString<'accepted' | 'ignored' | 'rejected' | 'failed'>
 }
 
-export interface Webhook {
+export interface Delivery {
   id: string
+  webhook: string
+  receivedAt: string
+  event: string
+  outcome: DeliveryRef['outcome']
+  reason?: string
+  groupKey?: string
+  runId?: string
+  /** only from getDelivery */
+  payload?: Record<string, unknown>
+}
+
+export interface TriggerCommon {
   name: string
+  /** opaque; sent back with a write, a stale one is a conflict */
+  version: string
+  /** the spec as stored, every field in it */
+  spec: Record<string, unknown>
+  managedBy: ManagedBy
+  conditions: Condition[]
+}
+
+export interface Webhook extends TriggerCommon {
   url: string
-  signature: OpenString<'hmac-sha256' | 'token' | 'none'>
   enabled: boolean
-  agent: string
-  prompt: string
-  variables: string[]
-  maxRunsPerDay: number
-  secretRotatedAt: string
-  lastRun: TriggerRun | null
-  /** counts every change; an update that sends an older `baseVersion` is refused with 409 */
-  version: number
-  /** who made the last change, when the server knows */
-  changedBy?: Actor
+  /** which Secret and key sign the deliveries; a Secret value is never here */
+  signature: { type: OpenString<'hmac-sha256' | 'github-hmac-sha256' | 'gitlab-token' | 'token' | 'none'>; secretName: string; secretKey: string; configured: boolean }
+  variables: Variable[]
+  lastDelivery: DeliveryRef | null
 }
 
-export interface WebhookInput {
-  name: string
-  signature: Webhook['signature']
-  enabled: boolean
-  agent: string
-  prompt: string
-  maxRunsPerDay: number
-  /** the `version` the form was made from; leave out to overwrite */
-  baseVersion?: number
+export interface ScheduleRun {
+  runId: string
+  at: string
+  state: string
 }
 
-export interface Schedule {
-  id: string
-  name: string
+export interface Schedule extends TriggerCommon {
   cron: string
-  timezone: string
-  /** the cron in plain words */
-  humanTime: string
-  enabled: boolean
-  agent: string
-  prompt: string
-  variables: string[]
-  maxConcurrent: number
+  timeZone: string
+  paused: boolean
   nextRuns: string[]
-  lastRun: TriggerRun | null
-  /** counts every change; an update that sends an older `baseVersion` is refused with 409 */
-  version: number
-  /** who made the last change, when the server knows */
-  changedBy?: Actor
+  lastRun: ScheduleRun | null
 }
 
-export interface ScheduleInput {
-  name: string
-  cron: string
-  timezone: string
-  enabled: boolean
-  agent: string
-  prompt: string
-  maxConcurrent: number
-  /** the `version` the form was made from; leave out to overwrite */
-  baseVersion?: number
+/** A write: no version creates, a stale version is a conflict. */
+export interface TriggerWrite {
+  spec: Record<string, unknown>
+  version?: string
 }
 
 export interface WebhookTestResult {
-  renderedPrompt: string
-  signatureOk: boolean
-  runId: string | null
+  matched: boolean
+  rule?: string
+  agent?: { namespace: string; name: string }
+  groupKey?: string
+  title?: string
+  prompt?: string
+  problems: string[]
+  used: Variable[]
 }
 
-export interface SecretOnce {
-  /** shown once, never stored by the UI */
-  value: string
+export interface StartedRun {
+  runId: string
+  sessionId: string | null
 }
 
 // ---------- settings (kagent objects) ----------
-
-export type ConfigKindName =
-  | 'Agent'
-  | 'AgentTemplate'
-  | 'Harness'
-  | 'ModelConfig'
-  | 'RemoteMCPServer'
-  | 'EgressPolicy'
 
 export interface JsonSchema {
   type?: string
@@ -523,18 +628,27 @@ export interface JsonSchema {
   [key: string]: unknown
 }
 
+export type ConfigSection = OpenString<'agents' | 'models' | 'tools' | 'network' | 'runtime' | 'console' | 'matrix'>
+
 export interface ConfigKind {
-  kind: OpenString<ConfigKindName>
+  /** plural in lower case: the address of the kind in the API and in /settings/<id> */
+  id: string
+  kind: string
   group: string
   version: string
-  plural: string
-  /** plain title for the list, such as "Models" */
   title: string
-  scope: 'Namespaced' | 'Cluster'
-  /** OpenAPI v3 schema of spec and status, from the CRD */
-  schema: { spec: JsonSchema; status: JsonSchema | null }
-  objectCount: number
+  section: ConfigSection
+  namespaced: boolean
+  writable: boolean
 }
+
+/** OpenAPI v3 schema of spec and status, from the CRD */
+export interface ConfigSchema {
+  spec: JsonSchema
+  status: JsonSchema | null
+}
+
+export type ConfigCrd = ConfigKind & { schema: ConfigSchema }
 
 export type ManagedSource = 'git' | 'helm' | 'console' | 'unknown'
 
@@ -556,15 +670,19 @@ export interface Condition {
 }
 
 export interface UsedBy {
+  /** kind id */
   kind: string
   name: string
+  namespace?: string
 }
 
 export type Readiness = 'ready' | 'not_ready' | 'unknown'
 
 export interface ConfigObject {
+  /** the kind id, as in ConfigKind.id */
   kind: string
   name: string
+  /** empty for a cluster-scoped kind */
   namespace: string
   /** the full raw object, nothing dropped */
   object: Record<string, unknown>
@@ -595,13 +713,10 @@ export interface SaveConfigInput {
   dryRun?: boolean
 }
 
-export interface SaveConfigResult {
-  /** false when dry run found field errors */
-  ok: boolean
-  fieldErrors: FieldError[]
-  /** the stored object; the unchanged one on a dry run */
-  object: ConfigObject
-}
+export type SaveConfigResult =
+  | { ok: true; fieldErrors: []; object: ConfigObject }
+  /** the server did not accept it: the errors say where */
+  | { ok: false; fieldErrors: FieldError[]; object: null }
 
 // ---------- event stream ----------
 
@@ -617,25 +732,31 @@ export type ServerEvent =
   | (EventBase & { type: 'transcript.append'; sessionId: string; item: TranscriptItem })
   | (EventBase & { type: 'transcript.text'; sessionId: string; itemId: string; append: string; streaming: boolean })
   | (EventBase & { type: 'transcript.update'; sessionId: string; item: TranscriptItem })
+  | (EventBase & { type: 'transcript.tool_result'; sessionId: string; callId: string; output: string; failed: boolean; at: string })
   | (EventBase & { type: 'attention.upsert'; item: AttentionItem })
   | (EventBase & { type: 'attention.resolved'; itemId: string })
   | (EventBase & { type: 'queue.update'; queue: QueueSummary })
   | (EventBase & { type: 'health.update'; parts: HealthPart[] })
+  | (EventBase & { type: 'health.part'; part: HealthPart })
+  | (EventBase & { type: 'refresh'; what: 'dashboard' })
   | (EventBase & { type: 'changeset.update'; changeSet: ChangeSet })
   | (EventBase & { type: 'review.update'; review: Review })
-  | (EventBase & { type: 'config.upsert'; object: ConfigObject })
-  | (EventBase & { type: 'config.removed'; kind: string; name: string })
+  | (EventBase & { type: 'config.changed'; kind: string; namespace: string; name: string; deleted: boolean })
+  /** something of this area moved: read it again */
+  | (EventBase & { type: 'invalidate'; key: readonly unknown[] })
   | (EventBase & { type: 'webhook.upsert'; webhook: Webhook })
-  | (EventBase & { type: 'webhook.removed'; webhookId: string })
+  | (EventBase & { type: 'webhook.removed'; name: string })
   | (EventBase & { type: 'schedule.upsert'; schedule: Schedule })
-  | (EventBase & { type: 'schedule.removed'; scheduleId: string })
-  | (EventBase & { type: 'run.append'; run: TriggerRun })
-  | (EventBase & { type: 'resync'; reason: string })
-  | (EventBase & { type: 'heartbeat' })
+  | (EventBase & { type: 'schedule.removed'; name: string })
+  | (EventBase & { type: 'delivery.append'; delivery: Delivery })
 
 export type ServerEventType = ServerEvent['type']
+
+/** What a mapper builds from a wire event; the transport adds the id and actor. */
+export type ServerEventInput = ServerEvent extends infer E ? (E extends ServerEvent ? Omit<E, 'id' | 'actor'> : never) : never
 
 export type ConnectionState =
   | { state: 'live'; since: string }
   | { state: 'reconnecting'; offlineSince: string; nextTryAt: string; attempt: number }
   | { state: 'signed_out'; since: string }
+  | { state: 'forbidden'; since: string }

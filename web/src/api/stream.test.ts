@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StreamHandlers, StreamTransport } from './client'
 import { keys } from './keys'
-import { StreamController } from './stream'
+import { StreamController, applyEvent } from './stream'
 import type { Dashboard, ServerEvent, Session, TranscriptPage } from './types'
 
 const actor = { kind: 'mcp', name: 'helper', at: '2026-12-16T12:00:00Z' }
@@ -11,7 +11,7 @@ function session(over: Partial<Session> = {}): Session {
   return {
     id: 's1', parentId: null, title: 'T', agent: 'implementor', state: 'working', startedBy: actor,
     createdAt: actor.at, updatedAt: actor.at, liveLine: null, queuePosition: null, waitingFor: null,
-    childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1, ...over,
+    childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [], ...over,
   }
 }
 
@@ -19,10 +19,13 @@ function dashboard(): Dashboard {
   return {
     generatedAt: actor.at,
     counts: { working: 1, needs_you: 1 },
-    queue: { waiting: 0, running: 1, limit: 2, reason: null, first: null },
+    queue: { waiting: 0, held: 0, running: 1, paused: false, limit: 2, oldestWaitSeconds: 0, reason: null, first: null },
+    pools: [],
+    quotas: [],
+    last24h: { runsSucceeded: 0, runsFailed: 0, recovered: 0, quotaHits: 0, deliveriesAccepted: 0, deliveriesIgnored: 0 },
     health: [],
     attention: [
-      { id: 'a1', kind: 'answer_question', sessionId: 's2', title: 'Q', agent: 'x', since: actor.at, expiresAt: null, questionId: 'q', question: 'Q?' },
+      { id: 'a1', kind: 'answer_question', sessionId: 's2', title: 'Q', agent: 'x', since: actor.at, expiresAt: null, approvalId: 'ap', question: 'Q?' },
     ],
     working: [session()],
     finished: { since: actor.at, sessions: [] },
@@ -40,12 +43,18 @@ function text(id: number, append: string): ServerEvent {
 
 class FakeTransport implements StreamTransport {
   handlers: StreamHandlers | null = null
-  connects: (number | null)[] = []
-  closed = 0
-  connect(last: number | null, h: StreamHandlers) {
-    this.connects.push(last)
+  connects: (string | null)[] = []
+  sessionHandlers: StreamHandlers | null = null
+  sessionConnects: (string | null)[] = []
+  connect(after: string | null, h: StreamHandlers) {
+    this.connects.push(after)
     this.handlers = h
-    return { close: () => { this.closed++ } }
+    return { close() {} }
+  }
+  connectSession(_id: string, after: string | null, h: StreamHandlers) {
+    this.sessionConnects.push(after)
+    this.sessionHandlers = h
+    return { close() {} }
   }
 }
 
@@ -60,69 +69,22 @@ describe('StreamController event merge', () => {
     qc.setQueryData(keys.transcript('s1'), page())
     qc.setQueryData(keys.dashboard, dashboard())
     tr = new FakeTransport()
-    ctl = new StreamController({ transport: tr, queryClient: qc, gapWaitMs: 200 })
+    ctl = new StreamController({ transport: tr, queryClient: qc })
   })
   afterEach(() => {
     ctl.stop()
     vi.useRealTimers()
   })
-  const body = () => qc.getQueryData<TranscriptPage>(keys.transcript('s1'))!.items[0]
-
-  it('applies events in order', () => {
-    ctl.handleEvent(text(1, ' wor'))
-    ctl.handleEvent(text(2, 'ld'))
-    expect((body() as { text: string }).text).toBe('Hello world')
-    expect(ctl.lastEventId).toBe(2)
-  })
-
-  it('ignores duplicates', () => {
-    ctl.handleEvent(text(1, ' wor'))
-    ctl.handleEvent(text(1, ' wor'))
-    ctl.handleEvent(text(2, 'ld'))
-    ctl.handleEvent(text(2, 'ld'))
-    expect((body() as { text: string }).text).toBe('Hello world')
-  })
-
-  it('puts late arrivals back in order without a refetch', () => {
-    const spy = vi.spyOn(qc, 'invalidateQueries')
-    ctl.handleEvent(text(1, 'A'))
-    ctl.handleEvent(text(3, 'C'))
-    ctl.handleEvent(text(2, 'B'))
-    expect((body() as { text: string }).text).toBe('HelloABC')
-    vi.advanceTimersByTime(1000)
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('refetches on a gap that does not close, and skips what the refetch covers', () => {
-    const spy = vi.spyOn(qc, 'invalidateQueries')
-    ctl.handleEvent(text(1, 'A'))
-    ctl.handleEvent(text(5, 'E'))
-    expect(spy).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(250)
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(ctl.lastEventId).toBe(5)
-    ctl.handleEvent(text(3, 'C'))
-    ctl.handleEvent(text(6, 'F'))
-    expect((body() as { text: string }).text).toBe('HelloAF')
-  })
-
-  it('refetches on a resync event', () => {
-    const spy = vi.spyOn(qc, 'invalidateQueries')
-    ctl.handleEvent(text(1, 'A'))
-    ctl.handleEvent({ id: 2, actor, type: 'resync', reason: 'too old' })
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(ctl.lastEventId).toBe(2)
-  })
 
   it('removes a resolved attention item and says nothing for an unknown one', () => {
-    ctl.handleEvent({ id: 1, actor, type: 'attention.resolved', itemId: 'a1' })
-    ctl.handleEvent({ id: 2, actor, type: 'attention.resolved', itemId: 'nope' })
+    applyEvent(qc, { id: 1, actor, type: 'attention.resolved', itemId: 'a1' })
+    applyEvent(qc, { id: 2, actor, type: 'attention.resolved', itemId: 'nope' })
     expect(qc.getQueryData<Dashboard>(keys.dashboard)!.attention).toHaveLength(0)
   })
 
   it('keeps the dashboard counts in step with a session change', () => {
     qc.setQueryData(keys.sessions, [session()])
-    ctl.handleEvent({ id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you', version: 2 }) })
+    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you' }) })
     const d = qc.getQueryData<Dashboard>(keys.dashboard)!
     expect(d.counts.working).toBe(0)
     expect(d.counts.needs_you).toBe(2)
@@ -132,8 +94,8 @@ describe('StreamController event merge', () => {
 
   it('appends a new transcript item once and updates it by id', () => {
     const item = { id: 'i2', at: actor.at, kind: 'error' as const, message: 'x' }
-    ctl.handleEvent({ id: 1, actor, type: 'transcript.append', sessionId: 's1', item })
-    ctl.handleEvent({ id: 2, actor, type: 'transcript.update', sessionId: 's1', item: { ...item, message: 'y' } })
+    applyEvent(qc, { id: 1, actor, type: 'transcript.append', sessionId: 's1', item })
+    applyEvent(qc, { id: 2, actor, type: 'transcript.update', sessionId: 's1', item: { ...item, message: 'y' } })
     const items = qc.getQueryData<TranscriptPage>(keys.transcript('s1'))!.items
     expect(items).toHaveLength(2)
     expect((items[1] as { message: string }).message).toBe('y')
@@ -197,15 +159,111 @@ describe('StreamController connection', () => {
     expect(third.attempt).toBe(1)
   })
 
-  it('try now connects at once and resumes from the last event id', () => {
+  it('try now connects at once and resumes from the last cursor, not from a delta', () => {
     ctl.start()
     tr.handlers!.onOpen()
-    ctl.handleEvent({ id: 7, actor, type: 'heartbeat' })
+    tr.handlers!.onEvent(text(7, 'a'), '7')
+    tr.handlers!.onEvent(text(8, 'b'), null)
     tr.handlers!.onError('network')
     const before = tr.connects.length
     ctl.tryNow()
     expect(tr.connects.length).toBe(before + 1)
-    expect(tr.connects[tr.connects.length - 1]).toBe(7)
+    expect(tr.connects[tr.connects.length - 1]).toBe('7')
+  })
+
+  it('a reset starts again from now and reloads every snapshot once the new connection is open', async () => {
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    ctl.start()
+    tr.handlers!.onOpen()
+    expect(spy).toHaveBeenCalledTimes(1)
+    tr.handlers!.onEvent(text(7, 'a'), '7')
+    tr.handlers!.onReset()
+    expect(spy).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tr.connects).toEqual([null, null])
+    tr.handlers!.onOpen()
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('resets in a row back off', async () => {
+    ctl.start()
+    tr.handlers!.onOpen()
+    tr.handlers!.onReset()
+    await vi.advanceTimersByTimeAsync(0)
+    tr.handlers!.onReset()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(tr.connects.length).toBe(2)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(tr.connects.length).toBe(3)
+  })
+
+  it('a failed renew of the session stream is tried again like the main one', async () => {
+    const renew = vi.fn(async () => {
+      throw new Error('down')
+    })
+    const c = new StreamController({ transport: tr, queryClient: qc, renew, backoff: { baseMs: 1000, maxMs: 8000 } })
+    c.start()
+    tr.handlers!.onOpen()
+    c.watchSession('s1')
+    const n = tr.sessionConnects.length
+    tr.sessionHandlers!.onClose('paused')
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(tr.sessionConnects.length).toBeGreaterThan(n)
+    c.stop()
+  })
+
+  it('a stream paused for want of a renewal renews the login and reconnects', async () => {
+    const renew = vi.fn(async () => {})
+    const c = new StreamController({ transport: tr, queryClient: qc, renew })
+    c.start()
+    tr.handlers!.onOpen()
+    tr.handlers!.onEvent(text(3, 'a'), '3')
+    tr.handlers!.onClose('paused')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(renew).toHaveBeenCalledOnce()
+    expect(tr.connects).toEqual([null, '3'])
+    c.stop()
+  })
+
+  it('an ended login is signed out; the page is kept and a later focus tries again', () => {
+    ctl.start()
+    tr.handlers!.onOpen()
+    tr.handlers!.onClose('ended')
+    expect(ctl.getConnection().state).toBe('signed_out')
+    expect(tr.connects.length).toBe(1)
+    window.dispatchEvent(new Event('focus'))
+    expect(tr.connects.length).toBe(2)
+  })
+
+  it('a 401 from any request signs out and stops the retries', () => {
+    ctl.start()
+    tr.handlers!.onOpen()
+    ctl.signedOut()
+    expect(ctl.getConnection().state).toBe('signed_out')
+  })
+
+  it('the open session has its own stream and cursor', () => {
+    ctl.start()
+    const stop = ctl.watchSession('s1')
+    tr.sessionHandlers!.onEvent(text(1, 'a'), '12')
+    tr.sessionHandlers!.onError('network')
+    vi.advanceTimersByTime(1000)
+    expect(tr.sessionConnects).toEqual([null, '12'])
+    stop()
+  })
+
+  it('renews the login before it runs out, when the server announces it and the page is visible', () => {
+    const renew = vi.fn(async () => {})
+    const c = new StreamController({ transport: tr, queryClient: qc, renew })
+    c.start()
+    tr.handlers!.onOpen()
+    tr.handlers!.onSession(600)
+    vi.advanceTimersByTime(539_000)
+    expect(renew).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(2_000)
+    expect(renew).toHaveBeenCalledOnce()
+    c.stop()
   })
 
   it('a 401 means signed out and no retry', () => {

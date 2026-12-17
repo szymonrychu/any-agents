@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { CRD_SCHEMAS } from "@/api/mock/schemas";
-import type { ConfigKind } from "@/api";
+import type { ConfigCrd } from "@/api";
 import { copyName, copyText, newObjectText } from "./template";
 import { toJS, valueAt } from "./doc";
 import { rootSchema } from "./schema";
 import { validateText } from "./validate";
 
-const kindOf = (k: string): ConfigKind => {
+const kindOf = (k: string): ConfigCrd => {
   const c = CRD_SCHEMAS[k]!;
-  return { kind: k, group: c.group, version: c.version, plural: c.plural, title: k, scope: c.scope, schema: { spec: c.spec, status: c.status }, objectCount: 0 };
+  return { id: c.plural, kind: k, group: c.group, version: c.version, title: k, section: "agents", namespaced: true, writable: true, schema: { spec: c.spec, status: c.status } };
 };
 
 describe("new objects", () => {

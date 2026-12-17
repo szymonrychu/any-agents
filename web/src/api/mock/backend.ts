@@ -1,11 +1,13 @@
 import { parse } from 'yaml'
 import type { Backend, ConsoleApi, StreamTransport } from '../client'
-import { nextResourceVersion } from './fixtures/config'
+import { KIND_META, nextResourceVersion } from './fixtures/config'
 import { Core, type Area, type MockOptions } from './core'
 import { MockApi } from './api'
-import type { ScheduleInput, WebhookInput } from '../types'
 import { Simulation } from './sim'
 import { SCENARIOS, type Scenario } from './world'
+
+/** Looked for in the production bundle by `npm run check`: it must not be there. */
+export const MOCK_MARKER = 'any-agents-mock-backend-marker'
 
 /** In-memory backend: the whole ConsoleApi, the event stream and a world that moves on its own. */
 export class MockBackend implements Backend {
@@ -43,8 +45,8 @@ export class MockBackend implements Backend {
   }
 
   /** Test hook: a helper session changes a webhook or a schedule over MCP, and the event stream says so. */
-  editTriggerOutside(kind: 'webhook' | 'schedule', id: string, patch: Partial<WebhookInput> & Partial<ScheduleInput>, who?: string, announce?: boolean): void {
-    ;(this.api as MockApi).editTriggerOutside(kind, id, patch, who, announce)
+  editTriggerOutside(kind: 'webhook' | 'schedule', name: string, patch: Record<string, unknown>, _who?: string, announce?: boolean): void {
+    ;(this.api as MockApi).triggers.editOutside(kind, name, patch, announce)
   }
 
   /** One step of the world, by hand (tests, or a frozen page that needs a nudge). */
@@ -71,7 +73,8 @@ export class MockBackend implements Backend {
     o.resourceVersion = nextResourceVersion()
     const actor = this.core.actor('mcp', who)
     o.changedBy = actor
-    this.core.emit({ type: 'config.upsert', object: structuredClone(o) }, actor)
+    const id = KIND_META.find((m) => m.kind === kind)?.id ?? kind
+    this.core.emit({ type: 'config.changed', kind: id, namespace: o.namespace, name, deleted: false }, actor)
   }
 
   setFailing(areas: Iterable<Area>): void {

@@ -3,8 +3,8 @@ import type { StreamHandlers } from '../client'
 import { createRng, type Rng } from './rng'
 import { buildWorld, refreshDerived, type Scenario, type World } from './world'
 
-export type Area = 'dashboard' | 'sessions' | 'transcript' | 'changes' | 'config' | 'webhooks' | 'schedules'
-export const AREAS: readonly Area[] = ['dashboard', 'sessions', 'transcript', 'changes', 'config', 'webhooks', 'schedules']
+export type Area = 'dashboard' | 'sessions' | 'transcript' | 'changes' | 'config' | 'webhooks' | 'schedules' | 'matrix' | 'queue'
+export const AREAS: readonly Area[] = ['dashboard', 'sessions', 'transcript', 'changes', 'config', 'webhooks', 'schedules', 'matrix', 'queue']
 
 export interface MockOptions {
   scenario?: Scenario
@@ -101,7 +101,7 @@ export class Core {
     const ev = { ...e, id: this.nextId++, actor } as ServerEvent
     this.log.push(ev)
     if (this.log.length > this.logLimit) this.log.splice(0, this.log.length - this.logLimit)
-    for (const s of this.subs) if (s.open) s.handlers.onEvent(ev)
+    for (const s of this.subs) if (s.open) s.handlers.onEvent(ev, String(ev.id))
     return ev
   }
 
@@ -109,7 +109,7 @@ export class Core {
     return this.nextId - 1
   }
 
-  subscribe(lastId: number | null, handlers: StreamHandlers): { close(): void } {
+  subscribe(after: string | null, handlers: StreamHandlers): { close(): void } {
     const sub: Subscriber = { handlers, open: false }
     let closed = false
     setTimeout(() => {
@@ -118,11 +118,12 @@ export class Core {
       if (this.offline) return handlers.onError('network')
       handlers.onOpen()
       const oldest = this.log[0]?.id ?? this.nextId
+      const lastId = after === null ? null : Number(after)
       if (lastId !== null && lastId < oldest - 1) {
-        handlers.onEvent({ id: this.lastEventId, actor: SYSTEM_ACTOR(this.iso()), type: 'resync', reason: 'The last event you saw is too old.' })
-      } else if (lastId !== null) {
-        for (const ev of this.log) if (ev.id > lastId) handlers.onEvent(ev)
+        handlers.onReset()
+        return
       }
+      if (lastId !== null) for (const ev of this.log) if (ev.id > lastId) handlers.onEvent(ev, String(ev.id))
       sub.open = true
       this.subs.add(sub)
     }, 0)
@@ -153,7 +154,6 @@ export class Core {
   touch(id: string, actor: Actor, mutate: (s: Session) => void): Session {
     const s = this.session(id)
     mutate(s)
-    s.version += 1
     s.updatedAt = this.iso()
     refreshDerived(this.world.sessions)
     this.emit({ type: 'session.upsert', session: { ...s } }, actor)
@@ -179,6 +179,9 @@ export class Core {
     const first = waiting[0]
     return {
       waiting: waiting.length,
+      held: 0,
+      paused: false,
+      oldestWaitSeconds: 0,
       running,
       limit: w.limit,
       reason: first ? (running >= w.limit ? `All ${w.limit} worker slots are busy. It starts when one frees up.` : 'Starting now.') : null,

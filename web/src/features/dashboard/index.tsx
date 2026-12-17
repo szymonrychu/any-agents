@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
-import { useConnection, useDashboard } from "@/api";
+import { useConnection, useDashboard, useMarkVisit } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle, useShellView } from "@/app/shellContext";
@@ -162,8 +162,55 @@ function Sentence({ children }: { children: string }) {
   );
 }
 
+function LoadBlock({ data }: { data: DashboardData }) {
+  const l = data.last24h;
+  return (
+    <>
+      {data.pools.length > 0 && (
+        <section aria-labelledby="dash-pools" className="dash-block">
+          <h2 id="dash-pools" className="type-title-medium">
+            Places for agents
+          </h2>
+          <ul className="dash-plain type-body-medium">
+            {data.pools.map((p) => (
+              <li key={p.name}>
+                <strong>{p.name}</strong>: {p.slotsUsed} of {p.slotsTotal} in use{p.fits ? "" : ". A session may not fit in memory here"}
+                {p.note ? `. ${p.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {data.quotas.length > 0 && (
+        <section aria-labelledby="dash-quotas" className="dash-block">
+          <h2 id="dash-quotas" className="type-title-medium">
+            Limits reached
+          </h2>
+          <ul className="dash-plain type-body-medium">
+            {data.quotas.map((q) => (
+              <li key={q.key}>
+                {q.key}: {q.used} of {q.limit}, resets {new Date(q.resetsAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="dash-24h" className="dash-block">
+        <h2 id="dash-24h" className="type-title-medium">
+          Last 24 hours
+        </h2>
+        <p className="type-body-medium">
+          {plural(l.runsSucceeded, "run")} finished, {l.runsFailed} failed, {l.recovered} recovered. {l.deliveriesAccepted} webhook calls started work, {l.deliveriesIgnored} were ignored
+          {l.quotaHits > 0 ? `. ${plural(l.quotaHits, "limit hit", "limit hits")}` : ""}.
+        </p>
+      </section>
+    </>
+  );
+}
+
 function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const now = useNow();
+  const navigate = useNavigate();
   const [startOpen, setStartOpen] = useState(false);
   const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
   const needYou = data.attention.length;
@@ -223,7 +270,18 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
               <h2 id="dash-queue" className="type-title-medium">
                 Queue
               </h2>
-              <p className="type-body-medium">{queueLine(data.queue)}</p>
+              <p className="type-body-medium">
+                <a
+                  href="/queue"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    void navigate({ to: "/queue" });
+                  }}
+                >
+                  {queueLine(data.queue)}
+                </a>
+              </p>
               {data.queue.first && (
                 <p className="type-body-medium dash-queue__next">
                   Next: {data.queue.first.title}
@@ -232,6 +290,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
               )}
             </section>
             <SystemBlock data={data} now={now} />
+            <LoadBlock data={data} />
             {data.finished.sessions.length > 0 && (
               <details className="dash-block dash-details">
                 <summary className="type-title-medium">Finished since your last visit ({data.finished.sessions.length})</summary>
@@ -256,6 +315,20 @@ export default function Dashboard() {
   const slow = useDelayed(q.isLoading);
   usePageTitle(q.data ? pageTitle(q.data.attention.length, conn.state === "live") : "Dashboard");
   const unknown = conn.state !== "live";
+  const visit = useMarkVisit();
+  const loaded = useRef(false);
+  const hasData = q.data !== undefined;
+  useEffect(() => {
+    loaded.current = hasData;
+  }, [hasData]);
+  // Leaving the top page marks the visit, so the next one lists what finished since.
+  useEffect(
+    () => () => {
+      if (loaded.current) visit.mutate();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   let body;
   if (q.data) body = <Loaded data={q.data} unknown={unknown} />;

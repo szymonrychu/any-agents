@@ -1,3 +1,4 @@
+import { showBidi } from "@/ui";
 import { Decoration, Diff, Hunk, expandFromRawCode, getCollapsedLinesCountBetween, markEdits, tokenize } from "react-diff-view";
 import type { ChangeData, ChangeEventArgs, GutterOptions, HunkData, RenderToken } from "react-diff-view";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +30,7 @@ export interface FileBodyProps {
   onComment?: (target: LineRef) => void;
   onEditComment?: (c: DiffComment) => void;
   onDeleteComment?: (c: DiffComment) => void;
-  loadSource?: (file: DiffFile) => Promise<string>;
+  loadSource?: (file: DiffFile) => Promise<{ text: string; cut: "truncated" | "binary" | null }>;
 }
 
 type Token = { type: string; value?: string; children?: Token[] };
@@ -62,6 +63,7 @@ export function FileBody(props: FileBodyProps) {
   const sourceLines = useRef<string[] | null>(null);
   const [totalOld, setTotalOld] = useState<number | null>(null);
   const [sourceError, setSourceError] = useState(false);
+  const [sourceCut, setSourceCut] = useState<"truncated" | "binary" | null>(null);
 
   const shown = useMemo(() => (ignoreWhitespace ? ignoreWhitespaceChanges(hunks) : hunks), [hunks, ignoreWhitespace]);
   const changed = useMemo(() => changedLineCount(shown), [shown]);
@@ -164,8 +166,12 @@ export function FileBody(props: FileBodyProps) {
       if (!loadSource) return;
       try {
         if (!sourceLines.current) {
-          const text = await loadSource(file);
-          const lines = text.split("\n");
+          const src = await loadSource(file);
+          if (src.cut) {
+            setSourceCut(src.cut);
+            return;
+          }
+          const lines = showBidi(src.text).split("\n");
           if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
           sourceLines.current = lines;
           setTotalOld(lines.length);
@@ -250,6 +256,11 @@ export function FileBody(props: FileBodyProps) {
 
   return (
     <div ref={rootRef} className="diff-file__table" data-wrap={wrap ? "" : undefined} data-mode={mode}>
+      {sourceCut && (
+        <p className="diff-note type-body-small" role="status">
+          {sourceCut === "binary" ? "This file is not text, so the lines around the change cannot be shown." : "The server cut this file short, so the lines around the change are not shown. They would look like the whole file."}
+        </p>
+      )}
       {sourceError && (
         <p className="diff-note type-body-small" role="status">
           Could not load the lines around the change. Try again.

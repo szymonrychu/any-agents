@@ -6,8 +6,7 @@
 
 .trg-mono,
 .trg-pre,
-.trg-address code,
-.trg-secret__value {
+.trg-address code {
   font-family: var(--app-font-mono);
 }
 
@@ -109,36 +108,6 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.trg-secret-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2) var(--app-space-4);
-}
-
-.trg-secret-row p {
-  margin: 0;
-}
-
-.trg-secret {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-}
-
-.trg-secret p {
-  margin: 0;
-}
-
-.trg-secret__value {
-  padding: var(--app-space-3);
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-surface-container-highest);
-  overflow-wrap: anywhere;
-  user-select: all;
 }
 
 /* "Send a test" is a text button; its label lines up with the left edge of the section. */
@@ -421,4 +390,82 @@
 /* Text buttons in a banner take the banner's text color; the primary color is too weak on its container. */
 .trg-banner m3e-button {
   --m3e-button-label-text-color: currentColor;
+}
+
+/* Editor of a spec, rules, deliveries and the read only list */
+.trg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.trg-undo {
+  display: flex;
+  gap: var(--app-space-1);
+}
+
+.trg-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.trg-rule__head,
+.trg-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+}
+
+.trg-event {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.trg-event > * {
+  min-width: 0;
+}
+
+.trg-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) 0;
+}
+
+.trg-delivery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.trg-speclist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+}
+
+.trg-speclist__row {
+  display: flex;
+  flex-direction: column;
+}
+
+.trg-speclist dd {
+  margin: 0 0 0 var(--app-space-3);
+  overflow-wrap: anywhere;
+}
+
+.trg-speclist__list {
+  margin: 0;
+  padding-left: var(--app-space-4);
+}
+
+.trg-address code {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

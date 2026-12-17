@@ -1,11 +1,9 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { ConsoleProvider, createBackend } from "@/api";
+import { ConsoleProvider, type Backend } from "@/api";
 import { SnackbarProvider } from "@/ui";
 import { router } from "./router";
 
-const backend = createBackend();
-
-export function App() {
+export function App({ backend }: { backend: Backend }) {
   return (
     <ConsoleProvider backend={backend}>
       <SnackbarProvider>

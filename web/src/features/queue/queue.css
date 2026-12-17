@@ -1,0 +1,130 @@
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.queue__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.queue__empty {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.queue__paused {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue__paused li,
+.queue__quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+  text-align: start;
+}
+
+.queue__slots {
+  margin-block: 0;
+}
+
+.queue__quota-text {
+  flex: 1 1 14rem;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.queue__dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.queue__audit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue__row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  gap: var(--app-space-3);
+  align-items: center;
+}
+
+.queue__lead {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.queue__what {
+  min-inline-size: 0;
+}
+
+.queue__what p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.queue__line {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.queue__buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+
+.queue__audit-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  overflow-wrap: anywhere;
+}
+
+.queue__audit-row p {
+  margin: 0;
+}
+
+.queue__detail summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2rem;
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+@media (pointer: coarse) {
+  .queue__detail summary {
+    min-block-size: 3rem;
+  }
+}
+
+.queue__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--app-space-3);
+  padding-block-end: var(--app-space-3);
+}
+
+.queue__filters m3e-form-field,
+.queue__filters m3e-select {
+  inline-size: 100%;
+}
+
+@media (max-width: 30rem) {
+  .queue__buttons {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}

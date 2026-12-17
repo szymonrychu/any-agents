@@ -16,8 +16,6 @@ export function stateWord(state: string): string {
       return "Working";
     case "queued":
       return "Waiting in queue";
-    case "paused":
-      return "Paused";
     case "done":
       return "Done";
     case "failed":
@@ -30,7 +28,7 @@ export function stateWord(state: string): string {
 }
 
 /** Lower is more urgent. */
-const URGENCY: Record<string, number> = { needs_you: 0, failed: 1, working: 2, queued: 3, paused: 4, stopped: 5, done: 6, unknown: 7 };
+const URGENCY: Record<string, number> = { needs_you: 0, failed: 1, working: 2, queued: 3, stopped: 4, done: 5, unknown: 6 };
 
 export function urgencyOf(state: string): number {
   return URGENCY[normalizeState(state)] ?? 7;
@@ -96,9 +94,6 @@ export function stateChangeText(from: string, to: string, actor: { kind: string;
       break;
     case "queued":
       line = `Waiting in the queue, ${t}`;
-      break;
-    case "paused":
-      line = `Paused, ${t}`;
       break;
     case "done":
       line = `Finished, ${t}`;

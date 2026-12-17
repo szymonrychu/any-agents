@@ -1,0 +1,105 @@
+.matrix__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding-block: var(--app-space-3);
+}
+
+.matrix__empty,
+.matrix__notice {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.matrix__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.matrix__pick {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+}
+
+.matrix__pick .ui-choice {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 3rem;
+}
+
+.matrix__pick .ui-choice span {
+  min-inline-size: 0;
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+
+.matrix__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-inline-size: 0;
+}
+
+.matrix__names {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--app-space-1) var(--app-space-3);
+  margin: 0;
+}
+
+.matrix__names dt {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.matrix__names dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.matrix__people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plain-name {
+  display: inline-block;
+  max-inline-size: 100%;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
+  text-align: start;
+}
+
+.matrix__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.matrix__allow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.matrix__decided {
+  padding-block: var(--app-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+@media (max-width: 30rem) {
+  .matrix__names {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .matrix__names dd {
+    margin-block-end: var(--app-space-2);
+  }
+}

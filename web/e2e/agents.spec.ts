@@ -72,7 +72,7 @@ test("an untouched list takes new rows at once", async ({ page }) => {
   await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(n + 1);
 });
 
-test("start an agent: dialog with agent, first message and repository @main", async ({ page }) => {
+test("start an agent: dialog with agent, first message and project @main", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
   await page.getByRole("button", { name: "Start an agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
@@ -82,7 +82,7 @@ test("start an agent: dialog with agent, first message and repository @main", as
     expect(box!.width).toBeGreaterThanOrEqual(width(page) - 1);
   }
   // The dialog content is slotted into the component, so its fields are found from the page, not from the dialog.
-  await expect(page.getByRole("textbox", { name: /Repository/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Project/ })).toBeVisible();
   await page.getByRole("textbox", { name: /First message/ }).fill("Check the nightly backup");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/agents\/s-/);
@@ -170,7 +170,7 @@ test.describe("session", () => {
     await page.goto("/agents/s-history?clock=frozen");
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(page.getByRole("alertdialog", { name: "Stop this agent?" })).toBeVisible();
-    await expect(page.getByText(/also stops 1 child that is still running/)).toBeVisible();
+    await expect(page.getByText(/1 child is still running/)).toBeVisible();
     await page.getByRole("button", { name: "Stop", exact: true }).last().click();
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("Stopped");
   });

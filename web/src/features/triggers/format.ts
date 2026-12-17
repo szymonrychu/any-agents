@@ -1,5 +1,4 @@
 // Plain words for times, run states, people and prompts. Pure functions: the screens pass `now` in.
-import type { Actor, TriggerRun } from '@/api'
 import { wallOf } from './cron'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -49,13 +48,21 @@ export function dateText(ms: number, tz: string, now: number): string {
 /** The shape a run's state takes. Unknown states are "unknown", never an error. */
 export function runShape(state: string): string {
   switch (state) {
-    case 'started':
+    case 'running':
+    case 'starting':
+    case 'recovering':
       return 'working'
+    case 'waiting_approval':
+    case 'waiting_input':
+      return 'needs-you'
+    case 'held':
+    case 'queued':
+      return 'queued'
     case 'succeeded':
       return 'done'
     case 'failed':
       return 'failed'
-    case 'skipped':
+    case 'cancelled':
       return 'stopped'
     default:
       return 'unknown'
@@ -65,77 +72,67 @@ export function runShape(state: string): string {
 /** The word for a run's state. */
 export function runWord(state: string): string {
   switch (state) {
-    case 'started':
+    case 'running':
+    case 'starting':
+    case 'recovering':
       return 'running'
+    case 'waiting_approval':
+    case 'waiting_input':
+      return 'waiting for you'
+    case 'held':
+    case 'queued':
+      return 'waiting in the queue'
     case 'succeeded':
       return 'done'
     case 'failed':
       return 'failed'
-    case 'skipped':
-      return 'skipped'
+    case 'cancelled':
+      return 'cancelled'
     default:
       return 'in an unknown state'
   }
 }
 
-export function failed(run: TriggerRun | null): boolean {
-  return run?.state === 'failed'
-}
-
-/** "Helper session over MCP", "alex", "git". */
-export function actorText(actor: Actor): string {
-  switch (actor.kind) {
-    case 'mcp':
-      return `${actor.name} over MCP`
-    case 'git':
-      return `${actor.name} in git`
-    case 'webhook':
-      return `webhook ${actor.name}`
-    case 'schedule':
-      return `schedule ${actor.name}`
-    case 'system':
-      return 'the system'
+/** The shape of what became of a delivery. */
+export function outcomeShape(outcome: string): string {
+  switch (outcome) {
+    case 'accepted':
+      return 'done'
+    case 'ignored':
+      return 'stopped'
+    case 'rejected':
+    case 'failed':
+      return 'failed'
     default:
-      return actor.name
+      return 'unknown'
   }
 }
 
-/** "Changed by helper session over MCP, 2 min ago". */
-export function changedText(actor: Actor, now: number): string {
-  return `Changed by ${actorText(actor)}, ${ago(actor.at, now)}`
+/** What became of a delivery, in a word. */
+export function outcomeWord(outcome: string): string {
+  switch (outcome) {
+    case 'accepted':
+      return 'accepted'
+    case 'ignored':
+      return 'ignored'
+    case 'rejected':
+      return 'rejected'
+    case 'failed':
+      return 'failed'
+    default:
+      return 'unknown'
+  }
 }
 
-/** `{{name}}` in a prompt, in order of appearance, once each. */
+/** `{{.Name}}` in a prompt, in order of appearance, once each. */
 export function variablesIn(prompt: string): string[] {
-  return [...new Set([...prompt.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!))]
+  return [...new Set([...prompt.matchAll(/\{\{-?\s*\.(\w+)/g)].map((m) => m[1]!))]
 }
 
 /** Variables the prompt uses that are not in the list. With no list there is nothing to compare with. */
 export function unknownVariables(prompt: string, available: readonly string[]): string[] {
   if (available.length === 0) return []
   return variablesIn(prompt).filter((v) => !available.includes(v))
-}
-
-/** The prompt with `{{name}}` filled from a payload. A missing value stays visible as <name is missing>. */
-export function fillPrompt(prompt: string, payload: Record<string, unknown>): string {
-  return prompt.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => (payload[k] !== undefined ? String(payload[k]) : `<${k} is missing>`))
-}
-
-/** A sample payload for a webhook: its variables with an obvious value each. */
-export function samplePayload(variables: readonly string[]): string {
-  const o: Record<string, string> = {}
-  for (const v of variables) o[v] = `example ${v.replace(/_/g, ' ')}`
-  return JSON.stringify(o, null, 2)
-}
-
-/** Top-level keys of a JSON object text, or null when it is not an object. */
-export function payloadKeys(text: string): string[] | null {
-  try {
-    const v: unknown = JSON.parse(text)
-    return v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : null
-  } catch {
-    return null
-  }
 }
 
 export interface TextSplice {

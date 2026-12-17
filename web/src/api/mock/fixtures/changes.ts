@@ -295,7 +295,15 @@ export function rotateChangeSet(sessionId: string, nowMs: number): { changeSet: 
     files: built.files,
     additions: built.additions,
     deletions: built.deletions,
-    status: 'open',
+    state: 'pending',
+    approvalId: `ap-${sessionId}-push`,
+    upstreamSha: '5555555555555555555555555555555555555555',
+    force: false,
+    pushError: null,
+    checks: [],
+    hidden: { count: 0, places: [] },
+    warnings: [],
+    warningTotals: [],
   }
   return { changeSet, built }
 }
