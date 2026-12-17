@@ -29,7 +29,6 @@ import (
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
-	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
 // Options configure New.
@@ -352,7 +351,7 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 	if _, err := s.readable(ctx, in.ID); err != nil {
 		return ops.List[contract.Item]{}, err
 	}
-	if err := s.fetchMissing(ctx, in.ID); err != nil {
+	if err := s.fetchHistory(ctx, in.ID); err != nil && !errors.Is(err, errKagentAway) {
 		return ops.List[contract.Item]{}, err
 	}
 	deadline := time.Now().Add(wait)
@@ -387,36 +386,6 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 		}
 		if !s.o.Hub.Wait(ctx, changed, time.Until(deadline)) && ctx.Err() != nil {
 			return ops.List[contract.Item]{}, ctx.Err()
-		}
-	}
-}
-
-// fetchMissing stores the transcript of a session that has none and no run on it: one kagent has and the
-// console did not start, or one whose items the retention removed. It is not activity of the session.
-func (s *Service) fetchMissing(ctx context.Context, id string) error {
-	var has bool
-	if err := s.o.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_items WHERE session_id = $1)", id).Scan(&has); err != nil || has {
-		return err
-	}
-	if run, err := s.activeRunOf(ctx, s.o.Pool, id); err != nil || run != 0 {
-		return err
-	}
-	token := ""
-	for {
-		page, err := s.o.Kagent.ListTurns(ctx, id, kagent.ListTurnsOptions{PageToken: token, Limit: 100})
-		switch {
-		case errors.Is(err, kagent.ErrSessionGone):
-			return nil
-		case err != nil:
-			return kagentErr(err)
-		}
-		for _, t := range page.Turns {
-			if err := s.putItems(ctx, id, transcript.FromTask(t.Task, transcript.Options{}), false); err != nil {
-				return err
-			}
-		}
-		if token = page.NextToken; token == "" {
-			return nil
 		}
 	}
 }

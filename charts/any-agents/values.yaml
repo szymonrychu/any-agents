@@ -109,7 +109,7 @@ retention:
   keys: ""
   visits: ""
   quotas: ""
-  # Stored transcripts; the default is 720h, and a session with none is fetched from kagent when it is read.
+  # Stored transcripts; the default is 720h, and a purged transcript is not fetched again.
   transcripts: ""
   deliveries: ""
 

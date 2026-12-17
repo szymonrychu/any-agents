@@ -264,7 +264,10 @@ func agentMap(name, raw string) (map[string][]string, error) {
 		return nil, fmt.Errorf("%s is not a JSON map of agent to a list of agents: %w", name, err)
 	}
 	for agent, list := range out {
-		for _, target := range append([]string{agent}, list...) {
+		if !strings.Contains(agent, "/") {
+			return nil, fmt.Errorf("%s: the key %q must be namespace/name", name, agent)
+		}
+		for _, target := range list {
 			if target != "*" && !strings.Contains(target, "/") {
 				return nil, fmt.Errorf("%s: %q must be namespace/name or *", name, target)
 			}

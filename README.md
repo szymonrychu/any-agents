@@ -69,7 +69,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `GATE_LISTEN`, `GATE_INTERNAL_LISTEN` | `gate`: git for the agents, and the signed reads | 127.0.0.1:8082, 127.0.0.1:8084 |
 | `GATE_DIR`, `GATE_CA` | `gate`: the data directory, required; a CA bundle for the forges |  |
 | `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
-| `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_TRANSCRIPTS`, `RETENTION_DELIVERIES` | how long rows are kept; a session without a stored transcript is fetched from kagent when read | 720h, 8760h, 24h, 2160h, 168h, 720h, 720h |
+| `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_TRANSCRIPTS`, `RETENTION_DELIVERIES` | how long rows are kept; the turns of a session this service did not start are fetched from kagent once, when it is first read or run | 720h, 8760h, 24h, 2160h, 168h, 720h, 720h |
 
 Without Kubernetes, kagent, the OIDC provider or the Matrix connector the service starts and stays ready; what
 needs them answers `unavailable` until they are back. `gate` needs `DATABASE_URL`, `KAGENT_URL`, `GATE_KEY`, `GATE_DIR` and

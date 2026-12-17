@@ -8,6 +8,11 @@ BEGIN
     RETURN n;
 END $$;
 -- +goose StatementEnd
+CREATE INDEX session_items_at ON session_items (at);
+ALTER TABLE sessions ADD COLUMN history_fetched_at timestamptz NULL;
+COMMENT ON COLUMN sessions.history_fetched_at IS 'When the turns kagent had of a session this service did not start were stored; null until then.';
 
 -- +goose Down
+ALTER TABLE sessions DROP COLUMN history_fetched_at;
+DROP INDEX session_items_at;
 DROP FUNCTION purge_transcripts;

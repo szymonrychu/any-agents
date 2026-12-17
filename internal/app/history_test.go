@@ -87,27 +87,96 @@ func TestAgentReadsWidensReadingAndNothingElse(t *testing.T) {
 	}
 }
 
+func outside(t *testing.T, w *world, r *replica, text string) string {
+	t.Helper()
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
+	started, err := r.Kagent.StartTurn(t.Context(), chat, "m-"+text, text, "outside")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the adoption", func() bool {
+		var n int
+		return r.Pool.QueryRow(t.Context(), "SELECT count(*) FROM sessions WHERE id = $1 AND origin = 'unknown'", started.SessionID).Scan(&n) == nil && n == 1
+	})
+	return started.SessionID
+}
+
+func stored(t *testing.T, r *replica, id string) []string {
+	t.Helper()
+	rows, err := r.Pool.Query(t.Context(), "SELECT coalesce(text, '') FROM session_items WHERE session_id = $1 ORDER BY seq", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func TestASessionStartedOutsideHasItsTranscriptFetchedOnRead(t *testing.T) {
 	p := signintest.NewProvider(t)
 	p.AddUser("ada", "Ada", "admins")
 	w := newWorld(t, 4)
-	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
 	r := w.start(t, oidcEnv(p))
 	person := bearer(p.Sign(p.Claims("ada", "api", "web")))
-	started, err := r.Kagent.StartTurn(t.Context(), chat, "m1", "hello from outside", "outside")
-	if err != nil {
+	id := outside(t, w, r, "hello from outside")
+	var before time.Time
+	if err := r.Pool.QueryRow(t.Context(), "SELECT last_activity_at FROM sessions WHERE id = $1", id).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	var before time.Time
-	eventually(t, "the adoption", func() bool {
-		return r.Pool.QueryRow(t.Context(), "SELECT last_activity_at FROM sessions WHERE id = $1 AND origin = 'unknown'", started.SessionID).Scan(&before) == nil
-	})
-	code, body := r.get(t, person, httpapi.Prefix+"/sessions/"+started.SessionID+"/items")
+	code, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items")
 	if code != 200 || !strings.Contains(body, "hello from outside") {
 		t.Fatalf("items = %d %s", code, body)
 	}
 	var after time.Time
-	if err := r.Pool.QueryRow(t.Context(), "SELECT last_activity_at FROM sessions WHERE id = $1", started.SessionID).Scan(&after); err != nil || !after.Equal(before) {
+	if err := r.Pool.QueryRow(t.Context(), "SELECT last_activity_at FROM sessions WHERE id = $1", id).Scan(&after); err != nil || !after.Equal(before) {
 		t.Fatalf("reading moved the last activity from %v to %v (%v)", before, after, err)
 	}
+	if _, err := r.Pool.Exec(t.Context(), "DELETE FROM session_items WHERE session_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items"); code != 200 || strings.Contains(body, "hello from outside") {
+		t.Fatalf("a purged transcript came back: %d %s", code, body)
+	}
+}
+
+func TestAMessageIntoASessionStartedOutsideKeepsItsOlderTurnsInOrder(t *testing.T) {
+	p := signintest.NewProvider(t)
+	p.AddUser("ada", "Ada", "admins")
+	w := newWorld(t, 4)
+	r := w.start(t, oidcEnv(p))
+	person := bearer(p.Sign(p.Claims("ada", "api", "web")))
+	id := outside(t, w, r, "the first words")
+	if code, body := r.post(t, person, httpapi.Prefix+"/sessions/"+id+"/messages", `{"text":"the second words"}`); code != 200 {
+		t.Fatalf("send = %d %s", code, body)
+	}
+	eventually(t, "the new turn stored", func() bool { return strings.Contains(strings.Join(stored(t, r, id), "|"), "the second words") })
+	got := strings.Join(stored(t, r, id), "|")
+	if a, b := strings.Index(got, "the first words"), strings.Index(got, "the second words"); a < 0 || a > b {
+		t.Fatalf("stored in this order: %s", got)
+	}
+}
+
+func TestReadingWhileKagentIsAwayGivesWhatIsStoredAndFetchesLater(t *testing.T) {
+	p := signintest.NewProvider(t)
+	p.AddUser("ada", "Ada", "admins")
+	w := newWorld(t, 4)
+	r := w.start(t, oidcEnv(p))
+	person := bearer(p.Sign(p.Claims("ada", "api", "web")))
+	id := outside(t, w, r, "said before the outage")
+	w.fake.SetDown(true)
+	if code, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items"); code != 200 || strings.Contains(body, "said before") {
+		t.Fatalf("items while kagent is away = %d %s", code, body)
+	}
+	w.fake.SetDown(false)
+	eventually(t, "the history", func() bool {
+		_, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items")
+		return strings.Contains(body, "said before the outage")
+	})
 }
