@@ -205,6 +205,7 @@ type Gate struct {
 	failures counter // of refresh
 	wakeup   chan struct{}
 	sockets  atomic.Int64
+	api      *http.Client
 
 	mu       sync.Mutex
 	repos    map[string]*repo
@@ -250,6 +251,9 @@ func New(o Options) (_ *Gate, err error) {
 		}
 	}
 	g.env = gitEnv(home, o.CAFile)
+	if g.api, err = newAPIClient(o.CAFile); err != nil {
+		return nil, fmt.Errorf("gitgate: %w", err)
+	}
 	if g.lock, err = os.OpenFile(filepath.Join(o.Dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
