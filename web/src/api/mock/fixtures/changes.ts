@@ -299,6 +299,7 @@ export function rotateChangeSet(sessionId: string, nowMs: number): { changeSet: 
     approvalId: `ap-${sessionId}-push`,
     upstreamSha: '5555555555555555555555555555555555555555',
     force: false,
+    lost: null,
     pushError: null,
     checks: [],
     hidden: { count: 0, places: [] },
