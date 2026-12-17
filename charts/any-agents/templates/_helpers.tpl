@@ -25,12 +25,24 @@ app.kubernetes.io/component: {{ .component }}
 {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
 
-{{- /* The env shared by both deployments: logging and the database. */ -}}
+{{- /* The env shared by both deployments: logging, the database, kagent and the namespaces. */ -}}
 {{- define "any-agents.commonEnv" -}}
 - name: ANY_AGENTS_LOG_LEVEL
   value: {{ .Values.log.level | quote }}
 - name: ANY_AGENTS_LOG_FORMAT
   value: {{ .Values.log.format | quote }}
+- name: ANY_AGENTS_NAMESPACE
+  value: {{ .Release.Namespace | quote }}
+- name: ANY_AGENTS_AGENT_NAMESPACE
+  value: {{ .Values.rbac.kagentNamespace | quote }}
+{{- with .Values.kagent.url }}
+- name: ANY_AGENTS_KAGENT_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.kagent.ca }}
+- name: ANY_AGENTS_KAGENT_CA
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.database.existingSecret.name }}
 - name: ANY_AGENTS_DATABASE_URL
   valueFrom:
@@ -48,8 +60,6 @@ app.kubernetes.io/component: {{ .component }}
 {{- define "any-agents.serverEnv" -}}
 {{- $v := .Values -}}
 {{- $opt := dict
-  "ANY_AGENTS_KAGENT_URL" $v.kagent.url
-  "ANY_AGENTS_KAGENT_CA" $v.kagent.ca
   "ANY_AGENTS_OWNER_ISSUER" $v.owner.issuer
   "ANY_AGENTS_OWNER_SUBJECT" $v.owner.subject
   "ANY_AGENTS_AGENTSFILE" $v.agentsFile

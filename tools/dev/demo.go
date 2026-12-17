@@ -85,6 +85,7 @@ func script(tn fakekagent.Turn) {
 type demo struct {
 	base, hooks, ns string
 	kube            *rest.Config
+	gate            *gate
 }
 
 func (d demo) fill(ctx context.Context) error {
@@ -118,6 +119,14 @@ func (d demo) fill(ctx context.Context) error {
 		return err
 	}
 	if err := d.deliveries(ctx); err != nil {
+		return err
+	}
+	done, err := d.call(ctx, "GET", "/runs/"+ids["done"], nil)
+	if err != nil {
+		return err
+	}
+	session, _ := done["run"].(map[string]any)["session_id"].(string)
+	if err := d.gate.push(session); err != nil {
 		return err
 	}
 	return d.until(ctx, "the sessions", func() bool {
@@ -188,8 +197,12 @@ func (d demo) objects(ctx context.Context) error {
 		"stringData": map[string]any{"WEBHOOK_SECRET": hookSecret}}); err != nil {
 		return err
 	}
+	if err := create("", "v1", "secrets", map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "forge"},
+		"stringData": map[string]any{"read": d.gate.forge.Read, "write": d.gate.forge.Write}}); err != nil {
+		return err
+	}
 	for _, e := range []struct{ plural, file string }{{"runpolicies", "runpolicy-reviewer.yaml"}, {"runpolicies", "runpolicy-implementor.yaml"},
-		{"webhooks", "webhook-github.yaml"}, {"schedules", "schedule-nightly.yaml"}} {
+		{"webhooks", "webhook-github.yaml"}, {"schedules", "schedule-nightly.yaml"}, {"repositories", "repository-app-a.yaml"}} {
 		raw, err := file("api", "v1alpha1", "examples", e.file)
 		if err != nil {
 			return err
@@ -200,6 +213,12 @@ func (d demo) objects(ctx context.Context) error {
 		}
 		if e.file == "runpolicy-implementor.yaml" { // one at a time, so that a run waits in the queue
 			o["spec"].(map[string]any)["concurrency"] = map[string]any{"perAgent": int64(1)}
+		}
+		if e.plural == "repositories" {
+			spec := o["spec"].(map[string]any)
+			spec["url"], spec["agents"] = d.gate.forge.URL+"/"+repository, []any{"agents/chat"}
+			spec["readCredentialRef"], spec["writeCredentialRef"] = map[string]any{"name": "forge", "key": "read"}, map[string]any{"name": "forge", "key": "write"}
+			delete(spec, "gate")
 		}
 		if err := create(v1alpha1.GroupVersion.Group, v1alpha1.GroupVersion.Version, e.plural, o); err != nil {
 			return fmt.Errorf("%s: %w", e.file, err)

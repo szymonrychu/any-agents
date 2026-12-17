@@ -1,0 +1,82 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/szymonrychu/any-agents/internal/app"
+	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/gatelink"
+	"github.com/szymonrychu/any-agents/internal/gitgate/gittest"
+	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
+	"github.com/szymonrychu/any-agents/internal/signin/signintest"
+)
+
+const repository = "example-owner/app-a"
+
+var gateKey = strings.Repeat("dev-only-", 4)
+
+// gate is the push gate in front of a forge in a temporary folder.
+type gate struct {
+	*app.GateProcess
+	t     *tb
+	fake  *fakekagent.Server
+	forge *gittest.Forge
+}
+
+func startGate(ctx context.Context, t *tb, fake *fakekagent.Server, database, ns string, log *slog.Logger) (*gate, error) {
+	forge := gittest.New(t)
+	forge.Create(repository, map[string]string{"queue/lease.go": "package queue\n\ntype Lease struct{}\n"})
+	var env []string
+	for k, v := range map[string]string{"DATABASE_URL": database, "KAGENT_URL": fake.URL, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents", "METRICS_LISTEN": "",
+		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": forge.CA, "GATE_KEY": gateKey} {
+		env = append(env, brand.EnvPrefix+k+"="+v)
+	}
+	cfg, err := config.Load(env, nil)
+	if err != nil {
+		return nil, err
+	}
+	g, err := app.NewGate(ctx, cfg, app.Options{Log: log, Kubernetes: kubetest.Config(t)})
+	if err != nil {
+		return nil, err
+	}
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := g.Run(run); err != nil {
+			fmt.Fprintln(os.Stderr, "dev: the gate ended:", err)
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		g.Close()
+	})
+	return &gate{GateProcess: g, t: t, fake: fake, forge: forge}, nil
+}
+
+// push is what an agent does in its sandbox: it clones and pushes through the gate, which holds it.
+func (g *gate) push(session string) error {
+	token := signintest.ActorJWT("actor/agents/"+session, map[string]any{"aud": []string{"kagent-agent-info", gatelink.Audience}, "exp": time.Now().Add(time.Hour).Unix()})
+	g.fake.AddActorToken(token, "agents", "chat", "uid", session)
+	w := gittest.NewWork(g.t, "http.extraHeader", "Authorization: Bearer "+token)
+	w.OK("clone", "-q", "http://"+g.GitAddr().String()+"/"+strings.TrimPrefix(g.forge.URL, "https://")+"/"+repository, ".")
+	w.OK("checkout", "-q", "-b", "agent/renew-the-lease")
+	w.Commit("Renew the lease before it ends", map[string]string{
+		"queue/lease.go":           "package queue\n\nimport \"time\"\n\ntype Lease struct{ until time.Time }\n\nfunc (l *Lease) Renew() { l.until = time.Now().Add(time.Minute) }\n",
+		".github/workflows/ci.yml": "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: go test ./...\n",
+		"deploy/settings.env":      "REGION=eu\nTOKEN=ghp_" + strings.Repeat("a1B2", 9) + "\n",
+	})
+	if out, err := w.Git("push", "origin", "agent/renew-the-lease"); err == nil || !strings.Contains(out, "held for approval") {
+		return errors.New("the push was not held: " + out)
+	}
+	return nil
+}
