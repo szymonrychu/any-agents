@@ -6165,6 +6165,10 @@ export type SessionListData = {
     path?: never;
     query?: {
         /**
+         * only sessions with activity after this time, not at it
+         */
+        after?: string;
+        /**
          * only sessions of this agent, as namespace/name
          */
         agent?: string;
@@ -6180,6 +6184,10 @@ export type SessionListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session
+         */
+        oldest?: boolean;
         /**
          * only sessions that no other session started
          */

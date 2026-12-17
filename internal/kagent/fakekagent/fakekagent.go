@@ -647,6 +647,25 @@ func (s *Server) dispatch(method string, agent kagent.AgentRef, params json.RawM
 		if json.Unmarshal(params, &req) != nil {
 			return nil, &rpcFault{code: -32602, message: "invalid params"}
 		}
+		if req.ContextID == "" {
+			tasks := []*a2a.Task{}
+			for _, id := range s.order {
+				ss := s.sessions[id]
+				if ss.Deleted || ss.Agent != agent {
+					continue
+				}
+				for _, t := range ss.turns {
+					if req.StatusTimestampAfter != nil && !t.changedAt.After(*req.StatusTimestampAfter) {
+						continue
+					}
+					task := s.taskOf(t, hitl, req.HistoryLength, false)
+					at := t.changedAt.UTC()
+					task.Status.Timestamp = &at
+					tasks = append(tasks, task)
+				}
+			}
+			return map[string]any{"tasks": tasks, "nextPageToken": "", "pageSize": len(tasks), "totalSize": len(tasks)}, nil
+		}
 		ss := s.sessions[req.ContextID]
 		if ss == nil || ss.Deleted {
 			return nil, errGone
@@ -936,6 +955,7 @@ type turn struct {
 	replies   chan reply
 	changed   chan struct{}
 	stopped   chan struct{} // closed when the turn ends
+	changedAt time.Time
 }
 
 // newTurn adds a turn in state working. The caller holds s.mu.
@@ -947,6 +967,7 @@ func (s *Server) newTurn(ss *session, messageID, text string) *turn {
 	t.addHistory(&a2a.Message{ID: messageID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart(text)}})
 	ss.turns = append(ss.turns, t)
 	ss.updatedAt = s.clk.Now()
+	t.changedAt = ss.updatedAt
 	s.tasks[t.id] = t
 	return t
 }
@@ -992,6 +1013,7 @@ func (t *turn) statusEvent(msg *a2a.Message) *a2a.TaskStatusUpdateEvent {
 func (t *turn) setState(state a2a.TaskState) {
 	t.state = state
 	t.sess.updatedAt = t.s.clk.Now()
+	t.changedAt = t.sess.updatedAt
 	t.emit(t.statusEvent(nil))
 }
 

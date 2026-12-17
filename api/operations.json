@@ -4687,10 +4687,15 @@
   },
   {
     "allow_agent": true,
-    "description": "Sessions, most recently active first.",
+    "description": "Sessions, most recently active first, or oldest first with oldest; page with next_cursor.",
     "input": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "description": "only sessions with activity after this time, not at it",
+          "format": "date-time",
+          "type": "string"
+        },
         "agent": {
           "description": "only sessions of this agent, as namespace/name",
           "type": "string"
@@ -4709,6 +4714,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "oldest": {
+          "description": "oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session",
+          "type": "boolean"
         },
         "root_only": {
           "description": "only sessions that no other session started",
@@ -5485,7 +5494,7 @@
   },
   {
     "allow_agent": true,
-    "description": "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
+    "description": "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. The turns kagent has of a session this service did not start are stored on the first read; a transcript removed by the retention is not fetched again. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
     "input": {
       "additionalProperties": false,
       "properties": {

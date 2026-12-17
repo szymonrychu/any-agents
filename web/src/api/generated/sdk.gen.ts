@@ -552,7 +552,7 @@ export const sessionTree = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * List sessions
  *
- * Sessions, most recently active first.
+ * Sessions, most recently active first, or oldest first with oldest; page with next_cursor.
  */
 export const sessionList = <ThrowOnError extends boolean = false>(options?: Options<SessionListData, ThrowOnError>): RequestResult<SessionListResponses, SessionListErrors, ThrowOnError> => (options?.client ?? client).get<SessionListResponses, SessionListErrors, ThrowOnError>({ url: '/api/v1/sessions', ...options });
 
@@ -611,7 +611,7 @@ export const sessionInterrupt = <ThrowOnError extends boolean = false>(options: 
 /**
  * Read a transcript
  *
- * Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.
+ * Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. The turns kagent has of a session this service did not start are stored on the first read; a transcript removed by the retention is not fetched again. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.
  */
 export const sessionItems = <ThrowOnError extends boolean = false>(options: Options<SessionItemsData, ThrowOnError>): RequestResult<SessionItemsResponses, SessionItemsErrors, ThrowOnError> => (options.client ?? client).get<SessionItemsResponses, SessionItemsErrors, ThrowOnError>({ url: '/api/v1/sessions/{id}/items', ...options });
 
