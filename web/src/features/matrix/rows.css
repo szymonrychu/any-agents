@@ -1,5 +1,5 @@
 /* Rows on one tonal container, like the decisions of the dashboard: 2 px gaps, large outer corners. */
-.rows {
+.tonal-rows {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -8,7 +8,7 @@
   list-style: none;
 }
 
-.row {
+.tonal-row {
   min-inline-size: 0;
   padding: var(--app-space-4) var(--app-space-5);
   background: var(--md-sys-color-surface-container);
@@ -16,23 +16,23 @@
   border-radius: var(--md-sys-shape-corner-small);
 }
 
-.row:first-child {
+.tonal-row:first-child {
   border-top-left-radius: var(--md-sys-shape-corner-extra-large);
   border-top-right-radius: var(--md-sys-shape-corner-extra-large);
 }
 
-.row:last-child {
+.tonal-row:last-child {
   border-bottom-left-radius: var(--md-sys-shape-corner-extra-large);
   border-bottom-right-radius: var(--md-sys-shape-corner-extra-large);
 }
 
-.row:only-child {
+.tonal-row:only-child {
   border-radius: var(--md-sys-shape-corner-extra-large);
 }
 
 /* A link or summary inside a row gets a touch target of 48 px without moving the text. */
 @media (pointer: coarse) {
-  .row a,
+  .tonal-row a,
   .matrix__section a,
   .queue a,
   .matrix__decided summary {

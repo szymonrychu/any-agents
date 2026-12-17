@@ -1,4 +1,5 @@
 import {
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -132,9 +133,10 @@ export function useSession(id: string | undefined) {
 }
 
 /** Streams the open session while the screen is mounted; the one event stream of the page goes on beside it. */
-export function useSessionStream(sessionId: string | undefined) {
+/** `gone`: the session does not exist any more, so its stream is not kept open to retry for ever */
+export function useSessionStream(sessionId: string | undefined, gone = false) {
   const { controller } = useConsole()
-  useEffect(() => (sessionId ? controller.watchSession(sessionId) : undefined), [controller, sessionId])
+  useEffect(() => (sessionId && !gone ? controller.watchSession(sessionId) : undefined), [controller, sessionId, gone])
 }
 
 export interface TranscriptView {
@@ -199,6 +201,11 @@ export function mergeNewestPage(old: TranscriptPage | undefined, fresh: Transcri
 export function useChangeSet(sessionId: string | undefined) {
   const api = useApi()
   return useQuery<ChangeSet>({ queryKey: keys.changeSet(sessionId ?? ''), queryFn: () => api.getChangeSet(sessionId!), enabled: !!sessionId })
+}
+
+export function useSessionChanges(sessionId: string | undefined) {
+  const api = useApi()
+  return useQuery<ChangeSet[]>({ queryKey: keys.sessionChanges(sessionId ?? ''), queryFn: () => api.listPending(sessionId!), enabled: !!sessionId })
 }
 
 export function useChange(changeId: string | undefined) {
@@ -416,9 +423,15 @@ export function useAnswerQuestion(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<void, Error, { approvalId: string; answers: AnswerInput[] }>({
+    mutationKey: ['answer', sessionId],
     mutationFn: (v) => api.answerQuestion(v.approvalId, v.answers),
     onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, null),
   })
+}
+
+/** An answer to a question of this session is on its way: the block and the message field both wait. */
+export function useAnswering(sessionId: string): boolean {
+  return useIsMutating({ mutationKey: ['answer', sessionId] }) > 0
 }
 
 export function useDecideTool(sessionId: string) {
@@ -637,7 +650,16 @@ export function useSetSchedulePaused(name: string) {
 }
 export function useRunScheduleNow(name: string) {
   const api = useApi()
-  return useMutation<StartedRun, Error, void>({ mutationFn: () => api.runScheduleNow(name) })
+  const qc = useQueryClient()
+  return useMutation<StartedRun, Error, void>({
+    mutationFn: () => api.runScheduleNow(name),
+    onSuccess: (r) => {
+      const last = { runId: r.runId, at: new Date().toISOString(), state: 'running' }
+      qc.setQueryData<Schedule>(keys.schedule(name), (s) => (s ? { ...s, lastRun: last } : s))
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((x) => (x.name === name ? { ...x, lastRun: last } : x)))
+      void qc.invalidateQueries({ queryKey: keys.schedule(name) })
+    },
+  })
 }
 
 export function useRenewSession() {

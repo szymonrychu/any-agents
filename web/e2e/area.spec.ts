@@ -94,10 +94,10 @@ test.describe("Queue", () => {
   test("resets an exhausted quota after asking", async ({ page }) => {
     await page.goto(`/queue${Q}`);
     const limits = page.getByRole("region", { name: "Limits" });
-    await expect(limits).toContainText("20 of 20 used");
+    await expect(limits).toContainText("20 of 20 started per day");
     await limits.getByRole("button", { name: "Reset" }).first().click();
     await page.locator("m3e-dialog").getByRole("button", { name: "Reset", exact: true }).click();
-    await expect(limits).toContainText("0 of 20 used");
+    await expect(limits).toContainText("0 of 20 started per day");
   });
 });
 

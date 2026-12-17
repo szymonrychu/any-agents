@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCan, useDelivery, useDeliveries, useReplayDelivery } from "@/api";
 import type { Delivery } from "@/api";
-import { Button, Icon, List, ListItem, StateShape, useSnackbar } from "@/ui";
+import { Button, Icon, List, ListItem, StateShape, useSnackbar, Isolate } from "@/ui";
 import { ago, outcomeShape, outcomeWord } from "../triggers/format";
 import { ErrorState } from "../triggers/States";
 
@@ -26,7 +26,7 @@ export function Deliveries({ webhook, now, onTestWith }: DeliveriesProps) {
         <ListItem
           key={d.id}
           leading={<StateShape state={outcomeShape(d.outcome)} decorative />}
-          supporting={reasonText(d)}
+          supporting={<Isolate>{reasonText(d)}</Isolate>}
           trailing={<Icon name={open === d.id ? "expand_less" : "expand_more"} />}
                     onClick={() => setOpen(open === d.id ? null : d.id)}
           data-testid="delivery-row"
@@ -35,7 +35,7 @@ export function Deliveries({ webhook, now, onTestWith }: DeliveriesProps) {
         </ListItem>
       ))}
     </List>
-    {open && <DeliveryDetail webhook={webhook} id={open} onTestWith={onTestWith} />}
+    {open && <DeliveryDetail webhook={webhook} id={open} all={q.data} now={now} onOpen={setOpen} onTestWith={onTestWith} />}
     </>
   );
 }
@@ -45,19 +45,36 @@ function reasonText(d: Delivery): string {
   return d.runId ? "Started or joined a run." : "No run was started.";
 }
 
-function DeliveryDetail({ webhook, id, onTestWith }: { webhook: string; id: string; onTestWith: DeliveriesProps["onTestWith"] }) {
+function DeliveryDetail({ webhook, id, all, now, onOpen, onTestWith }: { webhook: string; id: string; all: Delivery[]; now: number; onOpen: (id: string) => void; onTestWith: DeliveriesProps["onTestWith"] }) {
   const q = useDelivery(id);
   const replay = useReplayDelivery(webhook);
   const can = useCan("delivery_replay");
   const snackbar = useSnackbar();
-  const d = q.data;
+  const d = q.data ?? all.find((x) => x.id === id);
+  const replays = all.filter((x) => x.replayOf === id);
   return (
     <div className="trg-delivery" data-testid="delivery-detail">
       {q.error && <p role="alert" className="type-body-medium trg-unknown">The payload did not load.</p>}
+      {d?.replayOf && (
+        <p className="type-body-medium">
+          A replay{d.replayedBy ? <> by <Isolate>{d.replayedBy}</Isolate></> : ""} of an earlier delivery.{" "}
+          <Button variant="text" size="small" onClick={() => onOpen(d.replayOf!)}>
+            Open the earlier delivery
+          </Button>
+        </p>
+      )}
+      {replays.map((r) => (
+        <p key={r.id} className="type-body-medium">
+          Replayed{r.replayedBy ? <> by <Isolate>{r.replayedBy}</Isolate></> : ""} {ago(r.receivedAt, now)}, {outcomeWord(r.outcome)}.{" "}
+          <Button variant="text" size="small" onClick={() => onOpen(r.id)}>
+            Open the replay
+          </Button>
+        </p>
+      ))}
       {d?.payload && (
         <details>
           <summary className="type-label-large">Payload</summary>
-          <pre className="trg-pre">{JSON.stringify(d.payload, null, 2)}</pre>
+          <pre className="trg-pre"><Isolate>{JSON.stringify(d.payload, null, 2)}</Isolate></pre>
         </details>
       )}
       <div className="trg-delivery__actions">
@@ -74,7 +91,10 @@ function DeliveryDetail({ webhook, id, onTestWith }: { webhook: string; id: stri
             disabled={replay.isPending}
             onClick={() =>
               replay.mutate(id, {
-                onSuccess: () => snackbar.show({ message: "Replayed through the rules" }),
+                onSuccess: (r) => {
+                  onOpen(r.id);
+                  snackbar.show({ message: `Replayed${r.replayedBy ? ` by ${r.replayedBy}` : ""} through the rules: ${outcomeWord(r.outcome)}.` });
+                },
                 onError: (e) => snackbar.show({ message: `Could not replay it. ${e.message}` }),
               })
             }

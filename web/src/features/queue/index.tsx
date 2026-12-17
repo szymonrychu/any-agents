@@ -4,8 +4,9 @@ import { isApiError, useActiveRuns, useCan, useConfigObjects, useMoveRun, usePau
 import type { AgentRef, Quota, QueueEntry } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
-import { Banner, Button, Dialog, Icon, IconButton, Select, Skeleton, TextField, useSnackbar } from "@/ui";
-import { agentLabel, quotaAfter, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import { QueryGate } from "@/app/LoadProblem";
+import { Banner, Button, Dialog, Icon, IconButton, Isolate, Select, TextField, capitalize, useSnackbar } from "@/ui";
+import { agentLabel, quotaAfter, quotaGroup, quotaWords, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
 
@@ -19,11 +20,10 @@ export default function QueuePage() {
   const hideNs = sameNamespace([...(active.data ?? []).map((r) => r.agent), ...(q.data?.waiting ?? []).map((w) => w.agent), ...(q.data?.pausedAgents ?? [])]);
   return (
     <Page title="Queue" back={{ to: "/settings", label: "Back to settings" }} subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
-      {q.isPending && <Skeleton className="editor-loading__a" />}
-      {q.isError && (
-        <Banner tone="error" title="Could not load the queue" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
-          {q.error.message}
-        </Banner>
+      {q.data === undefined && (
+        <QueryGate query={q} what="The queue did not load" works="The rest of Settings still works.">
+          {() => null}
+        </QueryGate>
       )}
       {q.data && (
         <div className="queue">
@@ -33,9 +33,9 @@ export default function QueuePage() {
             {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
             {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
             {active.data && active.data.length > 0 && (
-              <div className="rows">
+              <div className="tonal-rows">
                 {active.data.map((r) => (
-                  <div key={r.id} className="row queue__row">
+                  <div key={r.id} className="tonal-row queue__row">
                     <span className="queue__lead"><Icon name="play_arrow" size="medium" /></span>
                     <div className="queue__what">
                       <p className="type-body-large">
@@ -164,12 +164,12 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
       <h2 className="type-title-medium">Waiting ({entries.length})</h2>
       {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
       {entries.length > 0 && (
-        <div className="rows">
+        <div className="tonal-rows">
           {entries.map((e, i) => {
             const up = priorityToMoveUp(entries, i);
             const down = priorityToMoveDown(entries, i);
             return (
-              <div key={e.runId} className="row queue__row">
+              <div key={e.runId} className="tonal-row queue__row">
                 <span className="queue__lead type-title-medium">{e.position}</span>
                 <div className="queue__what">
                   <p className="type-body-large">
@@ -202,7 +202,7 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
   );
 }
 
-function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]; quotas: Quota[] | undefined; error?: string }) {
+function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number; note?: string }[]; quotas: Quota[] | undefined; error?: string }) {
   const canReset = useCan("quota_reset");
   const reset = useResetQuota();
   const snackbar = useSnackbar();
@@ -210,18 +210,18 @@ function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { na
   return (
     <section aria-label="Limits" className="queue__section">
       <h2 className="type-title-medium">Limits</h2>
-      <div className="rows">
+      <div className="tonal-rows">
         {slots.map((s) => (
-          <p key={`${s.namespace}/${s.name}`} className="row type-body-medium queue__slots">
-            Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
+          <p key={`${s.namespace}/${s.name}`} className="tonal-row type-body-medium queue__slots">
+            Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.{s.note ? <> <Isolate>{capitalize(s.note)}{/[.!?]$/.test(s.note) ? "" : "."}</Isolate></> : null}
           </p>
         ))}
       {error && <p className="type-body-medium">Could not load the quotas. {error}</p>}
       {quotas?.length === 0 && <p className="type-body-medium queue__empty">No quota is set.</p>}
       {quotas?.map((q) => (
-        <div key={q.key} className="row queue__quota">
+        <div key={q.key} className="tonal-row queue__quota">
           <p className="type-body-medium queue__quota-text">
-            {q.agent ? agentLabel(q.agent, hideNs) : q.key}: {q.used} of {q.limit} used in {q.window}.{quotaAfter(q)}
+            {q.agent ? agentLabel(q.agent, hideNs) : q.key}{quotaGroup(q) ? ` for ${quotaGroup(q)}` : ""}: {quotaWords(q)}{quotaAfter(q)}
           </p>
           {canReset && (
             <Button variant="tonal" size="medium" onClick={() => setAsking(q)}>

@@ -116,7 +116,7 @@ export interface QueueState {
   pausedAgents: AgentRef[]
   counts: Record<string, number>
   waiting: QueueEntry[]
-  slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]
+  slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number; note?: string }[]
 }
 
 export interface RunLine {
@@ -138,6 +138,10 @@ export interface Quota {
   window: string
   resetsAt: string
   exhausted: boolean
+  /** the group (repository, branch) the quota counts for; the server may not say */
+  group?: string
+  /** no limit is set: runs are only counted */
+  unlimited?: boolean
 }
 
 export interface AuditRecord {

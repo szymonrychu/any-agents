@@ -114,14 +114,19 @@ test.describe("session", () => {
 
   test("a question answers with an option and says what is next", async ({ page }) => {
     await page.goto("/agents/s-4k?clock=frozen");
-    await page.getByRole("button", { name: "Keep all originals" }).click();
+    // One tap only picks; nothing is sent until the button is pressed
+    await page.getByRole("radio", { name: "Keep all originals" }).click();
+    await expect(page.getByRole("group", { name: "Notification" })).toHaveCount(0);
+    await expect(page.locator("#decision")).toHaveCount(1);
+    await page.getByRole("button", { name: "Send answer" }).click();
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("Answered");
     await expect(page.locator("#decision")).toHaveCount(0);
   });
 
   test("the snackbar keeps its text readable and stays above the message field", async ({ page }) => {
     await page.goto("/agents/s-4k?clock=frozen");
-    await page.getByRole("button", { name: "Keep all originals" }).click();
+    await page.getByRole("radio", { name: "Keep all originals" }).click();
+    await page.getByRole("button", { name: "Send answer" }).click();
     const bar = page.getByRole("group", { name: "Notification" });
     await expect(bar).toContainText("Next:");
     const m = await page.evaluate(() => {
@@ -183,7 +188,7 @@ test.describe("session", () => {
 
   test("the message field says what happens to a message while the agent works", async ({ page }) => {
     await page.goto("/agents/s-history?clock=frozen");
-    await expect(page.getByText(/agent .*(reads|picks)/i).first()).toBeVisible();
+    await expect(page.getByText("It starts when the current work is done.")).toBeVisible();
   });
 
   test("the message field grows to six lines, then scrolls", async ({ page }) => {
@@ -244,6 +249,18 @@ test("a lost connection keeps typed text and turns server actions off with a rea
   await expect(page.getByTestId("connection-banner")).toHaveCount(0);
   await expect(field).toHaveValue("Keep this text");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+});
+
+test("a session deleted while open stays readable, says so, and keeps the typed text @main", async ({ page }) => {
+  await page.goto("/agents/s-history?clock=frozen");
+  const field = page.getByRole("textbox", { name: /Message/ });
+  await field.fill("Keep this too");
+  await mock(page, (m) => void m.api.deleteSession("s-history"));
+  await expect(page.getByTestId("session-state")).toContainText("no longer exists");
+  await expect(page.getByTestId("transcript")).toBeVisible();
+  await expect(field).toHaveValue("Keep this too");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "All agents" })).toBeVisible();
 });
 
 test("typed text survives a reload, per session", async ({ page }) => {

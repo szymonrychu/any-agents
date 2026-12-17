@@ -418,7 +418,7 @@ export class MockTriggers implements WebhooksApi, SchedulesApi {
     return this.core.call('webhooks', () => {
       const d = this.w.deliveries.find((x) => x.id === id)
       if (!d) throw new ApiError({ code: 'not_found', message: 'This delivery does not exist.' })
-      const again: Delivery = { ...clone(d), id: `d-${this.core.now().toString(36)}${++this.seq}`, receivedAt: this.core.iso(), outcome: 'accepted', reason: 'Replayed by hand.' }
+      const again: Delivery = { ...clone(d), id: `d-${this.core.now().toString(36)}${++this.seq}`, receivedAt: this.core.iso(), outcome: 'accepted', reason: 'Replayed by hand.', replayOf: d.id, replayedBy: 'Local developer' }
       delete again.runId
       this.w.deliveries.push(again)
       this.core.emit({ type: 'delivery.append', delivery: clone(again) }, this.core.person())

@@ -32,13 +32,18 @@ suite('cron to builder', () => {
     expect(fromCron('0 6 * * 0,1,2,3,4,5,6')?.kind).toBe('daily')
   })
 
-  it.each(['0 6 * 1 *', '*/5 * * * *', '0 6,18 * * *', '0 6 1,15 * *', '0 6 * * 1-3', '0 */5 * * *', '0 6 * * 5#2', 'not a cron', '0 6 * *', '0 25 * * *'])(
+  it.each(['0 6 * 1 *', '0 6,18 * * *', '0 6 1,15 * *', '0 6 * * 1-3', '0 */5 * * *', '0 6 * * 5#2', 'not a cron', '0 6 * *', '0 25 * * *'])(
     '%s stays text',
     (cron) => {
       expect(fromCron(cron)).toBeNull()
       expect(describeCron(cron)).toBeNull()
     },
   )
+
+  it('minute steps have no builder fields but still read in words', () => {
+    expect(fromCron('*/30 * * * *')).toBeNull()
+    expect(describeCron('*/30 * * * *')).toBe('Every 30 minutes')
+  })
 })
 
 suite('describe', () => {

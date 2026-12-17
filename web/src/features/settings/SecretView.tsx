@@ -1,4 +1,5 @@
 import { useConfigObject } from "@/api";
+import { LoadProblem } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Link } from "@tanstack/react-router";
 import { objectPath, pluralize } from "./kinds";
@@ -8,7 +9,7 @@ import { Skeleton } from "@/ui";
 export function SecretView({ namespace, name }: { namespace: string; name: string }) {
   const q = useConfigObject("secrets", namespace, name);
   if (q.isPending) return (<><PaneHeader title={name} subtitle="Secret" /><Skeleton className="editor-loading__a" /></>);
-  if (q.isError) return (<><PaneHeader title={name} subtitle="Secret" /><p className="editor-problem type-body-large">{q.error.message}</p></>);
+  if (q.isError) return (<><PaneHeader title={name} subtitle="Secret" /><div className="editor-problem"><LoadProblem what="This secret did not load" error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." /></div></>);
   const o = q.data;
   const keys = Array.isArray(o.object.keys) ? (o.object.keys as string[]) : [];
   const unreadable = o.conditions.find((c) => c.type === "Readable" && c.status === "False");
