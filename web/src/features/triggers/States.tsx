@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { isApiError } from "@/api";
-import { Button, Skeleton } from "@/ui";
+import { LoadProblem } from "@/app/LoadProblem";
+import { Skeleton } from "@/ui";
 
 export interface EmptyStateProps {
   title: string;
@@ -27,27 +27,9 @@ export interface ErrorStateProps {
   onRetry: () => void;
 }
 
-/** What failed and what to do. The technical text is one tap deeper. */
+/** What failed and what to do: the shared load problem, with Try again on the server's rhythm. */
 export function ErrorState({ what, error, onRetry }: ErrorStateProps) {
-  const message = error instanceof Error ? error.message : "Something went wrong.";
-  const technical = isApiError(error) ? [error.code, error.detail].filter(Boolean).join(": ") : error instanceof Error ? error.name : "";
-  return (
-    <div className="trg-empty" role="alert" data-testid="error-state">
-      <h2 className="type-title-medium">{what}</h2>
-      <p className="type-body-large trg-muted">{message}</p>
-      <div>
-        <Button variant="tonal" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
-      {technical && (
-        <details className="type-body-small trg-muted">
-          <summary>Technical details</summary>
-          <pre className="trg-pre">{technical}</pre>
-        </details>
-      )}
-    </div>
-  );
+  return <LoadProblem what={what} error={error} onRetry={onRetry} />;
 }
 
 /** Rows that stand where the list will be. Shown only after the wait is long enough to notice. */

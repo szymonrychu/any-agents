@@ -164,6 +164,18 @@ describe('approval and review', () => {
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'approve_push')).toBe(true)
   })
 
+  it('two pending changes on two branches are decided each with its own head', async () => {
+    const b = mk()
+    const first = await b.api.getChangeSet('s-registry')
+    const second = b.sim.addBranchChange('s-registry', 'other')!
+    expect((await b.api.listPending('s-registry')).map((c) => c.id).sort()).toEqual([first.id, second.id].sort())
+    expect(await b.api.getPendingChange(first)).toBeNull()
+    expect((await fails(b.api.approveChangeSet(second.id, { headSha: first.headSha, version: second.version }))).code).toBe('conflict')
+    expect((await b.api.approveChangeSet(second.id, { headSha: second.headSha, version: second.version })).state).toBe('pushed')
+    expect((await b.api.getChange(first.id)).state).toBe('pending')
+    expect((await b.api.approveChangeSet(first.id, { headSha: first.headSha, version: first.version })).state).toBe('pushed')
+  })
+
   it('the old change keeps its own files', async () => {
     const b = mk()
     const seen = await b.api.getChangeSet('s-registry')
@@ -256,7 +268,7 @@ describe('sessions', () => {
   it('a message while working is read after this step, and a repeat key is not sent twice', async () => {
     const b = mk()
     const a = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
-    expect(a.delivery).toBe('after_turn')
+    expect(a.delivery).toBe('queued')
     const again = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
     expect(again).toEqual(a)
     const items = b.core.world.transcripts.get('s-history')!

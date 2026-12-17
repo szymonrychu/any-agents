@@ -55,6 +55,8 @@ export function toDelivery(d: Wire.Delivery): Delivery {
     ...(d.reason ? { reason: d.reason } : {}),
     ...(d.group_key ? { groupKey: d.group_key } : {}),
     ...(d.run_id ? { runId: d.run_id } : {}),
+    ...(d.replay_of ? { replayOf: d.replay_of } : {}),
+    ...(d.replayed_by ? { replayedBy: d.replayed_by.name } : {}),
     ...(d.payload ? { payload: d.payload } : {}),
   }
 }

@@ -1,5 +1,6 @@
 import type { JsonSchema } from "@/api";
-import { lastKey, plainTitle } from "./path";
+import { capitalize } from "@/ui";
+import { isServerField, lastKey, plainTitle } from "./path";
 import type { Path } from "./path";
 
 /** Container levels (objects and lists) below spec that the form builds widgets for. Deeper values are a small YAML block. */
@@ -81,16 +82,42 @@ export function refKindFor(path: Path): string | undefined {
   return REF_BY_PARENT[parent];
 }
 
+/** The kinds whose names the form of this schema offers: only those are worth asking the server for. */
+export function refKindsOf(schema: JsonSchema | undefined): string[] {
+  const found = new Set<string>();
+  const walk = (s: JsonSchema | undefined, parent: string, depth: number) => {
+    if (!s || depth > 12) return;
+    if (parent === "template" && s.properties?.ref) found.add("AgentTemplate");
+    for (const [key, child] of Object.entries(s.properties ?? {})) {
+      const kind = REF_BY_PARENT[key];
+      if (kind && child.properties?.name) found.add(kind);
+      walk(child, key, depth + 1);
+    }
+    if (s.items) walk(s.items, parent, depth + 1);
+    if (typeof s.additionalProperties === "object") walk(s.additionalProperties, parent, depth + 1);
+  };
+  walk(schema, "", 0);
+  return [...found];
+}
+
 function splitHelp(description: string | undefined): { help?: string; more?: string } {
   if (!description) return {};
-  const flat = description.replace(/\s+/g, " ").trim();
+  const flat = capitalize(description.replace(/\s+/g, " ").trim());
   if (!flat) return {};
   const m = /^(.+?[.!?])(?:\s+(.+))?$/.exec(flat);
   if (!m) return { help: flat };
   return m[2] ? { help: m[1], more: m[2] } : { help: m[1] };
 }
 
-const TEXTY = /prompt|instruction|template|description|message|script|body/i;
+const LONG_KEY = /prompt|instruction|systemmessage|script|body|template/i;
+
+/** Long text: the schema says so, or the field is known to hold paragraphs. Everything else is one line until its value has a line break. */
+function isLongText(key: string, schema: JsonSchema): boolean {
+  if (schema.format === "textarea" || schema.format === "multiline") return true;
+  if (/description$/i.test(key)) return false;
+  if ((schema.maxLength ?? 0) > 1000) return true;
+  return LONG_KEY.test(key) && !/name$/i.test(key);
+}
 
 /** "at most one of the fields in [maxTokens maxCompletionTokens] may be set" becomes "Set only one: Max tokens or Max completion tokens". */
 export function plainRule(msg: string): string {
@@ -108,20 +135,13 @@ function ruleHints(schema: JsonSchema, required = false): string[] {
   if (Array.isArray(rules)) {
     for (const r of rules) {
       const msg = (r as { message?: unknown }).message;
-      if (typeof msg === "string" && msg) out.push(plainRule(msg));
+      if (typeof msg === "string" && msg && !/(must not|cannot|can not) be empty/i.test(msg)) out.push(capitalize(plainRule(msg)));
     }
   }
   if (typeof schema.minimum === "number") out.push(`At least ${schema.minimum}`);
   if (typeof schema.maximum === "number") out.push(`At most ${schema.maximum}`);
   if (typeof schema.minLength === "number" && schema.minLength > (required ? 1 : 0)) out.push(`At least ${schema.minLength} ${schema.minLength === 1 ? "character" : "characters"}`);
-  if (typeof schema.maxLength === "number") out.push(`At most ${schema.maxLength} characters`);
-  if (typeof schema.minItems === "number" && schema.minItems > 0) out.push(`At least ${schema.minItems} items`);
-  if (typeof schema.maxItems === "number") out.push(`At most ${schema.maxItems} items`);
-  if (typeof schema.pattern === "string") {
-    if (schema.pattern.includes("[a-z0-9]")) out.push("Lowercase letters, digits, hyphen and dot");
-    else out.push(schema.pattern.length <= 24 ? `Must match ${schema.pattern}` : "Must follow a fixed format");
-  }
-  if (typeof schema.format === "string") out.push(`Format: ${schema.format}`);
+  if (typeof schema.minItems === "number" && schema.minItems > 0) out.push(`At least ${schema.minItems} ${schema.minItems === 1 ? "item" : "items"}`);
   return out;
 }
 
@@ -200,8 +220,7 @@ export function describeField(key: string, schema: JsonSchema, path: Path, requi
       if (ref) {
         base.kind = "ref";
         base.refKind = ref;
-      } else if (TEXTY.test(key) && !/name$/i.test(key) && !/^url$/i.test(key)) base.kind = "text";
-      else if ((schema.maxLength ?? 0) > 200) base.kind = "text";
+      } else if (isLongText(key, schema)) base.kind = "text";
       return base;
     }
     case "integer":
@@ -296,7 +315,7 @@ export function unknownPaths(js: unknown, schema: JsonSchema, path: Path = []): 
   const addl = schema.additionalProperties;
   const out: Path[] = [];
   for (const [k, v] of Object.entries(js)) {
-    if (path.length === 0 && k === "status") continue;
+    if (isServerField([...path, k])) continue;
     const child = props?.[k];
     if (child) out.push(...unknownPaths(v, child, [...path, k]));
     else if (addl && typeof addl === "object") out.push(...unknownPaths(v, addl as JsonSchema, [...path, k]));

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfigKinds } from "@/api";
 import type { ConfigObject } from "@/api";
-import { Button } from "@/ui";
+import { Button, Isolate, capitalize } from "@/ui";
 import { ago, kindById, objectPath, pluralize, safeHttpUrl, singular } from "./kinds";
 
 /** The singular name of a kind id, "Model config", before the kinds are loaded the id itself. */
@@ -23,7 +23,9 @@ export function statusSentence(o: Pick<ConfigObject, "readiness" | "conditions">
   const head = o.readiness === "ready" ? "Ready." : o.readiness === "not_ready" ? "Not ready." : "Status unknown.";
   const detail = [ready?.reason, ready?.message].filter(Boolean);
   if (!ready || detail.length === 0) return head;
-  return `${head} ${ready.reason ? `${ready.reason}: ` : ""}${ready.message}`.trimEnd();
+  const reason = ready.reason && ready.reason.toLowerCase() !== head.replace(/\.$/, "").toLowerCase() ? `${ready.reason}: ` : "";
+  const text = capitalize(`${reason}${ready.message ?? ""}`.trim());
+  return text ? `${head} ${/[.!?]$/.test(text) ? text : `${text}.`}` : head;
 }
 
 export function StatusLine({ object }: { object: ConfigObject }) {
@@ -40,7 +42,7 @@ export function StatusLine({ object }: { object: ConfigObject }) {
           <span key={`${u.kind}/${u.name}`}>
             {i > 0 && ", "}
             <Link to={objectPath(u.kind, u.namespace ?? object.namespace, u.name)} className="status__link" title={label(u.kind)}>
-              {u.name}
+              <Isolate>{u.name}</Isolate>
             </Link>
           </span>
         ))}
@@ -66,9 +68,9 @@ export function StatusLine({ object }: { object: ConfigObject }) {
                     <span className="type-label-large">{c.type}</span>
                     <span>{c.status === "True" ? "True" : c.status === "False" ? "False" : "Unknown"}</span>
                     <span className="type-body-small">
-                      {c.reason}, {ago(c.lastTransitionTime)}
+                      <Isolate>{c.reason}</Isolate>, {ago(c.lastTransitionTime)}
                     </span>
-                    <span className="type-body-medium conditions__message">{c.message}</span>
+                    <span className="type-body-medium conditions__message"><Isolate>{c.message}</Isolate></span>
                   </li>
                 ))}
               </ul>

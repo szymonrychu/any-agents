@@ -134,7 +134,7 @@ test.describe("review", () => {
     }, SESSION);
 
     await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toHaveCount(0);
     // The old change stays on screen as it was, with its comment, until the person asks for the new one.
     await expect(file(page, RUNBOOK)).toHaveAttribute("data-folded", "");
     await expect(await progress(page)).toHaveText("2 of 6 viewed");
@@ -164,7 +164,7 @@ test.describe("review", () => {
       m.sim.addCommit(sid, "git", 2);
     }, SESSION);
     await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toHaveCount(0);
     await page.getByRole("button", { name: "Show new version" }).click();
     await expect(page.getByRole("group", { name: "Hidden parts" })).toContainText("robot-ci.yaml, line 12");
     await expect(page.getByRole("group", { name: "Hidden parts" })).toContainText("looks like a secret on purpose");
@@ -181,7 +181,7 @@ test.describe("review", () => {
     await page.getByRole("checkbox", { name: "I know 2 parts are hidden" }).check();
     await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git", 2), SESSION);
     await expect(page.getByText(/The agent added 1 commit/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent.length)).toBe(0);
     await page.getByRole("button", { name: "Show new version" }).click();
     await page.getByRole("checkbox", { name: "I know 2 parts are hidden" }).check();
@@ -205,7 +205,7 @@ test.describe("review", () => {
     await expect(dialog).toBeVisible();
     await page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git"), SESSION);
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toHaveCount(0);
   });
 
   test("decided elsewhere says by whom and removes the buttons", async ({ page }) => {

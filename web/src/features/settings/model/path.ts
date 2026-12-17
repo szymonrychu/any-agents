@@ -83,3 +83,8 @@ export function plainTitle(field: string): string {
   });
   return PROPER.reduce((t, [re, to]) => t.replace(re, to), out.join(" "));
 }
+
+const SERVER_METADATA = new Set(["uid", "resourceVersion", "creationTimestamp", "generation", "managedFields", "ownerReferences", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds"]);
+
+/** Fields the server owns: they are neither offered in the form nor counted as a change. */
+export const isServerField = (path: Path): boolean => path[0] === "status" || (path[0] === "metadata" && typeof path[1] === "string" && SERVER_METADATA.has(path[1]));

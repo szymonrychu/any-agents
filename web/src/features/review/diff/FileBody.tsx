@@ -202,6 +202,11 @@ export function FileBody(props: FileBodyProps) {
       const prev = i > 0 ? list[i - 1]! : null;
       const gap = getCollapsedLinesCountBetween(prev, h);
       const start = prev ? prev.oldStart + prev.oldLines : 1;
+      // A whole new file has nothing before it: no "@@ -0,0 +1,6 @@" line
+      if (i === 0 && h.oldStart === 0) {
+        out.push(<Hunk key={hunkKey(h)} hunk={h} />);
+        return;
+      }
       out.push(
         <Decoration key={`gap-${hunkKey(h)}`} className="diff-gap">
           <HunkHeader

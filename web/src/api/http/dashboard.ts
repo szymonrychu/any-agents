@@ -14,6 +14,7 @@ import {
 } from '../generated'
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
 import { allPages, ok, type EventMappers } from './core'
+import { known } from '../time'
 import { RUN_PREFIX, fromRun, toSession } from './map'
 
 export interface DashboardApi {
@@ -47,7 +48,7 @@ function healthState(status: string): HealthPart['state'] {
 }
 
 export function toHealth(h: Health): HealthPart {
-  return { name: h.component, state: healthState(h.status), since: h.checked_at, effect: h.message ?? '' }
+  return { name: h.component, state: healthState(h.status), since: known(h.checked_at) ?? new Date().toISOString(), effect: h.message ?? '' }
 }
 
 async function toAttention(a: Attention): Promise<AttentionItem> {
@@ -77,9 +78,9 @@ async function toAttention(a: Attention): Promise<AttentionItem> {
       return { ...base, kind: 'answer_question', approvalId: x.id, question: x.questions?.[0]?.text ?? a.title }
     }
     case 'failed_run':
-      return { ...base, kind: 'failed_run', runId: a.run_id ?? '', reason: a.title }
+      return { ...base, kind: 'failed_run', runId: a.run_id ?? '', reason: a.reason ?? '' }
     case 'failed_trigger':
-      return { ...base, kind: 'failed_trigger', triggerKind: a.resource?.kind.toLowerCase() === 'schedule' ? 'schedule' : 'webhook', triggerId: a.resource?.name ?? '', runId: a.run_id ?? '', message: a.title }
+      return { ...base, kind: 'failed_trigger', triggerKind: a.resource?.kind.toLowerCase() === 'schedule' ? 'schedule' : 'webhook', triggerId: a.resource?.name ?? '', runId: a.run_id ?? '', message: a.reason ?? a.title }
     case 'connector_login':
       return { ...base, kind: 'connector_login', connector: a.resource?.name ?? '', message: a.title }
     case 'stop_not_confirmed':
@@ -114,7 +115,7 @@ export const dashboardApi: DashboardApi = {
       allPages((cursor) => sessionList({ ...ok, query: { state: 'working', cursor, limit: 200 } }).then((r) => r.data)),
       queueGet(ok).then((r) => r.data),
     ])
-    const since = me.last_visit_at ?? new Date(Date.now() - DAY).toISOString()
+    const since = known(me.last_visit_at) ?? new Date(Date.now() - DAY).toISOString()
     const items = await Promise.all(attention.map(toAttention))
     const counts: Record<string, number> = {}
     const into = { idle: 'done', working: 'working', waiting_input: 'needs_you', waiting_approval: 'needs_you', stalled: 'failed', crashed: 'failed', failed: 'failed' } as Record<string, string>

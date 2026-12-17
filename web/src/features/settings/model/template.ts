@@ -47,6 +47,14 @@ const SERVER_FIELDS = ["uid", "resourceVersion", "creationTimestamp", "generatio
 /** The annotations the server refuses on a new object because they say git or Helm manage it. */
 const MARKER_ANNOTATIONS = ["console.szymonrychu.github.io/source-repository", "console.szymonrychu.github.io/source-path", "meta.helm.sh/release-name"];
 
+/** The text without what the server owns (uid, resourceVersion, status ...): for a diff a person reads. */
+export function withoutServerFields(yaml: string): string {
+  let text = yaml;
+  for (const f of SERVER_FIELDS) if (valueAt(text, ["metadata", f]) !== undefined) text = removeAt(text, ["metadata", f]);
+  if (valueAt(text, ["status"]) !== undefined) text = removeAt(text, ["status"]);
+  return text;
+}
+
 /** A copy of an object under a new name: what the server filled in and what says git or Helm own it are left out. */
 export function copyText(yaml: string, name: string): string {
   let text = setAt(yaml, ["metadata", "name"], name);

@@ -1,3 +1,4 @@
+import { isRealTime } from "@/api";
 import type { AgentRef, AuditRecord, Quota, QueueEntry, QueueState } from "@/api";
 
 /** The priority that puts an entry one tier ahead of the one above it, or null at the top. A higher number starts earlier. */
@@ -33,6 +34,7 @@ const OPERATIONS: Record<string, string> = {
   run_cancel: "cancelled a run",
   run_retry: "retried a run",
   run_create: "started a run",
+  run_start: "started a run",
   quota_reset: "reset a quota",
 };
 export const operationWords = (op: string): string => OPERATIONS[op] ?? op.replace(/_/g, " ");
@@ -40,6 +42,7 @@ export const OPERATION_NAMES: readonly string[] = Object.keys(OPERATIONS);
 
 /** "in 3 hours" or "2 minutes ago" for a time that may lie ahead. */
 export function when(iso: string, now = Date.now()): string {
+  if (!isRealTime(iso)) return "";
   const s = Math.round((Date.parse(iso) - now) / 1000);
   if (!Number.isFinite(s)) return "";
   const abs = Math.abs(s);
@@ -53,7 +56,7 @@ export const agentLabel = (a: AgentRef, hideNs: boolean): string => (hideNs ? a.
 
 /** What follows a quota line: when it counts again, said only while that is still ahead. */
 export function quotaAfter(q: Quota, now = Date.now()): string {
-  if (!q.resetsAt || Date.parse(q.resetsAt) <= now) return q.exhausted ? " Used up." : "";
+  if (!isRealTime(q.resetsAt) || Date.parse(q.resetsAt) <= now) return q.exhausted ? " Used up." : "";
   return q.exhausted ? ` Used up, it counts again ${when(q.resetsAt, now)}.` : ` Counts again ${when(q.resetsAt, now)}.`;
 }
 
@@ -72,6 +75,7 @@ const VERBS: Record<string, [string, string]> = {
   run_cancel: ["cancelled", "cancel"],
   run_retry: ["retried", "retry"],
   run_create: ["started", "start"],
+  run_start: ["started", "start"],
   quota_reset: ["reset", "reset"],
 };
 
@@ -117,7 +121,7 @@ const dec = (s: string): string => {
 
 /** Says an audit record in words. The raw operation and target stay out of it. */
 export function describeAudit(r: AuditRecord): AuditSentence {
-  const [past, base] = VERBS[r.operation] ?? [r.operation.replace(/_/g, " "), r.operation.replace(/_/g, " ")];
+  const [past, base] = VERBS[r.operation] ?? ["did something with", "do something with"];
   const verb = r.outcome === "ok" ? past : `tried to ${base}`;
   const parts = r.target.split("/").filter(Boolean).map(dec);
   let what = "something";
@@ -140,4 +144,23 @@ export function describeAudit(r: AuditRecord): AuditSentence {
   }
   const why = r.outcome === "ok" ? undefined : r.outcome === "refused" ? `Refused: ${WHY[r.code ?? ""] ?? "that is not allowed"}.` : `It did not work${r.code && WHY[r.code] ? `: ${WHY[r.code]}` : ""}.`;
   return { verb, what, ...(href ? { href } : {}), ...(why ? { why } : {}) };
+}
+
+/** "24h0m0s" says "per day", "1h0m0s" "per hour", "90m0s" "per 90 minutes". */
+export function windowWords(w: string): string {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(w);
+  if (!m || (!m[1] && !m[2] && !m[3])) return `per ${w}`;
+  const mins = Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) + Number(m[3] ?? 0) / 60;
+  if (mins % 1440 === 0) return mins === 1440 ? "per day" : `per ${mins / 1440} days`;
+  if (mins % 60 === 0) return mins === 60 ? "per hour" : `per ${mins / 60} hours`;
+  return mins < 1 ? `per ${Math.round(mins * 60)} seconds` : `per ${Math.round(mins)} minutes`;
+}
+
+/** The group a quota counts for, when the server says it. */
+export const quotaGroup = (q: Quota): string => q.group ?? "";
+
+/** "3 of 20 started per day", "3 started per day, no limit". */
+export function quotaWords(q: Quota): string {
+  const per = windowWords(q.window);
+  return !q.unlimited ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
 }

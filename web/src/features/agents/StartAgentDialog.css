@@ -1,5 +1,5 @@
 .start-dialog {
-  --m3e-dialog-min-width: min(32rem, 100vw);
+  --m3e-dialog-min-width: min(36rem, 100vw);
 }
 
 @media (max-width: 599.98px) {
@@ -15,6 +15,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+  /* the label of an outlined field sits on its top edge */
+  padding-top: var(--app-space-2);
+}
+
+.start-form > * {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .start-form__error {

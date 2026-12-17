@@ -107,8 +107,19 @@ export function describe(b: Builder): string {
   }
 }
 
+/** The few minute-based shapes the builder has no field for. */
+function describeLoose(cron: string): string | null {
+  const t = cron.trim().replace(/\s+/g, ' ')
+  if (t === '* * * * *') return 'Every minute'
+  const step = /^\*\/(\d+) \* \* \* \*$/.exec(t)
+  if (step) return Number(step[1]) === 1 ? 'Every minute' : `Every ${step[1]} minutes`
+  const hourly = /^(\d+) \* \* \* \*$/.exec(t)
+  if (hourly) return `Every hour, ${two(Number(hourly[1]))} minutes past`
+  return null
+}
+
 /** The cron in plain words, or null when it needs the text. */
 export function describeCron(cron: string): string | null {
   const b = fromCron(cron)
-  return b ? describe(b) : null
+  return b ? describe(b) : describeLoose(cron)
 }
