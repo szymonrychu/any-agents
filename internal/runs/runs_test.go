@@ -294,7 +294,7 @@ func TestQuotaListAndReset(t *testing.T) {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 	qt := list.Items[0]
-	if qt.Used != 1 || qt.Limit != 1 || !qt.Exhausted || qt.Agent == nil || *qt.Agent != agent || qt.Window != "24h0m0s" {
+	if qt.Used != 1 || qt.Limit != 1 || !qt.Exhausted || qt.Agent == nil || *qt.Agent != agent || qt.Window != "24h" {
 		t.Fatalf("quota = %+v", qt)
 	}
 	reset, err := svc.QuotaReset(ctx, contract.QuotaResetIn{Key: qt.Key})
