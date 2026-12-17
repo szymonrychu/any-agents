@@ -49,6 +49,12 @@
 // and internal/gatelink. Processes that serve the API use Records instead of a Gate; after
 // their decisions Decided wakes the gate (internal/app listens for the events).
 //
+// A push whose head does not contain the branch of the forge is a force push. It is refused unless
+// the rule says forcePush: Ask; then it is held for a person, whatever the action of the rule is, with
+// the lost commits and a range diff, and forwarded with a lease on the old head the person saw. For
+// that the gate asks the API of the forge, with the read credential, whether the branch is protected;
+// it is never held when the answer is yes or cannot be had, and never for the default branch.
+//
 // An agent may use a repository only when the Repository object lists it in
 // agents, as namespace/name, or lists "*". For any other agent it does not exist.
 //
@@ -197,6 +203,7 @@ type Gate struct {
 	tmp    string   // sockets of running pushes
 	lock   *os.File // keeps other processes off Dir
 	single *single  // keeps other gates off the database
+	api    *http.Client
 
 	// ctx ends with Close.
 	ctx    context.Context
@@ -250,6 +257,9 @@ func New(o Options) (_ *Gate, err error) {
 		}
 	}
 	g.env = gitEnv(home, o.CAFile)
+	if g.api, err = newAPIClient(o.CAFile); err != nil {
+		return nil, fmt.Errorf("gitgate: %w", err)
+	}
 	if g.lock, err = os.OpenFile(filepath.Join(o.Dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}

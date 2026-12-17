@@ -42,6 +42,7 @@ type toPush struct {
 	Ref          string
 	HeadSHA      string
 	UpstreamSHA  string
+	Force        bool
 	PushAttempts int
 	PushStarted  bool
 }
@@ -72,7 +73,7 @@ func (g *Gate) forward(ctx context.Context, id int64, tell bool) (contract.Chang
 func (g *Gate) forwardClaimed(ctx context.Context, id int64, tell bool) (contract.ChangeState, string, error) {
 	var c toPush
 	err := store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) (err error) {
-		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, push_attempts, push_started_at IS NOT NULL AS push_started
+		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, force, push_attempts, push_started_at IS NOT NULL AS push_started
 			FROM changes WHERE id = $1 AND state IN ('approved', 'pushing') FOR UPDATE`, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("change %d is not approved", id)
@@ -159,8 +160,21 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return outcome{}, err
 	}
 	why := g.forbidden(t, branch, refUpdate{Old: c.UpstreamSHA, New: c.HeadSHA, Ref: c.Ref})
-	if why == "" && action(t.object.Spec.Gate, c.Agent, c.Ref) == v1alpha1.GateRefuse {
+	what, ask := action(t.object.Spec.Gate, c.Agent, c.Ref)
+	if why == "" && what == v1alpha1.GateRefuse {
 		why = "a rule of this repository refuses this branch"
+	}
+	if why == "" && c.Force && !ask {
+		why = "a rule of this repository does not hold force pushes of this branch any more"
+	}
+	if why == "" && c.Force {
+		prot, err := g.protected(ctx, t, c.Ref)
+		if err != nil {
+			return outcome{}, err
+		}
+		if prot {
+			why = "the forge reports this branch as protected"
+		}
 	}
 	if why != "" {
 		return outcome{state: contract.ChangeFailed, reason: why}, nil
@@ -286,8 +300,11 @@ func (g *Gate) record(ctx context.Context, c toPush, out outcome, tell bool) err
 		notice = fmt.Sprintf("Change %d is approved and pushed: %s of %s is at %s now. Go on, for example open the pull request.", c.ID, branch, c.Repository, c.HeadSHA)
 	case contract.ChangeStale:
 		upstream = out.upstream
-		notice = fmt.Sprintf("Change %d is approved, but the branch %s of %s moved on the forge since you pushed, so nothing was pushed. "+
-			"Fetch, merge the branch of the forge into yours (no rebase, no force push) and push again.", c.ID, branch, c.Repository)
+		how := "Fetch, merge the branch of the forge into yours (no rebase, no force push) and push again."
+		if c.Force {
+			how = "Fetch, look at what was added to the branch, and push again."
+		}
+		notice = fmt.Sprintf("Change %d is approved, but the branch %s of %s moved on the forge since you pushed, so nothing was pushed. %s", c.ID, branch, c.Repository, how)
 	}
 	if !tell {
 		notice = ""

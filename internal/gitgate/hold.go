@@ -26,7 +26,7 @@ func (g *Gate) judge(ctx context.Context, p push, u refUpdate) (verdict, error) 
 	if why := g.forbidden(p.target, branch, u); why != "" {
 		return refused(u.Ref, "%s", why), nil
 	}
-	what := action(p.target.object.Spec.Gate, p.agent.String(), u.Ref)
+	what, ask := action(p.target.object.Spec.Gate, p.agent.String(), u.Ref)
 	if what == v1alpha1.GateRefuse {
 		return refused(u.Ref, "a rule of this repository refuses this branch"), nil
 	}
@@ -40,12 +40,15 @@ func (g *Gate) judge(ctx context.Context, p push, u refUpdate) (verdict, error) 
 	if upstream == u.New {
 		return refused(u.Ref, "the forge has this commit already"), nil
 	}
-	a, err := g.analyse(ctx, p, u, upstream)
+	a, err := g.analyse(ctx, p, u, upstream, ask)
 	if err != nil {
 		return verdict{}, err
 	}
 	if a.refuse != "" {
 		return refused(u.Ref, "%s", a.refuse), nil
+	}
+	if a.force { // nothing lets a force push pass without a person
+		what = v1alpha1.GateHold
 	}
 	id, why, err := g.store(ctx, p, u, upstream, a, what)
 	if err != nil {
@@ -107,6 +110,10 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 	if err != nil {
 		return 0, "", err
 	}
+	lost, err := json.Marshal(contract.ChangeLost{Count: a.lost.Count, Foreign: a.lost.Foreign, Commits: nonNil(a.lost.Commits)})
+	if err != nil {
+		return 0, "", err
+	}
 	seen := upstream
 	if seen == zeroSHA {
 		seen = ""
@@ -150,11 +157,11 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 			}
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO changes (session_id, run_id, agent, repository, repo_url, ref, base_sha, head_sha, upstream_sha, state, title,
-			commits, warnings, additions, deletions, version, thread_id, target_branch, created_at, updated_at, push_after, warning_totals, hidden)
+			commits, warnings, additions, deletions, version, thread_id, target_branch, created_at, updated_at, push_after, warning_totals, hidden, force, lost)
 			VALUES ($1, (SELECT id FROM runs WHERE session_id = $1 ORDER BY id DESC LIMIT 1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21) RETURNING id`,
+			$11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21, $22, $23) RETURNING id`,
 			p.agent.SessionID, by.Subject, p.target.name, p.target.key, u.Ref, a.base, u.New, seen, string(state), a.title,
-			commits, warnings, a.additions, a.deletions, version, thread, a.target, now, after, totals, hidden).Scan(&id)
+			commits, warnings, a.additions, a.deletions, version, thread, a.target, now, after, totals, hidden, a.force, lost).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("store change: %w", err)
 		}

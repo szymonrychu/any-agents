@@ -19,7 +19,12 @@ exists for forks: it renames module, name and API group everywhere.
   is held as a change with its diff and warnings until a person approves it, and only
   then goes to the forge. A `Repository` object lists the `agents` that may use it, as
   `namespace/name`. Without `readCredentialRef` the gate reads the repository without any
-  credential (a public one); a named credential that is missing never falls back to that. It needs git 2.45 or newer with git-remote-https, which the image
+  credential (a public one); a named credential that is missing never falls back to that. A force push is refused
+  unless the gate rule of the repository says `forcePush: Ask`; then it is held with the commits the branch would lose
+  (those that did not come through the gate from the agent are named in its warning), `change_patch_get` with `range: true`
+  shows the range diff, and approving pushes with a lease on exactly the old head. It needs the API of the forge
+  (`/api/v3` of GitHub Enterprise or api.github.com, `/api/v4` of GitLab) to ask whether the branch is protected; the default branch and
+  a protected one are never force pushed, whatever a rule says. It needs git 2.45 or newer with git-remote-https, which the image
   has (`mise run docker:smoke` checks it), a volume, and exactly one process.
 - `internal/approval`: approvals that wait for a person. `internal/asks`: the questions and tool calls of sessions as approvals.
 - `internal/gatelink`: joins the two processes. `any-agents gate` is the push gate; `serve` reads the content of changes

@@ -95,7 +95,7 @@ type LostCommit struct {
 	Subject string    `json:"subject" jsonschema:"first line of the message"`
 	Author  string    `json:"author" jsonschema:"author name"`
 	At      time.Time `json:"at" jsonschema:"commit time"`
-	Foreign bool `json:"foreign" jsonschema:"the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way"`
+	Foreign bool      `json:"foreign" jsonschema:"the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way"`
 }
 
 // ChangeLost is what a force push takes off the branch.
