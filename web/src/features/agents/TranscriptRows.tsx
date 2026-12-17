@@ -43,7 +43,7 @@ function Call({ call, ctx }: { call: ToolCallItem; ctx: RowContext }) {
         <Icon name={open ? "expand_more" : "chevron_right"} />
         <span className="call__label type-body-medium">{callLabel(call)}</span>
         <span className="call__meta type-label-medium">
-          {call.state === "failed" ? "Failed" : call.state === "running" ? "Running" : duration(ms)}
+          {call.state === "failed" ? "Failed" : call.state === "stopped" ? "Stopped" : call.state === "running" ? "Running" : duration(ms)}
         </span>
       </button>
       {open && (
@@ -104,7 +104,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
         <div className="trow trow--helper type-body-medium">
           <Icon name="account_tree" />
           <span>
-            Helper: {helperLabel(row.call)}, {row.call.state === "running" ? "working" : row.call.state === "failed" ? "failed" : "done"}
+            Helper: {helperLabel(row.call)}, {row.call.state === "running" ? "working" : row.call.state === "failed" ? "failed" : row.call.state === "stopped" ? "stopped" : "done"}
           </span>
         </div>
       );

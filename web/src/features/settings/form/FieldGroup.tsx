@@ -3,7 +3,7 @@ import { Button } from "@/ui";
 import type { FieldDesc } from "../model/schema";
 import { pathText } from "../model/path";
 import type { Path } from "../model/path";
-import { byImportance, isPresent, useForm } from "./context";
+import { byImportance, getAt, isPresent, useForm } from "./context";
 import {
   BooleanWidget,
   ChoiceWidget,
@@ -21,11 +21,15 @@ import {
 } from "./fields";
 import { useFullScreen } from "./longText";
 
+/** A one-line field whose value has a line break, or a description of more than 1000 characters, shows as text. */
+const longValue = (desc: FieldDesc, v: unknown): boolean => typeof v === "string" && (v.includes("\n") || (/description$/i.test(desc.key) && v.length > 1000));
+
 export function FieldView({ desc, path, bare = false }: { desc: FieldDesc; path: Path; bare?: boolean }) {
   const full = useFullScreen();
+  const f = useForm();
   switch (desc.kind) {
     case "string":
-      return <TextWidget desc={desc} path={path} />;
+      return longValue(desc, getAt(f.js, path)) ? <LongTextWidget desc={desc} path={path} onFullScreen={full} /> : <TextWidget desc={desc} path={path} />;
     case "text":
       return <LongTextWidget desc={desc} path={path} onFullScreen={full} />;
     case "number":

@@ -87,7 +87,7 @@ async function loadAgents(): Promise<AgentOption[]> {
   return list.map((a) => ({
     name: a.name,
     namespace: a.namespace,
-    description: [a.harness, a.model, a.pool].filter(Boolean).join(', '),
+    description: [a.harness, a.model].filter(Boolean).join(', '),
     ready: a.ready,
   }))
 }
@@ -164,7 +164,7 @@ export function toItem(i: Item, result?: Item): TranscriptItem | null {
         name: i.tool.name,
         input: i.tool.input ?? {},
         output: result?.tool?.output ?? null,
-        state: result ? (result.tool?.is_error ? 'failed' : 'done') : 'running',
+        state: result ? callState(result.tool?.is_error, result.tool?.output) : 'running',
         startedAt: i.at,
         endedAt: result?.at ?? null,
         ...(result?.truncated ? { truncated: true } : {}),
@@ -198,7 +198,16 @@ async function sessionOf(id: string): Promise<Session> {
   }
   const { data } = await sessionGet({ ...ok, path: { id } })
   const q = data.run_id ? (await queueByRun()).get(data.run_id) : undefined
-  return toSession(data, q)
+  const session = toSession(data, q)
+  if (session.state !== 'failed' || !data.run_id || (session.failure && session.failure.reason !== 'unknown' && session.failure.reason !== 'failed')) return session
+  // The server did not name a cause: the run's outcome says what happened.
+  try {
+    const { data: r } = await runGet({ ...ok, path: { id: data.run_id } })
+    const said = r.run.outcome?.message
+    return said ? { ...session, failure: { reason: r.run.outcome?.cause ?? 'failed', message: said.charAt(0).toUpperCase() + said.slice(1) } } : session
+  } catch {
+    return session
+  }
 }
 
 export const sessionsApi: SessionsApi = {
@@ -354,6 +363,11 @@ export const sessionsEvents: EventMappers = {
 function approvalEvent(a: Approval, type: 'transcript.append' | 'transcript.update'): ServerEventInput[] {
   const item = approvalItem(a)
   return item ? [{ type, sessionId: a.session_id, item }] : []
+}
+
+/** A call the server cut short answers with an error whose output is "interrupted": that is a stop, not a failure. */
+export function callState(isError: boolean | undefined, output: string | undefined): 'done' | 'failed' | 'stopped' {
+  return !isError ? 'done' : output === 'interrupted' ? 'stopped' : 'failed'
 }
 
 /** The stream of one open session. */

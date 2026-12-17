@@ -63,7 +63,7 @@ export function ChatCard({ chat, canAllow, canBlock, primary = false, onSaid }: 
   const blocked = !chat.access.allowed && !waiting;
   const busy = allow.isPending || block.isPending;
   return (
-    <div className="row matrix__card">
+    <div className="tonal-row matrix__card">
       <div className="matrix__body">
         <p className="type-title-small">{chat.kind === "Direct" ? "Direct chat" : chat.kind === "Group" ? `Group of ${chat.memberCount}` : `${chat.kind} chat`}</p>
         <Names chat={chat} />
@@ -175,7 +175,7 @@ export function RequestCard({ request, canApprove, canReject, primary = false, o
   const busy = approve.isPending || reject.isPending;
   const n = request.names;
   return (
-    <div className="row matrix__card">
+    <div className="tonal-row matrix__card">
       <div className="matrix__body">
         <p className="type-title-small">
           {request.agent ? ref(request.agent) : "An agent"} asks {actionWords(request.action)}

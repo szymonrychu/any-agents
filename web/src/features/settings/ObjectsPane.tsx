@@ -3,8 +3,9 @@ import { useState } from "react";
 import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
 import { PaneContext, PaneHeader, usePane } from "@/app/PaneHeader";
-import { Button, IconButton, List, ListItem, Skeleton, TextField } from "@/ui";
-import { SECRETS, objectPath, singular } from "./kinds";
+import { LoadProblem } from "@/app/LoadProblem";
+import { Button, IconButton, List, ListItem, Select, Skeleton, TextField, Isolate } from "@/ui";
+import { SECRETS, knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
 import { CreateDialog } from "./CreateDialog";
 
 /** The objects of the chosen kind, with a back row on top. */
@@ -25,12 +26,15 @@ export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: st
 /** Secrets are never listed: one opens by the name an object refers to. */
 function SecretsGroup() {
   const navigate = useNavigate();
-  const [namespace, setNamespace] = useState("kagent");
+  const namespaces = knownNamespaces(useConfigObjects("agents").data);
+  const [picked, setNamespace] = useState("");
+  const namespace = picked || namespaces[0] || "";
   const [name, setName] = useState("");
   return (
     <div className="objgroup objgroup__new">
       <p className="type-body-medium">Secrets are never listed. Open one by the name an object refers to. Only its key names show, never a value.</p>
-      <TextField label="Namespace" value={namespace} autoCapitalize="off" spellCheck={false} onChange={(e) => setNamespace(e.target.value)} />
+      {namespaces.length > 1 && <Select label="Namespace" value={namespace} options={namespaces.map((n) => ({ value: n, label: n }))} onChange={setNamespace} />}
+      {namespaces.length === 0 && <TextField label="Namespace" value={picked} autoCapitalize="off" spellCheck={false} onChange={(e) => setNamespace(e.target.value)} />}
       <TextField label="Name" value={name} autoCapitalize="off" spellCheck={false} onChange={(e) => setName(e.target.value)} />
       <Button variant="tonal" disabled={!name || !namespace} onClick={() => void navigate({ to: objectPath(SECRETS, namespace, name) })}>
         Open
@@ -45,7 +49,8 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const names = q.data?.map((o) => o.name) ?? [];
-  const namespace = kind.namespaced ? (q.data?.[0]?.namespace ?? "kagent") : "";
+  const agents = useConfigObjects(kind.namespaced && !q.data?.length ? "agents" : undefined);
+  const namespaces = kind.namespaced ? knownNamespaces(q.data, agents.data) : [];
   return (
     <div className="objgroup" role="group" aria-label={kind.title}>
       {q.isPending && (
@@ -54,15 +59,8 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
           <Skeleton className="objgroup__sk" />
         </div>
       )}
-      {q.isError && (
-        <div className="objgroup__error">
-          <p className="type-body-medium">Could not load the {kind.title.toLowerCase()}. {q.error.message}</p>
-          <Button variant="tonal" onClick={() => void q.refetch()}>
-            Try again
-          </Button>
-        </div>
-      )}
-      {q.data && q.data.length === 0 && <p className="type-body-medium objgroup__empty">No {kind.title.toLowerCase()} yet.{canWrite ? " Create one to see it here." : ""}</p>}
+      {q.isError && <LoadProblem what={`The ${lowerTitle(kind.title)} did not load`} error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />}
+      {q.data && q.data.length === 0 && <p className="type-body-medium objgroup__empty">No {lowerTitle(kind.title)} yet.{canWrite ? " Create one to see it here." : ""}</p>}
       {q.data && q.data.length > 0 && (
         <List kind="actions" label={kind.title}>
           {q.data.map((o) => (
@@ -70,14 +68,14 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
               key={`${o.namespace}/${o.name}`}
               href={objectPath(o.kind, o.namespace, o.name)}
               selected={selected === `${o.namespace || "-"}/${o.name}`}
-              supporting={o.summary}
+              supporting={<Isolate>{o.summary}</Isolate>}
               trailing={<span className="type-label-small">{!o.managedBy.writable ? "Read only" : o.readiness === "not_ready" ? "Not ready" : ""}</span>}
               onClick={(ev) => {
                 ev.preventDefault();
                 void navigate({ to: objectPath(o.kind, o.namespace, o.name) });
               }}
             >
-              {o.name}
+              <Isolate>{o.name}</Isolate>
             </ListItem>
           ))}
         </List>
@@ -85,11 +83,11 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
       {canWrite && (
         <div className="objgroup__new">
           <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-            New {singular(kind).toLowerCase()}
+            New {lowerTitle(singular(kind))}
           </Button>
         </div>
       )}
-      <CreateDialog open={creating} kind={kind} namespace={namespace} names={names} onClose={() => setCreating(false)} />
+      <CreateDialog open={creating} kind={kind} namespaces={namespaces} namespaced={kind.namespaced} names={names} onClose={() => setCreating(false)} />
     </div>
   );
 }

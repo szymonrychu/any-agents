@@ -1,7 +1,8 @@
 import { useBlocker, useLocation, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { isApiError, useCan, useConfigKinds, useConfigObject, useConfigObjects, useConfigSchema, useDeleteConfigObject } from "@/api";
+import { isApiError, useCan, useConfigKinds, useConfigObject, useConfigObjects, useConfigSchema, useObjectNames, useDeleteConfigObject } from "@/api";
 import type { ConfigCrd, ConfigObject, FieldError } from "@/api";
+import { LoadProblem } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
@@ -15,28 +16,23 @@ import { appendAt, moveAt, offsetAt, removeAt, renameKeyAt, setAt, setFromYaml, 
 import { pathText } from "./model/path";
 import type { Path } from "./model/path";
 import { canRedo, canUndo } from "./model/history";
-import { rootSchema } from "./model/schema";
+import { refKindsOf, rootSchema } from "./model/schema";
 import { copyName, copyText, newObjectText } from "./model/template";
 import { serverProblems, validateText } from "./model/validate";
 import { ManagedLine, NOTE, StatusLine } from "./parts";
 import { SecretView } from "./SecretView";
 import { ReviewScreen } from "./ReviewScreen";
-import { SECRETS, changedLine, kindById, kindPath, nsSegment, objectPath, singular } from "./kinds";
+import { SECRETS, lowerTitle, changedLine, kindById, kindPath, nsSegment, objectPath, singular } from "./kinds";
 import { textOf, useEditorState } from "./state";
 import { useKeepFocusVisible, useKeyboardInset } from "./viewport";
 import { YamlView } from "./yaml/YamlView";
 
-/** Names of existing objects by Kind name, for the pickers. */
-function useRefNames(): (kind: string) => string[] {
-  const a = useConfigObjects("modelconfigs").data;
-  const b = useConfigObjects("harnesses").data;
-  const c = useConfigObjects("agenttemplates").data;
-  const d = useConfigObjects("egresspolicies").data;
-  const e = useConfigObjects("remotemcpservers").data;
-  return useMemo(() => {
-    const by: Record<string, string[]> = { ModelConfig: a?.map((x) => x.name) ?? [], Harness: b?.map((x) => x.name) ?? [], AgentTemplate: c?.map((x) => x.name) ?? [], EgressPolicy: d?.map((x) => x.name) ?? [], RemoteMCPServer: e?.map((x) => x.name) ?? [] };
-    return (kind: string) => by[kind] ?? [];
-  }, [a, b, c, d, e]);
+/** Names of existing objects by Kind name, asked only for the kinds this form points at. */
+function useRefNames(crd: ConfigCrd): (kind: string) => string[] {
+  const all = useConfigKinds().data;
+  const wanted = useMemo(() => refKindsOf(crd.schema.spec).flatMap((k) => all?.find((x) => x.kind === k) ?? []), [crd, all]);
+  const byId = useObjectNames(wanted.map((k) => k.id));
+  return useMemo(() => (kind: string) => byId[wanted.find((k) => k.kind === kind)?.id ?? ""] ?? [], [byId, wanted]);
 }
 
 const NO_ERRORS: FieldError[] = [];
@@ -80,10 +76,10 @@ export default function ObjectEditor({ kindId, namespace, name }: { kindId: stri
   usePageTitle(`${isNew ? "New" : name} - ${kind?.title ?? "Settings"}`);
   const backToList = () => void navigate({ to: kindPath(kindId) });
 
-  if (kinds.isError) return <Problem title="Could not load the kinds" detail={kinds.error.message} retry={() => void kinds.refetch()} />;
+  if (kinds.isError) return <Failed title={isNew ? "New object" : name} what="The kinds of settings did not load" error={kinds.error} retry={() => void kinds.refetch()} />;
   if (!kind) return kinds.isPending ? <Loading title={isNew ? "New object" : name} /> : <Problem title="This kind does not exist" detail={`The server has no kind called ${kindId}.`} />;
   if (kind.id === SECRETS) return <SecretView namespace={namespace} name={name} />;
-  if (schema.isError) return <Problem title="Could not load the schema" detail={schema.error.message} retry={() => void schema.refetch()} />;
+  if (schema.isError) return <Failed title={isNew ? "New object" : name} what="The form of this kind did not load" error={schema.error} retry={() => void schema.refetch()} />;
   if (!schema.data) return <Loading title={isNew ? "New object" : name} />;
   const crd: ConfigCrd = { ...kind, schema: schema.data };
   if (isNew) {
@@ -96,16 +92,28 @@ export default function ObjectEditor({ kindId, namespace, name }: { kindId: stri
   if (obj.isPending) return <Loading title={name} />;
   if (obj.isError) {
     const gone = isApiError(obj.error) && obj.error.code === "not_found";
-    return (
-      <Problem
-        title={gone ? "This object does not exist" : "Could not load this object"}
-        detail={gone ? `${name} may have been deleted. Go back to the list to see what is left.` : obj.error.message}
-        retry={gone ? undefined : () => void obj.refetch()}
-        back={backToList}
-      />
-    );
+    if (!gone) return <Failed title={name} what="This object did not load" error={obj.error} retry={() => void obj.refetch()} back={backToList} />;
+    return <Problem title="This object does not exist" detail={`${name} may have been deleted. Go back to the list to see what is left.`} back={backToList} />;
   }
   return <Loaded key={`${kindId}/${namespace}/${name}`} crd={crd} namespace={namespace} object={obj.data} initial={obj.data.yaml} />;
+}
+
+function Failed({ title, what, error, retry, back }: { title: string; what: string; error: unknown; retry: () => void; back?: () => void }) {
+  return (
+    <>
+      <PaneHeader title={title} />
+      <div className="editor-problem">
+        <LoadProblem what={what} error={error} onRetry={retry} works="The rest of Settings still works." />
+        {back && (
+          <div className="page__actions">
+            <Button variant="text" onClick={back}>
+              Back to the list
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
 
 function Problem({ title, detail, retry, back }: { title: string; detail: string; retry?: () => void; back?: () => void }) {
@@ -147,7 +155,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
   const navigate = useNavigate();
   const snackbar = useSnackbar();
   const wide = atLeast(useBreakpoint(), "expanded");
-  const refNames = useRefNames();
+  const refNames = useRefNames(crd);
   const [tab, setTab] = useState<"form" | "yaml">("form");
   const [mode, setMode] = useState<"edit" | "review" | "conflict">("edit");
   const [conflict, setConflict] = useState<ConfigObject | null>(null);
@@ -254,12 +262,11 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
 
   const copyAsNew = () => {
     if (!object) return;
-    const taken = [...(refNames(kindName) ?? [])];
-    void navigate({ href: `${listPath}/${nsSegment(namespace)}/_new?from=${encodeURIComponent(object.name)}&name=${encodeURIComponent(copyName(object.name, taken))}` });
+    void navigate({ href: `${listPath}/${nsSegment(namespace)}/_new?from=${encodeURIComponent(object.name)}` });
   };
 
   const editedName = create ? ((toJS(text) as { metadata?: { name?: string } } | null)?.metadata?.name ?? "") : object.name;
-  const heading = create ? `New ${label.toLowerCase()}` : object.name;
+  const heading = create ? `New ${lowerTitle(label)}` : object.name;
   const syntaxBroken = validation.syntax.length > 0;
 
   if (mode === "review") {
@@ -417,7 +424,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
       </div>
       {(dirty || create) && !readOnly && (
         <div className="savebar" data-snackbar-dock="" role="region" aria-label="Unsaved changes">
-          <span className="savebar__count type-label-large">{create ? `New ${label.toLowerCase()}` : changeLabel(count)}</span>
+          <span className="savebar__count type-label-large">{create ? `New ${lowerTitle(label)}` : changeLabel(count)}</span>
           {syntaxBroken && <span className="savebar__why type-body-small" id="why-off">Fix the YAML first.</span>}
           <Button
             variant="text"

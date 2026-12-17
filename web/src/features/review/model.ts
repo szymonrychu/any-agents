@@ -1,4 +1,5 @@
 import type { AttentionItem, ChangeSet, ChangedFile, NewReviewComment, Review, ReviewComment } from "@/api";
+import { isRealTime } from "@/api";
 import { orderDecisions } from "@/features/decisions/order";
 import { foldReason } from "./diff/fold";
 import type { DiffComment, DiffFile, LineRef } from "./diff";
@@ -65,6 +66,7 @@ export function nextAfter(files: readonly { path: string }[], path: string): str
 }
 
 export function ago(iso: string, nowMs: number): string {
+  if (!isRealTime(iso)) return "";
   const s = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 1000));
   if (s < 45) return "just now";
   const m = Math.round(s / 60);
@@ -85,12 +87,12 @@ const DECIDED: Record<string, string> = {
 };
 
 /** "Approved and pushed by helper session over MCP, 2 minutes ago" */
-export function decidedSentence(cs: ChangeSet, nowMs: number): string {
+export function decidedSentence(cs: ChangeSet, nowMs: number, me?: string): string {
   const what = DECIDED[cs.state] ?? "Decided";
   const by = cs.decidedBy;
   if (!by) return `${what} elsewhere.`;
-  const who = by.kind === "person" ? "you, on another device" : by.kind === "mcp" ? `${by.name} over MCP` : by.name;
-  return `${what} by ${who}, ${ago(by.at, nowMs)}.`;
+  const who = by.kind === "person" ? (!me || by.name === me ? "you" : by.name) : by.kind === "mcp" ? `${by.name} over MCP` : by.name;
+  return [`${what} by ${who}`, ago(by.at, nowMs)].filter(Boolean).join(", ") + ".";
 }
 
 export interface NextDecision {
@@ -126,11 +128,25 @@ export function targetTitle(t: LineRef): string {
 }
 
 /** Plain words for one place that is hidden from the diff. */
-export function hiddenPlaceText(p: { kind: string; path: string | null; line: number | null; size: number | null }): string {
+const SECRET_KIND: Record<string, string> = {
+  github: "looks like a GitHub token",
+  gitlab: "looks like a GitLab token",
+  aws: "looks like an AWS key",
+  anthropic: "looks like an Anthropic key",
+  openai: "looks like an OpenAI key",
+  slack: "looks like a Slack token",
+  jwt: "looks like a login token (JWT)",
+  authorization: "looks like a login header",
+  "private-key": "looks like a private key",
+};
+
+export function hiddenPlaceText(p: { kind: string; path: string | null; line: number | null; size: number | null; characters?: number }): string {
   const where = p.path ? `${p.path}${p.line ? `, line ${p.line}` : ""}` : "a commit message";
   if (p.kind === "binary") return `${where}: a binary file${p.size ? `, ${p.size} bytes` : ""}`;
   if (p.kind === "not_scanned") return `${where}: not checked`;
-  return `${where}: text that is not shown`;
+  const what = SECRET_KIND[p.kind];
+  const chars = p.characters ? `, ${p.characters} characters hidden` : "";
+  return `${where}: ${what ?? "text that is not shown"}${what ? chars : ""}`;
 }
 
 export function acknowledgeLabel(count: number): string {

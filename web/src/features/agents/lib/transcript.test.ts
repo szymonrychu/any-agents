@@ -62,7 +62,7 @@ describe("transcript rows", () => {
   });
 
   it("says what happens to a message", () => {
-    expect(deliveryHint("working")).toContain("after its current turn");
+    expect(deliveryHint("working")).toContain("when the current work is done");
     expect(deliveryHint("queued")).toContain("waits");
     expect(deliveryHint("done")).toContain("continues");
   });

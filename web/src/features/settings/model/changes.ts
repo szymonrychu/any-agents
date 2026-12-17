@@ -1,4 +1,4 @@
-import { isPrefix, pathText } from "./path";
+import { isPrefix, isServerField, pathText } from "./path";
 import type { Path } from "./path";
 import { toJS } from "./doc";
 
@@ -50,7 +50,7 @@ export function changedPaths(before: unknown, after: unknown, path: Path = []): 
 
 /** Changes between two YAML texts. Empty when only comments or layout differ. */
 export function changesBetween(baseText: string, text: string): Change[] {
-  return changedPaths(toJS(baseText), toJS(text));
+  return changedPaths(toJS(baseText), toJS(text)).filter((c) => !isServerField(c.path));
 }
 
 /** "2 changes". Comment-only edits still count as one so the bar does not hide a real difference. */

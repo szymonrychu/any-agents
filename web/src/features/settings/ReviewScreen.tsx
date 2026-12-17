@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isApiError, useCreateConfigObject, useSaveConfigObject } from "@/api";
 import type { ConfigObject, FieldError } from "@/api";
-import { Banner, Button, Progress } from "@/ui";
+import { Banner, Button, Progress, Isolate } from "@/ui";
 import { DiffBlock } from "./DiffBlock";
 import { changeLabel, changesBetween } from "./model/changes";
 import { pathText } from "./model/path";
@@ -103,7 +103,7 @@ export function ReviewScreen(p: ReviewScreenProps) {
             {phase.errors.map((e) => (
               <li key={`${e.path}${e.message}`}>
                 <button type="button" className="problems__go" onClick={() => p.onGoToField(e.path)}>
-                  {e.path ? `${e.path}: ` : ""}{e.message}
+                  {e.path ? <><Isolate>{e.path}</Isolate>: </> : ""}<Isolate>{e.message}</Isolate>
                 </button>
               </li>
             ))}

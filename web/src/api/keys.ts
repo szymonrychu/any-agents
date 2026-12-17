@@ -9,6 +9,8 @@ export const keys = {
   transcript: (id: string) => ['transcript', id] as const,
   /** the change of a session that waits for a decision, else its newest */
   changeSet: (sessionId: string) => ['changeset', sessionId] as const,
+  /** every pending change of a session: one per branch */
+  sessionChanges: (sessionId: string) => ['session-changes', sessionId] as const,
   /** one change by its id: a change never moves, a new push makes a new one */
   change: (changeId: string) => ['change', changeId] as const,
   filePatch: (changeId: string, path: string) => ['filepatch', changeId, path] as const,

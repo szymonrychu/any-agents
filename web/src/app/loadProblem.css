@@ -1,0 +1,33 @@
+.load-problem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  max-inline-size: var(--app-measure);
+  padding-block: var(--app-space-4);
+}
+
+.load-problem p {
+  margin: 0;
+}
+
+.load-problem__muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.load-problem__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.load-problem__pre {
+  margin: var(--app-space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.load-problem__skeleton {
+  block-size: 3rem;
+  border-radius: var(--md-sys-shape-corner-medium);
+}

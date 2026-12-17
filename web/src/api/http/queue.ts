@@ -1,5 +1,6 @@
 import { auditList, queueGet, queuePause, queueResume, quotaList, quotaReset, runList, runMove, runRelease, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
 import type { AuditFilter, AuditPage, PauseInput, Quota, QueueState, RunLine, WaitReason } from '../areaTypes'
+import { known } from '../time'
 import { allPages, ok, type EventMappers } from './core'
 
 export interface QueueApi {
@@ -34,7 +35,7 @@ function queueFromWire(q: QueueGetResponse): QueueState {
       queuedAt: w.queued_at,
       ...(wait(w.wait_reason) ? { waitReason: wait(w.wait_reason)! } : {}),
     })),
-    slots: q.slots.map((s) => ({ name: s.name, namespace: s.namespace, slotsTotal: s.slots_total, slotsUsed: s.slots_used })),
+    slots: q.slots.map((s) => ({ name: s.name, namespace: s.namespace, slotsTotal: s.slots_total, slotsUsed: s.slots_used, ...(s.note ? { note: s.note } : {}) })),
   }
 }
 
@@ -45,13 +46,13 @@ function runLine(r: Run): RunLine {
     agent: r.agent,
     state: r.state,
     priority: r.priority,
-    ...(r.started_at ? { startedAt: r.started_at } : {}),
+    ...(known(r.started_at) ? { startedAt: r.started_at! } : {}),
     ...(r.session_id ? { sessionId: r.session_id } : {}),
     ...(wait(r.wait_reason) ? { waitReason: wait(r.wait_reason)! } : {}),
   }
 }
 
-const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: string }; used: number; limit: number; window: string; resets_at: string; exhausted: boolean }): Quota => ({
+const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: string }; used: number; limit: number; window: string; resets_at: string; exhausted: boolean; group?: string; unlimited?: boolean }): Quota => ({
   key: q.key,
   ...(q.agent ? { agent: q.agent } : {}),
   used: q.used,
@@ -59,6 +60,8 @@ const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: stri
   window: q.window,
   resetsAt: q.resets_at,
   exhausted: q.exhausted,
+  ...(q.group ? { group: q.group } : {}),
+  ...(q.unlimited ? { unlimited: true } : {}),
 })
 
 export const queueApi: QueueApi = {

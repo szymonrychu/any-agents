@@ -129,6 +129,7 @@ export default function YamlEditor({ value, onChange, onUndo, onRedo, readOnly, 
           EditorView.contentAttributes.of({
             "aria-label": label,
             "aria-multiline": "true",
+            tabindex: "0",
             autocapitalize: "off",
             autocorrect: "off",
             spellcheck: "false",

@@ -1,5 +1,6 @@
 // Plain words for times, run states, people and prompts. Pure functions: the screens pass `now` in.
 import { wallOf } from './cron'
+import { isRealTime } from '@/api'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -8,7 +9,7 @@ const two = (n: number) => String(n).padStart(2, '0')
 /** "just now", "5 min ago", "2 h ago", "3 days ago". Later than that: the date. */
 export function ago(then: string | number, now: number): string {
   const ms = typeof then === 'number' ? then : Date.parse(then)
-  if (Number.isNaN(ms)) return 'at an unknown time'
+  if (!isRealTime(ms)) return 'at an unknown time'
   const s = Math.max(0, Math.round((now - ms) / 1000))
   if (s < 45) return 'just now'
   const m = Math.round(s / 60)

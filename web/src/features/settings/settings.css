@@ -381,12 +381,13 @@
 
 .row__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-1);
 }
 
 .row__field {
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 
@@ -891,4 +892,11 @@
 .alerts__hint {
   margin: 0;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+
+/* A long name without a break wraps inside the pane. */
+.status__line,
+.field__legend {
+  overflow-wrap: anywhere;
 }
