@@ -137,8 +137,14 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}
 	a.Services.Changes = changes
 	waiting := asks.New(asks.Options{Pool: a.Pool, Kagent: a.Kagent, Rows: askRows{a.Clock}, Every: a.Config.Limits.Poll, Log: a.Log})
-	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: map[contract.ApprovalKind]approval.Decider{
-		contract.ApprovalPush: changes.Records, contract.ApprovalTool: waiting, contract.ApprovalQuestion: waiting}})
+	deciders := map[contract.ApprovalKind]approval.Decider{contract.ApprovalPush: changes.Records, contract.ApprovalTool: waiting, contract.ApprovalQuestion: waiting}
+	if a.forgeCalls, err = a.composeForge(o, changes.Records); err != nil {
+		return err
+	}
+	if a.forgeCalls != nil {
+		deciders[contract.ApprovalForge] = a.forgeCalls
+	}
+	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: deciders})
 	a.AddLoop(Loop{Name: "asks", Run: waiting.Run})
 
 	if err := a.composeKubernetes(o); err != nil {
