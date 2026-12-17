@@ -20,7 +20,7 @@ func TestAgentReadsWidensReadingAndNothingElse(t *testing.T) {
 	w := newWorld(t, 4)
 	r := w.start(t, append(oidcEnv(p), brand.EnvPrefix+`AGENT_READS={"agents/chat":["agents/researcher"]}`))
 	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Finish() })
-	t0 := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	t0 := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	sess := map[string]string{}
 	for i, s := range []struct{ id, ns, agent string }{{"own", "agents", "chat"}, {"res1", "agents", "researcher"}, {"res2", "agents", "researcher"}, {"oth", "agents", "other"}} {
 		ref := kagent.AgentRef{Namespace: s.ns, Name: s.agent}
@@ -179,4 +179,36 @@ func TestReadingWhileKagentIsAwayGivesWhatIsStoredAndFetchesLater(t *testing.T) 
 		_, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items")
 		return strings.Contains(body, "said before the outage")
 	})
+}
+
+func TestAChatThatGoesOnElsewhereShowsAsChangedAndItsNewTurnArrivesInOrder(t *testing.T) {
+	p := signintest.NewProvider(t)
+	p.AddUser("ada", "Ada", "admins")
+	w := newWorld(t, 4)
+	r := w.start(t, oidcEnv(p))
+	person := bearer(p.Sign(p.Claims("ada", "api", "web")))
+	id := outside(t, w, r, "the first words")
+	if code, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items"); code != 200 || !strings.Contains(body, "the first words") {
+		t.Fatalf("items = %d %s", code, body)
+	}
+	var seen time.Time
+	if err := r.Pool.QueryRow(t.Context(), "SELECT last_activity_at FROM sessions WHERE id = $1", id).Scan(&seen); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Kagent.ContinueTurn(t.Context(), id, "m-later", "the later words"); err != nil {
+		t.Fatal(err)
+	}
+	q := url.Values{"agent": {"agents/chat"}, "oldest": {"true"}, "after": {seen.Format(time.RFC3339Nano)}}
+	eventually(t, "the session as changed", func() bool {
+		_, body := r.get(t, person, httpapi.Prefix+"/sessions?"+q.Encode())
+		return strings.Contains(body, id)
+	})
+	eventually(t, "the new turn", func() bool {
+		_, body := r.get(t, person, httpapi.Prefix+"/sessions/"+id+"/items")
+		return strings.Contains(body, "the later words")
+	})
+	got := strings.Join(stored(t, r, id), "|")
+	if a, b := strings.Index(got, "the first words"), strings.Index(got, "the later words"); a < 0 || a > b {
+		t.Fatalf("stored in this order: %s", got)
+	}
 }

@@ -47,13 +47,16 @@ type Options struct {
 	Mask func(string) string
 	// Poll is how often the watcher looks at a running session besides its stream (5 s).
 	Poll time.Duration
+	// TranscriptRetention is how old an item may be to be stored from kagent; zero keeps all.
+	TranscriptRetention time.Duration
 	// Reads says which agents an agent may also read the sessions of.
 	Reads map[string][]string
 }
 
 // Service implements contract.Sessions and contract.Agents.
 type Service struct {
-	o Options
+	o     Options
+	since map[kagent.AgentRef]time.Time
 }
 
 var (
