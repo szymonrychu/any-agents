@@ -29,6 +29,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/transcript"
 )
 
 // Options configure New.
@@ -47,6 +48,8 @@ type Options struct {
 	Mask func(string) string
 	// Poll is how often the watcher looks at a running session besides its stream (5 s).
 	Poll time.Duration
+	// Reads says which agents an agent may also read the sessions of.
+	Reads map[string][]string
 }
 
 // Service implements contract.Sessions and contract.Agents.
@@ -111,7 +114,7 @@ func nextOffset(n int) string { return base64.RawURLEncoding.EncodeToString([]by
 
 // ---- list, tree, get ----
 
-// SessionList implements contract.Sessions: most recently active first.
+// SessionList implements contract.Sessions: most recently active first, or oldest first with oldest.
 func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (ops.List[contract.Session], error) {
 	var afterAt *time.Time
 	var afterID string
@@ -128,17 +131,25 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 	if !in.Since.IsZero() {
 		since = &in.Since
 	}
+	var after *time.Time
+	if !in.After.IsZero() {
+		after = &in.After
+	}
 	limit := in.Limit.Or(ops.DefaultLimit)
-	scope, err := lineage.Of(ctx, s.o.Pool)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
+	}
+	cmp, dir := "<", "DESC"
+	if in.Oldest {
+		cmp, dir = ">", "ASC"
 	}
 	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s
 		WHERE ($9 OR s.id = ANY($10)) AND ($1 = '' OR s.agent = $1) AND ($2 = '' OR s.state = $2) AND ($2 = 'deleted' OR s.state <> 'deleted')
 		AND (NOT $3 OR s.parent_session_id IS NULL) AND ($4 OR NOT s.archived) AND ($5::timestamptz IS NULL OR s.last_activity_at >= $5)
-		AND ($6::timestamptz IS NULL OR (s.last_activity_at, s.id) < ($6, $7))
-		ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $8`,
-		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1, scope.All, scope.IDs)
+		AND ($6::timestamptz IS NULL OR (s.last_activity_at, s.id) `+cmp+` ($6, $7)) AND ($11::timestamptz IS NULL OR s.last_activity_at > $11)
+		ORDER BY s.last_activity_at `+dir+`, s.id `+dir+` LIMIT $8`,
+		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1, scope.All, scope.IDs, after)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
@@ -159,7 +170,7 @@ const maxTreeRows = 2000
 
 // SessionTree implements contract.Sessions.
 func (s *Service) SessionTree(ctx context.Context, in contract.SessionTreeIn) (contract.SessionTree, error) {
-	scope, err := lineage.Of(ctx, s.o.Pool)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
 	if err != nil {
 		return contract.SessionTree{}, err
 	}
@@ -290,7 +301,7 @@ func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (cont
 
 // readable is the session when the actor may read it; the others are not found.
 func (s *Service) readable(ctx context.Context, id string) (row, error) {
-	scope, err := lineage.Of(ctx, s.o.Pool)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
 	if err != nil {
 		return row{}, err
 	}
@@ -338,6 +349,12 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 		wait = min(d, maxWait)
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
+	if _, err := s.readable(ctx, in.ID); err != nil {
+		return ops.List[contract.Item]{}, err
+	}
+	if err := s.fetchMissing(ctx, in.ID); err != nil {
+		return ops.List[contract.Item]{}, err
+	}
 	deadline := time.Now().Add(wait)
 	for {
 		changed := s.o.Hub.Changed()
@@ -370,6 +387,36 @@ func (s *Service) SessionItems(ctx context.Context, in contract.SessionItemsIn) 
 		}
 		if !s.o.Hub.Wait(ctx, changed, time.Until(deadline)) && ctx.Err() != nil {
 			return ops.List[contract.Item]{}, ctx.Err()
+		}
+	}
+}
+
+// fetchMissing stores the transcript of a session that has none and no run on it: one kagent has and the
+// console did not start, or one whose items the retention removed. It is not activity of the session.
+func (s *Service) fetchMissing(ctx context.Context, id string) error {
+	var has bool
+	if err := s.o.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_items WHERE session_id = $1)", id).Scan(&has); err != nil || has {
+		return err
+	}
+	if run, err := s.activeRunOf(ctx, s.o.Pool, id); err != nil || run != 0 {
+		return err
+	}
+	token := ""
+	for {
+		page, err := s.o.Kagent.ListTurns(ctx, id, kagent.ListTurnsOptions{PageToken: token, Limit: 100})
+		switch {
+		case errors.Is(err, kagent.ErrSessionGone):
+			return nil
+		case err != nil:
+			return kagentErr(err)
+		}
+		for _, t := range page.Turns {
+			if err := s.putItems(ctx, id, transcript.FromTask(t.Task, transcript.Options{}), false); err != nil {
+				return err
+			}
+		}
+		if token = page.NextToken; token == "" {
+			return nil
 		}
 	}
 }

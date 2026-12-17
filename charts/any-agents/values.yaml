@@ -82,6 +82,10 @@ agentsFile: ""
 
 # Agent (namespace/name) to the agents it may start, "*" for all. Empty: no agent starts one.
 agentStarts: {}
+# Agent (namespace/name) to the agents whose sessions it may also read, "*" for all. Empty: it reads its own and what it started.
+# Reading only; sending, stopping, renaming, archiving, deleting, approving and starting stay as narrow as before. A session that
+# serves a Matrix chat is not set apart: an agent listed for the chat agent reads the words of the people in that chat.
+agentReads: {}
 # How many agents may start one another in a chain.
 agentStartsDepth: 3
 
@@ -105,6 +109,8 @@ retention:
   keys: ""
   visits: ""
   quotas: ""
+  # Stored transcripts; the default is 720h, and a session with none is fetched from kagent when it is read.
+  transcripts: ""
   deliveries: ""
 
 server:

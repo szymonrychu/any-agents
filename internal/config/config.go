@@ -32,9 +32,12 @@ type Config struct {
 	AgentsFile string `koanf:"agentsfile"`
 	Limits     Limits `koanf:"limits"`
 	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
-	AgentStarts      string    `koanf:"agent_starts"`
-	AgentStartsDepth int       `koanf:"agent_starts_depth"`
-	Retention        Retention `koanf:"retention"`
+	AgentStarts      string `koanf:"agent_starts"`
+	AgentStartsDepth int    `koanf:"agent_starts_depth"`
+	// AgentReads is a JSON map of agent to the agents whose sessions it may also read ("*" for all); empty widens nothing. It widens reading
+	// only. A session that serves a Matrix chat holds other people's words and is not set apart: an agent listed for the chat agent reads it.
+	AgentReads string    `koanf:"agent_reads"`
+	Retention  Retention `koanf:"retention"`
 
 	PublicURL      string  `koanf:"public_url"`
 	Kubeconfig     string  `koanf:"kubeconfig"`

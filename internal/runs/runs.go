@@ -43,6 +43,8 @@ type Options struct {
 	Agents      map[string]bool
 	Starts      map[string][]string
 	StartsDepth int
+	// Reads says which agents an agent may also read the runs of, as Starts does for starting.
+	Reads map[string][]string
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -163,7 +165,7 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -215,7 +217,7 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
 	if err != nil {
 		return contract.RunDetail{}, err
 	}

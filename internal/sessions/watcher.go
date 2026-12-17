@@ -248,10 +248,15 @@ func (w *Watcher) touch(ctx context.Context, id string, act *contract.Activity) 
 // already stored is updated in place and keeps its seq. Only an item that is new or changed is
 // activity of the session: reading the same turn again, after a lost stream or an outage, is not.
 func (w *Watcher) storeItems(ctx context.Context, session string, items []transcript.Item) error {
+	return w.s.putItems(ctx, session, items, true)
+}
+
+// without bump the stored items are not activity of the session
+func (s *Service) putItems(ctx context.Context, session string, items []transcript.Item, bump bool) error {
 	if len(items) == 0 {
 		return nil
 	}
-	err := store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
+	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
 		var next int64
 		if err := tx.QueryRow(ctx, "SELECT next_seq FROM sessions WHERE id = $1 FOR UPDATE", session).Scan(&next); err != nil {
 			return err
@@ -290,11 +295,11 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 		if !changed {
 			return nil
 		}
-		_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = now(), updated_at = now() WHERE id = $1", session, next)
+		_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = CASE WHEN $3 THEN now() ELSE last_activity_at END, updated_at = now() WHERE id = $1", session, next, bump)
 		return err
 	})
 	if err == nil {
-		notify(ctx, w.s.o.Pool, session)
+		notify(ctx, s.o.Pool, session)
 	}
 	return err
 }

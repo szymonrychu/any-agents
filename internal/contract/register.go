@@ -98,12 +98,12 @@ func registerAgents(r *ops.Registry, s Agents) {
 
 func registerSessions(r *ops.Registry, s Sessions) {
 	const tag = "sessions"
-	ops.Add(r, ops.Op{Name: "session_list", Summary: "List sessions", Description: "Sessions, most recently active first.",
+	ops.Add(r, ops.Op{Name: "session_list", Summary: "List sessions", Description: "Sessions, most recently active first, or oldest first with oldest; page with next_cursor.",
 		Method: get, Path: "/sessions", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionList)
 	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
 		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)
 	ops.Add(r, ops.Op{Name: "session_get", Summary: "Get a session", Method: get, Path: "/sessions/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionGet)
-	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
+	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. A session with no stored transcript (one kagent has and this service did not start, or one past the retention) is fetched from kagent on this call. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
 		Method: get, Path: "/sessions/{id}/items", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionItems)
 	ops.Add(r, ops.Op{Name: "session_send", Summary: "Send a message to a session", Description: "Delivered now, after the current turn, or queued as a new run; the answer says which.",
 		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, Tag: tag}, s.SessionSend)

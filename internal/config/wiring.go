@@ -81,7 +81,8 @@ type Retention struct {
 	Visits time.Duration `koanf:"visits"`
 	Quotas time.Duration `koanf:"quotas"`
 
-	Deliveries time.Duration `koanf:"deliveries"`
+	Transcripts time.Duration `koanf:"transcripts"`
+	Deliveries  time.Duration `koanf:"deliveries"`
 }
 
 type Webhook struct {
@@ -105,7 +106,7 @@ func defaultWiring(c *Config) {
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
 	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
 	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
-		Deliveries: 30 * 24 * time.Hour}
+		Transcripts: 30 * 24 * time.Hour, Deliveries: 30 * 24 * time.Hour}
 }
 
 // AgentEntry says which actor template an agent uses and, optionally, which worker pool
@@ -167,7 +168,7 @@ func (c *Config) validateWiring() error {
 	}
 	for name, d := range map[string]time.Duration{"limits.quiet": c.Limits.HoldQuiet, "limits.max": c.Limits.HoldMax, "limits.silent": c.Limits.Silent,
 		"limits.backoff": c.Limits.Backoff, "limits.lease": c.Limits.Lease, "limits.start": c.Limits.Start, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
-		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas, "retention.deliveries": c.Retention.Deliveries} {
+		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas, "retention.transcripts": c.Retention.Transcripts, "retention.deliveries": c.Retention.Deliveries} {
 		if d < 0 {
 			return fmt.Errorf("%s must not be negative", name)
 		}
@@ -185,6 +186,9 @@ func (c *Config) validateWiring() error {
 		return errors.New("matrix.url is set without matrix.token_file: the connector takes only the token of a ServiceAccount")
 	}
 	if _, err := c.AgentStartMap(); err != nil {
+		return err
+	}
+	if _, err := c.AgentReadMap(); err != nil {
 		return err
 	}
 	if c.AgentStartsDepth < 1 {
@@ -243,17 +247,26 @@ func (c *Config) AgentMap() (map[string]AgentEntry, error) {
 
 // AgentStartMap parses the agent_starts setting: agent (namespace/name) to the agents it may start.
 func (c *Config) AgentStartMap() (map[string][]string, error) {
+	return agentMap("agent_starts", c.AgentStarts)
+}
+
+// AgentReadMap parses the agent_reads setting: agent (namespace/name) to the agents whose sessions it may also read.
+func (c *Config) AgentReadMap() (map[string][]string, error) {
+	return agentMap("agent_reads", c.AgentReads)
+}
+
+func agentMap(name, raw string) (map[string][]string, error) {
 	out := map[string][]string{}
-	if strings.TrimSpace(c.AgentStarts) == "" {
+	if strings.TrimSpace(raw) == "" {
 		return out, nil
 	}
-	if err := json.Unmarshal([]byte(c.AgentStarts), &out); err != nil {
-		return nil, fmt.Errorf("agent_starts is not a JSON map of agent to a list of agents: %w", err)
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("%s is not a JSON map of agent to a list of agents: %w", name, err)
 	}
 	for agent, list := range out {
 		for _, target := range append([]string{agent}, list...) {
 			if target != "*" && !strings.Contains(target, "/") {
-				return nil, fmt.Errorf("agent_starts: %q must be namespace/name or *", target)
+				return nil, fmt.Errorf("%s: %q must be namespace/name or *", name, target)
 			}
 		}
 	}
@@ -295,7 +308,7 @@ func (c *Config) QueuePolicy() (queue.Policy, error) {
 // StoreRetention is the retention of the store tables.
 func (c *Config) StoreRetention() store.Retention {
 	return store.Retention{Events: c.Retention.Events, Audit: c.Retention.Audit, IdempotencyKeys: c.Retention.Keys,
-		Visits: c.Retention.Visits, Quotas: c.Retention.Quotas}
+		Visits: c.Retention.Visits, Quotas: c.Retention.Quotas, Transcripts: c.Retention.Transcripts}
 }
 
 // Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.
