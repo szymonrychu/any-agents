@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ListDetail } from "@/app/ListDetail";
 import { PaneHeader } from "@/app/PaneHeader";
 import { isBelow } from "@/app/useChildSelected";
-import { Button, List, ListItem, StateShape } from "@/ui";
+import { Button, List, ListItem, StateShape, Isolate } from "@/ui";
 import { EmptyState, ErrorState, ListSkeleton } from "./States";
 import { rowText, sortRows } from "./rows";
 import type { TriggerRow } from "./rows";
@@ -126,7 +126,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
                       }}
                       data-testid="trigger-row"
                     >
-                      {r.name}
+                      <Isolate>{r.name}</Isolate>
                     </ListItem>
                   );
                 })}

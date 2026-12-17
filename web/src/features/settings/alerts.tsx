@@ -19,7 +19,7 @@ const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "
 
 export default function Alerts() {
   const system = useSystem();
-  const off = system.data?.features.alerts === false;
+  const off = system.data?.features?.alerts === false;
   const q = useAlertSettings(!off);
   return (
     <Page title="Alerts" subtitle="When a Matrix message tells you that something needs you">

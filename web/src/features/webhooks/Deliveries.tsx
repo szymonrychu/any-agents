@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCan, useDelivery, useDeliveries, useReplayDelivery } from "@/api";
 import type { Delivery } from "@/api";
-import { Button, Icon, List, ListItem, StateShape, useSnackbar } from "@/ui";
+import { Button, Icon, List, ListItem, StateShape, useSnackbar, Isolate } from "@/ui";
 import { ago, outcomeShape, outcomeWord } from "../triggers/format";
 import { ErrorState } from "../triggers/States";
 
@@ -26,7 +26,7 @@ export function Deliveries({ webhook, now, onTestWith }: DeliveriesProps) {
         <ListItem
           key={d.id}
           leading={<StateShape state={outcomeShape(d.outcome)} decorative />}
-          supporting={reasonText(d)}
+          supporting={<Isolate>{reasonText(d)}</Isolate>}
           trailing={<Icon name={open === d.id ? "expand_less" : "expand_more"} />}
                     onClick={() => setOpen(open === d.id ? null : d.id)}
           data-testid="delivery-row"
@@ -57,7 +57,7 @@ function DeliveryDetail({ webhook, id, all, now, onOpen, onTestWith }: { webhook
       {q.error && <p role="alert" className="type-body-medium trg-unknown">The payload did not load.</p>}
       {d?.replayOf && (
         <p className="type-body-medium">
-          A replay{d.replayedBy ? ` by ${d.replayedBy}` : ""} of an earlier delivery.{" "}
+          A replay{d.replayedBy ? <> by <Isolate>{d.replayedBy}</Isolate></> : ""} of an earlier delivery.{" "}
           <Button variant="text" size="small" onClick={() => onOpen(d.replayOf!)}>
             Open the earlier delivery
           </Button>
@@ -65,7 +65,7 @@ function DeliveryDetail({ webhook, id, all, now, onOpen, onTestWith }: { webhook
       )}
       {replays.map((r) => (
         <p key={r.id} className="type-body-medium">
-          Replayed{r.replayedBy ? ` by ${r.replayedBy}` : ""} {ago(r.receivedAt, now)}, {outcomeWord(r.outcome)}.{" "}
+          Replayed{r.replayedBy ? <> by <Isolate>{r.replayedBy}</Isolate></> : ""} {ago(r.receivedAt, now)}, {outcomeWord(r.outcome)}.{" "}
           <Button variant="text" size="small" onClick={() => onOpen(r.id)}>
             Open the replay
           </Button>
@@ -74,7 +74,7 @@ function DeliveryDetail({ webhook, id, all, now, onOpen, onTestWith }: { webhook
       {d?.payload && (
         <details>
           <summary className="type-label-large">Payload</summary>
-          <pre className="trg-pre">{JSON.stringify(d.payload, null, 2)}</pre>
+          <pre className="trg-pre"><Isolate>{JSON.stringify(d.payload, null, 2)}</Isolate></pre>
         </details>
       )}
       <div className="trg-delivery__actions">

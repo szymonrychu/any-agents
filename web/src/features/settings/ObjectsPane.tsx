@@ -4,7 +4,7 @@ import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
 import { PaneContext, PaneHeader, usePane } from "@/app/PaneHeader";
 import { LoadProblem } from "@/app/LoadProblem";
-import { Button, IconButton, List, ListItem, Select, Skeleton, TextField } from "@/ui";
+import { Button, IconButton, List, ListItem, Select, Skeleton, TextField, Isolate } from "@/ui";
 import { SECRETS, knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
 import { CreateDialog } from "./CreateDialog";
 
@@ -68,14 +68,14 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
               key={`${o.namespace}/${o.name}`}
               href={objectPath(o.kind, o.namespace, o.name)}
               selected={selected === `${o.namespace || "-"}/${o.name}`}
-              supporting={o.summary}
+              supporting={<Isolate>{o.summary}</Isolate>}
               trailing={<span className="type-label-small">{!o.managedBy.writable ? "Read only" : o.readiness === "not_ready" ? "Not ready" : ""}</span>}
               onClick={(ev) => {
                 ev.preventDefault();
                 void navigate({ to: objectPath(o.kind, o.namespace, o.name) });
               }}
             >
-              {o.name}
+              <Isolate>{o.name}</Isolate>
             </ListItem>
           ))}
         </List>

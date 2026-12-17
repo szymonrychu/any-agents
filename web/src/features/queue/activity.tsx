@@ -50,7 +50,7 @@ function Pages({ filter }: { filter: AuditFilter }) {
 function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: string | undefined; last: boolean; onMore: (cursor: string) => void }) {
   const q = useAudit(filter, cursor);
   if (q.isPending) return <li className="tonal-row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
-  if (q.isError) {
+  if (q.isError && q.data === undefined) {
     return (
       <li className="tonal-row queue__audit-row">
         <LoadProblem what="The activity did not load" error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />
@@ -59,6 +59,7 @@ function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: 
   }
   return (
     <>
+      {q.isError && <li className="tonal-row queue__audit-row type-body-medium load-problem__muted" role="status">This could not be refreshed. It shows the data from {new Date(q.dataUpdatedAt).toLocaleTimeString()}.</li>}
       {q.data.items.length === 0 && cursor === undefined && <li className="tonal-row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
       {q.data.items.map((r) => (
         <Row key={r.id} record={r} />

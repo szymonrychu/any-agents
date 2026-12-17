@@ -4,7 +4,7 @@ import { useState } from "react";
 import { isApiError, keys, useCan, useDeleteWebhook, useDeliveries, useSetWebhookEnabled, useSpecSchema, usePutWebhook, useWebhook } from "@/api";
 import type { Webhook } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { IconButton, Switch, useSnackbar } from "@/ui";
+import { IconButton, Switch, useSnackbar, Isolate } from "@/ui";
 import { SpecEditor } from "../triggers/SpecEditor";
 import { SpecList } from "../triggers/SpecList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
@@ -94,7 +94,7 @@ function WebhookBody({ w }: { w: Webhook }) {
       onDelete={(v) => del.mutateAsync(v)}
       deleteWhat={
         <>
-          <p>Deleting {w.name} stops it starting agents. Anything that posts to its address gets an error from then on.</p>
+          <p>Deleting <Isolate>{w.name}</Isolate> stops it starting agents. Anything that posts to its address gets an error from then on.</p>
           <p>Runs it already started keep going.</p>
         </>
       }

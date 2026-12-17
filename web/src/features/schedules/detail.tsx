@@ -14,7 +14,7 @@ import {
 } from "@/api";
 import type { Schedule } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Button, Switch, useSnackbar } from "@/ui";
+import { Button, Switch, useSnackbar, Isolate } from "@/ui";
 import { SpecEditor } from "../triggers/SpecEditor";
 import { SpecList } from "../triggers/SpecList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
@@ -139,7 +139,7 @@ function ScheduleBody({ s }: { s: Schedule }) {
       deleteWhat={
         <>
           <p>
-            Deleting {s.name} stops it starting {agentOf(s) || "agent"} runs:{" "}
+            Deleting <Isolate>{s.name}</Isolate> stops it starting <Isolate>{agentOf(s) || "agent"}</Isolate> runs:{" "}
             {timeWords(s.cron).toLowerCase()}, {s.timeZone}.
           </p>
           <p>Runs it already started keep going.</p>

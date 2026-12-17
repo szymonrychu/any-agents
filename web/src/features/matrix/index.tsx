@@ -11,7 +11,7 @@ import "./matrix.css";
 
 export default function MatrixPage() {
   const system = useSystem();
-  const off = system.data?.features.matrix === false;
+  const off = system.data?.features?.matrix === false;
   const chats = useMatrixChats(!off);
   const requests = useMatrixRequests(!off);
   const canAllow = useCan("matrix_chat_allow");

@@ -1,5 +1,5 @@
 import type { UsedBy } from "@/api";
-import { Button, Dialog } from "@/ui";
+import { Button, Dialog, Isolate } from "@/ui";
 import { useKindLabel } from "./parts";
 import { lowerTitle } from "./kinds";
 
@@ -53,7 +53,7 @@ export function DeleteDialog({ open, name, usedBy, busy, error, onCancel, onDele
           <ul className="type-body-medium">
             {usedBy.map((u) => (
               <li key={`${u.kind}/${u.name}`}>
-                {u.name} ({lowerTitle(label(u.kind))})
+                <Isolate>{u.name}</Isolate> ({lowerTitle(label(u.kind))})
               </li>
             ))}
           </ul>
