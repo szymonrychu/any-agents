@@ -153,6 +153,31 @@ export function acknowledgeLabel(count: number): string {
   return `I know ${plural(count, "part")} ${count === 1 ? "is" : "are"} hidden`;
 }
 
+/** A force push needs its own tick when it removes commits, or when the server did not say what it removes. */
+export function needsLostTick(cs: ChangeSet): boolean {
+  return cs.force && (cs.lost === null || cs.lost.count > 0);
+}
+
+export function lostLabel(cs: ChangeSet): string {
+  return cs.lost ? `I know ${plural(cs.lost.count, "commit")} will be removed` : "I know commits will be removed";
+}
+
+/** What a force push does to the branch, in one sentence. */
+export function lostHeadline(cs: ChangeSet): string {
+  if (!cs.lost) return "This push overwrites the branch. Which commits it removes is not known.";
+  if (cs.lost.count === 0) return "This push overwrites the branch, and no commit is lost.";
+  return `This push overwrites the branch and removes ${plural(cs.lost.count, "commit")}.`;
+}
+
+export function foreignSentence(foreign: number): string {
+  return `${foreign} of them ${foreign === 1 ? "is" : "are"} not from this agent.`;
+}
+
+/** Commits of somebody else first, the order of the server inside each group. */
+export function lostOrdered<T extends { foreign: boolean }>(commits: T[]): T[] {
+  return [...commits.filter((c) => c.foreign), ...commits.filter((c) => !c.foreign)];
+}
+
 /** A viewed file stays viewed on a new head only when both patches were read and are the same text. */
 export function sameRead(before: string | null | undefined, after: string | null | undefined): boolean {
   return typeof before === "string" && typeof after === "string" && before === after;

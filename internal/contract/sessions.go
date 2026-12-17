@@ -172,6 +172,8 @@ type SessionListIn struct {
 	RootOnly bool         `json:"root_only,omitempty" jsonschema:"only sessions that no other session started"`
 	Archived bool         `json:"archived,omitempty" jsonschema:"include archived sessions"`
 	Since    time.Time    `json:"since,omitempty" jsonschema:"only sessions with activity at or after this time"`
+	After    time.Time    `json:"after,omitempty" jsonschema:"only sessions with activity after this time, not at it"`
+	Oldest   bool         `json:"oldest,omitempty" jsonschema:"oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session"`
 }
 
 // SessionTreeIn selects the session tree.

@@ -3,6 +3,7 @@ package lineage
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,8 +29,9 @@ func (s Scope) Has(id string) bool {
 	return false
 }
 
-// Of is the one place to widen what an agent may read.
-func Of(ctx context.Context, db store.DB) (Scope, error) {
+// Of is the one place to widen what an agent may read: its own session and what it started, and the sessions of the
+// agents that reads lists for it.
+func Of(ctx context.Context, db store.DB, reads map[string][]string) (Scope, error) {
 	a, ok := ops.ActorFrom(ctx)
 	if !ok || a.Kind != ops.ActorAgent {
 		return Scope{All: true}, nil
@@ -38,7 +40,12 @@ func Of(ctx context.Context, db store.DB) (Scope, error) {
 	if own == "" {
 		return Scope{}, nil
 	}
-	rows, err := db.Query(ctx, `WITH RECURSIVE d(id) AS (SELECT $1::text UNION SELECT l.id FROM d JOIN (`+links+`) l ON l.parent = d.id) SELECT id FROM d`, own)
+	wider := reads[signin.AgentOf(a)]
+	if slices.Contains(wider, "*") {
+		return Scope{All: true}, nil
+	}
+	rows, err := db.Query(ctx, `WITH RECURSIVE d(id) AS (SELECT $1::text UNION SELECT l.id FROM d JOIN (`+links+`) l ON l.parent = d.id)
+		SELECT id FROM d UNION SELECT id FROM sessions WHERE agent = ANY($2)`, own, wider)
 	if err != nil {
 		return Scope{}, err
 	}

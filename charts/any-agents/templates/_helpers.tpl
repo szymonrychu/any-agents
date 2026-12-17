@@ -76,6 +76,7 @@ app.kubernetes.io/component: {{ .component }}
   "ANY_AGENTS_RETENTION_KEYS" $v.retention.keys
   "ANY_AGENTS_RETENTION_VISITS" $v.retention.visits
   "ANY_AGENTS_RETENTION_QUOTAS" $v.retention.quotas
+  "ANY_AGENTS_RETENTION_TRANSCRIPTS" $v.retention.transcripts
   "ANY_AGENTS_RETENTION_DELIVERIES" $v.retention.deliveries
   "ANY_AGENTS_PUBLIC_URL" $v.publicUrl
   "ANY_AGENTS_WEBHOOK_PUBLIC_URL" $v.webhook.publicUrl
@@ -104,6 +105,9 @@ app.kubernetes.io/component: {{ .component }}
 {{- end }}
 {{- if $v.agentStarts }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS" (toJson $v.agentStarts) }}
+{{- end }}
+{{- if $v.agentReads }}
+{{- $_ := set $opt "ANY_AGENTS_AGENT_READS" (toJson $v.agentReads) }}
 {{- end }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS_DEPTH" (toString $v.agentStartsDepth) }}
 {{- if $v.limits.agent }}

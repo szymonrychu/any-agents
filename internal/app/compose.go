@@ -103,12 +103,16 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	reads, err := a.Config.AgentReadMap()
+	if err != nil {
+		return err
+	}
 	known := map[string]bool{}
 	for ref := range setups {
 		known[ref.Namespace+"/"+ref.Name] = true
 	}
 	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots,
-		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth})
+		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
 	agents := make([]kagent.AgentRef, 0, len(setups))
@@ -119,7 +123,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Probe: func(ctx context.Context) error { return a.Kagent.Probe(ctx, agents) }})
 	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
-		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll})
+		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, TranscriptRetention: a.Config.Retention.Transcripts})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 

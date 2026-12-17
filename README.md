@@ -67,6 +67,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `NAMESPACE`, `AGENT_NAMESPACE` | where the objects of this service live, and where the Agents live | any-agents, kagent |
 | `MATRIX_URL`, `MATRIX_TOKEN_FILE` | the API of kagent-matrix-connector (with `/api/v1`) and the ServiceAccount token for it; no address: no Matrix area and no alerts |  |
 | `AGENT_STARTS` | JSON map of agent (namespace/name) to the agents it may start, `*` for all; empty lets no agent start one |  |
+| `AGENT_READS` | JSON map of agent (namespace/name) to the agents whose sessions it may also read, `*` for all; empty widens nothing. Reading only: every write stays as narrow as before. A session that serves a Matrix chat is not set apart, so an agent listed for the chat agent reads the words of the people in that chat |  |
 | `AGENT_STARTS_DEPTH` | how many agents may start one another in a chain | 3 |
 | `MATRIX_AGENTS` | agents (namespace/name) that may use the Matrix operations |  |
 | `START_PAUSED` | `true` pauses everything on the very first start of an empty database | false |
@@ -77,7 +78,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `GATE_DIR`, `GATE_CA` | `gate`: the data directory, required; a CA bundle for the forges |  |
 | `GATE_LFS_OBJECT_BYTES`, `GATE_LFS_PUSH_BYTES`, `GATE_LFS_REPO_BYTES` | `gate`: the size limits of Git LFS, in bytes: one object, the objects of one push, all the objects held for one repository | 1073741824, 2147483648, 4294967296 |
 | `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
-| `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_DELIVERIES` | how long rows are kept | 720h, 8760h, 24h, 2160h, 168h, 720h |
+| `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_TRANSCRIPTS`, `RETENTION_DELIVERIES` | how long rows are kept; the turns of a session this service did not start are fetched from kagent once, when it is first read or run | 720h, 8760h, 24h, 2160h, 168h, 720h, 720h |
 
 Without Kubernetes, kagent, the OIDC provider or the Matrix connector the service starts and stays ready; what
 needs them answers `unavailable` until they are back. `gate` needs `DATABASE_URL`, `KAGENT_URL`, `GATE_KEY`, `GATE_DIR` and
