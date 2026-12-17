@@ -101,4 +101,5 @@ jobs:
           install_args: node
       - run: mise run web:install
       - run: mise run web:check
+      - run: mise run web:licenses
       - run: mise run web:e2e
