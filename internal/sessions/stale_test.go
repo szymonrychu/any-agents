@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
@@ -100,6 +101,9 @@ func TestASessionLeftWorkingByAnEndedRunIsPutRightWhenTheWatchStarts(t *testing.
 		if _, err := w.s.o.Pool.Exec(t.Context(), `UPDATE runs SET outcome = '{"code":"turn_failed","cause":"memory_limit"}' WHERE id = $1`, run.ID); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := w.s.o.Pool.Exec(t.Context(), attemptOf(run.ID)); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := w.s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'working', run_id = $1 WHERE id = 's1'", run.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -110,5 +114,30 @@ func TestASessionLeftWorkingByAnEndedRunIsPutRightWhenTheWatchStarts(t *testing.
 		if err := w.s.o.Pool.QueryRow(t.Context(), "SELECT state, cause FROM sessions WHERE id = 's1'").Scan(&state, &cause); err != nil || state != c.state || cause != c.cause {
 			t.Fatalf("%s: session = %s/%s, %v", c.run, state, cause, err)
 		}
+	}
+}
+
+func attemptOf(run int64) string {
+	return fmt.Sprintf("INSERT INTO run_attempts (run_id, number, kind, message_id, state, created_at) VALUES (%d, 1, 'start', 'run/%d/1', 'started', now())", run, run)
+}
+
+func TestAQueuedMessageThatWasCancelledDoesNotStopTheSessionOfARunningRun(t *testing.T) {
+	w := newWatcher(t)
+	running := runIn(t, w, "running", false)
+	for _, q := range []string{
+		attemptOf(running.ID),
+		"INSERT INTO runs (agent, source, state, session_id, attempt, max_attempts, created_at, queued_at, updated_at, cancel_requested_at) VALUES ('agents/chat', 'manual', 'cancelled', 's1', 0, 3, now(), now(), now(), now())",
+		"UPDATE sessions SET state = 'working' WHERE id = 's1'",
+	} {
+		if _, err := w.s.o.Pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.putRight(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := w.s.o.Pool.QueryRow(t.Context(), "SELECT state FROM sessions WHERE id = 's1'").Scan(&state); err != nil || state != "working" {
+		t.Fatalf("session = %s, %v", state, err)
 	}
 }

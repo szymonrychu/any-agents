@@ -163,8 +163,9 @@ func (w *Watcher) putRight(ctx context.Context) error {
 		State   string         `db:"state"`
 		Outcome *queue.Outcome `db:"outcome"`
 	}](ctx, w.s.o.Pool, `SELECT s.id, r.state, r.outcome FROM sessions s
-		JOIN LATERAL (SELECT state, outcome FROM runs WHERE session_id = s.id ORDER BY id DESC LIMIT 1) r ON true
-		WHERE s.state IN ('working', 'waiting_input', 'waiting_approval') AND r.state IN ('succeeded', 'failed', 'cancelled')`)
+		JOIN LATERAL (SELECT state, outcome FROM runs x WHERE x.session_id = s.id AND EXISTS (SELECT 1 FROM run_attempts a WHERE a.run_id = x.id) ORDER BY x.id DESC LIMIT 1) r ON true
+		WHERE s.state IN ('working', 'waiting_input', 'waiting_approval') AND r.state IN ('succeeded', 'failed', 'cancelled')
+			AND NOT EXISTS (SELECT 1 FROM runs y WHERE y.session_id = s.id AND y.state NOT IN ('succeeded', 'failed', 'cancelled', 'held', 'queued'))`)
 	if err != nil {
 		return err
 	}
