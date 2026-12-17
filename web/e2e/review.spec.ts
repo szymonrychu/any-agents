@@ -196,6 +196,22 @@ test.describe("review", () => {
     expect(sent[0]).toMatchObject({ headSha: shown, acknowledgeHidden: true });
   });
 
+  test("a force push says what it removes and needs its own tick for each change @main", async ({ page }) => {
+    await openReview(page);
+    const push = () => page.evaluate((sid) => (window as unknown as { __anyAgentsMock: MockHandle }).__anyAgentsMock.sim.addCommit(sid, "git", 0, 3), SESSION);
+    await push();
+    await page.getByRole("button", { name: "Show new version" }).click();
+    await expect(page.getByRole("region", { name: "Commits removed" })).toContainText("removes 3 commits. 1 of them is not from this agent.");
+    await expect(page.getByRole("region", { name: "Commits removed" }).getByRole("listitem").first()).toContainText(/^docs: how to roll back, Jan Example, .* ago, 3333333, not from this agent$/);
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+    await page.getByRole("checkbox", { name: "I know 3 commits will be removed" }).check();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeEnabled();
+    await push();
+    await page.getByRole("button", { name: "Show new version" }).click();
+    await expect(page.getByRole("checkbox", { name: "I know 3 commits will be removed" })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeDisabled();
+  });
+
   test("the not viewed question closes when new commits come @main", async ({ page }) => {
     await openReview(page);
     await markViewed(page, CI);

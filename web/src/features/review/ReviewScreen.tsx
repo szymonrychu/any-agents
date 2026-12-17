@@ -36,6 +36,9 @@ import { Sheet } from "./Sheet";
 import { Shortcuts } from "./Shortcuts";
 import {
   acknowledgeLabel,
+  lostHeadline,
+  lostLabel,
+  needsLostTick,
   decidedSentence,
   isFolded,
   newCommits,
@@ -132,9 +135,12 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const decided = shownLive.state !== "pending" && !stale && !deciding;
   const offline = connection.state !== "live";
   const [ackedChange, setAckedChange] = useState<string | null>(null);
+  const [lostAckedChange, setLostAckedChange] = useState<string | null>(null);
+  const needLost = needsLostTick(shown);
+  const lostAcknowledged = !needLost || lostAckedChange === shown.id;
   const hiddenCount = shown.hidden.count;
   // The tick belongs to the head it was given for: a new head asks again.
-  const acknowledged = hiddenCount === 0 || ackedChange === shown.id;
+  const acknowledged = (hiddenCount === 0 || ackedChange === shown.id) && lostAcknowledged;
 
   const viewed = useMemo(() => viewedPaths(review, shown.headSha), [review, shown.headSha]);
   const ordered = useMemo(() => orderLikeTree(shown.files), [shown.files]);
@@ -345,7 +351,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
     if (stale || offline || deciding || !acknowledged) return;
     setBarError(null);
     approve.mutate(
-      { headSha: shown.headSha, version: shown.version, ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}) },
+      { headSha: shown.headSha, version: shown.version, ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}), ...(needLost ? { acknowledgeLost: true } : {}) },
       {
         onSuccess: () => finish("Approved and pushed"),
         onError: (e) => {
@@ -354,10 +360,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       },
     );
-  }, [approve, shown, finish, stale, offline, deciding, acknowledged, hiddenCount]);
+  }, [approve, shown, finish, stale, offline, deciding, acknowledged, hiddenCount, needLost]);
 
   const onApprove = () => {
-    if (unviewed > 0) setConfirmOpen(true);
+    if (unviewed > 0 || shown.force) setConfirmOpen(true);
     else doApprove();
   };
 
@@ -578,7 +584,8 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
             decided={decided ? { sentence: decidedSentence(shownLive, now, me.data?.name), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
-            hidden={hiddenCount > 0 ? { label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
+            hidden={hiddenCount > 0 ? { label: acknowledgeLabel(hiddenCount), acknowledged: ackedChange === shown.id, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
+            lost={needLost ? { label: lostLabel(shown), acknowledged: lostAcknowledged, onAcknowledge: (v) => setLostAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);
@@ -621,7 +628,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         <Dialog
           open={confirmOpen}
           onClose={() => setConfirmOpen(false)}
-          title={`${plural(unviewed, "file")} not viewed yet`}
+          title={unviewed > 0 ? `${plural(unviewed, "file")} not viewed yet` : "This push overwrites the branch"}
           actions={
             <>
               <Button variant="text" onClick={() => setConfirmOpen(false)}>
@@ -634,6 +641,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
           }
         >
           <p className="type-body-medium">{target}.</p>
+          {shown.force && <p className="type-body-medium">{lostHeadline(shown)}</p>}
         </Dialog>
         <DisplayOptions open={displayOpen} onClose={() => setDisplayOpen(false)} prefs={prefs} onPrefs={setPrefs} canSplit={canSplit} split={mode === "split"} onShortcuts={() => setKeysOpen(true)} />
         <Shortcuts open={keysOpen} onClose={() => setKeysOpen(false)} />

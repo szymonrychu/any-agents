@@ -365,6 +365,22 @@ export interface ChangeWarning {
   commit: string | null
 }
 
+export interface LostCommit {
+  sha: string
+  subject: string
+  author: string
+  at: string
+  /** it did not come through the gate from this agent */
+  foreign: boolean
+}
+
+export interface Lost {
+  count: number
+  foreign: number
+  /** newest first, at most 50 */
+  commits: LostCommit[]
+}
+
 export interface ChangeSet {
   id: string
   sessionId: string
@@ -388,6 +404,8 @@ export interface ChangeSet {
   state: OpenString<'pending' | 'approved' | 'pushing' | 'pushed' | 'rejected' | 'superseded' | 'stale' | 'failed'>
   /** the push rewrites the ref */
   force: boolean
+  /** what a force push removes from the branch; null when the server did not say */
+  lost: Lost | null
   /** why the push failed */
   pushError: string | null
   checks: Check[]
@@ -452,6 +470,8 @@ export interface ApproveInput {
   version: number
   /** the person saw that parts are hidden; required when hidden.count is above 0 */
   acknowledgeHidden?: boolean
+  /** the person saw that commits will be removed; required when lost.count is above 0 */
+  acknowledgeLost?: boolean
 }
 
 export interface SendBackInput {
