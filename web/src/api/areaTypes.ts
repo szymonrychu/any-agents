@@ -116,7 +116,7 @@ export interface QueueState {
   pausedAgents: AgentRef[]
   counts: Record<string, number>
   waiting: QueueEntry[]
-  slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]
+  slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number; note?: string }[]
 }
 
 export interface RunLine {

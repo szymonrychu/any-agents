@@ -202,7 +202,7 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
   );
 }
 
-function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number }[]; quotas: Quota[] | undefined; error?: string }) {
+function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number; note?: string }[]; quotas: Quota[] | undefined; error?: string }) {
   const canReset = useCan("quota_reset");
   const reset = useResetQuota();
   const snackbar = useSnackbar();
@@ -213,7 +213,7 @@ function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { na
       <div className="tonal-rows">
         {slots.map((s) => (
           <p key={`${s.namespace}/${s.name}`} className="tonal-row type-body-medium queue__slots">
-            Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
+            Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.{s.note ? <> <Isolate>{capitalize(s.note)}{/[.!?]$/.test(s.note) ? "" : "."}</Isolate></> : null}
           </p>
         ))}
       {error && <p className="type-body-medium">Could not load the quotas. {error}</p>}

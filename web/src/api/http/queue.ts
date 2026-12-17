@@ -34,7 +34,7 @@ function queueFromWire(q: QueueGetResponse): QueueState {
       queuedAt: w.queued_at,
       ...(wait(w.wait_reason) ? { waitReason: wait(w.wait_reason)! } : {}),
     })),
-    slots: q.slots.map((s) => ({ name: s.name, namespace: s.namespace, slotsTotal: s.slots_total, slotsUsed: s.slots_used })),
+    slots: q.slots.map((s) => ({ name: s.name, namespace: s.namespace, slotsTotal: s.slots_total, slotsUsed: s.slots_used, ...(s.note ? { note: s.note } : {}) })),
   }
 }
 
