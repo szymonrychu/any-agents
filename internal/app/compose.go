@@ -185,6 +185,10 @@ func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
 	if err != nil {
 		return nil, err
 	}
+	held, err := a.Queue.HeldSlots(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]contract.PoolSlots, 0, len(pools))
 	for _, p := range pools {
 		ps := contract.PoolSlots{Namespace: p.Namespace, Name: p.Name}
@@ -193,6 +197,7 @@ func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
 				ps.SlotsTotal, ps.SlotsUsed = int(ag.Total), int(ag.Used)
 			}
 		}
+		ps.SlotsUsed = max(ps.SlotsUsed, held[p.Namespace+"/"+p.Name])
 		out = append(out, ps)
 	}
 	return out, nil

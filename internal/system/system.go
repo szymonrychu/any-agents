@@ -347,6 +347,10 @@ func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.D
 		return d, err
 	}
 	pools, perr := s.o.Capacity.Pools(ctx)
+	held, err := s.o.Queue.HeldSlots(ctx)
+	if err != nil {
+		return d, err
+	}
 	for _, p := range pools {
 		use := contract.PoolUse{Namespace: p.Namespace, Name: p.Name, Workers: p.Workers, Fits: true}
 		for _, a := range p.Agents {
@@ -358,6 +362,7 @@ func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.D
 				use.Fits, use.Note = false, "the workers cannot hold one session of "+a.Agent.String()
 			}
 		}
+		use.SlotsUsed = max(use.SlotsUsed, held[p.Namespace+"/"+p.Name])
 		d.Pools = append(d.Pools, use)
 	}
 	d.Health, err = s.health(ctx, perr)
