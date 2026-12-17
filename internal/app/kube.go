@@ -22,11 +22,11 @@ import (
 
 const webhookStop = 10 * time.Second
 
-func (a *App) clusterConfig(o Options) (*rest.Config, error) {
+func clusterConfig(path string, o Options) (*rest.Config, error) {
 	if o.Kubernetes != nil {
 		return o.Kubernetes, nil
 	}
-	if path := a.Config.Kubeconfig; path != "" {
+	if path != "" {
 		c, err := clientcmd.BuildConfigFromFlags("", path)
 		if err != nil {
 			return nil, fmt.Errorf("kubeconfig: %w", err)
@@ -35,7 +35,7 @@ func (a *App) clusterConfig(o Options) (*rest.Config, error) {
 	}
 	c, err := rest.InClusterConfig()
 	if err != nil {
-		a.Log.Warn("without access to Kubernetes the settings, webhooks and schedules are unavailable", "err", kube.Safe(err.Error()))
+		o.Log.Warn("without access to Kubernetes the settings, webhooks and schedules are unavailable", "err", kube.Safe(err.Error()))
 		return nil, nil
 	}
 	return c, nil
@@ -44,7 +44,7 @@ func (a *App) clusterConfig(o Options) (*rest.Config, error) {
 func (a *App) composeKubernetes(o Options) error {
 	var source webhook.Source = noHooks{}
 	var sink webhook.Sink = noHooks{}
-	rc, err := a.clusterConfig(o)
+	rc, err := clusterConfig(a.Config.Kubeconfig, o)
 	if err != nil {
 		return err
 	}

@@ -104,6 +104,7 @@ func TestServeRefusesWrongSignInSettingsAndNeverFallsBackToLoopback(t *testing.T
 		"short session key":            {"AUTH_SESSION_KEY", "short"},
 		"session key twice":            {"AUTH_SESSION_KEY_FILE", "/nowhere"},
 		"the audience kagent uses":     {"AUTH_AGENT_AUDIENCE", "kagent-agent-info"},
+		"the audience of the git gate": {"AUTH_AGENT_AUDIENCE", brand.Name + "-git"},
 		"unknown mode":                 {"AUTH_MODE", "none"},
 		"oidc settings without a mode": {"AUTH_MODE", ""},
 	} {

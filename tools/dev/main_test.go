@@ -5,10 +5,18 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 )
+
+func TestMain(m *testing.M) {
+	gitgate.HookMain()
+	os.Exit(m.Run())
+}
 
 func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -33,6 +41,36 @@ func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 		if len(out.Items) < least {
 			t.Errorf("%s has %d items, want %d or more", path, len(out.Items), least)
 		}
+	}
+	get := func(path string) (out map[string]any) {
+		resp, err := http.Get(base + "/api/v1" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%s = %d %v", path, resp.StatusCode, out)
+		}
+		return out
+	}
+	kinds := map[any]int{}
+	for _, v := range get("/approvals?state=pending")["items"].([]any) {
+		a := v.(map[string]any)
+		if kinds[a["kind"]]++; a["kind"] != "push" {
+			continue
+		}
+		c := get("/changes/" + a["change_id"].(string))
+		warnings, _ := c["warnings"].([]any)
+		hidden := c["hidden"].(map[string]any)["places"].([]any)
+		if len(c["files"].([]any)) != 3 || len(warnings) == 0 || len(hidden) != 1 {
+			t.Errorf("the held push = %v", c)
+		}
+		if d := get("/changes/" + a["change_id"].(string) + "/file?path=queue/lease.go"); len(d["hunks"].([]any)) == 0 {
+			t.Errorf("the diff = %v", d)
+		}
+	}
+	if kinds["push"] != 1 || kinds["tool"] != 1 {
+		t.Errorf("approvals = %v", kinds)
 	}
 	cancel()
 	if err := <-done; err != nil {

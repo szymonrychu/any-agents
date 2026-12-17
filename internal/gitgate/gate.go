@@ -45,7 +45,9 @@
 // newer, with git-remote-https; New checks it), a CA bundle for the forges,
 // Limits, Retention, AllowedRefs. Next to Dir only the directory for temporary
 // files has to be writable: the sockets of the hook are there.
-// The interfaces Repositories, Secrets, Agents and Sessions come from other parts.
+// The interfaces Repositories, Secrets, Agents and Sessions come from internal/controllers
+// and internal/gatelink. Processes that serve the API use Records instead of a Gate; after
+// their decisions Decided wakes the gate (internal/app listens for the events).
 //
 // An agent may use a repository only when the Repository object lists it in
 // agents, as namespace/name, or lists "*". For any other agent it does not exist.
@@ -173,9 +175,21 @@ type Options struct {
 	Log         *slog.Logger
 }
 
+// Records is the part of the gate that needs only the database. The processes that serve
+// the API use it; the gate process sees a decision through the event that Decide writes.
+type Records struct{ o Options }
+
+func NewRecords(pool *pgxpool.Pool, clock *store.Clock) *Records {
+	return &Records{Options{Pool: pool, Clock: clock, Retention: defaultRetention}}
+}
+
+func (*Records) Decided(contract.Approval) {}
+
+const defaultRetention = 30 * 24 * time.Hour
+
 // Gate is the git gate.
 type Gate struct {
-	o      Options
+	Records
 	limits Limits
 	log    *slog.Logger
 	env    []string // the environment of every git
@@ -202,6 +216,7 @@ type Gate struct {
 var (
 	_ contract.Changes = (*Gate)(nil)
 	_ approval.Decider = (*Gate)(nil)
+	_ approval.Decider = (*Records)(nil)
 )
 
 // New prepares the data directory and returns the gate.
@@ -210,7 +225,7 @@ func New(o Options) (_ *Gate, err error) {
 		return nil, errors.New("gitgate: Pool, Dir, Repositories, Secrets, Agents and Sessions are required")
 	}
 	def(&o.Git, "git")
-	def(&o.Retention, 30*24*time.Hour)
+	def(&o.Retention, defaultRetention)
 	if len(o.AllowedRefs) == 0 {
 		o.AllowedRefs = []string{"refs/heads/*"}
 	}
@@ -226,7 +241,7 @@ func New(o Options) (_ *Gate, err error) {
 	if o.Dir, err = filepath.Abs(o.Dir); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
-	g := &Gate{o: o, limits: o.Limits.withDefaults(), log: o.Log, hooks: filepath.Join(o.Dir, "hooks"), wakeup: make(chan struct{}, 1),
+	g := &Gate{Records: Records{o}, limits: o.Limits.withDefaults(), log: o.Log, hooks: filepath.Join(o.Dir, "hooks"), wakeup: make(chan struct{}, 1),
 		repos: map[string]*repo{}, pushing: map[string]int{}, inFlight: map[int64]bool{}}
 	home := filepath.Join(o.Dir, "home")
 	for _, d := range []string{home, g.hooks, filepath.Join(o.Dir, "repos")} {

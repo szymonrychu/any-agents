@@ -20,7 +20,9 @@ exists for forks: it renames module, name and API group everywhere.
   then goes to the forge. A `Repository` object lists the `agents` that may use it, as
   `namespace/name`. It needs git 2.45 or newer with git-remote-https, which the image
   has (`mise run docker:smoke` checks it), a volume, and exactly one process.
-- `internal/approval`: approvals that wait for a person.
+- `internal/approval`: approvals that wait for a person. `internal/asks`: the questions and tool calls of sessions as approvals.
+- `internal/gatelink`: joins the two processes. `any-agents gate` is the push gate; `serve` reads the content of changes
+  from it with signed requests and delivers its messages to the sessions. Lists, decisions and comments need only the database.
 - `internal/webui`: serves the built web files; the build output (`web/dist`) goes into `internal/webui/dist`.
 - `charts/any-agents`: the Helm chart (server and gate Deployments, RBAC, NetworkPolicies, CRDs in `templates/crds.yaml`); a tag publishes image and chart to ghcr.io.
 - `internal/app` puts the areas together; `serve` runs them all: API, `/mcp`, web files, webhooks, schedules, alerts.
@@ -60,11 +62,17 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `MATRIX_AGENTS` | agents (namespace/name) that may use the Matrix operations |  |
 | `START_PAUSED` | `true` pauses everything on the very first start of an empty database | false |
 | `LIMITS_QUIET`, `LIMITS_MAX`, `LIMITS_SILENT`, `LIMITS_BACKOFF`, `LIMITS_ATTEMPTS`, `LIMITS_LEASE`, `LIMITS_START`, `LIMITS_POLL` | limits of the queue and the watcher; the RunPolicy objects go over them |  |
+| `GATE_KEY` | 32 random characters or more, the same for `serve` and `gate`: signs the reads between them |  |
+| `GATE_URL` | `serve`: the internal address of the gate; without it the content of changes answers `unavailable` |  |
+| `GATE_LISTEN`, `GATE_INTERNAL_LISTEN` | `gate`: git for the agents, and the signed reads | 127.0.0.1:8082, 127.0.0.1:8084 |
+| `GATE_DIR`, `GATE_CA` | `gate`: the data directory, required; a CA bundle for the forges |  |
 | `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
 | `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_DELIVERIES` | how long rows are kept | 720h, 8760h, 24h, 2160h, 168h, 720h |
 
 Without Kubernetes, kagent, the OIDC provider or the Matrix connector the service starts and stays ready; what
-needs them answers `unavailable` until they are back. `queue_pause` without an agent stops every start; deliveries
+needs them answers `unavailable` until they are back. `gate` needs `DATABASE_URL`, `KAGENT_URL`, `GATE_KEY`, `GATE_DIR` and
+access to Kubernetes; it serves `/metrics`, `/healthz` and `/readyz` on `METRICS_LISTEN` and ends with exit code 1 when
+another gate has taken over. Agents show it the token of their session with the audience `any-agents-git`. `queue_pause` without an agent stops every start; deliveries
 and schedules are still recorded and wait.
 
 ## Run the tests
@@ -83,5 +91,5 @@ or when no test ran. Run the plain Go tool the same way: `env -u GOROOT go test 
 Run the linter through mise too: `mise exec golangci-lint -- golangci-lint run ./...`.
 
 Run it: `mise run dev` starts the service on 127.0.0.1:8080 with a fake kagent, a throwaway Postgres, a local
-Kubernetes API server and examples in each area; nothing else is needed. `ANY_AGENTS_DATABASE_URL` gives it an
+Kubernetes API server, the push gate with a local forge, and examples in each area; nothing else is needed. `ANY_AGENTS_DATABASE_URL` gives it an
 empty database instead. `go run ./cmd/any-agents serve` is the real thing and needs the settings above.
