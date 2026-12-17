@@ -145,15 +145,16 @@ func (s *Service) DeliveryReplay(ctx context.Context, in contract.DeliveryIDIn) 
 		if err != nil {
 			return err
 		}
-		detail, _ := json.Marshal(map[string]any{"webhook": row.Webhook, "run_id": run})
+		replayText := strconv.FormatInt(replayID, 10)
+		detail, _ := json.Marshal(map[string]any{"webhook": row.Webhook, "run_id": run, "replay_id": replayText})
 		if _, err := tx.Exec(ctx, `INSERT INTO audit (actor, action, target, result, detail) VALUES ($1, 'delivery.replay', $2, 'ok', $3)`,
 			actorJSON, in.ID, detail); err != nil {
 			return err
 		}
-		out = contract.Delivery{ID: strconv.FormatInt(replayID, 10), Webhook: row.Webhook, ReceivedAt: received, Event: row.Event, Outcome: contract.DeliveryAccepted,
+		out = contract.Delivery{ID: replayText, Webhook: row.Webhook, ReceivedAt: received, Event: row.Event, Outcome: contract.DeliveryAccepted,
 			Reason: "replayed by " + actorName(actor), GroupKey: row.GroupKey, RunID: run, ReplayOf: in.ID,
 			ReplayedBy: &contract.Actor{Subject: actor.Subject, Name: actor.Name, Kind: ops.ActorKind(actor.Kind), Via: ops.Via(actor.Via), Client: actor.Client}}
-		_, err = store.AppendEvent(ctx, tx, store.NewEvent{Type: "delivery.received", Subject: store.Subject{Kind: "delivery", ID: in.ID}, Actor: &actor, Data: out})
+		_, err = store.AppendEvent(ctx, tx, store.NewEvent{Type: "delivery.received", Subject: store.Subject{Kind: "delivery", ID: replayText}, Actor: &actor, Data: out})
 		return err
 	})
 	if err != nil {
