@@ -258,8 +258,12 @@ func (w *Watcher) storeItems(ctx context.Context, session string, items []transc
 			if tag.RowsAffected() > 0 || exists {
 				continue
 			}
+			var at any // kagent gave no time: the item is dated when the service first saw it
+			if !it.At.IsZero() {
+				at = it.At
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, turn_id, at, role, kind, text, tool, truncated)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, it.At, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
+				VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10)`, session, it.ID, next, it.TurnID, at, string(it.Role), string(it.Kind), it.Text, tool, it.Truncated); err != nil {
 				return err
 			}
 			next++
