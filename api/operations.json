@@ -543,18 +543,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -1685,18 +1693,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -4363,18 +4379,26 @@
               "description": "used has reached limit",
               "type": "boolean"
             },
+            "group": {
+              "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+              "type": "string"
+            },
             "key": {
               "description": "quota key",
               "type": "string"
             },
             "limit": {
-              "description": "runs allowed per window",
+              "description": "runs allowed per window; 0 with unlimited true means no limit is set",
               "type": "integer"
             },
             "resets_at": {
               "description": "when the current window ends",
               "format": "date-time",
               "type": "string"
+            },
+            "unlimited": {
+              "description": "no limit is set for the agent: runs are only counted",
+              "type": "boolean"
             },
             "used": {
               "description": "runs used in the current window",
@@ -4472,18 +4496,26 @@
           "description": "used has reached limit",
           "type": "boolean"
         },
+        "group": {
+          "description": "the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group",
+          "type": "string"
+        },
         "key": {
           "description": "quota key",
           "type": "string"
         },
         "limit": {
-          "description": "runs allowed per window",
+          "description": "runs allowed per window; 0 with unlimited true means no limit is set",
           "type": "integer"
         },
         "resets_at": {
           "description": "when the current window ends",
           "format": "date-time",
           "type": "string"
+        },
+        "unlimited": {
+          "description": "no limit is set for the agent: runs are only counted",
+          "type": "boolean"
         },
         "used": {
           "description": "runs used in the current window",

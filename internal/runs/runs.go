@@ -487,8 +487,20 @@ type quotaRow struct {
 	group string
 }
 
+// windowText writes a window as 24h, not 24h0m0s.
+func windowText(d time.Duration) string {
+	text := d.String()
+	if strings.HasSuffix(text, "m0s") {
+		text = strings.TrimSuffix(text, "0s")
+	}
+	if strings.HasSuffix(text, "h0m") {
+		text = strings.TrimSuffix(text, "0m")
+	}
+	return text
+}
+
 func (s *Service) toQuota(u queue.QuotaUsage) quotaRow {
-	q := contract.Quota{Key: QuotaKey(u.Agent, u.GroupKey), Window: u.Window.String(), Limit: u.Limit, Used: u.Used, Exhausted: u.Exhausted}
+	q := contract.Quota{Key: QuotaKey(u.Agent, u.GroupKey), Group: u.GroupKey, Window: windowText(u.Window), Limit: u.Limit, Unlimited: u.Limit == 0, Used: u.Used, Exhausted: u.Exhausted}
 	a := agentRef(u.Agent)
 	q.Agent = &a
 	if u.ResetsAt != nil {
@@ -573,7 +585,7 @@ func (s *Service) QuotaReset(ctx context.Context, in contract.QuotaResetIn) (con
 		return contract.Quota{}, err
 	}
 	a := agentRef(agent)
-	return contract.Quota{Key: in.Key, Agent: &a, Window: window.String(), Limit: limit, ResetsAt: now.Add(window)}, nil
+	return contract.Quota{Key: in.Key, Agent: &a, Group: group, Window: windowText(window), Limit: limit, Unlimited: limit == 0, ResetsAt: now.Add(window)}, nil
 }
 
 // Rewrite turns the payload of a stored run or queue event into the contract's: the queue writes its
