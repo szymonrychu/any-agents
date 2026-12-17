@@ -734,6 +734,19 @@ func (s *Service) HeldSlots(ctx context.Context) (map[string]int, error) {
 	return out, nil
 }
 
+// PoolPlaces is the number of places in use in a pool that the substrate shows as used and runs hold,
+// never above the places the pool reports; the note says what is true when more runs hold one than that.
+func PoolPlaces(total, substrateUsed, held int) (used int, note string) {
+	used = max(substrateUsed, held)
+	switch {
+	case used <= total:
+		return used, ""
+	case total == 0:
+		return 0, fmt.Sprintf("the size of the pool is not known; %d runs hold a place", used)
+	}
+	return total, fmt.Sprintf("%d runs hold a place but the pool reports only %d: it has shrunk", used, total)
+}
+
 // QuotaUsage is the count of one group of one agent against its quota.
 type QuotaUsage struct {
 	Agent     string        `json:"agent"`

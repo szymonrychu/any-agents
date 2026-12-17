@@ -175,6 +175,7 @@ type PoolSlots struct {
 	Name       string `json:"name" jsonschema:"name of the pool"`
 	SlotsTotal int    `json:"slots_total" jsonschema:"sessions the pool can host"`
 	SlotsUsed  int    `json:"slots_used" jsonschema:"sessions it hosts"`
+	Note       string `json:"note,omitempty" jsonschema:"set when more runs hold a place than the pool reports: the pool shrank, or its size is not known"`
 }
 
 // QueueState is the queue as a whole.

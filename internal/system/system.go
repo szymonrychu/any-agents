@@ -363,7 +363,11 @@ func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.D
 				use.Fits, use.Note = false, "the workers cannot hold one session of "+a.Agent.String()
 			}
 		}
-		use.SlotsUsed = max(use.SlotsUsed, held[p.Namespace+"/"+p.Name])
+		var places string
+		use.SlotsUsed, places = queue.PoolPlaces(use.SlotsTotal, use.SlotsUsed, held[p.Namespace+"/"+p.Name])
+		if places != "" {
+			use.Note = strings.TrimPrefix(use.Note+"; "+places, "; ")
+		}
 		d.Pools = append(d.Pools, use)
 	}
 	d.Health, err = s.health(ctx, perr)
