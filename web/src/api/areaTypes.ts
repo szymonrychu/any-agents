@@ -140,6 +140,8 @@ export interface Quota {
   exhausted: boolean
   /** the group (repository, branch) the quota counts for; the server may not say */
   group?: string
+  /** no limit is set: runs are only counted */
+  unlimited?: boolean
 }
 
 export interface AuditRecord {

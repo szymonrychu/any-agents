@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useCan, useMatrixChats, useMatrixRequests } from "@/api";
+import { useCan, useMatrixChats, useMatrixRequests, useSystem } from "@/api";
 import { Page } from "@/app/Page";
-import { QueryGate } from "@/app/LoadProblem";
+import { MatrixNotConnected, QueryGate } from "@/app/LoadProblem";
 import { Banner, Button } from "@/ui";
 import type { ReactNode } from "react";
 import { ChatCard, RequestCard } from "./cards";
@@ -10,8 +10,10 @@ import "./rows.css";
 import "./matrix.css";
 
 export default function MatrixPage() {
-  const chats = useMatrixChats();
-  const requests = useMatrixRequests();
+  const system = useSystem();
+  const off = system.data?.features.matrix === false;
+  const chats = useMatrixChats(!off);
+  const requests = useMatrixRequests(!off);
   const canAllow = useCan("matrix_chat_allow");
   const canBlock = useCan("matrix_chat_block");
   const canApprove = useCan("matrix_request_approve");
@@ -30,12 +32,13 @@ export default function MatrixPage() {
           {said.text}
         </Banner>
       )}
-      {chats.data === undefined && (
+      {off && <MatrixNotConnected onCheck={() => void system.refetch()} />}
+      {!off && chats.data === undefined && (
         <QueryGate query={chats} matrix what="The chats did not load" works="The rest of Settings still works.">
           {() => null}
         </QueryGate>
       )}
-      {chats.data !== undefined && requests.data === undefined && (
+      {!off && chats.data !== undefined && requests.data === undefined && (
         <QueryGate query={requests} matrix what="The requests did not load" works="The chats below still work.">
           {() => null}
         </QueryGate>

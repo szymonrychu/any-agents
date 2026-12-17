@@ -11,7 +11,7 @@ import { ConflictScreen } from "./ConflictScreen";
 import { DeleteDialog, LeaveDialog } from "./dialogs";
 import { FormView } from "./form/FormView";
 import type { FormOps } from "./form/context";
-import { changeLabel, changeCount, droppedFields } from "./model/changes";
+import { changeLabel, changeCount } from "./model/changes";
 import { appendAt, moveAt, offsetAt, removeAt, renameKeyAt, setAt, setFromYaml, toJS } from "./model/doc";
 import { pathText } from "./model/path";
 import type { Path } from "./model/path";
@@ -163,7 +163,6 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
   const [goTo, setGoTo] = useState<{ offset: number; id: number } | null>(null);
   const [outside, setOutside] = useState<ConfigObject | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [dropped, setDropped] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const askedVersion = useRef<string | undefined>(undefined);
   const [deleteError, setDeleteError] = useState<string | undefined>();
@@ -252,10 +251,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
   };
 
   const saved = (o: ConfigObject) => {
-    const lost = droppedFields(text, o.yaml);
-    const done = create ? "Created" : "Saved";
-    snackbar.show({ message: lost.length > 0 ? `${done}, but the server does not know ${lost.length === 1 ? "this field" : "these fields"} and removed ${lost.length === 1 ? "it" : "them"}: ${lost.join(", ")}` : done });
-    if (lost.length > 0 && !create) setDropped(lost);
+    snackbar.show({ message: create ? "Created" : "Saved" });
     if (create) return finish(objectPath(kindName, o.namespace, o.name));
     dispatch({ type: "adopt", yaml: o.yaml, rv: o.resourceVersion });
     setOutside(null);
@@ -387,11 +383,6 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
         <p className="managed type-body-medium" role="note">
           You can look at this but not change it.
         </p>
-      )}
-      {dropped && (
-        <Banner {...NOTE} tone="warning" title={`${create ? "Created" : "Saved"}, but the server removed ${dropped.length === 1 ? "a field" : "fields"}`} actions={<Button variant="text" onClick={() => setDropped(null)}>Dismiss</Button>}>
-          The server does not know {dropped.length === 1 ? "this field" : "these fields"} and removed {dropped.length === 1 ? "it" : "them"}: {dropped.join(", ")}.
-        </Banner>
       )}
       {notice && (
         <Banner {...NOTE} tone="info" actions={<Button variant="text" onClick={() => setNotice(null)}>Dismiss</Button>}>

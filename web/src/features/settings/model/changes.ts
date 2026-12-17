@@ -66,11 +66,3 @@ export function touches(changes: Change[], path: Path): boolean {
 }
 
 export const describeChange = (c: Change): string => pathText(c.path);
-
-/** Fields of the sent spec that the saved object no longer has: the server did not know them and removed them. */
-export function droppedFields(sentText: string, savedText: string): string[] {
-  const spec = (t: string) => (toJS(t) as { spec?: unknown } | null)?.spec;
-  return changedPaths(spec(sentText), spec(savedText), ["spec"])
-    .filter((c) => c.kind === "removed")
-    .map((c) => pathText(c.path));
-}

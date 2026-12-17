@@ -69,6 +69,21 @@ export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblem
   );
 }
 
+/** The service has no Matrix address: the server says so in system_get, so nothing is asked of the chat or alert calls. */
+export function MatrixNotConnected({ onCheck }: { onCheck: () => void }) {
+  return (
+    <div className="load-problem" data-testid="load-problem">
+      <h2 className="type-title-medium">Matrix is not connected</h2>
+      <p className="type-body-large">{MATRIX_SENTENCE}</p>
+      <div className="load-problem__row">
+        <Button variant="tonal" icon="refresh" onClick={onCheck}>
+          Check again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export interface QueryGateProps<T> {
   query: UseQueryResult<T>;
   what: string;

@@ -51,13 +51,7 @@ function runLine(r: Run): RunLine {
   }
 }
 
-/** The wire Quota may carry an optional group that the generated type does not list yet. */
-const groupOf = (q: object): string | undefined => {
-  const g = (q as { group?: unknown }).group
-  return typeof g === 'string' && g !== '' ? g : undefined
-}
-
-const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: string }; used: number; limit: number; window: string; resets_at: string; exhausted: boolean }): Quota => ({
+const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: string }; used: number; limit: number; window: string; resets_at: string; exhausted: boolean; group?: string; unlimited?: boolean }): Quota => ({
   key: q.key,
   ...(q.agent ? { agent: q.agent } : {}),
   used: q.used,
@@ -65,7 +59,8 @@ const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: stri
   window: q.window,
   resetsAt: q.resets_at,
   exhausted: q.exhausted,
-  ...(groupOf(q) ? { group: groupOf(q)! } : {}),
+  ...(q.group ? { group: q.group } : {}),
+  ...(q.unlimited ? { unlimited: true } : {}),
 })
 
 export const queueApi: QueueApi = {

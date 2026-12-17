@@ -96,7 +96,7 @@ export class MockApi implements ConsoleApi {
       name: 'any-agents',
       version: '0.0.0',
       kagent: { version: '0.0.0', reachable: this.w.scenario !== 'offline' },
-      features: { schedules: true, webhooks: true },
+      features: { schedules: true, webhooks: true, matrix: true, alerts: true },
       modules: [
         { id: 'rag', title: 'RAG', status: 'external', url: 'https://rag.example.com' },
         { id: 'skills', title: 'Skills', status: 'placeholder' },

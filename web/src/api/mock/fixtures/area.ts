@@ -143,9 +143,9 @@ export function queueSeed(now: number): { queue: QueueState; active: RunLine[] }
 
 export function quotaSeed(now: number): Quota[] {
   return [
-    { key: 'cmVzZWFyY2hlcgpleGFtcGxlLW9yZy9kZXBsb3k', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h0m0s', resetsAt: iso(now + 180 * min), exhausted: true },
-    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvZGVwbG95', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h0m0s', resetsAt: iso(now + 300 * min), exhausted: false },
-    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvY2hhcnRz', group: 'example-org/charts', agent: { namespace: 'kagent', name: 'implementor' }, used: 2, limit: 0, window: '24h0m0s', resetsAt: iso(now + 420 * min), exhausted: false },
+    { key: 'cmVzZWFyY2hlcgpleGFtcGxlLW9yZy9kZXBsb3k', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h', resetsAt: iso(now + 180 * min), exhausted: true },
+    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvZGVwbG95', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h', resetsAt: iso(now + 300 * min), exhausted: false },
+    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvY2hhcnRz', group: 'example-org/charts', agent: { namespace: 'kagent', name: 'implementor' }, used: 2, limit: 0, unlimited: true, window: '24h', resetsAt: iso(now + 420 * min), exhausted: false },
   ]
 }
 

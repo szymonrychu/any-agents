@@ -9,14 +9,14 @@ export function useCan(operation: string): boolean {
   return useMe().data?.operations.includes(operation) ?? false
 }
 
-export function useMatrixChats() {
+export function useMatrixChats(enabled = true) {
   const api = useApi()
-  return useQuery<MatrixChat[]>({ queryKey: keys.matrixChats, queryFn: () => api.listMatrixChats(), refetchOnWindowFocus: true })
+  return useQuery<MatrixChat[]>({ queryKey: keys.matrixChats, queryFn: () => api.listMatrixChats(), refetchOnWindowFocus: true, enabled })
 }
 
-export function useMatrixRequests() {
+export function useMatrixRequests(enabled = true) {
   const api = useApi()
-  return useQuery<MatrixRequest[]>({ queryKey: keys.matrixRequests, queryFn: () => api.listMatrixRequests(), refetchOnWindowFocus: true })
+  return useQuery<MatrixRequest[]>({ queryKey: keys.matrixRequests, queryFn: () => api.listMatrixRequests(), refetchOnWindowFocus: true, enabled })
 }
 
 function useRefreshMatrix() {
@@ -51,9 +51,9 @@ export function useRejectRequest(id: number) {
   return useMutation<RequestResult, Error, string>({ mutationFn: (seen) => api.rejectMatrixRequest(id, seen), onSettled: refresh })
 }
 
-export function useAlertSettings() {
+export function useAlertSettings(enabled = true) {
   const api = useApi()
-  return useQuery<AlertSettings>({ queryKey: keys.alertSettings, queryFn: () => api.getAlertSettings() })
+  return useQuery<AlertSettings>({ queryKey: keys.alertSettings, queryFn: () => api.getAlertSettings(), enabled })
 }
 
 export function usePutAlertSettings() {

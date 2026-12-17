@@ -154,11 +154,11 @@ export function windowWords(w: string): string {
   return mins < 1 ? `per ${Math.round(mins * 60)} seconds` : `per ${Math.round(mins)} minutes`;
 }
 
-/** The group a quota counts for, when the server says it. The key is opaque and is never read. */
+/** The group a quota counts for, when the server says it. */
 export const quotaGroup = (q: Quota): string => q.group ?? "";
 
-/** "3 of 20 started per day", "3 started per day, no limit". A limit of 0 is none (internal/queue: only a limit above 0 holds a run back). */
+/** "3 of 20 started per day", "3 started per day, no limit". */
 export function quotaWords(q: Quota): string {
   const per = windowWords(q.window);
-  return q.limit > 0 ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
+  return !q.unlimited ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
 }

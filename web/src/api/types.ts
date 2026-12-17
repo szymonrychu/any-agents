@@ -547,6 +547,10 @@ export interface Delivery {
   reason?: string
   groupKey?: string
   runId?: string
+  /** set when this delivery is a replay: the id of the delivery it repeats */
+  replayOf?: string
+  /** who asked for the replay */
+  replayedBy?: string
   /** only from getDelivery */
   payload?: Record<string, unknown>
 }

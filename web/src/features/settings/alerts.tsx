@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ALERT_KINDS, isApiError, useAlertSettings, useCan, usePutAlertSettings } from "@/api";
+import { ALERT_KINDS, isApiError, useAlertSettings, useCan, useSystem, usePutAlertSettings } from "@/api";
 import type { AlertSettings } from "@/api";
 import { Page } from "@/app/Page";
-import { QueryGate } from "@/app/LoadProblem";
+import { MatrixNotConnected, QueryGate } from "@/app/LoadProblem";
 import { Button, Checkbox, Switch, TextField, useSnackbar } from "@/ui";
 import "./settings.css";
 
@@ -18,10 +18,13 @@ const KIND_WORDS: Record<string, string> = {
 const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function Alerts() {
-  const q = useAlertSettings();
+  const system = useSystem();
+  const off = system.data?.features.alerts === false;
+  const q = useAlertSettings(!off);
   return (
     <Page title="Alerts" subtitle="When a Matrix message tells you that something needs you">
-      {q.data === undefined && (
+      {off && <MatrixNotConnected onCheck={() => void system.refetch()} />}
+      {!off && q.data === undefined && (
         <QueryGate query={q} matrix what="The alert settings did not load" works="The rest of Settings still works.">
           {() => null}
         </QueryGate>
