@@ -51,6 +51,12 @@ func (s *recordedSink) Store(ctx context.Context, d webhook.Delivery) error {
 	return nil
 }
 
+func (s *recordedSink) Ignore(context.Context, webhook.Ignored) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fail
+}
+
 func (s *recordedSink) deliveries() []webhook.Delivery {
 	s.mu.Lock()
 	defer s.mu.Unlock()
