@@ -500,17 +500,3 @@
 .diff-file__table td.diff-code {
   unicode-bidi: isolate;
 }
-
-/* A secret the server hid: a mark, not code */
-.diff-hidden {
-  display: inline-block;
-  padding: 0 0.4em;
-  border: 1px dashed var(--md-sys-color-outline);
-  border-radius: 0.5em;
-  font-family: var(--md-ref-typeface-plain, sans-serif);
-  font-size: 0.8em;
-  font-style: italic;
-  color: var(--md-sys-color-on-surface-variant);
-  background: var(--md-sys-color-surface-container-high);
-  white-space: nowrap;
-}
