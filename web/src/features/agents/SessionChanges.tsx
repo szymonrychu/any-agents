@@ -90,7 +90,7 @@ export function ChangesPanel({
                 void navigate({
                   to: "/agents/$sessionId/review",
                   params: { sessionId: session.id },
-                  search: list.length > 1 ? { change: c.id } : {},
+                  search: { change: c.id },
                 })
               }
             >

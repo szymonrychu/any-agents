@@ -40,7 +40,29 @@ function plainText(t: Token): string {
 }
 
 /** A changed word that is only white space (new indentation) is not marked: a block of color there says nothing. */
+const HIDDEN_MARK = /\[REDACTED:([a-z-]+)(?::(\d+))?\]/g;
+const HIDDEN_NAME: Record<string, string> = { github: "GitHub token", gitlab: "GitLab token", aws: "AWS key", anthropic: "Anthropic key", openai: "OpenAI key", slack: "Slack token", jwt: "login token", authorization: "login header", "private-key": "private key" };
+
+/** The server's marker for a hidden secret, as a small mark that is visibly not part of the code. */
+function withHiddenMarks(text: string): ReactNode {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(HIDDEN_MARK)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push(
+      <span key={m.index} className="diff-hidden" title="Hidden: the diff does not show it">
+        {`hidden: ${HIDDEN_NAME[m[1]!] ?? "secret"}${m[2] ? `, ${m[2]} characters` : ""}`}
+      </span>,
+    );
+    at = m.index + m[0].length;
+  }
+  if (parts.length === 0) return text;
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}
+
 const renderToken: RenderToken = (token, renderDefault, i) => {
+  if (token.type === "text" && typeof token.value === "string" && token.value.includes("[REDACTED:")) return withHiddenMarks(token.value);
   if (token.type === "edit" && plainText(token as Token).trim() === "") return plainText(token as Token);
   return renderDefault(token, i);
 };
@@ -74,7 +96,8 @@ export function FileBody(props: FileBodyProps) {
     if (shown.length === 0) return null;
     const enhancers = changed <= MARK_LIMIT ? [markEdits(shown, { type: "block" })] : [];
     const wantsColors = highlighter !== null && language !== null;
-    if (!wantsColors && enhancers.length === 0) return null;
+    const hasHidden = shown.some((h) => h.changes.some((c) => c.content.includes("[REDACTED:")));
+    if (!wantsColors && enhancers.length === 0 && !hasHidden) return null;
     try {
       return tokenize(shown, wantsColors ? { highlight: true, refractor: highlighter as never, language: language!, enhancers } : { highlight: false, enhancers });
     } catch {

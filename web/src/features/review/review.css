@@ -145,8 +145,11 @@
 
 .review-bar__target {
   margin: 0;
+  min-width: 0;
   color: var(--md-sys-color-on-surface-variant);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .review-bar__buttons {
@@ -401,14 +404,15 @@
 }
 
 .review-bar__hidden {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 16px;
+  padding: 0 16px;
 }
 
-.review-bar__hidden ul {
+.review__hidden p {
   margin: 0;
+}
+
+.review__hidden ul {
+  margin: 4px 0 0;
   padding-inline-start: 20px;
 }
 
