@@ -57,6 +57,9 @@ var watcherActor = store.Actor{Subject: "watcher", Name: "session watcher", Kind
 func (w *Watcher) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	if err := w.putRight(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("watcher: putting the sessions right", "err", err)
+	}
 	for round := 0; ; round++ {
 		if err := w.round(ctx, round, &wg); err != nil && ctx.Err() == nil {
 			slog.Error("watcher round", "err", err)
@@ -152,6 +155,48 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 	}
 }
 
+// putRight gives a session that shows work whose last run has ended the state that belongs to that end:
+// a run cancelled outside the watcher, or a stop of the service between two writes, leaves it so.
+func (w *Watcher) putRight(ctx context.Context) error {
+	rows, err := store.Many[struct {
+		ID      string         `db:"id"`
+		State   string         `db:"state"`
+		Outcome *queue.Outcome `db:"outcome"`
+	}](ctx, w.s.o.Pool, `SELECT s.id, r.state, r.outcome FROM sessions s
+		JOIN LATERAL (SELECT state, outcome FROM runs WHERE session_id = s.id ORDER BY id DESC LIMIT 1) r ON true
+		WHERE s.state IN ('working', 'waiting_input', 'waiting_approval') AND r.state IN ('succeeded', 'failed', 'cancelled')`)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		state, cause := contract.SessionIdle, contract.Cause("")
+		switch {
+		case r.State == string(queue.StateCancelled):
+			if err = w.closeOpenCalls(ctx, r.ID); err != nil {
+				return err
+			}
+			cause = contract.CauseStopped
+		case r.State == string(queue.StateFailed) && r.Outcome != nil:
+			state, cause = endOfFailedRun(*r.Outcome)
+		}
+		if err = w.setState(ctx, r.ID, state, cause); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// endOfFailedRun is the state of a session whose run failed with the outcome.
+func endOfFailedRun(o queue.Outcome) (contract.SessionState, contract.Cause) {
+	switch o.Code {
+	case "turn_canceled":
+		return contract.SessionIdle, ""
+	case "gave_up":
+		return contract.SessionCrashed, contract.Cause(o.Cause)
+	}
+	return contract.SessionFailed, contract.Cause(o.Cause)
+}
+
 // stoppedBeforeRead marks the session of a run that the dispatcher cancelled before the watcher read the
 // canceled turn: it says it was stopped, and its open calls end, unless another run works on it already.
 func (w *Watcher) stoppedBeforeRead(ctx context.Context, run queue.Run) {
@@ -216,19 +261,28 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 // setState moves the session to a state, with the event when it changed, and clears the activity
 // unless the session is working.
 func (w *Watcher) setState(ctx context.Context, id string, state contract.SessionState, cause contract.Cause) error {
-	return store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE sessions SET state = $2, cause = $3, updated_at = now(), last_activity_at = now(),
-			current_activity = CASE WHEN $2 = 'working' THEN current_activity ELSE NULL END
-			WHERE id = $1 AND (state <> $2 OR cause <> $3)`, id, string(state), string(cause))
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		r, err := getRow(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		return w.s.emit(ctx, tx, "session.updated", r, watcherActor)
-	})
+	return store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error { return w.setStateIn(ctx, tx, id, state, cause) })
+}
+
+func (w *Watcher) setStateIn(ctx context.Context, tx pgx.Tx, id string, state contract.SessionState, cause contract.Cause) error {
+	tag, err := tx.Exec(ctx, `UPDATE sessions SET state = $2, cause = $3, updated_at = now(), last_activity_at = now(),
+		current_activity = CASE WHEN $2 = 'working' THEN current_activity ELSE NULL END
+		WHERE id = $1 AND (state <> $2 OR cause <> $3)`, id, string(state), string(cause))
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	r, err := getRow(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return w.s.emit(ctx, tx, "session.updated", r, watcherActor)
+}
+
+// sessionAs is the part of a change of a run that sets the state of its session in the same transaction.
+func (w *Watcher) sessionAs(id string, state contract.SessionState, cause contract.Cause) queue.Also {
+	return func(ctx context.Context, tx pgx.Tx, _ queue.Run) error {
+		return w.setStateIn(ctx, tx, id, state, cause)
+	}
 }
 
 // touch records that the session did something just now.
@@ -493,14 +547,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	}
 	actor := watcherActor
 	end := func(to queue.State, o *queue.Outcome, session contract.SessionState, cause contract.Cause) (bool, error) {
-		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, o)
+		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, o, w.sessionAs(run.SessionID, session, cause))
 		if errors.Is(terr, queue.ErrConflict) {
 			return true, nil // the run has moved on: this turn changes nothing
 		}
-		if terr != nil {
-			return false, terr
-		}
-		return true, w.setState(ctx, run.SessionID, session, cause)
+		return terr == nil, terr
 	}
 	msg := w.s.o.Mask(turn.Message)
 	switch turn.State {
@@ -537,12 +588,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		if turn.Ask != nil && turn.Ask.Kind == kagent.AskApproval {
 			to, state = queue.StateWaitingApproval, contract.SessionWaitingApproval
 		}
-		if _, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, nil); errors.Is(terr, queue.ErrConflict) {
+		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, nil, w.sessionAs(run.SessionID, state, ""))
+		if errors.Is(terr, queue.ErrConflict) {
 			return true, nil
-		} else if terr != nil {
-			return false, terr
 		}
-		return true, w.setState(ctx, run.SessionID, state, "")
+		return terr == nil, terr
 	}
 	return false, nil
 }
@@ -629,10 +679,10 @@ func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run, f *follower) e
 		_, err := w.settled(ctx, run, f, turn, newTurnState())
 		return err
 	}
-	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, run.Attempt, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
+	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, run.Attempt, queue.StateRunning, nil, w.sessionAs(run.SessionID, contract.SessionWorking, "")); err != nil && !errors.Is(err, queue.ErrConflict) {
 		return err
 	}
-	return w.setState(ctx, run.SessionID, contract.SessionWorking, "")
+	return nil
 }
 
 // health looks at a session on the poll, or after the error seen about its turn: one that is gone, has
@@ -739,24 +789,23 @@ func (w *Watcher) recover(ctx context.Context, run queue.Run, in queue.RecoverIn
 		return false, err
 	}
 	in.LastTool = w.lastTool(ctx, run.SessionID)
-	dec, err := w.s.o.Queue.Recover(ctx, watcherActor, run.ID, in)
+	dec, err := w.s.o.Queue.Recover(ctx, watcherActor, run.ID, in, func(ctx context.Context, tx pgx.Tx, r queue.Run) error {
+		if r.State == queue.StateFailed {
+			return w.setStateIn(ctx, tx, run.SessionID, contract.SessionCrashed, contract.Cause(r.Outcome.Cause))
+		}
+		state := contract.SessionStalled
+		if c := r.Recovery.Cause; c != queue.CauseSilent && c != queue.CauseUnknown {
+			state = contract.SessionCrashed
+		}
+		return w.setStateIn(ctx, tx, run.SessionID, state, contract.Cause(r.Recovery.Cause))
+	})
 	if err != nil {
 		if errors.Is(err, queue.ErrConflict) {
 			return false, nil
 		}
 		return false, err
 	}
-	switch dec.Action {
-	case queue.ActionNone:
-		return false, nil
-	case queue.ActionGiveUp:
-		return true, w.setState(ctx, run.SessionID, contract.SessionCrashed, contract.Cause(dec.Cause))
-	}
-	state := contract.SessionStalled
-	if dec.Cause != queue.CauseSilent && dec.Cause != queue.CauseUnknown {
-		state = contract.SessionCrashed
-	}
-	return true, w.setState(ctx, run.SessionID, state, contract.Cause(dec.Cause))
+	return dec.Action != queue.ActionNone, nil
 }
 
 // lastTool is the last tool call of the session as a line for the continue message.
@@ -831,17 +880,19 @@ func (w *Watcher) recoverSide(ctx context.Context, run queue.Run) error {
 		err = nil // nothing to revert or to cancel: the continue says what is left
 	}
 	if err != nil {
-		gaveUp, ferr := w.s.o.Queue.RecoverFailed(ctx, watcherActor, run.ID, err)
+		_, ferr := w.s.o.Queue.RecoverFailed(ctx, watcherActor, run.ID, err, func(ctx context.Context, tx pgx.Tx, r queue.Run) error {
+			if r.Recovery.Failed == nil {
+				return nil
+			}
+			return w.setStateIn(ctx, tx, run.SessionID, contract.SessionFailed, contract.Cause(run.Recovery.Cause))
+		})
 		if ferr != nil && !errors.Is(ferr, queue.ErrConflict) {
 			return ferr
 		}
-		if gaveUp {
-			return w.setState(ctx, run.SessionID, contract.SessionFailed, contract.Cause(run.Recovery.Cause))
-		}
 		return nil
 	}
-	if _, err := w.s.o.Queue.Recovered(ctx, watcherActor, run.ID); err != nil && !errors.Is(err, queue.ErrConflict) {
+	if _, err := w.s.o.Queue.Recovered(ctx, watcherActor, run.ID, w.sessionAs(run.SessionID, contract.SessionWorking, "")); err != nil && !errors.Is(err, queue.ErrConflict) {
 		return err
 	}
-	return w.setState(ctx, run.SessionID, contract.SessionWorking, "")
+	return nil
 }

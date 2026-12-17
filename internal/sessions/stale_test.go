@@ -70,3 +70,45 @@ func TestACancelThatTheDispatcherFinishedFirstStillStopsTheSession(t *testing.T)
 		t.Fatalf("ends = %d, %v", ends, err)
 	}
 }
+
+func TestARunDoesNotEndWhenTheStateOfItsSessionCannotBeWritten(t *testing.T) {
+	w := newWatcher(t)
+	run := runIn(t, w, "running", false)
+	for _, q := range []string{
+		`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`,
+		"CREATE TRIGGER refuse BEFORE UPDATE ON sessions FOR EACH ROW EXECUTE FUNCTION refuse()",
+	} {
+		if _, err := w.s.o.Pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := kagent.Turn{ID: "t1", SessionID: "s1", State: kagent.StateRejected, Message: "boom", Task: &a2a.Task{ID: "t1"}}
+	if _, err := w.settled(t.Context(), run, &follower{}, turn, newTurnState()); err == nil {
+		t.Fatal("the write of the session was refused and settled says nothing")
+	}
+	if got, err := w.s.o.Queue.Get(t.Context(), run.ID); err != nil || got.State != queue.StateRunning {
+		t.Fatalf("run = %+v, %v", got, err)
+	}
+}
+
+func TestASessionLeftWorkingByAnEndedRunIsPutRightWhenTheWatchStarts(t *testing.T) {
+	for _, c := range []struct{ run, state, cause string }{
+		{"succeeded", "idle", ""}, {"cancelled", "idle", "stopped"}, {"failed", "failed", "memory_limit"},
+	} {
+		w := newWatcher(t)
+		run := runIn(t, w, c.run, false)
+		if _, err := w.s.o.Pool.Exec(t.Context(), `UPDATE runs SET outcome = '{"code":"turn_failed","cause":"memory_limit"}' WHERE id = $1`, run.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'working', run_id = $1 WHERE id = 's1'", run.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.putRight(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var state, cause string
+		if err := w.s.o.Pool.QueryRow(t.Context(), "SELECT state, cause FROM sessions WHERE id = 's1'").Scan(&state, &cause); err != nil || state != c.state || cause != c.cause {
+			t.Fatalf("%s: session = %s/%s, %v", c.run, state, cause, err)
+		}
+	}
+}
