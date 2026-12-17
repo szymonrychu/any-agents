@@ -272,6 +272,10 @@ func (g *Records) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in
 		return ops.Conflict(fmt.Sprintf("parts of this change are hidden (%d), because they look like secrets or are too large to be searched, so nobody can read all that is pushed: "+
 			"look at hidden.places, then approve with acknowledge_hidden: true or reject", c.Hidden.Count), c)
 	}
+	if approve && c.Lost.Count > 0 && !in.AcknowledgeLost {
+		return ops.Conflict(fmt.Sprintf("this force push takes %d commits off the branch, %d of them did not come through the gate from the agent: "+
+			"look at lost.commits and the range diff, then approve with acknowledge_lost: true or reject", c.Lost.Count, c.Lost.Foreign), c)
+	}
 	if approve {
 		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'approved', updated_at = $2, push_after = $2, push_attempts = 0, push_error = ''
 			WHERE id = $1::bigint`, c.ID, now)

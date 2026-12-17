@@ -121,6 +121,10 @@ func (f *forge) api(w http.ResponseWriter, r *http.Request, rest string) {
 		http.Error(w, "no", http.StatusUnauthorized)
 		return
 	}
+	if name, branch, ok := strings.Cut(rest, "/rules/branches/"); ok && name == app && branch != "" {
+		_, _ = w.Write([]byte(`[{"type": "deletion"}]`))
+		return
+	}
 	name, branch, _ := strings.Cut(rest, "/branches/")
 	f.mu.Lock()
 	protected := f.protected["refs/heads/"+branch]

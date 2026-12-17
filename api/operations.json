@@ -6943,6 +6943,10 @@
           "description": "required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read",
           "type": "boolean"
         },
+        "acknowledge_lost": {
+          "description": "required to approve a force push of which lost.count is above 0, else conflict: the caller accepts that the branch loses those commits",
+          "type": "boolean"
+        },
         "answers": {
           "description": "the answers, for a question",
           "items": {

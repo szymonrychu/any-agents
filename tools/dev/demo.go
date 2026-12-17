@@ -129,6 +129,9 @@ func (d demo) fill(ctx context.Context) error {
 	if err := d.gate.push(session); err != nil {
 		return err
 	}
+	if err := d.gate.pushForced(session); err != nil {
+		return err
+	}
 	return d.until(ctx, "the sessions", func() bool {
 		got, err := d.call(ctx, "GET", "/sessions", nil)
 		items, _ := got["items"].([]any)
@@ -218,7 +221,7 @@ func (d demo) objects(ctx context.Context) error {
 			spec := o["spec"].(map[string]any)
 			spec["url"], spec["agents"] = d.gate.forge.URL+"/"+repository, []any{"agents/chat"}
 			spec["readCredentialRef"], spec["writeCredentialRef"] = map[string]any{"name": "forge", "key": "read"}, map[string]any{"name": "forge", "key": "write"}
-			delete(spec, "gate")
+			spec["gate"] = []any{map[string]any{"refs": []any{"refs/heads/agent/forced"}, "action": "Allow", "forcePush": "Ask"}}
 		}
 		if err := create(v1alpha1.GroupVersion.Group, v1alpha1.GroupVersion.Version, e.plural, o); err != nil {
 			return fmt.Errorf("%s: %w", e.file, err)

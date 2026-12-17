@@ -53,6 +53,8 @@ type outcome struct {
 	state    contract.ChangeState
 	reason   string
 	upstream string // what the forge has instead, for stale
+	// forwarded says that this process pushed the head.
+	forwarded bool
 }
 
 // forward is the only way to a forge. It pushes the approved commit of a change,
@@ -204,7 +206,7 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return outcome{}, err
 	}
 	if pushErr == nil {
-		return outcome{state: contract.ChangePushed}, nil
+		return outcome{state: contract.ChangePushed, forwarded: true}, nil
 	}
 	if e, ok := errors.AsType[*gitError](pushErr); ok && !reachedForge(e.stderr) {
 		if err := g.markStart(ctx, c.ID, false); err != nil {
@@ -331,8 +333,8 @@ func (g *Gate) record(ctx context.Context, c toPush, out outcome, tell bool) err
 			noticeAfter = &now
 		}
 		tag, err := tx.Exec(ctx, `UPDATE changes SET state = $2, updated_at = $3, pushed_at = $4, push_after = $5, push_error = $6, push_attempts = push_attempts + 1, push_started_at = CASE WHEN $2 = 'pushing' THEN push_started_at END,
-			upstream_sha = $7, notice = $8, notice_after = $9 WHERE id = $1 AND state = 'pushing'`,
-			c.ID, string(out.state), now, pushedAt, retry, out.reason, upstream, notice, noticeAfter)
+			upstream_sha = $7, notice = $8, notice_after = $9, forwarded = forwarded OR $10 WHERE id = $1 AND state = 'pushing'`,
+			c.ID, string(out.state), now, pushedAt, retry, out.reason, upstream, notice, noticeAfter, out.forwarded)
 		if err != nil {
 			return err
 		}

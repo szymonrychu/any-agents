@@ -7,6 +7,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 func (e *env) forcePush(action *v1alpha1.GateAction, push v1alpha1.ForcePushAction) {
@@ -98,6 +99,10 @@ func TestForce_AskedHoldsNamesWhatIsLostAndApproveMovesTheBranch(t *testing.T) {
 	if _, err := e.gate.ChangePatchGet(person(t.Context()), contract.ChangePatchIn{ID: id, Range: true, LimitBytes: 10}); err != nil {
 		t.Errorf("a cut range diff: %v", err)
 	}
+	if err := e.decide(id, contract.DecisionApprove, rewrite, ""); code(err) != ops.CodeConflict || !strings.Contains(err.Error(), "2 commits") || !strings.Contains(err.Error(), "1 ") ||
+		e.change(id).State != contract.ChangePending || e.forge.ref(app, branch) != theirs {
+		t.Fatalf("approving without acknowledge_lost: %v", err)
+	}
 	e.approve(id)
 	e.wait(id, contract.ChangePushed)
 	if got := e.forge.ref(app, branch); got != rewrite {
@@ -178,5 +183,32 @@ func TestForce_ARuleThatPassesPushesStillHoldsAForcedOne(t *testing.T) {
 	e.wait(id, contract.ChangePushed)
 	if got := e.forge.ref(app, branch); got != rewrite {
 		t.Errorf("the forge has %s, want %s", got, rewrite)
+	}
+}
+
+func TestForce_OnlyWhatTheGateForwardedCountsAsTheAgents(t *testing.T) {
+	e := newEnv(t, nil)
+	e.forcePush(nil, v1alpha1.ForcePushAsk)
+	defer e.run()()
+	w := e.clone("implementor", "s1")
+	mine := w.commit("mine", map[string]string{"mine": "1\n"})
+	first := w.held("HEAD:" + branch)[0]
+	e.upstream.ok("fetch", "-q", w.dir, "HEAD")
+	e.upstream.ok("push", "-q", "origin", "FETCH_HEAD:"+branch) // a person pushes the same commit
+	e.approve(first)
+	e.wait(first, contract.ChangePushed)
+	if n := e.forge.pushCount(); n != 0 {
+		t.Fatalf("the gate pushed: %d", n)
+	}
+	e.upstream.ok("fetch", "-q", "origin")
+	e.upstream.ok("checkout", "-q", "-B", "kagent/one", "origin/kagent/one")
+	e.upstream.commit("theirs", map[string]string{"theirs": "1\n"})
+	e.upstream.ok("push", "-q", "origin", "kagent/one")
+	w.ok("fetch", "-q", "origin")
+	w.ok("reset", "-q", "--hard", "origin/main")
+	w.commit("rewrite", map[string]string{"new": "1\n"})
+	c := e.change(w.held("--force", "HEAD:"+branch)[0])
+	if c.Lost.Count != 2 || c.Lost.Foreign != 2 || c.Lost.Commits[1].SHA != mine || !c.Lost.Commits[1].Foreign {
+		t.Errorf("lost: %+v", c.Lost)
 	}
 }
