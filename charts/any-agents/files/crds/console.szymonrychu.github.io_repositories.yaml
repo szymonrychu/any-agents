@@ -117,7 +117,9 @@ spec:
               readCredentialRef:
                 description: |-
                   ReadCredentialRef is the Secret key with a read-only token. Fetches and
-                  clones through the gate use it.
+                  clones through the gate use it. Absent means the gate reads the repository
+                  without any credential, which is right for a public one; a named
+                  credential that cannot be used never falls back to that.
                 properties:
                   key:
                     description: Key is the key inside the Secret.
@@ -163,7 +165,6 @@ spec:
                 type: object
             required:
             - forge
-            - readCredentialRef
             - url
             type: object
           status:

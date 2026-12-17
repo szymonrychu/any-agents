@@ -129,7 +129,7 @@ func (e *env) run() (stop func()) {
 func (e *env) repository(name, path string) v1alpha1.Repository {
 	return v1alpha1.Repository{ObjectMeta: metav1.ObjectMeta{Namespace: "console", Name: name}, Spec: v1alpha1.RepositorySpec{
 		Forge: v1alpha1.ProviderGitHub, URL: e.forge.url(path),
-		ReadCredentialRef:  v1alpha1.SecretKeyReference{Name: "forge", Key: "read"},
+		ReadCredentialRef:  &v1alpha1.SecretKeyReference{Name: "forge", Key: "read"},
 		WriteCredentialRef: &v1alpha1.SecretKeyReference{Name: "forge", Key: "write"},
 		Agents:             []string{"*"},
 	}}
@@ -269,8 +269,11 @@ func (r *repositories) edit(f func(*v1alpha1.Repository)) {
 type secrets struct{ f *forge }
 
 func (s secrets) Secret(_ context.Context, namespace string, ref v1alpha1.SecretKeyReference) (string, error) {
+	if ref.Name == "down" {
+		return "", errors.New("the API server does not answer")
+	}
 	if namespace != "console" || ref.Name != "forge" {
-		return "", errors.New("no such secret")
+		return "", ops.NotFound("no such secret")
 	}
 	return map[string]string{"read": s.f.read, "write": s.f.write}[ref.Key], nil
 }

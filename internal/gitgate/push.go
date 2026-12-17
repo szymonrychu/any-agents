@@ -168,7 +168,7 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 	if held, err := g.output(ctx, r.held(), "rev-parse", "--verify", "-q", heldRef(c.ID)); err != nil || held != c.HeadSHA {
 		return outcome{state: contract.ChangeFailed, reason: "the gate does not have the approved commit any more"}, nil
 	}
-	cred, err := g.credential(ctx, t, *t.object.Spec.WriteCredentialRef)
+	cred, err := g.credential(ctx, t, t.object.Spec.WriteCredentialRef, "push to")
 	if err != nil {
 		return outcome{}, err
 	}

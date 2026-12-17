@@ -113,9 +113,18 @@ func mayUse(agents []string, agent string) bool {
 	return slices.Contains(agents, "*") || slices.Contains(agents, agent)
 }
 
-// credential reads a token for the repository from its Secret.
-func (g *Gate) credential(ctx context.Context, t *target, ref v1alpha1.SecretKeyReference) (*credential, error) {
-	token, err := g.o.Secrets.Secret(ctx, t.object.Namespace, ref)
+// credential reads a token for the repository from its Secret, for the use
+// "read" or "push to". No reference means no credential, not an error. A Secret
+// or key that is not there, or not readable, gets a text for the agent; an
+// answer that never came does not.
+func (g *Gate) credential(ctx context.Context, t *target, ref *v1alpha1.SecretKeyReference, use string) (*credential, error) {
+	if ref == nil {
+		return nil, nil
+	}
+	token, err := g.o.Secrets.Secret(ctx, t.object.Namespace, *ref)
+	if e, ok := errors.AsType[*ops.Error](err); ok && e.Code == ops.CodeNotFound {
+		return nil, fmt.Errorf("%w: read secret %s: %w", errSecret, ref.Name, ops.Forbidden("the gate has no credential to %s this repository, the owner has to add it", use))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: read secret %s: %w", errSecret, ref.Name, err)
 	}
@@ -191,7 +200,7 @@ func (g *Gate) refreshFailed(ctx context.Context, t *target, why cause, again bo
 // refreshOnce is one try of refresh, which is the only one at this time.
 func (g *Gate) refreshOnce(ctx context.Context, t *target, r *repo) error {
 	began := time.Now()
-	cred, err := g.credential(ctx, t, t.object.Spec.ReadCredentialRef)
+	cred, err := g.credential(ctx, t, t.object.Spec.ReadCredentialRef, "read")
 	if err != nil {
 		return err
 	}
