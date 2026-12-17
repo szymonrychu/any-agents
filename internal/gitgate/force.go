@@ -16,6 +16,9 @@ const (
 	// maxLost is how many lost commits a change lists, maxNamed how many foreign ones its warning names.
 	maxLost  = 50
 	maxNamed = 5
+	// maxRange is how many commits both sides of a range diff may have together: git compares each with each.
+	maxRange  = 200
+	rangeTime = time.Minute
 )
 
 // forceRefusal says why a push whose head does not contain the branch of the
@@ -96,7 +99,7 @@ func (g *Gate) lostCommits(ctx context.Context, p push, u refUpdate, upstream st
 func (g *Gate) ownCommits(ctx context.Context, p push, shas []string) (map[string]bool, error) {
 	own := map[string]bool{}
 	rows, err := g.o.Pool.Query(ctx, `SELECT DISTINCT k->>'sha' FROM changes c, jsonb_array_elements(c.commits) k
-		WHERE c.repo_url = $1 AND c.agent = $2 AND c.state = 'pushed' AND k->>'sha' = ANY($3)`, p.target.key, p.agent.String(), shas)
+		WHERE c.repo_url = $1 AND c.agent = $2 AND c.forwarded AND k->>'sha' = ANY($3)`, p.target.key, p.agent.String(), shas)
 	if err != nil {
 		return nil, err
 	}

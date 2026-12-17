@@ -360,7 +360,17 @@ func (g *Gate) ChangePatchGet(ctx context.Context, in contract.ChangePatchIn) (c
 			if !c.Force {
 				return ops.Invalid("the change is not a force push: it has no range diff")
 			}
+			n, err := g.output(ctx, dir, "rev-list", "--count", c.UpstreamSHA+"..."+c.HeadSHA)
+			if err != nil {
+				return err
+			}
+			if count, _ := strconv.Atoi(n); count > maxRange {
+				return ops.LimitReached("the range diff is too large: more than %d commits differ", maxRange)
+			}
 			args = []string{"range-diff", "--no-color", c.UpstreamSHA + "..." + c.HeadSHA}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, rangeTime)
+			defer cancel()
 		}
 		if in.Commit != "" {
 			if !slices.ContainsFunc(c.Commits, func(k contract.Commit) bool { return k.SHA == in.Commit }) {

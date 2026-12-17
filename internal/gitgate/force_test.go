@@ -180,3 +180,30 @@ func TestForce_ARuleThatPassesPushesStillHoldsAForcedOne(t *testing.T) {
 		t.Errorf("the forge has %s, want %s", got, rewrite)
 	}
 }
+
+func TestForce_OnlyWhatTheGateForwardedCountsAsTheAgents(t *testing.T) {
+	e := newEnv(t, nil)
+	e.forcePush(nil, v1alpha1.ForcePushAsk)
+	defer e.run()()
+	w := e.clone("implementor", "s1")
+	mine := w.commit("mine", map[string]string{"mine": "1\n"})
+	first := w.held("HEAD:" + branch)[0]
+	e.upstream.ok("fetch", "-q", w.dir, "HEAD")
+	e.upstream.ok("push", "-q", "origin", "FETCH_HEAD:"+branch) // a person pushes the same commit
+	e.approve(first)
+	e.wait(first, contract.ChangePushed)
+	if n := e.forge.pushCount(); n != 0 {
+		t.Fatalf("the gate pushed: %d", n)
+	}
+	e.upstream.ok("fetch", "-q", "origin")
+	e.upstream.ok("checkout", "-q", "-B", "kagent/one", "origin/kagent/one")
+	e.upstream.commit("theirs", map[string]string{"theirs": "1\n"})
+	e.upstream.ok("push", "-q", "origin", "kagent/one")
+	w.ok("fetch", "-q", "origin")
+	w.ok("reset", "-q", "--hard", "origin/main")
+	w.commit("rewrite", map[string]string{"new": "1\n"})
+	c := e.change(w.held("--force", "HEAD:"+branch)[0])
+	if c.Lost.Count != 2 || c.Lost.Foreign != 2 || c.Lost.Commits[1].SHA != mine || !c.Lost.Commits[1].Foreign {
+		t.Errorf("lost: %+v", c.Lost)
+	}
+}
