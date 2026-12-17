@@ -24,7 +24,7 @@ run = "npm ci"
 description = "Build web/ into internal/webui/dist (embedded by the next go build) and fail when it holds the placeholder"
 depends = ["web:install"]
 run = """
-(cd web && npm run build)
+(cd web && npm run build && npm run check:dist)
 find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 cp -R web/dist/. internal/webui/dist/
 scripts/check-web-dist.sh
