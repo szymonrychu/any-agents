@@ -1455,6 +1455,23 @@
           ],
           "type": "object"
         },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
         "Question": {
           "properties": {
             "id": {
@@ -1528,17 +1545,112 @@
           "$ref": "#/$defs/Actor",
           "description": "who decided"
         },
+        "forge": {
+          "description": "the call, for a forge approval",
+          "properties": {
+            "action": {
+              "description": "open for a new pull request or merge request, merge for a merge",
+              "type": "string"
+            },
+            "agent": {
+              "$ref": "#/$defs/AgentRef",
+              "description": "the agent that calls"
+            },
+            "approvable": {
+              "description": "false for a merge whose head commit is not known: deciding it answers conflict",
+              "type": "boolean"
+            },
+            "base": {
+              "description": "base branch, for a new one",
+              "type": "string"
+            },
+            "checks": {
+              "description": "the checks at the forge for that head commit: passed, failed, running or unknown",
+              "type": "string"
+            },
+            "expires_at": {
+              "description": "when the approval or the refusal stops counting",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "head": {
+              "description": "head branch, for a new one",
+              "type": "string"
+            },
+            "head_sha": {
+              "description": "the head commit the gate read at the forge; empty when it is not known",
+              "type": "string"
+            },
+            "link": {
+              "description": "address of the pull request, merge request or branch on the forge, empty when the repository is not known",
+              "type": "string"
+            },
+            "note": {
+              "description": "what the person must know, for example that the head is not known",
+              "type": "string"
+            },
+            "number": {
+              "description": "number of the pull request or merge request, for a merge",
+              "type": "string"
+            },
+            "repository": {
+              "description": "owner/name on the forge",
+              "type": "string"
+            },
+            "server": {
+              "description": "the tool server the call goes to",
+              "type": "string"
+            },
+            "text": {
+              "description": "its description, or the commit message of the merge",
+              "type": "string"
+            },
+            "title": {
+              "description": "title of the pull request or merge request",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool",
+              "type": "string"
+            },
+            "used_at": {
+              "description": "when the approved call passed",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "agent",
+            "server",
+            "tool",
+            "action",
+            "repository",
+            "approvable",
+            "checks"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "id": {
           "description": "approval id",
           "type": "string"
         },
         "kind": {
-          "description": "push, tool or question",
+          "description": "push, tool, question or forge",
           "type": "string",
           "x-extensible-enum": [
             "push",
             "tool",
-            "question"
+            "question",
+            "forge"
           ]
         },
         "questions": {
@@ -1640,6 +1752,23 @@
           ],
           "type": "object"
         },
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
         "Question": {
           "properties": {
             "id": {
@@ -1713,17 +1842,112 @@
           "$ref": "#/$defs/Actor",
           "description": "who decided"
         },
+        "forge": {
+          "description": "the call, for a forge approval",
+          "properties": {
+            "action": {
+              "description": "open for a new pull request or merge request, merge for a merge",
+              "type": "string"
+            },
+            "agent": {
+              "$ref": "#/$defs/AgentRef",
+              "description": "the agent that calls"
+            },
+            "approvable": {
+              "description": "false for a merge whose head commit is not known: deciding it answers conflict",
+              "type": "boolean"
+            },
+            "base": {
+              "description": "base branch, for a new one",
+              "type": "string"
+            },
+            "checks": {
+              "description": "the checks at the forge for that head commit: passed, failed, running or unknown",
+              "type": "string"
+            },
+            "expires_at": {
+              "description": "when the approval or the refusal stops counting",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "head": {
+              "description": "head branch, for a new one",
+              "type": "string"
+            },
+            "head_sha": {
+              "description": "the head commit the gate read at the forge; empty when it is not known",
+              "type": "string"
+            },
+            "link": {
+              "description": "address of the pull request, merge request or branch on the forge, empty when the repository is not known",
+              "type": "string"
+            },
+            "note": {
+              "description": "what the person must know, for example that the head is not known",
+              "type": "string"
+            },
+            "number": {
+              "description": "number of the pull request or merge request, for a merge",
+              "type": "string"
+            },
+            "repository": {
+              "description": "owner/name on the forge",
+              "type": "string"
+            },
+            "server": {
+              "description": "the tool server the call goes to",
+              "type": "string"
+            },
+            "text": {
+              "description": "its description, or the commit message of the merge",
+              "type": "string"
+            },
+            "title": {
+              "description": "title of the pull request or merge request",
+              "type": "string"
+            },
+            "tool": {
+              "description": "the tool",
+              "type": "string"
+            },
+            "used_at": {
+              "description": "when the approved call passed",
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "agent",
+            "server",
+            "tool",
+            "action",
+            "repository",
+            "approvable",
+            "checks"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "id": {
           "description": "approval id",
           "type": "string"
         },
         "kind": {
-          "description": "push, tool or question",
+          "description": "push, tool, question or forge",
           "type": "string",
           "x-extensible-enum": [
             "push",
             "tool",
-            "question"
+            "question",
+            "forge"
           ]
         },
         "questions": {
@@ -3000,6 +3224,7 @@
             "approve_push",
             "approve_tool",
             "answer_question",
+            "approve_forge",
             "failed_run",
             "failed_trigger",
             "connector_login",

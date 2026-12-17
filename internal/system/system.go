@@ -212,6 +212,8 @@ func (s *Service) attention(r attentionRow) contract.Attention {
 		a.Kind, a.ApprovalID = contract.AttentionApprovePush, strconv.FormatInt(r.ID, 10)
 	case "tool":
 		a.Kind, a.ApprovalID = contract.AttentionApproveTool, strconv.FormatInt(r.ID, 10)
+	case "forge":
+		a.Kind, a.ApprovalID = contract.AttentionApproveForge, strconv.FormatInt(r.ID, 10)
 	case "question":
 		a.Kind, a.ApprovalID = contract.AttentionAnswerQuestion, strconv.FormatInt(r.ID, 10)
 	case "stop_not_confirmed", "kagent_unavailable", "alerts_blocked":

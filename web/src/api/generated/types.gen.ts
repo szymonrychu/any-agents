@@ -131,11 +131,84 @@ export type Approval = {
      */
     decided_by?: Actor;
     /**
+     * the call, for a forge approval
+     */
+    forge?: null | {
+        /**
+         * open for a new pull request or merge request, merge for a merge
+         */
+        action: string;
+        /**
+         * the agent that calls
+         */
+        agent: AgentRef;
+        /**
+         * false for a merge whose head commit is not known: deciding it answers conflict
+         */
+        approvable: boolean;
+        /**
+         * base branch, for a new one
+         */
+        base?: string;
+        /**
+         * the checks at the forge for that head commit: passed, failed, running or unknown
+         */
+        checks: string;
+        /**
+         * when the approval or the refusal stops counting
+         */
+        expires_at?: null | string;
+        /**
+         * head branch, for a new one
+         */
+        head?: string;
+        /**
+         * the head commit the gate read at the forge; empty when it is not known
+         */
+        head_sha?: string;
+        /**
+         * address of the pull request, merge request or branch on the forge, empty when the repository is not known
+         */
+        link?: string;
+        /**
+         * what the person must know, for example that the head is not known
+         */
+        note?: string;
+        /**
+         * number of the pull request or merge request, for a merge
+         */
+        number?: string;
+        /**
+         * owner/name on the forge
+         */
+        repository: string;
+        /**
+         * the tool server the call goes to
+         */
+        server: string;
+        /**
+         * its description, or the commit message of the merge
+         */
+        text?: string;
+        /**
+         * title of the pull request or merge request
+         */
+        title?: string;
+        /**
+         * the tool
+         */
+        tool: string;
+        /**
+         * when the approved call passed
+         */
+        used_at?: null | string;
+    };
+    /**
      * approval id
      */
     id: string;
     /**
-     * push, tool or question
+     * push, tool, question or forge
      */
     kind: string;
     /**
@@ -2164,11 +2237,84 @@ export type ApprovalGetResponses = {
          */
         decided_by?: Actor;
         /**
+         * the call, for a forge approval
+         */
+        forge?: null | {
+            /**
+             * open for a new pull request or merge request, merge for a merge
+             */
+            action: string;
+            /**
+             * the agent that calls
+             */
+            agent: AgentRef;
+            /**
+             * false for a merge whose head commit is not known: deciding it answers conflict
+             */
+            approvable: boolean;
+            /**
+             * base branch, for a new one
+             */
+            base?: string;
+            /**
+             * the checks at the forge for that head commit: passed, failed, running or unknown
+             */
+            checks: string;
+            /**
+             * when the approval or the refusal stops counting
+             */
+            expires_at?: null | string;
+            /**
+             * head branch, for a new one
+             */
+            head?: string;
+            /**
+             * the head commit the gate read at the forge; empty when it is not known
+             */
+            head_sha?: string;
+            /**
+             * address of the pull request, merge request or branch on the forge, empty when the repository is not known
+             */
+            link?: string;
+            /**
+             * what the person must know, for example that the head is not known
+             */
+            note?: string;
+            /**
+             * number of the pull request or merge request, for a merge
+             */
+            number?: string;
+            /**
+             * owner/name on the forge
+             */
+            repository: string;
+            /**
+             * the tool server the call goes to
+             */
+            server: string;
+            /**
+             * its description, or the commit message of the merge
+             */
+            text?: string;
+            /**
+             * title of the pull request or merge request
+             */
+            title?: string;
+            /**
+             * the tool
+             */
+            tool: string;
+            /**
+             * when the approved call passed
+             */
+            used_at?: null | string;
+        };
+        /**
          * approval id
          */
         id: string;
         /**
-         * push, tool or question
+         * push, tool, question or forge
          */
         kind: string;
         /**
@@ -2277,11 +2423,84 @@ export type ApprovalDecideResponses = {
          */
         decided_by?: Actor;
         /**
+         * the call, for a forge approval
+         */
+        forge?: null | {
+            /**
+             * open for a new pull request or merge request, merge for a merge
+             */
+            action: string;
+            /**
+             * the agent that calls
+             */
+            agent: AgentRef;
+            /**
+             * false for a merge whose head commit is not known: deciding it answers conflict
+             */
+            approvable: boolean;
+            /**
+             * base branch, for a new one
+             */
+            base?: string;
+            /**
+             * the checks at the forge for that head commit: passed, failed, running or unknown
+             */
+            checks: string;
+            /**
+             * when the approval or the refusal stops counting
+             */
+            expires_at?: null | string;
+            /**
+             * head branch, for a new one
+             */
+            head?: string;
+            /**
+             * the head commit the gate read at the forge; empty when it is not known
+             */
+            head_sha?: string;
+            /**
+             * address of the pull request, merge request or branch on the forge, empty when the repository is not known
+             */
+            link?: string;
+            /**
+             * what the person must know, for example that the head is not known
+             */
+            note?: string;
+            /**
+             * number of the pull request or merge request, for a merge
+             */
+            number?: string;
+            /**
+             * owner/name on the forge
+             */
+            repository: string;
+            /**
+             * the tool server the call goes to
+             */
+            server: string;
+            /**
+             * its description, or the commit message of the merge
+             */
+            text?: string;
+            /**
+             * title of the pull request or merge request
+             */
+            title?: string;
+            /**
+             * the tool
+             */
+            tool: string;
+            /**
+             * when the approved call passed
+             */
+            used_at?: null | string;
+        };
+        /**
          * approval id
          */
         id: string;
         /**
-         * push, tool or question
+         * push, tool, question or forge
          */
         kind: string;
         /**
