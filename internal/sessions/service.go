@@ -489,8 +489,7 @@ func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInter
 	return out, nil
 }
 
-// send queues a message for a session as a run that continues it. Work for a session that a run
-// holds joins that run's follow-up, so it goes in after the current turn; otherwise it is a new run.
+// send queues a message for a session as a run of its own that continues it.
 func (s *Service) send(ctx context.Context, r row, text, key, title string) (contract.SessionSendOut, error) {
 	actor, _ := ops.ActorFrom(ctx)
 	stored := ""
@@ -507,11 +506,7 @@ func (s *Service) send(ctx context.Context, r row, text, key, title string) (con
 	if res.Duplicate && !strings.HasPrefix(text, res.Run.Prompt) {
 		return contract.SessionSendOut{}, ops.Conflict("this idempotency_key was used before with another message", nil)
 	}
-	d := contract.QueuedSend
-	if res.Run.ParentRunID != nil {
-		d = contract.AfterTurn
-	}
-	return contract.SessionSendOut{Disposition: d, RunID: itoa(res.Run.ID)}, nil
+	return contract.SessionSendOut{Disposition: contract.QueuedSend, RunID: itoa(res.Run.ID)}, nil
 }
 
 // SessionSend implements contract.Sessions. Every message goes through the queue, so the limits

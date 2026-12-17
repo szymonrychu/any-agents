@@ -879,3 +879,27 @@ func TestAnInterruptedSessionSaysItWasStoppedAndItsOpenToolCallIsClosed(t *testi
 		t.Fatal("the open tool call has no end")
 	}
 }
+
+func TestAMessageToAWorkingSessionIsAQueuedRunOfItsOwn(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		if strings.Contains(tn.Text, "first message") {
+			tn.Hang()
+			return
+		}
+		tn.Finish()
+	})
+	r := w.start(t, nil)
+	session := str(r.waitRun(t, createRun(t, r, "stay"), "succeeded"), "session_id")
+	eventually(t, "the session row", func() bool { code, _ := r.call("GET", "/sessions/"+session, nil); return code == 200 })
+	r.must(t, "POST", "/sessions/"+session+"/messages", map[string]any{"text": "first message"})
+	r.waitRun(t, "2", "running")
+	out := r.must(t, "POST", "/sessions/"+session+"/messages", map[string]any{"text": "and this"})
+	if str(out, "disposition") != "queued" {
+		t.Fatalf("send = %v", out)
+	}
+	run := r.must(t, "GET", "/runs/"+str(out, "run_id"), nil)
+	if str(run, "run", "state") != "queued" {
+		t.Fatalf("run = %v", run)
+	}
+}
