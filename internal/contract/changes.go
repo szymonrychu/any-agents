@@ -76,6 +76,7 @@ type WarningCode string
 
 // The warning codes.
 const (
+	WarnForcePush    WarningCode = "force_push"
 	WarnCI           WarningCode = "ci"
 	WarnBidi         WarningCode = "bidi"
 	WarnInvisible    WarningCode = "invisible"
@@ -87,6 +88,22 @@ const (
 	WarnTooLarge     WarningCode = "too_large"
 	WarnNotScanned   WarningCode = "not_scanned"
 )
+
+// LostCommit is a commit that a force push takes off the branch.
+type LostCommit struct {
+	SHA     string    `json:"sha" jsonschema:"commit id"`
+	Subject string    `json:"subject" jsonschema:"first line of the message"`
+	Author  string    `json:"author" jsonschema:"author name"`
+	At      time.Time `json:"at" jsonschema:"commit time"`
+	Foreign bool `json:"foreign" jsonschema:"the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way"`
+}
+
+// ChangeLost is what a force push takes off the branch.
+type ChangeLost struct {
+	Count   int          `json:"count" jsonschema:"commits of the old head that the new head does not have"`
+	Foreign int          `json:"foreign" jsonschema:"how many of them did not come through the gate from this agent"`
+	Commits []LostCommit `json:"commits" jsonschema:"the newest first, at most 50"`
+}
 
 // ChangeWarning is something a person should look at before they approve.
 type ChangeWarning struct {
@@ -152,7 +169,8 @@ type Change struct {
 	BaseSHA       string          `json:"base_sha" jsonschema:"the commit it builds on"`
 	HeadSHA       string          `json:"head_sha" jsonschema:"the commit to push"`
 	UpstreamSHA   string          `json:"upstream_sha" jsonschema:"the ref as the host has it now"`
-	Force         bool            `json:"force" jsonschema:"the push rewrites the ref"`
+	Force         bool            `json:"force" jsonschema:"the push rewrites the ref: the new head does not contain upstream_sha, the old head; approving pushes with a lease on exactly that old head"`
+	Lost          ChangeLost      `json:"lost" jsonschema:"for a force push the commits the branch would lose; empty otherwise"`
 	State         ChangeState     `json:"state" jsonschema:"where it is"`
 	Title         string          `json:"title" jsonschema:"what it does"`
 	Commits       []Commit        `json:"commits" jsonschema:"its commits, oldest first"`
@@ -275,5 +293,6 @@ type Viewed struct {
 type ChangePatchIn struct {
 	ID         string `json:"id" jsonschema:"change id"`
 	Commit     string `json:"commit,omitempty" jsonschema:"only this commit of the change, with its whole message (a sha from commits)"`
+	Range      bool   `json:"range,omitempty" jsonschema:"for a force push: the range diff from the old head to the new one (git range-diff) instead of the net diff"`
 	LimitBytes int    `json:"limit_bytes,omitempty" jsonschema:"cut the diff at this many bytes (server default when absent)"`
 }
