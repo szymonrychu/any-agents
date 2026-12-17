@@ -155,8 +155,9 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
 
   const valuesOf = (id: string) => [...(picked[id] ?? []), ...(typed[id]?.trim() ? [typed[id]!.trim()] : [])];
   const ready = item.questions.every((q) => valuesOf(q.id).length > 0);
-  // The message field under the block is the free-text answer of a single question that has options
-  const freeText = !(only && only.options.length > 0);
+  // The message field under the block is the one place for free text of a single question; the block has the options only
+  const freeText = only === null;
+  const optionsOnly = only !== null && only.options.length > 0;
 
   return (
     <Shell title={only ? "Answer a question" : "Answer questions"} offline={!online}>
@@ -180,7 +181,7 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
           {freeText && <TextField label={q.options.length > 0 ? "Or write your own answer" : "Your answer"} value={typed[q.id] ?? ""} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />}
         </div>
       ))}
-      {(
+      {(optionsOnly || freeText) && (
         <div className="decision-block__actions">
           <Button
             variant="filled"

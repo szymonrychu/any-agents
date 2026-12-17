@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -50,6 +50,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const snackbar = useSnackbar();
   const transcript = useTranscript(id);
   const changes = useChangeSet(id);
+  const pendingChanges = useSessionChanges(isRunId(id) ? undefined : id).data ?? [];
   const all = useSessions();
   const stop = useStopSession(id);
   const recover = useRecoverSession(id);
@@ -59,7 +60,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const canRetry = useCan("run_retry") && !gone && session.runId !== null && ["failed", "stopped"].includes(session.state) && isRunId(id);
   const running = runningChildrenOf(all.data ?? [], id);
   const [withChildren, setWithChildren] = useState(true);
-  useSessionStream(isRunId(id) ? undefined : id);
+  useSessionStream(isRunId(id) ? undefined : id, gone);
   const [tab, setTab] = useState<"activity" | "changes" | "details">("activity");
   const [stopping, setStopping] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -178,12 +179,12 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         </section>
         {wide && (
           <aside className="session__side" aria-label="Changes">
-            <ChangesPanel session={session} changeSet={cs} error={changes.error} onRetry={() => void changes.refetch()} heading />
+            <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} heading />
           </aside>
         )}
         {!wide && (
           <section id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" className="session__panel session__panel--scroll" hidden={active !== "changes"}>
-            {active === "changes" && <ChangesPanel session={session} changeSet={cs} error={changes.error} onRetry={() => void changes.refetch()} />}
+            {active === "changes" && <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} />}
           </section>
         )}
         <section id="panel-details" role="tabpanel" aria-labelledby="tab-details" className="session__panel session__panel--scroll" hidden={active !== "details"}>

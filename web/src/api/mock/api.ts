@@ -36,6 +36,7 @@ import { descendants } from '../tree'
 import type { Core} from './core';
 import { SYSTEM_ACTOR, type Area } from './core'
 import { computeUsedBy, KIND_META, nextResourceVersion } from './fixtures/config'
+import { sameRef } from '../changeRef'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { checkAgainstSchema } from './schemaCheck'
@@ -333,10 +334,17 @@ export class MockApi implements ConsoleApi {
   getChange(changeId: string): Promise<ChangeSet> {
     return this.call('changes', () => clone(this.change(changeId)))
   }
+  listPending(sessionId: string): Promise<ChangeSet[]> {
+    return this.call('changes', () => {
+      const all = [this.w.changeSets.get(sessionId), ...this.w.changes.values()].filter((c): c is ChangeSet => !!c && c.sessionId === sessionId && c.state === 'pending')
+      return clone(all)
+    })
+  }
   getPendingChange(of: ChangeSet): Promise<ChangeSet | null> {
     return this.call('changes', () => {
-      const cur = this.w.changeSets.get(of.sessionId)
-      return cur && cur.id !== of.id && cur.state === 'pending' && cur.repository === of.repository && cur.branch === of.branch ? clone(cur) : null
+      const all = [this.w.changeSets.get(of.sessionId), ...this.w.changes.values()]
+      const hit = all.find((c) => c && c.sessionId === of.sessionId && c.id !== of.id && c.state === 'pending' && sameRef(c, of))
+      return hit ? clone(hit) : null
     })
   }
   getFilePatch(changeId: string, path: string): Promise<FilePatch> {

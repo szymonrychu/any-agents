@@ -32,8 +32,10 @@ function patchDashboardForSession(qc: QueryClient, prev: Session | undefined, ne
   if (!dash) return
   const id = next?.id ?? removedId!
   const counts = { ...dash.counts }
-  if (prev && !prev.archived) counts[prev.state] = Math.max(0, (counts[prev.state] ?? 0) - 1)
-  if (next && !next.archived) counts[next.state] = (counts[next.state] ?? 0) + 1
+  // The server counts a stopped session with the idle ones, as done
+  const bucket = (s: Session) => (s.state === 'stopped' ? 'done' : s.state)
+  if (prev && !prev.archived) counts[bucket(prev)] = Math.max(0, (counts[bucket(prev)] ?? 0) - 1)
+  if (next && !next.archived) counts[bucket(next)] = (counts[bucket(next)] ?? 0) + 1
   if (!prev && next) {
     // unknown before: counts may be off, let the server say
     void qc.invalidateQueries({ queryKey: keys.dashboard })
@@ -125,6 +127,7 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       return
     case 'changeset.update':
       qc.setQueryData(keys.change(ev.changeSet.id), ev.changeSet)
+      qc.setQueryData<ChangeSet[]>(keys.sessionChanges(ev.changeSet.sessionId), (l) => l && (ev.changeSet.state === 'pending' ? upsertBy(l, ev.changeSet, (c) => c.id === ev.changeSet.id) : l.filter((c) => c.id !== ev.changeSet.id)))
       // the session shows the pending change; an old one that was superseded does not take its place
       qc.setQueryData<ChangeSet>(keys.changeSet(ev.changeSet.sessionId), (cur) => (!cur || cur.id === ev.changeSet.id || ev.changeSet.state === 'pending' ? ev.changeSet : cur))
       return

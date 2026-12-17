@@ -132,9 +132,10 @@ export function useSession(id: string | undefined) {
 }
 
 /** Streams the open session while the screen is mounted; the one event stream of the page goes on beside it. */
-export function useSessionStream(sessionId: string | undefined) {
+/** `gone`: the session does not exist any more, so its stream is not kept open to retry for ever */
+export function useSessionStream(sessionId: string | undefined, gone = false) {
   const { controller } = useConsole()
-  useEffect(() => (sessionId ? controller.watchSession(sessionId) : undefined), [controller, sessionId])
+  useEffect(() => (sessionId && !gone ? controller.watchSession(sessionId) : undefined), [controller, sessionId, gone])
 }
 
 export interface TranscriptView {
@@ -199,6 +200,11 @@ export function mergeNewestPage(old: TranscriptPage | undefined, fresh: Transcri
 export function useChangeSet(sessionId: string | undefined) {
   const api = useApi()
   return useQuery<ChangeSet>({ queryKey: keys.changeSet(sessionId ?? ''), queryFn: () => api.getChangeSet(sessionId!), enabled: !!sessionId })
+}
+
+export function useSessionChanges(sessionId: string | undefined) {
+  const api = useApi()
+  return useQuery<ChangeSet[]>({ queryKey: keys.sessionChanges(sessionId ?? ''), queryFn: () => api.listPending(sessionId!), enabled: !!sessionId })
 }
 
 export function useChange(changeId: string | undefined) {

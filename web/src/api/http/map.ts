@@ -7,10 +7,7 @@ export function toActor(a: WireActor, at: string): Actor {
   return { kind, name: a.name, at }
 }
 
-/** The server writes a time that never happened as year 1; it is no time. */
-export function known(t: string | null | undefined): string | undefined {
-  return t && Date.parse(t) > Date.UTC(2000, 0, 1) ? t : undefined
-}
+import { known } from '../time'
 
 export const agentName = (a: AgentRef | { name: string; namespace: string }) => a.name
 
@@ -20,6 +17,7 @@ const CAUSE: Record<string, string> = {
   silent: 'It stopped answering.',
   worker_lost: 'Its worker was lost.',
   timeout: 'It took too long.',
+  stopped: 'It was stopped.',
   unknown: 'It failed.',
 }
 

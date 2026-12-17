@@ -1,5 +1,6 @@
 import type { AgentState } from "@/ui";
 import { normalizeState } from "@/api";
+import { isRealTime } from "@/api";
 
 /** Session state as the state shape wants it ("needs_you" becomes "needs-you"). */
 export function shapeState(state: string): AgentState {
@@ -44,7 +45,7 @@ export function mostUrgent(states: readonly string[]): string | null {
 /** "just now", "3 min ago", "2 h ago", "4 d ago". */
 export function ago(iso: string, now: number): string {
   const t = Date.parse(iso);
-  if (!Number.isFinite(t) || t < Date.UTC(2000, 0, 1)) return "";
+  if (!isRealTime(t)) return "";
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 45) return "just now";
   const m = Math.round(s / 60);

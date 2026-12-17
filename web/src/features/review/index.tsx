@@ -1,6 +1,6 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { isApiError, useChangeSet } from "@/api";
+import { isApiError, useChange, useChangeSet } from "@/api";
 import { Page } from "@/app/Page";
 import { useHideNavBar } from "@/app/shellContext";
 import { Button, Skeleton } from "@/ui";
@@ -22,12 +22,15 @@ function useAfter(ms: number, active: boolean): boolean {
 
 export default function Review() {
   const { sessionId = "" } = useParams({ strict: false });
+  const { change } = useSearch({ strict: false }) as { change?: string };
   const navigate = useNavigate();
   useHideNavBar();
-  const q = useChangeSet(sessionId);
+  const bySession = useChangeSet(change ? undefined : sessionId);
+  const byId = useChange(change);
+  const q = change ? byId : bySession;
   const late = useAfter(300, q.isPending);
 
-  if (q.data) return <ReviewScreen key={sessionId} sessionId={sessionId} initial={q.data} />;
+  if (q.data) return <ReviewScreen key={q.data.id} sessionId={sessionId} initial={q.data} />;
 
   const back = (
     <Button variant="text" icon="arrow_back" onClick={() => void navigate({ to: "/agents/$sessionId", params: { sessionId } })}>

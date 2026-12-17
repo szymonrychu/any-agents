@@ -15,7 +15,7 @@ const dashboard = createRoute({ getParentRoute: () => root, errorComponent: Rout
 const agents = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents", component: lazyRouteComponent(() => import("@/features/agents")) });
 const agentsIndex = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "/", component: () => null });
 const session = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "$sessionId", component: lazyRouteComponent(() => import("@/features/agents/session")) });
-const review = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents/$sessionId/review", component: lazyRouteComponent(() => import("@/features/review")) });
+const review = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents/$sessionId/review", validateSearch: (s: Record<string, unknown>): { change?: string } => (typeof s.change === "string" ? { change: s.change } : {}), component: lazyRouteComponent(() => import("@/features/review")) });
 
 const approval = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "approvals/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "ApprovalAddress") });
 const run = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "runs/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "RunAddress") });

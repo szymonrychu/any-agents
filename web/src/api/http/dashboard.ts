@@ -14,7 +14,8 @@ import {
 } from '../generated'
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
 import { allPages, ok, type EventMappers } from './core'
-import { RUN_PREFIX, fromRun, known, toSession } from './map'
+import { known } from '../time'
+import { RUN_PREFIX, fromRun, toSession } from './map'
 
 export interface DashboardApi {
   getDashboard(): Promise<Dashboard>
