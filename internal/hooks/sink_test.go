@@ -3,11 +3,13 @@ package hooks_test
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -96,8 +98,9 @@ func TestAForgedReplayedOrOversizedDeliveryStartsNothing(t *testing.T) {
 	if status := r.deliver(t, "pull_request_review", "d-1", changed); status != 202 {
 		t.Fatalf("same id, other body: %d", status)
 	}
-	if n := r.count(t, "deliveries"); n != 1 {
-		t.Fatalf("%d deliveries after replays, want 1", n)
+	var accepted int
+	if err := r.pool.QueryRow(t.Context(), "SELECT count(*) FROM deliveries WHERE outcome = 'accepted'").Scan(&accepted); err != nil || accepted != 1 {
+		t.Fatalf("%d accepted deliveries after replays, want 1: %v", accepted, err)
 	}
 	var events int
 	if err := r.pool.QueryRow(t.Context(), "SELECT event_count FROM runs").Scan(&events); err != nil || r.count(t, "runs") != 1 || events != 1 {
@@ -119,8 +122,9 @@ func TestTwoIdenticalDeliveriesAtOnceAreStoredOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if n := r.count(t, "deliveries"); n != 1 {
-		t.Fatalf("%d deliveries, want 1", n)
+	var accepted int
+	if err := r.pool.QueryRow(t.Context(), "SELECT count(*) FROM deliveries WHERE outcome = 'accepted'").Scan(&accepted); err != nil || accepted != 1 {
+		t.Fatalf("%d accepted deliveries, want 1: %v", accepted, err)
 	}
 	if n := r.count(t, "runs"); n != 1 {
 		t.Fatalf("%d runs, want 1", n)
@@ -174,5 +178,109 @@ func TestDeliveriesAreKeptForTheRetentionAndThenPurged(t *testing.T) {
 	}
 	if r.count(t, "delivery_keys") != 0 {
 		t.Fatal("the body key outlived its delivery")
+	}
+}
+
+func fromAStranger(t *testing.T) []byte {
+	p := review(t)
+	p["sender"].(map[string]any)["login"] = "stranger"
+	body, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+type ignoredRow struct{ Outcome, Reason, Event, Payload string }
+
+func (r *rig) ignoredRows(t *testing.T) []ignoredRow {
+	t.Helper()
+	rows, err := r.pool.Query(t.Context(), "SELECT outcome, reason, event, payload FROM deliveries WHERE outcome = 'ignored' ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []ignoredRow
+	for rows.Next() {
+		var x ignoredRow
+		if err := rows.Scan(&x.Outcome, &x.Reason, &x.Event, &x.Payload); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+func TestAnIgnoredDeliveryHasARowWithItsReason(t *testing.T) {
+	r := newRig(t)
+	body := fromAStranger(t)
+	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 204 {
+		t.Fatalf("status %d", status)
+	}
+	rows := r.ignoredRows(t)
+	if len(rows) != 1 || !strings.Contains(rows[0].Reason, "sender") || rows[0].Event != "pull_request_review" || !strings.Contains(rows[0].Payload, "example-owner/app-a") {
+		t.Fatalf("rows: %+v", rows)
+	}
+	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 204 || len(r.ignoredRows(t)) != 1 {
+		t.Fatalf("the same id and reason again must change nothing: %d %d", status, len(r.ignoredRows(t)))
+	}
+	if r.count(t, "runs") != 0 || r.count(t, "delivery_keys") != 0 {
+		t.Fatal("an ignored delivery made a run or a body key")
+	}
+	list, err := r.svc.DeliveryList(actx(t), contract.DeliveryListIn{Outcome: contract.DeliveryIgnored})
+	if err != nil || len(list.Items) != 1 || list.Items[0].Reason == "" {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+}
+
+func TestTheSameBodyUnderANewIDHasARowThatNamesTheFirst(t *testing.T) {
+	r := newRig(t)
+	body, _ := json.Marshal(review(t))
+	if status := r.post(t, "pull_request_review", "first", body, sign(body)); status != 202 {
+		t.Fatalf("status %d", status)
+	}
+	var first int64
+	if err := r.pool.QueryRow(t.Context(), "SELECT id FROM deliveries WHERE outcome = 'accepted'").Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if status := r.post(t, "pull_request_review", "second", body, sign(body)); status != 202 {
+			t.Fatalf("status %d", status)
+		}
+	}
+	rows := r.ignoredRows(t)
+	if len(rows) != 1 || !strings.Contains(rows[0].Reason, strconv.FormatInt(first, 10)) {
+		t.Fatalf("rows: %+v, first is %d", rows, first)
+	}
+	if r.post(t, "pull_request_review", "first", body, sign(body)); r.count(t, "deliveries") != 2 || r.count(t, "runs") != 1 {
+		t.Fatalf("the same id again changed something: %d deliveries, %d runs", r.count(t, "deliveries"), r.count(t, "runs"))
+	}
+}
+
+func TestAnIgnoredDeliverySentAgainAfterTheRuleChangedMakesARun(t *testing.T) {
+	r := newRig(t)
+	body := fromAStranger(t)
+	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 204 {
+		t.Fatalf("status %d", status)
+	}
+	changed := r.hook.DeepCopy()
+	changed.Spec.Senders.Logins = append(changed.Spec.Senders.Logins, "stranger")
+	r.src.set(*changed)
+	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 202 {
+		t.Fatalf("status %d, want 202", status)
+	}
+	if r.count(t, "runs") != 1 || len(r.ignoredRows(t)) != 1 || r.count(t, "deliveries") != 2 {
+		t.Fatalf("runs=%d ignored=%d deliveries=%d", r.count(t, "runs"), len(r.ignoredRows(t)), r.count(t, "deliveries"))
+	}
+}
+
+func TestAnIgnoredDeliveryThatCannotBeWrittenAnswers503(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.pool.Exec(t.Context(), "ALTER TABLE deliveries RENAME TO deliveries_away"); err != nil {
+		t.Fatal(err)
+	}
+	body := fromAStranger(t)
+	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 503 {
+		t.Fatalf("status %d, want 503", status)
 	}
 }

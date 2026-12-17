@@ -150,6 +150,21 @@ type Delivery struct {
 // after that, and 503 on any error, so the forge sends the delivery again.
 type Sink interface {
 	Store(ctx context.Context, d Delivery) error
+	// Ignore records a delivery that no rule took, with its reason. It makes no run and no key;
+	// an error makes the handler answer 503.
+	Ignore(ctx context.Context, i Ignored) error
+}
+
+// Ignored is an authentic delivery that was well formed but taken by no rule. Event is the zero
+// value when the body could not be normalised.
+type Ignored struct {
+	Hook       string
+	IDKey      string
+	EventName  string
+	Provider   v1alpha1.Provider
+	Event      Event
+	Reason     string
+	ReceivedAt time.Time
 }
 
 // BodyKey is the key of a body digest for a hook.
@@ -299,10 +314,25 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 	} else {
 		ev, err = Normalise(provider, r.Header, body)
 	}
+	digest := sha256.Sum256(append([]byte(hook.Webhook.Name+"\x00"), body...))
+	bodyDigest := hex.EncodeToString(digest[:])
+	idKey := hook.Webhook.Name + "/id/" + id
+	if id == "" {
+		idKey = BodyKey(hook.Webhook.Name, bodyDigest)
+	}
+	skipped := func(reason string) {
+		reason = truncate(reason)
+		if err := h.Sink.Ignore(r.Context(), Ignored{Hook: hook.Webhook.Name, IDKey: idKey, EventName: event, Provider: provider, Event: ev, Reason: reason, ReceivedAt: h.Now()}); err != nil {
+			decide("unavailable: the ignored delivery was not stored")
+			h.tryAgain(w)
+			return
+		}
+		decide("ignored: " + reason)
+		answer(w, http.StatusNoContent, nil)
+	}
 	var skip *IgnoredError
 	if errors.As(err, &skip) {
-		decide("ignored: " + skip.Reason)
-		answer(w, http.StatusNoContent, nil)
+		skipped(skip.Reason)
 		return
 	}
 	if err != nil {
@@ -316,15 +346,8 @@ func (h *handler) receive(w http.ResponseWriter, r *http.Request, hook Hook, ref
 		for i, n := range non {
 			reasons[i] = n.String()
 		}
-		decide(truncate("ignored: " + strings.Join(reasons, "; ")))
-		answer(w, http.StatusNoContent, nil)
+		skipped(strings.Join(reasons, "; "))
 		return
-	}
-	digest := sha256.Sum256(append([]byte(hook.Webhook.Name+"\x00"), body...))
-	bodyDigest := hex.EncodeToString(digest[:])
-	idKey := hook.Webhook.Name + "/id/" + id
-	if id == "" {
-		idKey = BodyKey(hook.Webhook.Name, bodyDigest)
 	}
 	d := Delivery{Hook: hook.Webhook.Name, ID: id, BodyDigest: bodyDigest, IDKey: idKey, BodyKey: BodyKey(hook.Webhook.Name, bodyDigest), EventName: event, Provider: provider, Event: matches[0].Event, ReceivedAt: h.Now()}
 	agents := make([]string, 0, len(matches))

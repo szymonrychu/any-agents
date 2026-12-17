@@ -126,6 +126,10 @@ func (s *Service) DeliveryReplay(ctx context.Context, in contract.DeliveryIDIn) 
 	err = store.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		row, err := store.One[replayRow](ctx, tx, `SELECT webhook, event, delivery_id, group_key, work, received_at FROM deliveries WHERE id = $1 AND outcome = 'accepted' FOR UPDATE`, id)
 		if errors.Is(err, pgx.ErrNoRows) {
+			var reason string
+			if tx.QueryRow(ctx, "SELECT reason FROM deliveries WHERE id = $1 AND outcome = 'ignored'", id).Scan(&reason) == nil {
+				return ops.Invalid("an ignored delivery kept no work to replay (%s); send it again from the forge", reason)
+			}
 			return ops.NotFound("delivery not found")
 		}
 		if err != nil {
