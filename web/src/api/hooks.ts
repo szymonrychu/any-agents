@@ -1,4 +1,5 @@
 import {
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -422,9 +423,15 @@ export function useAnswerQuestion(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<void, Error, { approvalId: string; answers: AnswerInput[] }>({
+    mutationKey: ['answer', sessionId],
     mutationFn: (v) => api.answerQuestion(v.approvalId, v.answers),
     onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, null),
   })
+}
+
+/** An answer to a question of this session is on its way: the block and the message field both wait. */
+export function useAnswering(sessionId: string): boolean {
+  return useIsMutating({ mutationKey: ['answer', sessionId] }) > 0
 }
 
 export function useDecideTool(sessionId: string) {

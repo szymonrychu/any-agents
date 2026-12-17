@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { AnswerInput, AttentionItem, ChangeSet, Session } from "@/api";
-import { isApiError, useAnswerQuestion, useDashboard, useDecideTool, useSendBackChangeSet } from "@/api";
+import { isApiError, useAnswerQuestion, useAnswering, useDashboard, useDecideTool, useSendBackChangeSet } from "@/api";
 import { nextDecision, nextPhrase, targetOf } from "@/features/dashboard/model";
 import { Button, Dialog, FilterChip, TextArea, TextField, useSnackbar } from "@/ui";
 import { CodeBlock } from "./CodeBlock";
@@ -136,6 +136,7 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
   const online = useOnline();
   const after = useAfterDecision(session);
   const answer = useAnswerQuestion(session.id);
+  const answering = useAnswering(session.id);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
   const first = useRef<HTMLElement>(null);
@@ -185,7 +186,7 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
         <div className="decision-block__actions">
           <Button
             variant="filled"
-            disabled={!online || !ready || answer.isPending}
+            disabled={!online || !ready || answering}
             disabledInteractive={!online || !ready}
             onClick={() => online && ready && send(item.questions.map((q) => ({ questionId: q.id, values: valuesOf(q.id) })))}
           >

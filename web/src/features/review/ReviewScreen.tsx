@@ -37,7 +37,6 @@ import { Shortcuts } from "./Shortcuts";
 import {
   acknowledgeLabel,
   decidedSentence,
-  hiddenPlaceText,
   isFolded,
   newCommits,
   nextAfter,
@@ -579,7 +578,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
             decided={decided ? { sentence: decidedSentence(shownLive, now, me.data?.name), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
-            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), more: Math.max(0, hiddenCount - shown.hidden.places.length), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
+            hidden={hiddenCount > 0 ? { label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);

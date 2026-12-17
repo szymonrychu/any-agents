@@ -1,6 +1,6 @@
 import type { ChangeSet } from "@/api";
 import { Banner, Button, Checkbox, Isolate } from "@/ui";
-import { plural, sendBackLabel } from "./model";
+import { hiddenPlaceText, plural, sendBackLabel } from "./model";
 
 export interface ApproveBarProps {
   target: string;
@@ -12,7 +12,7 @@ export interface ApproveBarProps {
   decided: { sentence: string; onBack: () => void } | null;
   error: string | null;
   /** Parts the diff does not show: listed with the tick that must be given before approving. */
-  hidden: { places: string[]; more: number; label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
+  hidden: { label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
   onApprove: () => void;
   onSendBack: () => void;
 }
@@ -28,34 +28,30 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
       </div>
     );
   }
-  const off = busy !== null || offReason !== null || stale !== null;
-  const approveOff = off || (hidden !== null && !hidden.acknowledged);
-  const reasonId = "review-bar-reason";
-  return (
-    <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
-      {stale && (
+  if (stale) {
+    return (
+      <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
         <Banner tone="warning" actions={<Button variant="tonal" onClick={stale.onShow}>Show new version</Button>}>
           The agent added {plural(stale.commits, "commit")}. Approving is off until you show the new version.
         </Banner>
-      )}
+      </div>
+    );
+  }
+  const missingTick = hidden !== null && !hidden.acknowledged;
+  const off = busy !== null || offReason !== null;
+  const approveOff = off || missingTick;
+  const reasonId = "review-bar-reason";
+  return (
+    <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
       {error && <Banner tone="error">{error}</Banner>}
       {hidden && (
-        <div className="review-bar__hidden" role="group" aria-label="Hidden parts">
-          <p className="type-body-medium">An agent can write code that looks like a secret on purpose, so these parts are not shown in the diff:</p>
-          <ul className="type-body-small">
-            {hidden.places.map((p, i) => (
-              <li key={i}>
-                <Isolate>{p}</Isolate>
-              </li>
-            ))}
-            {hidden.more > 0 && <li>and {hidden.more} more</li>}
-          </ul>
+        <div className="review-bar__hidden">
           <Checkbox checked={hidden.acknowledged} onChange={hidden.onAcknowledge} label={hidden.label} />
         </div>
       )}
       <div className="review-bar__main">
         <p className="review-bar__target type-body-medium" id={reasonId}>
-          {offReason ?? target}
+          {offReason ?? (missingTick ? "Tick the box above to approve." : target)}
         </p>
         <div className="review-bar__buttons">
           <Button variant="outlined" size="medium" disabled={off} onClick={onSendBack} aria-describedby={reasonId}>
@@ -86,12 +82,25 @@ export function ChangeFacts({ cs, live }: { cs: ChangeSet; live: ChangeSet }) {
           <ul className="review__warnings">
             {cs.warnings.map((w, i) => (
               <li key={i}>
-                <Isolate>{w.message}</Isolate>
+                <Isolate>{w.message.charAt(0).toUpperCase() + w.message.slice(1)}</Isolate>
                 {w.path ? <> (<Isolate>{w.path}</Isolate>{w.line ? `, line ${w.line}` : ""})</> : null}
               </li>
             ))}
           </ul>
           {cut.length > 0 && <p className="type-body-small">Only the first of each kind are listed: {cut.map((t) => `${t.count} of ${t.code}`).join(", ")}.</p>}
+        </section>
+      )}
+      {cs.hidden.count > 0 && (
+        <section className="review__hidden" role="group" aria-label="Hidden parts">
+          <p>An agent can write code that looks like a secret on purpose, so these parts are not shown in the diff:</p>
+          <ul className="type-body-small">
+            {cs.hidden.places.map((p, i) => (
+              <li key={i}>
+                <Isolate>{hiddenPlaceText(p)}</Isolate>
+              </li>
+            ))}
+            {cs.hidden.count > cs.hidden.places.length && <li>and {cs.hidden.count - cs.hidden.places.length} more</li>}
+          </ul>
         </section>
       )}
       {cs.checks.length > 0 && (

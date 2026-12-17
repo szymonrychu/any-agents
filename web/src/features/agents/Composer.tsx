@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { newIdempotencyKey, useAnswerQuestion, useSendMessage } from "@/api";
+import { newIdempotencyKey, useAnswerQuestion, useAnswering, useSendMessage } from "@/api";
 import { Button, IconButton, TextArea } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { useAfterDecision } from "./DecisionBlock";
@@ -30,6 +30,7 @@ export function Composer({ session, focusSignal, question, onAnswered, gone = fa
   const online = useOnline();
   const send = useSendMessage(session.id);
   const answer = useAnswerQuestion(session.id);
+  const answering = useAnswering(session.id);
   const after = useAfterDecision(session);
   const q = question?.questions.length === 1 ? question.questions[0]! : null;
   const [draft, setDraft, clear] = useDraft(q ? `answer-${q.id}` : `message-${session.id}`);
@@ -45,7 +46,7 @@ export function Composer({ session, focusSignal, question, onAnswered, gone = fa
 
   const submit = () => {
     const text = draft.trim();
-    if (!text || !online || gone || send.isPending || answer.isPending) return;
+    if (!text || !online || gone || send.isPending || answering) return;
     setError(null);
     if (q) {
       answer.mutate(
@@ -111,7 +112,7 @@ export function Composer({ session, focusSignal, question, onAnswered, gone = fa
           <Button
             type="submit"
             variant={q.options.length === 0 ? "filled" : "tonal"}
-            disabled={!draft.trim() || answer.isPending || !online || gone}
+            disabled={!draft.trim() || answering || !online || gone}
             disabledInteractive={!online}
             aria-describedby={online ? undefined : "composer-why"}
           >
