@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useConfigKinds } from "@/api";
 import type { ConfigObject } from "@/api";
 import { Button, Isolate } from "@/ui";
+import { capitalize } from "./model/path";
 import { ago, kindById, objectPath, pluralize, safeHttpUrl, singular } from "./kinds";
 
 /** The singular name of a kind id, "Model config", before the kinds are loaded the id itself. */
@@ -24,7 +25,7 @@ export function statusSentence(o: Pick<ConfigObject, "readiness" | "conditions">
   const detail = [ready?.reason, ready?.message].filter(Boolean);
   if (!ready || detail.length === 0) return head;
   const reason = ready.reason && ready.reason.toLowerCase() !== head.replace(/\.$/, "").toLowerCase() ? `${ready.reason}: ` : "";
-  const text = `${reason}${ready.message ?? ""}`.trim();
+  const text = capitalize(`${reason}${ready.message ?? ""}`.trim());
   return text ? `${head} ${/[.!?]$/.test(text) ? text : `${text}.`}` : head;
 }
 

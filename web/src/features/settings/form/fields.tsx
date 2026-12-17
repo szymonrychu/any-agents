@@ -17,7 +17,7 @@ export function useProblems(path: Path): readonly string[] {
 }
 
 /** The last word of the help sentence and the More button never part, so "More" stays on the line of the text. */
-function HelpWithMore({ help, more, id, open, onToggle }: { help: string; more: string; id: string; open: boolean; onToggle: () => void }) {
+function HelpWithMore({ help, more, path, id, open, onToggle }: { help: string; more: string; path: string; id: string; open: boolean; onToggle: () => void }) {
   const cut = help.lastIndexOf(" ");
   const button = (
     <button type="button" className="field__more" aria-expanded={open} aria-controls={id} onClick={onToggle}>
@@ -33,17 +33,31 @@ function HelpWithMore({ help, more, id, open, onToggle }: { help: string; more: 
       {open && (
         <span id={id} className="field__morebody">
           {" "}
-          {more}
+          {more} <code className="field__path">{path}</code>
         </span>
       )}
     </>
   );
 }
 
-/** Support text: the help sentence first, then rules and errors, the real path last in small mono. */
-export function FieldMeta({ desc, path, errors, showErrors = false }: { desc: FieldDesc; path: Path; errors?: readonly string[]; showErrors?: boolean }) {
+const STOP = new Set(["is", "are", "the", "a", "an", "or", "and", "of", "to", "for", "this", "one", "choose", "pick"]);
+const words = (t: string): string[] => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/** A help sentence that only says the label and its options again says nothing. */
+export function repeatsLabel(help: string, title: string, options: readonly string[]): boolean {
+  const known = new Set([...words(title), ...options.flatMap(words)]);
+  const rest = words(help).filter((w) => !STOP.has(w));
+  return rest.length > 0 && rest.every((w) => known.has(w));
+}
+
+/** Support text: the help sentence, then rules and errors. The real path sits behind More, and only when there is more to say. */
+export function FieldMeta({ desc, path, errors, showErrors = false, count }: { desc: FieldDesc; path: Path; errors?: readonly string[]; showErrors?: boolean; count?: number }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const dull = desc.help !== undefined && repeatsLabel(desc.help, desc.title, desc.enum ?? []);
+  const help = dull ? desc.more : desc.help;
+  const more = dull ? undefined : desc.more;
+  const nearMax = desc.maxItems !== undefined && count !== undefined && count >= Math.ceil(desc.maxItems * 0.8);
   return (
     <div className="field__meta type-body-small">
       {showErrors && errors?.map((e) => (
@@ -51,22 +65,19 @@ export function FieldMeta({ desc, path, errors, showErrors = false }: { desc: Fi
           {e}
         </p>
       ))}
-      {(desc.help || desc.more) && (
+      {help && (
         <p className="field__help">
-          {desc.more ? <HelpWithMore help={desc.help ?? ""} more={desc.more} id={id} open={open} onToggle={() => setOpen(!open)} /> : desc.help}
+          {more ? <HelpWithMore help={help} more={more} path={pathText(path)} id={id} open={open} onToggle={() => setOpen(!open)} /> : help}
         </p>
       )}
-      {desc.hints.length > 0 && (
+      {(desc.hints.length > 0 || nearMax) && (
         <ul className="field__hints">
           {desc.hints.map((h) => (
             <li key={h}>{h}</li>
           ))}
+          {nearMax && <li>{count! > desc.maxItems! ? `At most ${desc.maxItems} items` : `${count} of at most ${desc.maxItems} items`}</li>}
         </ul>
       )}
-      <details className="field__more">
-        <summary>In the YAML</summary>
-        <code className="field__path">{pathText(path)}</code>
-      </details>
     </div>
   );
 }
@@ -337,7 +348,7 @@ export function ListWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
       <h3 id={heading} className="field__legend type-title-small">
         {desc.title} <span className="field__count-chip">{items.length}</span>
       </h3>
-      <FieldMeta desc={desc} path={path} errors={errors} showErrors />
+      <FieldMeta desc={desc} path={path} errors={errors} showErrors count={items.length} />
       <div ref={rows} className="rows">
         {items.length === 0 && <p className="rows__empty type-body-medium">No {desc.title.toLowerCase()} yet.</p>}
         {items.map((it, i) => {

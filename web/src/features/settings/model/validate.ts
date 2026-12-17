@@ -1,4 +1,5 @@
 import { Validator } from "@cfworker/json-schema";
+import { patternWords } from "./pattern";
 import type { JsonSchema } from "@/api";
 import { parseProblems, parseText, spanAt } from "./doc";
 import type { ParseProblem } from "./doc";
@@ -122,15 +123,15 @@ function plainMessage(keyword: string, raw: string, limit: unknown): string {
     case "exclusiveMaximum":
       return `Must be less than ${String(limit)}`;
     case "minLength":
-      return `Must have at least ${String(limit)} characters`;
+      return `Must have at least ${String(limit)} ${limit === 1 ? "character" : "characters"}`;
     case "maxLength":
-      return `Must have at most ${String(limit)} characters`;
+      return `Must have at most ${String(limit)} ${limit === 1 ? "character" : "characters"}`;
     case "minItems":
-      return `Must have at least ${String(limit)} items`;
+      return `Must have at least ${String(limit)} ${limit === 1 ? "item" : "items"}`;
     case "maxItems":
-      return `Must have at most ${String(limit)} items`;
+      return `Must have at most ${String(limit)} ${limit === 1 ? "item" : "items"}`;
     case "pattern":
-      return `Must match ${String(limit)}`;
+      return patternWords(String(limit));
     case "format":
       return `Must be a valid ${String(limit)}`;
     case "enum":
