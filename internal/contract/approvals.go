@@ -118,5 +118,6 @@ type ApprovalDecideIn struct {
 	Comment           string   `json:"comment,omitempty" jsonschema:"sent back to the agent on a reject, together with the open review comments of the change"`
 	Answers           []Answer `json:"answers,omitempty" jsonschema:"the answers, for a question"`
 	ExpectedHead      string   `json:"expected_head,omitempty" jsonschema:"required for a push: must equal the change's head_sha, else conflict"`
+	AcknowledgeLost   bool     `json:"acknowledge_lost,omitempty" jsonschema:"required to approve a force push of which lost.count is above 0, else conflict: the caller accepts that the branch loses those commits"`
 	AcknowledgeHidden bool     `json:"acknowledge_hidden,omitempty" jsonschema:"required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read"`
 }

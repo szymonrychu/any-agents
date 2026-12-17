@@ -37,8 +37,9 @@ func (g *Gate) forbidden(t *target, defaultBranch string, u refUpdate) string {
 }
 
 // action is what the rules of the repository say to a push of agent, which is
-// namespace/name: the first that matches, else hold.
-func action(gate []v1alpha1.GateRule, agent, ref string) v1alpha1.GateAction {
+// namespace/name: the first that matches, else hold. ask says that the rule holds
+// a force push for a person; without it a force push is refused.
+func action(gate []v1alpha1.GateRule, agent, ref string) (what v1alpha1.GateAction, ask bool) {
 	for _, rule := range gate {
 		if len(rule.RequesterAgents) > 0 && !slices.Contains(rule.RequesterAgents, agent) {
 			continue
@@ -46,12 +47,13 @@ func action(gate []v1alpha1.GateRule, agent, ref string) v1alpha1.GateAction {
 		if !slices.ContainsFunc(rule.Refs, func(p string) bool { return matches(p, ref) }) {
 			continue
 		}
+		ask = rule.ForcePush != nil && *rule.ForcePush == v1alpha1.ForcePushAsk
 		if rule.Action != nil && (*rule.Action == v1alpha1.GateAllow || *rule.Action == v1alpha1.GateRefuse) {
-			return *rule.Action
+			return *rule.Action, ask
 		}
-		return v1alpha1.GateHold
+		return v1alpha1.GateHold, ask
 	}
-	return v1alpha1.GateHold
+	return v1alpha1.GateHold, false
 }
 
 // matches reports whether a pattern, in which a star is any run of characters,

@@ -406,7 +406,7 @@ export type Change = {
      */
     files: Array<ChangeFile>;
     /**
-     * the push rewrites the ref
+     * the push rewrites the ref: the new head does not contain upstream_sha, the old head; approving pushes with a lease on exactly that old head
      */
     force: boolean;
     /**
@@ -455,6 +455,10 @@ export type Change = {
      * change id
      */
     id: string;
+    /**
+     * for a force push the commits the branch would lose; empty otherwise
+     */
+    lost: ChangeLost;
     /**
      * why the push failed
      */
@@ -576,6 +580,21 @@ export type ChangeFile = {
      * the diff is too large to show: no hunks
      */
     too_large: boolean;
+};
+
+export type ChangeLost = {
+    /**
+     * the newest first, at most 50
+     */
+    commits: Array<LostCommit>;
+    /**
+     * commits of the old head that the new head does not have
+     */
+    count: number;
+    /**
+     * how many of them did not come through the gate from this agent
+     */
+    foreign: number;
 };
 
 export type Check = {
@@ -861,6 +880,29 @@ export type Item = {
      * the turn it belongs to
      */
     turn_id: string;
+};
+
+export type LostCommit = {
+    /**
+     * commit time
+     */
+    at: string;
+    /**
+     * author name
+     */
+    author: string;
+    /**
+     * the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way
+     */
+    foreign: boolean;
+    /**
+     * commit id
+     */
+    sha: string;
+    /**
+     * first line of the message
+     */
+    subject: string;
 };
 
 export type ManagedBy = {
@@ -2353,6 +2395,10 @@ export type ApprovalDecideData = {
          */
         acknowledge_hidden?: boolean;
         /**
+         * required to approve a force push of which lost.count is above 0, else conflict: the caller accepts that the branch loses those commits
+         */
+        acknowledge_lost?: boolean;
+        /**
          * the answers, for a question
          */
         answers?: null | Array<{
@@ -2752,7 +2798,7 @@ export type ChangeGetResponses = {
          */
         files: Array<ChangeFile>;
         /**
-         * the push rewrites the ref
+         * the push rewrites the ref: the new head does not contain upstream_sha, the old head; approving pushes with a lease on exactly that old head
          */
         force: boolean;
         /**
@@ -2801,6 +2847,10 @@ export type ChangeGetResponses = {
          * change id
          */
         id: string;
+        /**
+         * for a force push the commits the branch would lose; empty otherwise
+         */
+        lost: ChangeLost;
         /**
          * why the push failed
          */
@@ -3192,6 +3242,10 @@ export type ChangePatchGetData = {
          * cut the diff at this many bytes (server default when absent)
          */
         limit_bytes?: number;
+        /**
+         * for a force push: the range diff from the old head to the new one (git range-diff) instead of the net diff
+         */
+        range?: boolean;
     };
     url: '/api/v1/changes/{id}/patch';
 };

@@ -84,6 +84,17 @@ spec:
                       - Allow
                       - Refuse
                       type: string
+                    forcePush:
+                      default: Refuse
+                      description: |-
+                        ForcePush is Refuse or Ask. Absent means Refuse. Ask holds a push that does not
+                        contain the branch of the forge for a person, also when Action is Allow; nothing
+                        else lets such a push pass. The default branch and a branch that the forge reports
+                        as protected are refused whatever this says.
+                      enum:
+                      - Refuse
+                      - Ask
+                      type: string
                     refs:
                       description: |-
                         Refs are patterns for the pushed ref, for example refs/heads/kagent/*.

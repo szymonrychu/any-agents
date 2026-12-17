@@ -37,7 +37,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ChangePending, ChangeApproved, ChangePushing, ChangePushed, ChangeRejected, ChangeSuperseded,
 		ChangeStale, ChangeFailed)
 	ops.EnumOf(r, FileAdded, FileModified, FileDeleted, FileRenamed)
-	ops.EnumOf(r, WarnCI, WarnBidi, WarnInvisible, WarnSecret, WarnOnlyInCommit, WarnSubmodule, WarnSymlink,
+	ops.EnumOf(r, WarnForcePush, WarnCI, WarnBidi, WarnInvisible, WarnSecret, WarnOnlyInCommit, WarnSubmodule, WarnSymlink,
 		WarnExecutable, WarnTooLarge, WarnNotScanned)
 	ops.EnumOf(r, SideOld, SideNew)
 	ops.EnumOf(r, LineContext, LineAdd, LineDel)
@@ -69,7 +69,7 @@ func registerComponents(r *ops.Registry) {
 		reflect.TypeFor[Activity](), reflect.TypeFor[Session](), reflect.TypeFor[Subagent](), reflect.TypeFor[Agent](),
 		reflect.TypeFor[ToolCall](), reflect.TypeFor[Item](),
 		reflect.TypeFor[ToolRequest](), reflect.TypeFor[Question](), reflect.TypeFor[Approval](),
-		reflect.TypeFor[Commit](), reflect.TypeFor[ChangeFile](), reflect.TypeFor[Check](), reflect.TypeFor[ReviewComment](),
+		reflect.TypeFor[Commit](), reflect.TypeFor[LostCommit](), reflect.TypeFor[ChangeLost](), reflect.TypeFor[ChangeFile](), reflect.TypeFor[Check](), reflect.TypeFor[ReviewComment](),
 		reflect.TypeFor[Change](), reflect.TypeFor[HunkLine](), reflect.TypeFor[Hunk](),
 		reflect.TypeFor[SignatureView](), reflect.TypeFor[Variable](), reflect.TypeFor[DeliveryRef](), reflect.TypeFor[Webhook](),
 		reflect.TypeFor[Delivery](), reflect.TypeFor[ScheduleRun](), reflect.TypeFor[Schedule](),

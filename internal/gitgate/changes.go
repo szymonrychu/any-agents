@@ -43,6 +43,7 @@ type changeRow struct {
 	HeadSHA       string
 	UpstreamSHA   string
 	Force         bool
+	Lost          contract.ChangeLost
 	State         string
 	Title         string
 	Commits       []contract.Commit
@@ -66,7 +67,7 @@ func idText(id *int64) string {
 }
 
 const changeCols = `c.id, c.version, c.approval_id, c.session_id, c.run_id, c.repository, c.repo_url, c.ref, c.target_branch, c.base_sha, c.head_sha,
-	c.upstream_sha, c.force, c.state, c.title, c.commits, c.warnings, c.warning_totals, c.hidden, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
+	c.upstream_sha, c.force, c.lost, c.state, c.title, c.commits, c.warnings, c.warning_totals, c.hidden, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
 	coalesce(c.thread_id, c.id) AS thread_id, c.content_gone`
 
 // load reads changes with their files and comments, and the marks of viewer.
@@ -82,10 +83,11 @@ func load(ctx context.Context, db store.DB, viewer, where string, args ...any) (
 	for i, r := range rows {
 		out[i] = contract.Change{ID: strconv.FormatInt(r.ID, 10), Version: r.Version, ApprovalID: idText(r.ApprovalID), SessionID: r.SessionID,
 			RunID: idText(r.RunID), Repository: r.Repository, Ref: r.Ref, TargetBranch: r.TargetBranch, BaseSHA: r.BaseSHA, HeadSHA: r.HeadSHA,
-			UpstreamSHA: r.UpstreamSHA, Force: r.Force, State: contract.ChangeState(r.State), Title: r.Title, Commits: r.Commits, Warnings: r.Warnings,
+			UpstreamSHA: r.UpstreamSHA, Force: r.Force, Lost: r.Lost, State: contract.ChangeState(r.State), Title: r.Title, Commits: r.Commits, Warnings: r.Warnings,
 			WarningTotals: r.WarningTotals, Hidden: r.Hidden,
 			Files: []contract.ChangeFile{}, Checks: []contract.Check{}, Comments: []contract.ReviewComment{}, ViewedPaths: []string{},
 			Additions: r.Additions, Deletions: r.Deletions, CreatedAt: r.CreatedAt, PushedAt: r.PushedAt, PushError: r.PushError}
+		out[i].Lost.Commits = nonNil(out[i].Lost.Commits)
 		at[r.ID] = &out[i]
 		ids, threads = append(ids, r.ID), append(threads, r.ThreadID)
 	}
@@ -347,10 +349,29 @@ func (g *Gate) ChangePatchGet(ctx context.Context, in contract.ChangePatchIn) (c
 	if limit < 1 || limit > maxPatch {
 		return contract.Patch{}, ops.Invalid("limit_bytes must be between 1 and %d", maxPatch)
 	}
+	if in.Range && in.Commit != "" {
+		return contract.Patch{}, ops.Invalid("range and commit cannot be asked together")
+	}
 	var out contract.Patch
 	err := g.content(ctx, in.ID, func(ctx context.Context, dir string, c changeRow) error {
 		flags := []string{"-p", "-M", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv"}
 		args := append(append([]string{"diff-tree", "-r"}, flags...), tree(c.BaseSHA), c.HeadSHA)
+		if in.Range {
+			if !c.Force {
+				return ops.Invalid("the change is not a force push: it has no range diff")
+			}
+			n, err := g.output(ctx, dir, "rev-list", "--count", c.UpstreamSHA+"..."+c.HeadSHA)
+			if err != nil {
+				return err
+			}
+			if count, _ := strconv.Atoi(n); count > maxRange {
+				return ops.LimitReached("the range diff is too large: more than %d commits differ", maxRange)
+			}
+			args = []string{"range-diff", "--no-color", c.UpstreamSHA + "..." + c.HeadSHA}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, rangeTime)
+			defer cancel()
+		}
 		if in.Commit != "" {
 			if !slices.ContainsFunc(c.Commits, func(k contract.Commit) bool { return k.SHA == in.Commit }) {
 				return ops.NotFound("the change has no such commit")

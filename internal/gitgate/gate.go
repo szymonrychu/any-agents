@@ -49,6 +49,12 @@
 // and internal/gatelink. Processes that serve the API use Records instead of a Gate; after
 // their decisions Decided wakes the gate (internal/app listens for the events).
 //
+// A push whose head does not contain the branch of the forge is a force push. It is refused unless
+// the rule says forcePush: Ask; then it is held for a person, whatever the action of the rule is, with
+// the lost commits and a range diff, and forwarded with a lease on the old head the person saw. For
+// that the gate asks the API of the forge, with the read credential, whether the branch is protected;
+// it is never held when the answer is yes or cannot be had, and never for the default branch.
+//
 // An agent may use a repository only when the Repository object lists it in
 // agents, as namespace/name, or lists "*". For any other agent it does not exist.
 //
@@ -197,6 +203,7 @@ type Gate struct {
 	tmp    string   // sockets of running pushes
 	lock   *os.File // keeps other processes off Dir
 	single *single  // keeps other gates off the database
+	api    *http.Client
 
 	// ctx ends with Close.
 	ctx    context.Context
@@ -205,7 +212,6 @@ type Gate struct {
 	failures counter // of refresh
 	wakeup   chan struct{}
 	sockets  atomic.Int64
-	api      *http.Client
 
 	mu       sync.Mutex
 	repos    map[string]*repo

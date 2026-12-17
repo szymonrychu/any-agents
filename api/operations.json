@@ -7178,6 +7178,10 @@
           "description": "required to approve a push of which hidden.count is above 0, else conflict: the caller accepts that parts of it are pushed that nobody could read",
           "type": "boolean"
         },
+        "acknowledge_lost": {
+          "description": "required to approve a force push of which lost.count is above 0, else conflict: the caller accepts that the branch loses those commits",
+          "type": "boolean"
+        },
         "answers": {
           "description": "the answers, for a question",
           "items": {
@@ -7679,7 +7683,7 @@
               "type": "array"
             },
             "force": {
-              "description": "the push rewrites the ref",
+              "description": "the push rewrites the ref: the new head does not contain upstream_sha, the old head; approving pushes with a lease on exactly that old head",
               "type": "boolean"
             },
             "head_sha": {
@@ -7740,6 +7744,10 @@
             "id": {
               "description": "change id",
               "type": "string"
+            },
+            "lost": {
+              "$ref": "#/$defs/ChangeLost",
+              "description": "for a force push the commits the branch would lose; empty otherwise"
             },
             "push_error": {
               "description": "why the push failed",
@@ -7814,6 +7822,7 @@
                     "description": "the kind",
                     "type": "string",
                     "x-extensible-enum": [
+                      "force_push",
                       "ci",
                       "bidi",
                       "invisible",
@@ -7847,6 +7856,7 @@
                     "description": "what it is about",
                     "type": "string",
                     "x-extensible-enum": [
+                      "force_push",
                       "ci",
                       "bidi",
                       "invisible",
@@ -7897,6 +7907,7 @@
             "head_sha",
             "upstream_sha",
             "force",
+            "lost",
             "state",
             "title",
             "commits",
@@ -7965,6 +7976,31 @@
           ],
           "type": "object"
         },
+        "ChangeLost": {
+          "properties": {
+            "commits": {
+              "description": "the newest first, at most 50",
+              "items": {
+                "$ref": "#/$defs/LostCommit"
+              },
+              "type": "array"
+            },
+            "count": {
+              "description": "commits of the old head that the new head does not have",
+              "type": "integer"
+            },
+            "foreign": {
+              "description": "how many of them did not come through the gate from this agent",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "foreign",
+            "commits"
+          ],
+          "type": "object"
+        },
         "Check": {
           "properties": {
             "name": {
@@ -8011,6 +8047,39 @@
             "subject",
             "author",
             "at"
+          ],
+          "type": "object"
+        },
+        "LostCommit": {
+          "properties": {
+            "at": {
+              "description": "commit time",
+              "format": "date-time",
+              "type": "string"
+            },
+            "author": {
+              "description": "author name",
+              "type": "string"
+            },
+            "foreign": {
+              "description": "the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way",
+              "type": "boolean"
+            },
+            "sha": {
+              "description": "commit id",
+              "type": "string"
+            },
+            "subject": {
+              "description": "first line of the message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sha",
+            "subject",
+            "author",
+            "at",
+            "foreign"
           ],
           "type": "object"
         },
@@ -8213,6 +8282,31 @@
           ],
           "type": "object"
         },
+        "ChangeLost": {
+          "properties": {
+            "commits": {
+              "description": "the newest first, at most 50",
+              "items": {
+                "$ref": "#/$defs/LostCommit"
+              },
+              "type": "array"
+            },
+            "count": {
+              "description": "commits of the old head that the new head does not have",
+              "type": "integer"
+            },
+            "foreign": {
+              "description": "how many of them did not come through the gate from this agent",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "foreign",
+            "commits"
+          ],
+          "type": "object"
+        },
         "Check": {
           "properties": {
             "name": {
@@ -8259,6 +8353,39 @@
             "subject",
             "author",
             "at"
+          ],
+          "type": "object"
+        },
+        "LostCommit": {
+          "properties": {
+            "at": {
+              "description": "commit time",
+              "format": "date-time",
+              "type": "string"
+            },
+            "author": {
+              "description": "author name",
+              "type": "string"
+            },
+            "foreign": {
+              "description": "the commit did not come through the gate from this agent: somebody else pushed it, or it was pushed another way",
+              "type": "boolean"
+            },
+            "sha": {
+              "description": "commit id",
+              "type": "string"
+            },
+            "subject": {
+              "description": "first line of the message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sha",
+            "subject",
+            "author",
+            "at",
+            "foreign"
           ],
           "type": "object"
         },
@@ -8371,7 +8498,7 @@
           "type": "array"
         },
         "force": {
-          "description": "the push rewrites the ref",
+          "description": "the push rewrites the ref: the new head does not contain upstream_sha, the old head; approving pushes with a lease on exactly that old head",
           "type": "boolean"
         },
         "head_sha": {
@@ -8432,6 +8559,10 @@
         "id": {
           "description": "change id",
           "type": "string"
+        },
+        "lost": {
+          "$ref": "#/$defs/ChangeLost",
+          "description": "for a force push the commits the branch would lose; empty otherwise"
         },
         "push_error": {
           "description": "why the push failed",
@@ -8506,6 +8637,7 @@
                 "description": "the kind",
                 "type": "string",
                 "x-extensible-enum": [
+                  "force_push",
                   "ci",
                   "bidi",
                   "invisible",
@@ -8539,6 +8671,7 @@
                 "description": "what it is about",
                 "type": "string",
                 "x-extensible-enum": [
+                  "force_push",
                   "ci",
                   "bidi",
                   "invisible",
@@ -8589,6 +8722,7 @@
         "head_sha",
         "upstream_sha",
         "force",
+        "lost",
         "state",
         "title",
         "commits",
@@ -9287,6 +9421,10 @@
         "limit_bytes": {
           "description": "cut the diff at this many bytes (server default when absent)",
           "type": "integer"
+        },
+        "range": {
+          "description": "for a force push: the range diff from the old head to the new one (git range-diff) instead of the net diff",
+          "type": "boolean"
         }
       },
       "required": [
