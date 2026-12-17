@@ -87,7 +87,13 @@ export function makeValidator(schema: JsonSchema): (value: unknown) => { path: P
           path = [...base, prop];
           message = "This is required";
         }
-      } else message = plainMessage(e.keyword, e.error, lookup(normal, e.keywordLocation));
+      } else {
+        message = plainMessage(e.keyword, e.error, lookup(normal, e.keywordLocation));
+        if (e.keyword === "maxLength") {
+          const at = base.reduce<unknown>((v, k) => (v !== null && typeof v === "object" ? (v as Record<string | number, unknown>)[k] : undefined), value);
+          if (typeof at === "string") message = `At most ${String(lookup(normal, e.keywordLocation))} characters, this has ${at.length}`;
+        }
+      }
       const key = `${pathText(path)}|${message}`;
       if (seen.has(key)) continue;
       seen.add(key);

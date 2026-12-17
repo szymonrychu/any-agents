@@ -108,7 +108,6 @@ export function TextWidget({ desc, path, label }: { desc: FieldDesc; path: Path;
         placeholder={desc.placeholder}
         disabled={f.readOnly}
         required={desc.required}
-        maxLength={desc.maxLength}
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}

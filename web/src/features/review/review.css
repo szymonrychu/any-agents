@@ -147,9 +147,7 @@
   margin: 0;
   min-width: 0;
   color: var(--md-sys-color-on-surface-variant);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .review-bar__buttons {
