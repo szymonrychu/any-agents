@@ -69,7 +69,7 @@ func New(o Options) *Service {
 // SystemGet implements contract.System.
 func (s *Service) SystemGet(ctx context.Context, _ contract.None) (contract.SystemInfo, error) {
 	info := contract.SystemInfo{Name: brand.Name, Version: brand.Version,
-		Features: map[string]bool{"runs": true, "queue": true, "sessions": true, "events": true},
+		Features: map[string]bool{"runs": true, "queue": true, "sessions": true, "events": true, "matrix": s.o.Alerts, "alerts": s.o.Alerts},
 		Modules: []contract.Module{
 			{ID: contract.ModuleRAG, Title: "RAG", Status: contract.ModulePlaceholder},
 			{ID: contract.ModuleSkills, Title: "Skills", Status: contract.ModulePlaceholder},
