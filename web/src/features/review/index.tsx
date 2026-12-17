@@ -30,7 +30,7 @@ export default function Review() {
   const q = change ? byId : bySession;
   const late = useAfter(300, q.isPending);
 
-  if (q.data) return <ReviewScreen key={q.data.id} sessionId={sessionId} initial={q.data} />;
+  if (q.data) return <ReviewScreen key={`${sessionId}:${change ?? ""}`} sessionId={sessionId} initial={q.data} />;
 
   const back = (
     <Button variant="text" icon="arrow_back" onClick={() => void navigate({ to: "/agents/$sessionId", params: { sessionId } })}>
