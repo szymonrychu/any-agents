@@ -40,8 +40,11 @@
 //
 // The actor keeps the token it used (ops.Actor.Credential, redacting in every
 // print, log and JSON) for the length of its call; only internal/matrix reveals it.
-// A bearer call keeps its token. A web login keeps none, because internal/oidcsession
-// does not hand out the ID token, so the Matrix client refuses a web actor.
+// A bearer call keeps its token. A web login keeps its ID token (Session.IDToken of
+// internal/oidcsession), from Current only: an open stream (Peek) has none. The token is
+// never logged and never sent to the browser. It may be up to 30 s past its end while the
+// issuer is slow; the credential is then marked stale and the Matrix client answers 503 with
+// Retry-After, not 401 and not a logout.
 //
 // Not built here, and needed before a real login works:
 //   - The real AgentResolver: the lookup with the audience kagent-agent-info. Its

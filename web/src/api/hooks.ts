@@ -5,7 +5,7 @@ import {
   type QueryClient,
   type UseMutationResult,
 } from '@tanstack/react-query'
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ConsoleContext, type ConsoleContextValue } from './context'
 import type { ConsoleApi } from './client'
 import { keys } from './keys'
@@ -17,11 +17,10 @@ import {
   type ChangeSet,
   type ConfigKind,
   type ConfigObject,
+  type ConfigSchema,
   type ConfigObjectSummary,
   type ConnectionState,
   type Dashboard,
-  type FilePatch,
-  type FileText,
   type NewReviewComment,
   type Person,
   type Review,
@@ -29,18 +28,19 @@ import {
   type SaveConfigResult,
   type Schedule,
   type SystemInfo,
-  type ScheduleInput,
-  type SecretOnce,
   type SendBackInput,
+  type AnswerInput,
   type SendMessageResult,
   type Session,
   type StartSessionInput,
   type StopResult,
   type TranscriptItem,
   type TranscriptPage,
-  type TriggerRun,
+  type Delivery,
+  type JsonSchema,
+  type StartedRun,
+  type TriggerWrite,
   type Webhook,
-  type WebhookInput,
   type WebhookTestResult,
 } from './types'
 
@@ -64,6 +64,22 @@ export function useSystem() {
 export function useMe() {
   const api = useApi()
   return useQuery<Person>({ queryKey: keys.me, queryFn: () => api.getMe(), staleTime: 60_000 })
+}
+
+export function useMarkVisit() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({ mutationFn: () => api.markVisit(), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.me }) })
+}
+
+export function useApprovalTarget(id: string) {
+  const api = useApi()
+  return useQuery({ queryKey: ['approval-target', id], queryFn: () => api.getApprovalTarget(id), retry: false, staleTime: 0, gcTime: 0 })
+}
+
+export function useRunTarget(id: string) {
+  const api = useApi()
+  return useQuery({ queryKey: ['run-target', id], queryFn: () => api.getRunTarget(id), retry: false, staleTime: 0, gcTime: 0 })
 }
 
 export function useDashboard() {
@@ -113,6 +129,12 @@ export function useSessions(filter?: SessionFilter) {
 export function useSession(id: string | undefined) {
   const api = useApi()
   return useQuery<Session>({ queryKey: keys.session(id ?? ''), queryFn: () => api.getSession(id!), enabled: !!id })
+}
+
+/** Streams the open session while the screen is mounted; the one event stream of the page goes on beside it. */
+export function useSessionStream(sessionId: string | undefined) {
+  const { controller } = useConsole()
+  useEffect(() => (sessionId ? controller.watchSession(sessionId) : undefined), [controller, sessionId])
 }
 
 export interface TranscriptView {
@@ -179,29 +201,14 @@ export function useChangeSet(sessionId: string | undefined) {
   return useQuery<ChangeSet>({ queryKey: keys.changeSet(sessionId ?? ''), queryFn: () => api.getChangeSet(sessionId!), enabled: !!sessionId })
 }
 
-export function useFilePatch(sessionId: string | undefined, path: string | undefined, headSha: string | undefined, opts: { enabled?: boolean } = {}) {
+export function useChange(changeId: string | undefined) {
   const api = useApi()
-  return useQuery<FilePatch>({
-    queryKey: keys.filePatch(sessionId ?? '', headSha ?? '', path ?? ''),
-    queryFn: () => api.getFilePatch(sessionId!, path!, headSha!),
-    enabled: !!sessionId && !!path && !!headSha && (opts.enabled ?? true),
-    staleTime: Infinity,
-  })
+  return useQuery<ChangeSet>({ queryKey: keys.change(changeId ?? ''), queryFn: () => api.getChange(changeId!), enabled: !!changeId })
 }
 
-export function useFileText(sessionId: string | undefined, path: string | undefined, side: 'old' | 'new', headSha: string | undefined, opts: { enabled?: boolean } = {}) {
+export function useReview(changeId: string | undefined) {
   const api = useApi()
-  return useQuery<FileText>({
-    queryKey: keys.fileText(sessionId ?? '', headSha ?? '', side, path ?? ''),
-    queryFn: () => api.getFileText(sessionId!, path!, side, headSha!),
-    enabled: !!sessionId && !!path && !!headSha && (opts.enabled ?? false),
-    staleTime: Infinity,
-  })
-}
-
-export function useReview(sessionId: string | undefined) {
-  const api = useApi()
-  return useQuery<Review>({ queryKey: keys.review(sessionId ?? ''), queryFn: () => api.getReview(sessionId!), enabled: !!sessionId })
+  return useQuery<Review>({ queryKey: keys.review(changeId ?? ''), queryFn: () => api.getReview(changeId!), enabled: !!changeId })
 }
 
 export function useConfigKinds() {
@@ -209,39 +216,58 @@ export function useConfigKinds() {
   return useQuery<ConfigKind[]>({ queryKey: keys.configKinds, queryFn: () => api.listConfigKinds(), staleTime: 5 * 60_000 })
 }
 
+export function useConfigSchema(kind: string | undefined) {
+  const api = useApi()
+  return useQuery<ConfigSchema>({ queryKey: keys.configSchema(kind ?? ''), queryFn: () => api.getConfigSchema(kind!), enabled: !!kind, staleTime: 5 * 60_000 })
+}
+
 export function useConfigObjects(kind: string | undefined) {
   const api = useApi()
   return useQuery<ConfigObjectSummary[]>({ queryKey: keys.configObjects(kind ?? ''), queryFn: () => api.listConfigObjects(kind!), enabled: !!kind })
 }
 
-export function useConfigObject(kind: string | undefined, name: string | undefined) {
+export function useConfigObject(kind: string | undefined, namespace: string | undefined, name: string | undefined) {
   const api = useApi()
-  return useQuery<ConfigObject>({ queryKey: keys.configObject(kind ?? '', name ?? ''), queryFn: () => api.getConfigObject(kind!, name!), enabled: !!kind && !!name })
+  return useQuery<ConfigObject>({
+    queryKey: keys.configObject(kind ?? '', namespace ?? '', name ?? ''),
+    queryFn: () => api.getConfigObject(kind!, namespace!, name!),
+    enabled: !!kind && namespace !== undefined && !!name,
+  })
 }
 
 export function useWebhooks() {
   const api = useApi()
   return useQuery<Webhook[]>({ queryKey: keys.webhooks, queryFn: () => api.listWebhooks() })
 }
-export function useWebhook(id: string | undefined) {
+export function useWebhook(name: string | undefined) {
   const api = useApi()
-  return useQuery<Webhook>({ queryKey: keys.webhook(id ?? ''), queryFn: () => api.getWebhook(id!), enabled: !!id })
+  return useQuery<Webhook>({ queryKey: keys.webhook(name ?? ''), queryFn: () => api.getWebhook(name!), enabled: !!name })
 }
-export function useWebhookRuns(id: string | undefined) {
+export function useDeliveries(webhook: string | undefined) {
   const api = useApi()
-  return useQuery<TriggerRun[]>({ queryKey: keys.webhookRuns(id ?? ''), queryFn: () => api.listWebhookRuns(id!), enabled: !!id })
+  return useQuery<Delivery[]>({ queryKey: keys.deliveries(webhook ?? ''), queryFn: () => api.listDeliveries(webhook!), enabled: !!webhook })
+}
+export function useDelivery(id: string | undefined) {
+  const api = useApi()
+  return useQuery<Delivery>({ queryKey: keys.delivery(id ?? ''), queryFn: () => api.getDelivery(id!), enabled: !!id })
+}
+/** The spec schema of "webhooks" or "schedules"; null when the server gives none (the editor still works, without field help). */
+export function useSpecSchema(kind: 'webhooks' | 'schedules') {
+  const api = useApi()
+  return useQuery<JsonSchema | null>({ queryKey: keys.specSchema(kind), queryFn: () => api.getSpecSchema(kind), staleTime: 10 * 60_000 })
 }
 export function useSchedules() {
   const api = useApi()
   return useQuery<Schedule[]>({ queryKey: keys.schedules, queryFn: () => api.listSchedules() })
 }
-export function useSchedule(id: string | undefined) {
+export function useSchedule(name: string | undefined) {
   const api = useApi()
-  return useQuery<Schedule>({ queryKey: keys.schedule(id ?? ''), queryFn: () => api.getSchedule(id!), enabled: !!id })
+  return useQuery<Schedule>({ queryKey: keys.schedule(name ?? ''), queryFn: () => api.getSchedule(name!), enabled: !!name })
 }
-export function useScheduleRuns(id: string | undefined) {
+/** The next start times of a cron, as the server reads it. */
+export function useSchedulePreview(cron: string, timeZone: string, enabled: boolean) {
   const api = useApi()
-  return useQuery<TriggerRun[]>({ queryKey: keys.scheduleRuns(id ?? ''), queryFn: () => api.listScheduleRuns(id!), enabled: !!id })
+  return useQuery<string[]>({ queryKey: keys.schedulePreview(cron, timeZone), queryFn: () => api.previewSchedule(cron, timeZone, 3), enabled, staleTime: 60_000, retry: false })
 }
 
 // ---------- connection ----------
@@ -268,7 +294,7 @@ function keepCurrentOnConflict<T>(qc: QueryClient, key: readonly unknown[], e: u
   if (isApiError(e) && e.code === 'conflict' && e.current && (!guard || guard(e.current))) qc.setQueryData(key, e.current)
 }
 
-const isChangeSet = (v: unknown): v is ChangeSet => typeof v === 'object' && v !== null && 'headSha' in v
+const isChangeSet = (v: unknown): v is ChangeSet => typeof v === 'object' && v !== null && 'headSha' in v && 'sessionId' in v
 const isConfigObject = (v: unknown): v is ConfigObject => typeof v === 'object' && v !== null && 'resourceVersion' in v
 
 function putSession(qc: QueryClient, s: Session) {
@@ -301,17 +327,40 @@ export function useArchiveSession(id: string) {
 export function useStopSession(id: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<StopResult, Error, void>({ mutationFn: () => api.stopSession(id), onSuccess: (r) => putSession(qc, r.session) })
+  return useMutation<StopResult, Error, { includeChildren: boolean } | undefined>({
+    mutationFn: (opts) => api.stopSession(id, opts),
+    onSuccess: (r) => {
+      putSession(qc, r.session)
+      void qc.invalidateQueries({ queryKey: keys.sessions })
+    },
+  })
 }
-export function usePauseSession(id: string) {
+
+export function useRecoverSession(id: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, void>({ mutationFn: () => api.pauseSession(id), onSuccess: (s) => putSession(qc, s) })
+  return useMutation<Session, Error, void>({ mutationFn: () => api.recoverSession(id), onSuccess: (s) => putSession(qc, s) })
 }
-export function useResumeSession(id: string) {
+
+export function useDeleteSession(id: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, void>({ mutationFn: () => api.resumeSession(id), onSuccess: (s) => putSession(qc, s) })
+  return useMutation<void, Error, { force: boolean } | undefined>({
+    mutationFn: (opts) => api.deleteSession(id, opts),
+    onSuccess: () => {
+      qc.setQueryData<Session[]>(keys.sessions, (l) => l?.filter((s) => s.id !== id))
+      qc.removeQueries({ queryKey: keys.session(id) })
+    },
+  })
+}
+
+export function useRetryRun() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Session, Error, string>({
+    mutationFn: (runId) => api.retryRun(runId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.sessions }),
+  })
 }
 
 export interface SendMessageVars {
@@ -337,15 +386,11 @@ export function useSendMessage(sessionId: string): UseMutationResult<SendMessage
       qc.setQueryData<TranscriptPage>(key, (p) => (p ? { ...p, items: [...p.items, item] } : p))
       return { pendingId }
     },
-    onSuccess: (r, v, ctx) => {
-      qc.setQueryData<TranscriptPage>(key, (p) => {
-        if (!p) return p
-        const real = p.items.find((i) => i.id === r.itemId)
-        const items = p.items.filter((i) => i.id !== ctx.pendingId)
-        if (real) return { ...p, items: items.map((i) => (i.id === r.itemId && i.kind === 'person_message' ? { ...i, delivery: r.delivery } : i)) }
-        const at = new Date().toISOString()
-        return { ...p, items: [...items, { id: r.itemId, at, kind: 'person_message', text: v.text, delivery: r.delivery, actor: { kind: 'person', name: 'you', at } }] }
-      })
+    onSuccess: (r, _v, ctx) => {
+      qc.setQueryData<TranscriptPage>(key, (p) =>
+        p ? { ...p, items: p.items.map((i) => (i.id === ctx.pendingId && i.kind === 'person_message' ? { ...i, delivery: r.delivery } : i)) } : p,
+      )
+      if (r.delivery === 'queued') void qc.invalidateQueries({ queryKey: keys.sessions })
     },
     onError: (_e, _v, ctx) => {
       if (ctx) qc.setQueryData<TranscriptPage>(key, (p) => (p ? { ...p, items: p.items.filter((i) => i.id !== ctx.pendingId) } : p))
@@ -353,30 +398,49 @@ export function useSendMessage(sessionId: string): UseMutationResult<SendMessage
   })
 }
 
+function settleApproval(qc: QueryClient, sessionId: string, approvalId: string, decision: { approved: boolean; note: string } | null) {
+  qc.setQueryData<TranscriptPage>(keys.transcript(sessionId), (p) =>
+    p
+      ? {
+          ...p,
+          items: p.items.map((i) =>
+            i.kind === 'question' && i.approvalId === approvalId ? { ...i, answered: true } : i.kind === 'approval_request' && i.approvalId === approvalId ? { ...i, decision: decision ?? { approved: true, note: '' } } : i,
+          ),
+        }
+      : p,
+  )
+  void qc.invalidateQueries({ queryKey: keys.session(sessionId) })
+}
+
 export function useAnswerQuestion(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, { questionId: string; answer: string[] }>({
-    mutationFn: (v) => api.answerQuestion(sessionId, v.questionId, v.answer),
-    onSuccess: (s) => putSession(qc, s),
+  return useMutation<void, Error, { approvalId: string; answers: AnswerInput[] }>({
+    mutationFn: (v) => api.answerQuestion(v.approvalId, v.answers),
+    onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, null),
   })
 }
 
 export function useDecideTool(sessionId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Session, Error, { approvalId: string; approved: boolean; note: string }>({
-    mutationFn: (v) => api.decideTool(sessionId, v.approvalId, { approved: v.approved, note: v.note }),
-    onSuccess: (s) => putSession(qc, s),
+  return useMutation<void, Error, { approvalId: string; approved: boolean; note: string }>({
+    mutationFn: (v) => api.decideTool(v.approvalId, { approved: v.approved, note: v.note }),
+    onSuccess: (_r, v) => settleApproval(qc, sessionId, v.approvalId, { approved: v.approved, note: v.note }),
   })
 }
 
-export function useSetFileViewed(sessionId: string) {
+/** A refusal about a change carries the current one: it goes under its own id, so a superseded change says so and stays on screen. */
+function keepChange(qc: QueryClient, e: unknown) {
+  if (isApiError(e) && e.code === 'conflict' && isChangeSet(e.current)) qc.setQueryData(keys.change(e.current.id), e.current)
+}
+
+export function useSetFileViewed(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  const key = keys.review(sessionId)
+  const key = keys.review(changeId)
   return useMutation<Review, Error, { path: string; headSha: string; viewed: boolean }, { before?: Review }>({
-    mutationFn: (v) => api.setFileViewed(sessionId, v.path, v.headSha, v.viewed),
+    mutationFn: (v) => api.setFileViewed(changeId, v.path, v.headSha, v.viewed),
     onMutate: (v) => {
       const before = qc.getQueryData<Review>(key)
       qc.setQueryData<Review>(key, (r) => {
@@ -388,156 +452,192 @@ export function useSetFileViewed(sessionId: string) {
     },
     onError: (e, _v, ctx) => {
       if (ctx?.before) qc.setQueryData(key, ctx.before)
-      keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet)
+      keepChange(qc, e)
     },
     onSuccess: (r) => qc.setQueryData(key, r),
   })
 }
 
-export function useAddReviewComment(sessionId: string) {
+export function useAddReviewComment(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (c: NewReviewComment) => api.addReviewComment(sessionId, c),
-    onSuccess: (c) => qc.setQueryData<Review>(keys.review(sessionId), (r) => (r ? { ...r, comments: [...r.comments.filter((x) => x.id !== c.id), c] } : r)),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (c: NewReviewComment) => api.addReviewComment(changeId, c),
+    onSuccess: (c) => qc.setQueryData<Review>(keys.review(changeId), (r) => (r ? { ...r, comments: [...r.comments.filter((x) => x.id !== c.id), c] } : r)),
+    onError: (e) => keepChange(qc, e),
   })
 }
 
-export function useRemoveReviewComment(sessionId: string) {
+export function useRemoveReviewComment(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Review, Error, string>({ mutationFn: (id) => api.removeReviewComment(sessionId, id), onSuccess: (r) => qc.setQueryData(keys.review(sessionId), r) })
+  return useMutation<Review, Error, string>({ mutationFn: (id) => api.removeReviewComment(changeId, id), onSuccess: (r) => qc.setQueryData(keys.review(changeId), r) })
 }
 
-export function useApproveChangeSet(sessionId: string) {
+function decided(qc: QueryClient, cs: ChangeSet) {
+  qc.setQueryData(keys.change(cs.id), cs)
+  qc.setQueryData<ChangeSet>(keys.changeSet(cs.sessionId), (cur) => (!cur || cur.id === cs.id ? cs : cur))
+}
+
+export function useApproveChangeSet(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<ChangeSet, Error, ApproveInput>({
-    mutationFn: (v) => api.approveChangeSet(sessionId, v),
-    onSuccess: (cs) => qc.setQueryData(keys.changeSet(sessionId), cs),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (v) => api.approveChangeSet(changeId, v),
+    onSuccess: (cs) => decided(qc, cs),
+    onError: (e) => keepChange(qc, e),
   })
 }
 
-export function useSendBackChangeSet(sessionId: string) {
+export function useSendBackChangeSet(changeId: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<ChangeSet, Error, SendBackInput>({
-    mutationFn: (v) => api.sendBackChangeSet(sessionId, v),
-    onSuccess: (cs) => qc.setQueryData(keys.changeSet(sessionId), cs),
-    onError: (e) => keepCurrentOnConflict(qc, keys.changeSet(sessionId), e, isChangeSet),
+    mutationFn: (v) => api.sendBackChangeSet(changeId, v),
+    onSuccess: (cs) => decided(qc, cs),
+    onError: (e) => keepChange(qc, e),
   })
 }
 
-export function useSaveConfigObject(kind: string, name: string) {
+export function useSaveConfigObject(kind: string, namespace: string, name: string) {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<SaveConfigResult, Error, SaveConfigInput>({
-    mutationFn: (v) => api.saveConfigObject(kind, name, v),
+    mutationFn: (v) => api.saveConfigObject(kind, namespace, name, v),
     onSuccess: (r, v) => {
-      if (r.ok && !v.dryRun) qc.setQueryData(keys.configObject(kind, name), r.object)
+      if (r.ok && !v.dryRun) {
+        qc.setQueryData(keys.configObject(kind, namespace, name), r.object)
+        void qc.invalidateQueries({ queryKey: keys.configObjects(kind) })
+      }
     },
-    onError: (e) => keepCurrentOnConflict(qc, keys.configObject(kind, name), e, isConfigObject),
+    onError: (e) => keepCurrentOnConflict(qc, keys.configObject(kind, namespace, name), e, isConfigObject),
   })
 }
 
-export function useCreateConfigObject(kind: string) {
+export function useCreateConfigObject(kind: string, namespace: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<SaveConfigResult, Error, { yaml: string; dryRun?: boolean }>({
-    mutationFn: (v) => api.createConfigObject(kind, v.yaml, v.dryRun),
+  return useMutation<SaveConfigResult, Error, { name: string; yaml: string; dryRun?: boolean }>({
+    mutationFn: (v) => api.createConfigObject(kind, namespace, v.name, v.yaml, v.dryRun),
     onSuccess: (r, v) => {
-      if (r.ok && !v.dryRun) void qc.invalidateQueries({ queryKey: keys.configKinds })
+      if (r.ok && !v.dryRun) void qc.invalidateQueries({ queryKey: keys.configObjects(kind) })
     },
   })
 }
 
-export function useDeleteConfigObject(kind: string, name: string) {
+export function useDeleteConfigObject(kind: string, namespace: string, name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<void, Error, void>({
-    mutationFn: () => api.deleteConfigObject(kind, name),
+  return useMutation<void, Error, string | undefined>({
+    mutationFn: (resourceVersion) => api.deleteConfigObject(kind, namespace, name, resourceVersion),
     onSuccess: () => {
-      qc.setQueryData<ConfigObjectSummary[]>(keys.configObjects(kind), (l) => l?.filter((x) => x.name !== name))
-      qc.removeQueries({ queryKey: keys.configObject(kind, name) })
-      void qc.invalidateQueries({ queryKey: keys.configKinds })
+      qc.setQueryData<ConfigObjectSummary[]>(keys.configObjects(kind), (l) => l?.filter((x) => !(x.name === name && x.namespace === namespace)))
+      qc.removeQueries({ queryKey: keys.configObject(kind, namespace, name) })
     },
   })
 }
 
+/** Creates a webhook: a write with no version. A name that exists is a conflict. */
 export function useCreateWebhook() {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<{ webhook: Webhook; secret: SecretOnce }, Error, WebhookInput>({
-    mutationFn: (v) => api.createWebhook(v),
-    onSuccess: (r) => qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? [...l.filter((w) => w.id !== r.webhook.id), r.webhook] : l)),
+  return useMutation<Webhook, Error, { name: string; spec: Record<string, unknown> }>({
+    mutationFn: (v) => api.putWebhook(v.name, { spec: v.spec }),
+    onSuccess: (w) => {
+      qc.setQueryData(keys.webhook(w.name), w)
+      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? [...l.filter((x) => x.name !== w.name), w] : l))
+    },
   })
 }
-export function useUpdateWebhook(id: string) {
+export function usePutWebhook(name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Webhook, Error, WebhookInput>({ mutationFn: (v) => api.updateWebhook(id, v), onSuccess: (w) => qc.setQueryData(keys.webhook(id), w) })
-}
-export function useDeleteWebhook(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<void, Error, void>({
-    mutationFn: () => api.deleteWebhook(id),
-    onSuccess: () => qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.filter((w) => w.id !== id)),
+  return useMutation<Webhook, Error, TriggerWrite>({
+    mutationFn: (v) => api.putWebhook(name, v),
+    onSuccess: (w) => {
+      qc.setQueryData(keys.webhook(name), w)
+      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => (l ? [...l.filter((x) => x.name !== name), w] : l))
+    },
   })
 }
-export function useSetWebhookEnabled(id: string) {
+export function useDeleteWebhook(name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Webhook, Error, boolean>({ mutationFn: (on) => api.setWebhookEnabled(id, on), onSuccess: (w) => qc.setQueryData(keys.webhook(id), w) })
-}
-export function useRotateWebhookSecret(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<{ webhook: Webhook; secret: SecretOnce }, Error, void>({
-    mutationFn: () => api.rotateWebhookSecret(id),
-    onSuccess: (r) => qc.setQueryData(keys.webhook(id), r.webhook),
+  return useMutation<void, Error, string>({
+    mutationFn: (version) => api.deleteWebhook(name, version),
+    onSuccess: () => {
+      qc.setQueryData<Webhook[]>(keys.webhooks, (l) => l?.filter((w) => w.name !== name))
+      qc.removeQueries({ queryKey: keys.webhook(name) })
+    },
   })
 }
-export function useTestWebhook(id: string) {
-  const api = useApi()
-  return useMutation<WebhookTestResult, Error, string>({ mutationFn: (payload) => api.testWebhook(id, payload) })
+/** Turning a webhook on or off is a write of spec.enabled against the version the person saw. */
+export function useSetWebhookEnabled(name: string) {
+  const put = usePutWebhook(name)
+  return useMutation<Webhook, Error, { webhook: Webhook; enabled: boolean }>({
+    mutationFn: ({ webhook, enabled }) => put.mutateAsync({ spec: { ...webhook.spec, enabled }, version: webhook.version }),
+  })
 }
-export function useRunWebhookNow(id: string) {
+export function useTestWebhook(name: string) {
   const api = useApi()
-  return useMutation<TriggerRun, Error, void>({ mutationFn: () => api.runWebhookNow(id) })
+  return useMutation<WebhookTestResult, Error, { event: string; payload: Record<string, unknown> }>({ mutationFn: (v) => api.testWebhook(name, v.event, v.payload) })
+}
+export function useReplayDelivery(webhook: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Delivery, Error, string>({
+    mutationFn: (id) => api.replayDelivery(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.deliveries(webhook) }),
+  })
 }
 
 export function useCreateSchedule() {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Schedule, Error, ScheduleInput>({
-    mutationFn: (v) => api.createSchedule(v),
-    onSuccess: (s) => qc.setQueryData<Schedule[]>(keys.schedules, (l) => (l ? [...l.filter((x) => x.id !== s.id), s] : l)),
+  return useMutation<Schedule, Error, { name: string; spec: Record<string, unknown> }>({
+    mutationFn: (v) => api.putSchedule(v.name, { spec: v.spec }),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.schedule(s.name), s)
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => (l ? [...l.filter((x) => x.name !== s.name), s] : l))
+    },
   })
 }
-export function useUpdateSchedule(id: string) {
+export function usePutSchedule(name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Schedule, Error, ScheduleInput>({ mutationFn: (v) => api.updateSchedule(id, v), onSuccess: (s) => qc.setQueryData(keys.schedule(id), s) })
-}
-export function useDeleteSchedule(id: string) {
-  const api = useApi()
-  const qc = useQueryClient()
-  return useMutation<void, Error, void>({
-    mutationFn: () => api.deleteSchedule(id),
-    onSuccess: () => qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.filter((s) => s.id !== id)),
+  return useMutation<Schedule, Error, TriggerWrite>({
+    mutationFn: (v) => api.putSchedule(name, v),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.schedule(name), s)
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => (l ? [...l.filter((x) => x.name !== name), s] : l))
+    },
   })
 }
-export function useSetScheduleEnabled(id: string) {
+export function useDeleteSchedule(name: string) {
   const api = useApi()
   const qc = useQueryClient()
-  return useMutation<Schedule, Error, boolean>({ mutationFn: (on) => api.setScheduleEnabled(id, on), onSuccess: (s) => qc.setQueryData(keys.schedule(id), s) })
+  return useMutation<void, Error, string>({
+    mutationFn: (version) => api.deleteSchedule(name, version),
+    onSuccess: () => {
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.filter((s) => s.name !== name))
+      qc.removeQueries({ queryKey: keys.schedule(name) })
+    },
+  })
 }
-export function useRunScheduleNow(id: string) {
+export function useSetSchedulePaused(name: string) {
   const api = useApi()
-  return useMutation<TriggerRun, Error, void>({ mutationFn: () => api.runScheduleNow(id) })
+  const qc = useQueryClient()
+  return useMutation<Schedule, Error, boolean>({
+    mutationFn: (paused) => api.setSchedulePaused(name, paused),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.schedule(name), s)
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((x) => (x.name === name ? s : x)))
+    },
+  })
+}
+export function useRunScheduleNow(name: string) {
+  const api = useApi()
+  return useMutation<StartedRun, Error, void>({ mutationFn: () => api.runScheduleNow(name) })
 }
 
 export function useRenewSession() {

@@ -1,5 +1,5 @@
-import type { ChangeSet, Review, TranscriptItem } from '../types'
-import { buildChanges, type FileVersions } from './fixtures/changes'
+import type { ChangeSet, Schedule, StartedRun, TranscriptItem } from '../types'
+import { buildChanges } from './fixtures/changes'
 import { AGENT_SENTENCES, toolSample } from './fixtures/pools'
 import type { Core} from './core';
 import { SYSTEM_ACTOR } from './core'
@@ -141,10 +141,8 @@ export class Simulation {
         s.liveLine = null
       })
       const cs = c.world.changeSets.get(sid)!
-      c.world.changeSets.set(sid, { ...cs, status: 'open' })
-      c.emit({ type: 'changeset.update', changeSet: c.world.changeSets.get(sid)! }, sys)
       const s = c.session(sid)
-      c.raiseAttention({ id: `at-${sid}`, kind: 'approve_push', sessionId: sid, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: cs.id, headSha: cs.headSha, repository: cs.repository, branch: cs.branch, files: cs.files.length, additions: cs.additions, deletions: cs.deletions }, sys)
+      c.raiseAttention({ id: `at-${sid}`, kind: 'approve_push', sessionId: sid, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: cs.id, approvalId: cs.approvalId, headSha: cs.headSha, repository: cs.repository, branch: cs.branch, files: cs.files.length, additions: cs.additions, deletions: cs.deletions }, sys)
     } else {
       text('Done. I wrote the result into the task and left the branch as it is.')
       c.touch(sid, sys, (s) => {
@@ -155,38 +153,49 @@ export class Simulation {
     c.emitQueue(sys)
   }
 
-  /** The agent adds a commit: changes the notes file, moves head and bumps the version. */
-  addCommit(sid: string, who: 'git' | 'agent'): void {
+  /** A new push to the same branch: a new change (new id, version + 1); a pending one before it is superseded. */
+  addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0): void {
     const c = this.core
     const cs = c.world.changeSets.get(sid)
     const versions = c.world.fileVersions.get(sid)
     if (!cs || !versions) return
     const path = 'docs/runbooks/registry-robot-rotation.md'
+    // what the old change shows stays as it was
+    c.world.changeFiles.set(cs.id, new Map(versions))
+    const next = new Map(versions)
     const f = versions.get(path)
-    if (f) {
-      const next: FileVersions = { ...f, newText: f.newText + '\nAfter the rotation, delete the previous token in Registry so it cannot be used again.\n' }
-      versions.set(path, next)
-    }
-    const built = buildChanges([...versions.values()])
+    if (f) next.set(path, { ...f, newText: f.newText + '\nAfter the rotation, delete the previous token in Registry so it cannot be used again.\n' })
+    const built = buildChanges([...next.values()])
     const sha = Array.from({ length: 40 }, () => c.rng.int(0, 15).toString(16)).join('')
+    const n = cs.version
+    const base = cs.id.replace(/-v\d+$/, '')
     const updated: ChangeSet = {
       ...cs,
-      version: cs.version + 1,
+      id: `${base}-v${n + 1}`,
+      approvalId: `${cs.approvalId.replace(/-v\d+$/, '')}-v${n + 1}`,
+      state: 'pending',
+      version: n + 1,
       headSha: sha,
       files: built.files,
       additions: built.additions,
       deletions: built.deletions,
-      commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: who === 'git' ? 'infra-coder' : 'infra-coder', at: c.iso() }],
+      hidden: hiddenParts > 0 ? { count: hiddenParts, places: [{ kind: 'secret', characters: 40, path: 'deploy/registry/values/robot-ci.yaml', line: 12, commit: null, size: null }] } : { count: 0, places: [] },
+      commits: [...cs.commits, { sha, message: 'docs(registry): say when to delete the old token', author: 'infra-coder', at: c.iso() }],
     }
+    const actor = c.actor(who === 'git' ? 'git' : 'system', who === 'git' ? 'push to agents/rotate-registry-robot' : 'kagent')
+    if (cs.state === 'pending') {
+      const old: ChangeSet = { ...cs, state: 'superseded' }
+      c.world.changes.set(old.id, old)
+      c.emit({ type: 'changeset.update', changeSet: old }, actor)
+    } else {
+      c.world.changes.set(cs.id, cs)
+    }
+    c.world.fileVersions.set(sid, next)
     c.world.changeSets.set(sid, updated)
-    // comments on lines of a file that changed are marked outdated
-    const review = c.world.reviews.get(sid)
-    if (review) {
-      const r: Review = { ...review, comments: review.comments.map((cm) => (cm.path === path ? { ...cm, outdated: true } : cm)) }
-      c.world.reviews.set(sid, r)
-      c.emit({ type: 'review.update', review: r })
-    }
-    c.emit({ type: 'changeset.update', changeSet: updated }, c.actor(who === 'git' ? 'git' : 'system', who === 'git' ? 'push to agents/rotate-registry-robot' : 'kagent'))
+    c.world.reviews.set(updated.id, { sessionId: sid, changeSetId: updated.id, comments: [], viewed: [] })
+    const existing = c.world.attention.find((a) => a.kind === 'approve_push' && a.sessionId === sid)
+    if (existing && existing.kind === 'approve_push') c.raiseAttention({ ...existing, changeSetId: updated.id, approvalId: updated.approvalId, headSha: sha }, actor)
+    c.emit({ type: 'changeset.update', changeSet: updated }, actor)
   }
 
   private advanceQueue(): void {
@@ -211,11 +220,11 @@ export class Simulation {
     if (!c.rng.chance(0.06)) return
     const roll = c.rng.next()
     if (roll < 0.3 && this.outside.mcp < 6) {
-      const target = w.sessions.find((s) => s.id === 's-reporter') ?? w.sessions.find((s) => s.state === 'paused')
+      const target = w.sessions.find((s) => s.id === 's-reporter')
       if (!target) return
       this.outside.mcp += 1
       const actor = c.actor('mcp', 'helper session')
-      if (target.state === 'paused') {
+      if (target.state === 'done') {
         c.touch(target.id, actor, (s) => {
           s.state = 'working'
           s.liveLine = 'Resumed over MCP'
@@ -223,19 +232,19 @@ export class Simulation {
         this.startWork(target.id, 12)
       } else if (target.state === 'working') {
         c.touch(target.id, actor, (s) => {
-          s.state = 'paused'
+          s.state = 'done'
           s.liveLine = null
         })
         this.stopWork(target.id)
       }
     } else if (roll < 0.5 && this.outside.git < 1) {
       const cs = w.changeSets.get('s-registry')
-      if (cs && cs.status === 'open' && w.scenario !== 'empty') {
+      if (cs && cs.state === 'pending' && w.scenario !== 'empty') {
         this.outside.git += 1
         this.addCommit('s-registry', 'git')
         const s = c.session('s-registry')
         const after = w.changeSets.get('s-registry')!
-        c.raiseAttention({ id: 'at-registry', kind: 'approve_push', sessionId: s.id, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: after.id, headSha: after.headSha, repository: after.repository, branch: after.branch, files: after.files.length, additions: after.additions, deletions: after.deletions }, c.actor('git', 'push to agents/rotate-registry-robot'))
+        c.raiseAttention({ id: 'at-registry', kind: 'approve_push', sessionId: s.id, title: s.title, agent: s.agent, since: c.iso(), expiresAt: null, changeSetId: after.id, approvalId: after.approvalId, headSha: after.headSha, repository: after.repository, branch: after.branch, files: after.files.length, additions: after.additions, deletions: after.deletions }, c.actor('git', 'push to agents/rotate-registry-robot'))
       }
     } else if (roll < 0.8 && this.outside.schedule < 3 && w.sessions.length > 0) {
       this.outside.schedule += 1
@@ -249,28 +258,30 @@ export class Simulation {
       const spec = obj.object.spec as { openAI?: { maxTokens?: number } }
       if (spec.openAI) spec.openAI.maxTokens = 4096
       obj.changedBy = c.actor('mcp', 'helper session')
-      c.emit({ type: 'config.upsert', object: JSON.parse(JSON.stringify(obj)) }, obj.changedBy)
+      c.emit({ type: 'config.changed', kind: 'modelconfigs', namespace: obj.namespace, name: obj.name, deleted: false }, obj.changedBy)
     }
   }
 
   spawnFromSchedule(): void {
+    const sc = this.core.world.schedules.find((s) => s.name === 'weekly-drift') ?? this.core.world.schedules[0]
+    if (sc) this.startFromSchedule(sc)
+  }
+
+  /** A schedule fires: a queued session and its run. */
+  startFromSchedule(sc: Schedule): StartedRun {
     const c = this.core
-    const sc = c.world.schedules.find((s) => s.id === 'sc-drift') ?? c.world.schedules[0]
-    if (!sc) return
     const id = `s-sched-${++this.counter}`
     const at = c.iso()
     const actor = c.actor('schedule', sc.name)
+    const prompt = String(sc.spec.prompt ?? '')
     const session = {
-      id, parentId: null, title: sc.prompt.slice(0, 60), agent: sc.agent, state: 'queued', startedBy: actor, createdAt: at, updatedAt: at,
-      liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1,
+      id, parentId: null, title: prompt.slice(0, 60), agent: String(sc.spec.agent ?? ''), state: 'queued', startedBy: actor, createdAt: at, updatedAt: at,
+      liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [],
     }
     c.world.sessions.push(session)
-    c.world.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: sc.prompt, delivery: 'delivered', actor }])
-    const run = { id: `r-${id}`, triggerId: sc.id, triggerKind: 'schedule' as const, at, state: 'succeeded', sessionId: id, message: null }
-    c.world.runs.push(run)
-    sc.lastRun = run
+    c.world.transcripts.set(id, [{ id: `${id}-i1`, at, kind: 'person_message', text: prompt, delivery: 'delivered', actor }])
     c.touch(id, actor, () => {})
-    c.emit({ type: 'run.append', run }, actor)
     c.emitQueue(actor)
+    return { runId: `r-${id}`, sessionId: id }
   }
 }

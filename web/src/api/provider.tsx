@@ -3,6 +3,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import type { Backend } from './client'
 import { ConsoleContext, type ConsoleContextValue } from './context'
 import { isApiError } from './types'
+import { keys } from './keys'
 import { StreamController } from './stream'
 
 export function createQueryClient(): QueryClient {
@@ -28,12 +29,17 @@ export interface ConsoleProviderProps {
 export function ConsoleProvider({ backend, queryClient, children }: ConsoleProviderProps) {
   const value = useMemo<ConsoleContextValue>(() => {
     const qc = queryClient ?? createQueryClient()
-    return { api: backend.api, queryClient: qc, controller: new StreamController({ transport: backend.transport, queryClient: qc }) }
+    const renew = () => backend.api.renewSession().then((p) => qc.setQueryData(keys.me, p))
+    return { api: backend.api, queryClient: qc, controller: new StreamController({ transport: backend.transport, queryClient: qc, renew }) }
   }, [backend, queryClient])
   useEffect(() => {
     value.controller.start()
-    return () => value.controller.stop()
-  }, [value])
+    const off = backend.onSignedOut?.(() => value.controller.signedOut())
+    return () => {
+      off?.()
+      value.controller.stop()
+    }
+  }, [value, backend])
   return (
     <QueryClientProvider client={value.queryClient}>
       <ConsoleContext.Provider value={value}>{children}</ConsoleContext.Provider>

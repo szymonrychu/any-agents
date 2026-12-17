@@ -15,9 +15,9 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
-	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 )
@@ -178,7 +178,7 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, run_id, parent_session_id, root_session_id, project, creator, created_at, last_activity_at, origin)
 			VALUES ($1, $2, $3, 'working', $4, $5, $6, $7, $8, $9, now(), 'console') ON CONFLICT (id) DO NOTHING`,
-			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(creatorOfRun(run)), created)
+			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(runs.ActorOfSubject(run.CreatedBy)), created)
 		if err != nil {
 			return err
 		}
@@ -192,14 +192,6 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 		}
 		return w.s.emit(ctx, tx, "session.created", r, watcherActor)
 	})
-}
-
-func creatorOfRun(run queue.Run) contract.Actor {
-	kind := ops.ActorPerson
-	if run.Source == "webhook" || run.Source == "schedule" {
-		kind = ops.ActorSystem
-	}
-	return contract.Actor{Subject: run.CreatedBy, Name: run.CreatedBy, Kind: kind}
 }
 
 // setState moves the session to a state, with the event when it changed, and clears the activity

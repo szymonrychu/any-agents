@@ -91,8 +91,8 @@ async function shoot(browser, shot, size, theme) {
   return buf.toString("base64");
 }
 
-execFileSync("npm", ["run", "build"], { cwd: root, stdio: "ignore" });
-const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: root, stdio: "ignore" });
+execFileSync("npm", ["run", "build:mock"], { cwd: root, stdio: "ignore" });
+const server = spawn("npx", ["vite", "preview", "--outDir", "dist-mock", "--port", String(port), "--strictPort"], { cwd: root, stdio: "ignore" });
 let html;
 try {
   await waitForServer();

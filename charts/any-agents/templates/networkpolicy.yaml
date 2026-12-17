@@ -17,7 +17,7 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     {{- if eq $c "server" }}
-    {{- range $rule := list (dict "peers" $np.ingress.ui "port" $srv.http) (dict "peers" $np.ingress.webhook "port" $srv.webhook) (dict "peers" $np.ingress.metrics "port" $srv.metrics) }}
+    {{- range $rule := list (dict "peers" $np.ingress.ui "port" $srv.http) (dict "peers" $np.ingress.sandboxes "port" $srv.agents) (dict "peers" $np.ingress.webhook "port" $srv.webhook) (dict "peers" $np.ingress.metrics "port" $srv.metrics) }}
     {{- with $rule.peers }}
     - from:
         {{- toYaml . | nindent 8 }}

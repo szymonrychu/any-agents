@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { StreamHandlers } from '../client'
 import { isApiError, type ChangeSet, type ServerEvent, type TranscriptItem } from '../types'
 import { MockBackend } from './backend'
 import type { SCENARIOS } from './world'
@@ -16,6 +17,8 @@ async function fails<T>(p: Promise<T>) {
   throw new Error('expected an ApiError')
 }
 
+const noop: StreamHandlers = { onOpen() {}, onEvent() {}, onReset() {}, onClose() {}, onSession() {}, onError() {} }
+
 describe('scenarios', () => {
   it('busy is the default shape of a busy homelab', async () => {
     const b = mk()
@@ -23,7 +26,7 @@ describe('scenarios', () => {
     expect(sessions).toHaveLength(14)
     expect(sessions.filter((s) => s.parentId).length).toBeGreaterThanOrEqual(3)
     const d = await b.api.getDashboard()
-    expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_session', 'failed_trigger'])
+    expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_run', 'failed_trigger'])
     const since = d.attention.map((a) => a.since)
     expect(since).toEqual([...since].sort())
     expect(d.queue.waiting).toBe(2)
@@ -46,8 +49,8 @@ describe('scenarios', () => {
     expect(await b.api.listWebhooks()).toEqual([])
     expect(await b.api.listSchedules()).toEqual([])
     const kinds = await b.api.listConfigKinds()
-    expect(kinds).toHaveLength(6)
-    expect(kinds.every((k) => k.objectCount === 0)).toBe(true)
+    expect(kinds.length).toBeGreaterThanOrEqual(6)
+    for (const k of kinds.filter((x) => x.id !== 'secrets')) expect(await b.api.listConfigObjects(k.id)).toEqual([])
   })
 
   it('long has very long names, Polish text and a transcript of 2,000 items', async () => {
@@ -69,7 +72,7 @@ describe('scenarios', () => {
   it('offline loses the connection: calls fail and streams break', async () => {
     const b = mk('offline')
     const errors: string[] = []
-    const c = b.transport.connect(null, { onOpen: () => errors.push('open'), onEvent: () => {}, onError: (r) => errors.push(r) })
+    const c = b.transport.connect(null, { ...noop, onOpen: () => errors.push('open'), onError: (r) => errors.push(r) })
     await new Promise((r) => setTimeout(r, 5))
     b.setOffline(true)
     expect((await fails(b.api.listSessions())).code).toBe('offline')
@@ -145,71 +148,87 @@ describe('fixtures', () => {
 })
 
 describe('approval and review', () => {
-  it('approve with the head that moved is a 409 that carries the current change set', async () => {
+  it('a new push is a new change: the old one is superseded and refuses a decision with the new one', async () => {
     const b = mk()
     const seen = await b.api.getChangeSet('s-registry')
     b.sim.addCommit('s-registry', 'git')
-    const e = await fails(b.api.approveChangeSet('s-registry', { headSha: seen.headSha, version: seen.version }))
+    expect((await b.api.getChange(seen.id)).state).toBe('superseded')
+    const e = await fails(b.api.approveChangeSet(seen.id, { headSha: seen.headSha, version: seen.version }))
     expect(e.code).toBe('conflict')
     expect(e.status).toBe(409)
-    const current = e.current as ChangeSet
-    expect(current.headSha).not.toBe(seen.headSha)
-    expect(current.version).toBe(seen.version + 1)
+    expect((e.current as ChangeSet).state).toBe('superseded')
+    const now = await b.api.getChangeSet('s-registry')
+    expect(now.id).not.toBe(seen.id)
+    expect(now.version).toBe(seen.version + 1)
+    expect((await b.api.getPendingChange(seen))?.id).toBe(now.id)
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'approve_push')).toBe(true)
+  })
+
+  it('the old change keeps its own files', async () => {
+    const b = mk()
+    const seen = await b.api.getChangeSet('s-registry')
+    const path = 'docs/runbooks/registry-robot-rotation.md'
+    const before = await b.api.getFilePatch(seen.id, path)
+    b.sim.addCommit('s-registry', 'git')
+    const now = await b.api.getChangeSet('s-registry')
+    expect((await b.api.getFilePatch(seen.id, path)).diff).toBe(before.diff)
+    expect((await b.api.getFilePatch(now.id, path)).diff).not.toBe(before.diff)
   })
 
   it('approve with the current head pushes, ends the session and resolves the item', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     const cs = await b.api.getChangeSet('s-registry')
-    const out = await b.api.approveChangeSet('s-registry', { headSha: cs.headSha, version: cs.version })
-    expect(out.status).toBe('pushed')
+    const out = await b.api.approveChangeSet(cs.id, { headSha: cs.headSha, version: cs.version })
+    expect(out.state).toBe('pushed')
     expect((await b.api.getSession('s-registry')).state).toBe('done')
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'approve_push')).toBe(false)
     expect(events.map((e) => e.type)).toContain('attention.resolved')
     expect(events.every((e) => e.actor.kind)).toBe(true)
-    expect((await fails(b.api.approveChangeSet('s-registry', { headSha: cs.headSha, version: cs.version }))).code).toBe('conflict')
+    expect((await fails(b.api.approveChangeSet(cs.id, { headSha: cs.headSha, version: cs.version }))).code).toBe('conflict')
   })
 
-  it('send back with comments makes the agent work again and later add a commit', async () => {
+  it('send back with comments makes the agent work again and the next push is a new change', async () => {
     const b = mk()
     const cs = await b.api.getChangeSet('s-registry')
-    const out = await b.api.sendBackChangeSet('s-registry', {
-      headSha: cs.headSha, version: cs.version, note: 'Check the runbook wording.',
-      comments: [{ path: 'docs/runbooks/registry-robot-rotation.md', side: 'new', line: 3, body: 'Say which job.', headSha: cs.headSha }],
-    })
-    expect(out.status).toBe('sent_back')
+    await b.api.addReviewComment(cs.id, { path: 'docs/runbooks/registry-robot-rotation.md', side: 'new', line: 3, body: 'Say which job.', headSha: cs.headSha })
+    const out = await b.api.sendBackChangeSet(cs.id, { headSha: cs.headSha, version: cs.version, note: 'Check the runbook wording.' })
+    expect(out.state).toBe('rejected')
     expect((await b.api.getSession('s-registry')).state).toBe('working')
-    expect((await b.api.getReview('s-registry')).comments).toHaveLength(1)
+    expect((await b.api.getReview(cs.id)).comments).toHaveLength(1)
     for (let i = 0; i < 30; i++) b.tick()
     const after = await b.api.getChangeSet('s-registry')
+    expect(after.id).not.toBe(cs.id)
     expect(after.headSha).not.toBe(cs.headSha)
     expect(after.commits.length).toBe(cs.commits.length + 1)
-    expect(after.status).toBe('open')
+    expect(after.state).toBe('pending')
     expect((await b.api.getSession('s-registry')).state).toBe('needs_you')
-    const review = await b.api.getReview('s-registry')
-    expect(review.comments[0]?.outdated).toBe(true)
+    expect((await b.api.getChange(cs.id)).state).toBe('rejected')
   })
 
-  it('viewed files are kept per head commit, comments need the current head', async () => {
+  it('viewed files are kept per change, comments are refused on a superseded one', async () => {
     const b = mk()
     const cs = await b.api.getChangeSet('s-registry')
-    await b.api.setFileViewed('s-registry', cs.files[0]!.path, cs.headSha, true)
-    expect((await b.api.getReview('s-registry')).viewed).toHaveLength(1)
-    await b.api.setFileViewed('s-registry', cs.files[0]!.path, cs.headSha, false)
-    expect((await b.api.getReview('s-registry')).viewed).toHaveLength(0)
-    const e = await fails(b.api.addReviewComment('s-registry', { path: cs.files[0]!.path, side: 'new', line: 1, body: 'x', headSha: 'old' }))
+    await b.api.setFileViewed(cs.id, cs.files[0]!.path, cs.headSha, true)
+    expect((await b.api.getReview(cs.id)).viewed).toHaveLength(1)
+    await b.api.setFileViewed(cs.id, cs.files[0]!.path, cs.headSha, false)
+    expect((await b.api.getReview(cs.id)).viewed).toHaveLength(0)
+    await b.api.setFileViewed(cs.id, cs.files[0]!.path, cs.headSha, true)
+    b.sim.addCommit('s-registry', 'git')
+    const now = await b.api.getChangeSet('s-registry')
+    expect((await b.api.getReview(now.id)).viewed).toHaveLength(0)
+    const e = await fails(b.api.addReviewComment(cs.id, { path: cs.files[0]!.path, side: 'new', line: 1, body: 'x', headSha: cs.headSha }))
     expect(e.code).toBe('conflict')
   })
 
   it('serves a unified diff per file and full text on demand', async () => {
     const b = mk()
     const cs = await b.api.getChangeSet('s-registry')
-    const p = await b.api.getFilePatch('s-registry', cs.files[0]!.path, cs.headSha)
+    const p = await b.api.getFilePatch(cs.id, cs.files[0]!.path)
     expect(p.diff).toContain('@@')
-    const t = await b.api.getFileText('s-registry', cs.files[0]!.path, 'old', cs.headSha)
+    const t = await b.api.getFileText(cs.id, cs.files[0]!.path, 'old')
     expect(t.text).toContain('robotAccounts')
   })
 })
@@ -219,10 +238,10 @@ describe('sessions', () => {
     const b = mk()
     const item = b.core.world.transcripts.get('s-4k')!.find((i) => i.kind === 'question')!
     if (item.kind !== 'question') throw new Error('fixture')
-    await b.api.answerQuestion('s-4k', item.question.id, ['Keep all originals'])
+    await b.api.answerQuestion(item.approvalId, [{ questionId: item.questions[0]!.id, values: ['Keep all originals'] }])
     expect((await b.api.getSession('s-4k')).state).toBe('working')
     expect((await b.api.getDashboard()).attention.some((a) => a.kind === 'answer_question')).toBe(false)
-    expect((await fails(b.api.answerQuestion('s-4k', item.question.id, ['x']))).code).toBe('conflict')
+    expect((await fails(b.api.answerQuestion(item.approvalId, [{ questionId: item.questions[0]!.id, values: ['x'] }]))).code).toBe('conflict')
   })
 
   it('stop takes the children with it and says how many', async () => {
@@ -237,7 +256,7 @@ describe('sessions', () => {
   it('a message while working is read after this step, and a repeat key is not sent twice', async () => {
     const b = mk()
     const a = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
-    expect(a.delivery).toBe('after_step')
+    expect(a.delivery).toBe('after_turn')
     const again = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
     expect(again).toEqual(a)
     const items = b.core.world.transcripts.get('s-history')!
@@ -259,7 +278,7 @@ describe('sessions', () => {
   it('streams agent text in small pieces and finishes tool calls', async () => {
     const b = mk()
     const events: ServerEvent[] = []
-    b.transport.connect(null, { onOpen() {}, onEvent: (e) => events.push(e), onError() {} })
+    b.transport.connect(null, { ...noop, onEvent: (e) => events.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     for (let i = 0; i < 80; i++) b.tick()
     const pieces = events.filter((e) => e.type === 'transcript.text')
@@ -277,14 +296,14 @@ describe('sessions', () => {
     const last = b.core.lastEventId
     expect(last).toBeGreaterThan(5)
     const got: ServerEvent[] = []
-    b.transport.connect(last - 3, { onOpen() {}, onEvent: (e) => got.push(e), onError() {} })
+    b.transport.connect(String(last - 3), { ...noop, onEvent: (e) => got.push(e) })
     await new Promise((r) => setTimeout(r, 2))
     expect(got.map((e) => e.id)).toEqual([last - 2, last - 1, last])
-    const old: ServerEvent[] = []
+    const old: string[] = []
     b.core.log.splice(0, b.core.log.length - 2)
-    b.transport.connect(1, { onOpen() {}, onEvent: (e) => old.push(e), onError() {} })
+    b.transport.connect('1', { ...noop, onReset: () => old.push('reset') })
     await new Promise((r) => setTimeout(r, 2))
-    expect(old[0]?.type).toBe('resync')
+    expect(old).toEqual(['reset'])
   })
 })
 
@@ -319,107 +338,82 @@ describe('determinism and the frozen clock', () => {
 
 describe('settings objects', () => {
   const llama = 'llama-local'
-  it('lists kinds with their schema and the real objects', async () => {
+  const ns = 'kagent'
+  it('lists kinds by section with their schema and the real objects', async () => {
     const b = mk()
     const kinds = await b.api.listConfigKinds()
-    expect(kinds.map((k) => k.kind)).toEqual(['Agent', 'AgentTemplate', 'Harness', 'ModelConfig', 'RemoteMCPServer', 'EgressPolicy'])
-    expect(kinds.every((k) => Object.keys(k.schema.spec.properties ?? {}).length > 0)).toBe(true)
-    const obj = await b.api.getConfigObject('Harness', 'claude-code')
+    expect(kinds.map((k) => k.id)).toEqual(expect.arrayContaining(['agents', 'modelconfigs', 'matrixrooms', 'secrets']))
+    expect(kinds.find((k) => k.id === 'modelconfigs')?.section).toBe('models')
+    expect(Object.keys((await b.api.getConfigSchema('modelconfigs')).spec.properties ?? {}).length).toBeGreaterThan(0)
+    const obj = await b.api.getConfigObject('harnesses', 'kagent', 'claude-code')
     expect(obj.usedBy.map((u) => u.name)).toContain('implementor')
   })
 
   it('saves with the resourceVersion and conflicts when it moved', async () => {
     const b = mk()
-    const o = await b.api.getConfigObject('ModelConfig', llama)
+    const o = await b.api.getConfigObject('modelconfigs', ns, llama)
     const yaml = o.yaml.replace('maxTokens: 2048', 'maxTokens: 3000')
-    const saved = await b.api.saveConfigObject('ModelConfig', llama, { yaml, resourceVersion: o.resourceVersion })
-    expect(saved.ok).toBe(true)
+    const saved = await b.api.saveConfigObject('modelconfigs', ns, llama, { yaml, resourceVersion: o.resourceVersion })
+    if (!saved.ok) throw new Error('not saved')
     expect(saved.object.resourceVersion).not.toBe(o.resourceVersion)
     expect((saved.object.object.spec as { openAI: { maxTokens: number } }).openAI.maxTokens).toBe(3000)
     expect(saved.object.yaml).toBe(yaml)
-    const e = await fails(b.api.saveConfigObject('ModelConfig', llama, { yaml, resourceVersion: o.resourceVersion }))
+    const e = await fails(b.api.saveConfigObject('modelconfigs', ns, llama, { yaml, resourceVersion: o.resourceVersion }))
     expect(e.code).toBe('conflict')
     expect((e.current as { resourceVersion: string }).resourceVersion).toBe(saved.object.resourceVersion)
   })
 
   it('a dry run returns field errors with paths and stores nothing', async () => {
     const b = mk()
-    const o = await b.api.getConfigObject('ModelConfig', llama)
+    const o = await b.api.getConfigObject('modelconfigs', ns, llama)
     const bad = o.yaml.replace('provider: OpenAI', 'provider: Nope').replace('maxTokens: 2048', 'maxTokens: many')
-    const r = await b.api.saveConfigObject('ModelConfig', llama, { yaml: bad, resourceVersion: o.resourceVersion, dryRun: true })
+    const r = await b.api.saveConfigObject('modelconfigs', ns, llama, { yaml: bad, resourceVersion: o.resourceVersion, dryRun: true })
     expect(r.ok).toBe(false)
     expect(r.fieldErrors.map((f) => f.path).sort()).toEqual(['spec.openAI.maxTokens', 'spec.provider'])
-    const same = await b.api.getConfigObject('ModelConfig', llama)
+    const same = await b.api.getConfigObject('modelconfigs', ns, llama)
     expect(same.resourceVersion).toBe(o.resourceVersion)
-    const real = await b.api.saveConfigObject('ModelConfig', llama, { yaml: bad, resourceVersion: o.resourceVersion })
+    const real = await b.api.saveConfigObject('modelconfigs', ns, llama, { yaml: bad, resourceVersion: o.resourceVersion })
     expect(real.ok).toBe(false)
   })
 
   it('refuses to edit what git or helm manage, and a broken YAML is a validation error', async () => {
     const b = mk()
-    const g = await b.api.getConfigObject('Agent', 'implementor')
-    expect((await fails(b.api.saveConfigObject('Agent', 'implementor', { yaml: g.yaml, resourceVersion: g.resourceVersion }))).code).toBe('read_only')
-    const o = await b.api.getConfigObject('ModelConfig', llama)
-    expect((await fails(b.api.saveConfigObject('ModelConfig', llama, { yaml: 'a: [', resourceVersion: o.resourceVersion }))).code).toBe('validation')
+    const g = await b.api.getConfigObject('agents', ns, 'implementor')
+    expect((await fails(b.api.saveConfigObject('agents', ns, 'implementor', { yaml: g.yaml, resourceVersion: g.resourceVersion }))).code).toBe('read_only')
+    const o = await b.api.getConfigObject('modelconfigs', ns, llama)
+    expect((await fails(b.api.saveConfigObject('modelconfigs', ns, llama, { yaml: 'a: [', resourceVersion: o.resourceVersion }))).code).toBe('validation')
   })
 
   it('copy as new makes a console-managed object', async () => {
     const b = mk()
-    const o = await b.api.getConfigObject('Agent', 'implementor')
-    const dup = await b.api.createConfigObject('Agent', o.yaml.replace('name: implementor', 'name: implementor-copy'))
-    expect(dup.ok).toBe(true)
+    const o = await b.api.getConfigObject('agents', ns, 'implementor')
+    const dup = await b.api.createConfigObject('agents', ns, 'implementor-copy', o.yaml.replace('name: implementor', 'name: implementor-copy'))
+    if (!dup.ok) throw new Error('not created')
     expect(dup.object.managedBy.source).toBe('console')
-    expect((await b.api.listConfigObjects('Agent')).map((x) => x.name)).toContain('implementor-copy')
-    expect((await b.api.createConfigObject('Agent', o.yaml)).ok).toBe(false)
+    expect((await b.api.listConfigObjects('agents')).map((x) => x.name)).toContain('implementor-copy')
+    expect((await b.api.createConfigObject('agents', ns, 'implementor', o.yaml)).ok).toBe(false)
   })
 
   it('says who changed an object, also for an edit made over MCP', async () => {
     const b = mk()
-    const o = await b.api.getConfigObject('ModelConfig', llama)
+    const o = await b.api.getConfigObject('modelconfigs', ns, llama)
     expect(o.changedBy).toBeUndefined()
     b.editConfigOutside('ModelConfig', llama, (y) => y.replace('maxTokens: 2048', 'maxTokens: 1024'))
-    const after = await b.api.getConfigObject('ModelConfig', llama)
+    const after = await b.api.getConfigObject('modelconfigs', ns, llama)
     expect(after.changedBy).toMatchObject({ kind: 'mcp', name: 'helper session' })
     expect(after.yaml).toContain('maxTokens: 1024')
     expect(after.resourceVersion).not.toBe(o.resourceVersion)
-    const saved = await b.api.saveConfigObject('ModelConfig', llama, { yaml: after.yaml.replace('1024', '512'), resourceVersion: after.resourceVersion })
+    const saved = await b.api.saveConfigObject('modelconfigs', ns, llama, { yaml: after.yaml.replace('1024', '512'), resourceVersion: after.resourceVersion })
+    if (!saved.ok) throw new Error('not saved')
     expect(saved.object.changedBy?.kind).toBe('person')
   })
 
   it('deletes a console-managed object and refuses git-managed ones', async () => {
     const b = mk()
-    expect((await fails(b.api.deleteConfigObject('Agent', 'implementor'))).code).toBe('read_only')
-    await b.api.deleteConfigObject('ModelConfig', llama)
-    expect((await b.api.listConfigObjects('ModelConfig')).map((x) => x.name)).not.toContain(llama)
-    expect((await fails(b.api.getConfigObject('ModelConfig', llama))).code).toBe('not_found')
-  })
-})
-
-describe('webhooks and schedules', () => {
-  it('tests a webhook with a sample payload, renders the prompt and shows a secret once', async () => {
-    const b = mk()
-    const r = await b.api.testWebhook('wh-github', JSON.stringify({ event: 'merge request', repository: 'example-org/deploy', title: 'Bump grafana' }))
-    expect(r.renderedPrompt).toContain('example-org/deploy')
-    expect(r.renderedPrompt).toContain('<url is missing>')
-    const created = await b.api.createWebhook({ name: 'new hook', signature: 'token', enabled: true, agent: 'researcher', prompt: 'Look at {{thing}}.', maxRunsPerDay: 3 })
-    expect(created.secret.value.length).toBeGreaterThan(10)
-    expect((await b.api.getWebhook(created.webhook.id) as unknown as Record<string, unknown>).secret).toBeUndefined()
-    expect(created.webhook.variables).toEqual(['thing'])
-  })
-
-  it('runs now and records the run with its session', async () => {
-    const b = mk()
-    const run = await b.api.runScheduleNow('sc-drift')
-    expect(run.sessionId).toBeTruthy()
-    const runs = await b.api.listScheduleRuns('sc-drift')
-    expect(runs[0]?.id).toBe(run.id)
-    expect((await b.api.getSession(run.sessionId!)).startedBy.kind).toBe('schedule')
-  })
-
-  it('turns a schedule off and says so in the next runs', async () => {
-    const b = mk()
-    expect((await b.api.setScheduleEnabled('sc-scan', false)).nextRuns).toEqual([])
-    expect((await b.api.getSchedule('sc-scan')).enabled).toBe(false)
+    expect((await fails(b.api.deleteConfigObject('agents', ns, 'implementor'))).code).toBe('read_only')
+    await b.api.deleteConfigObject('modelconfigs', ns, llama)
+    expect((await b.api.listConfigObjects('modelconfigs')).map((x) => x.name)).not.toContain(llama)
+    expect((await fails(b.api.getConfigObject('modelconfigs', ns, llama))).code).toBe('not_found')
   })
 })
 

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Session } from "@/api";
-import { useArchiveSession, usePauseSession, useRenameSession, useResumeSession } from "@/api";
+import { isRunId, runningChildrenOf, useArchiveSession, useCan, useDeleteSession, useRenameSession, useSessions } from "@/api";
 import { Button, Dialog, IconButton, TextField, useSnackbar } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { ago, plural, startedByText, stateWord } from "./lib/format";
@@ -32,11 +32,14 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
   const snackbar = useSnackbar();
   const rename = useRenameSession(session.id);
   const archive = useArchiveSession(session.id);
-  const pause = usePauseSession(session.id);
-  const resume = useResumeSession(session.id);
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(session.title);
   const [archiving, setArchiving] = useState(false);
+  const all = useSessions();
+  const running = runningChildrenOf(all.data ?? [], session.id);
+  const canDelete = useCan("session_delete") && !isRunId(session.id);
+  const del = useDeleteSession(session.id);
+  const [deleting, setDeleting] = useState(false);
   const d = (t: string) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -56,13 +59,27 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
         </dd>
         <dt>Last change</dt>
         <dd>{ago(session.updatedAt, now)}</dd>
-        <dt>Repository</dt>
-        <dd>{session.repository ?? "None"}</dd>
+        <dt>Project</dt>
+        <dd>{session.project ?? "None"}</dd>
         {session.childCount > 0 && (
           <>
             <dt>Children</dt>
             <dd>
-              {plural(session.childCount, "child", "children")}, {session.runningChildren} running
+              {plural(session.childCount, "child", "children")}, {running} running
+            </dd>
+          </>
+        )}
+        {session.subagents.length > 0 && (
+          <>
+            <dt>Helpers</dt>
+            <dd>
+              <ul className="details__helpers">
+                {session.subagents.map((h) => (
+                  <li key={h.id}>
+                    {h.name}, {h.running ? "working" : "done"}
+                  </li>
+                ))}
+              </ul>
             </dd>
           </>
         )}
@@ -84,26 +101,16 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
         <Button variant="outlined" disabled={!online} disabledInteractive={!online} onClick={() => online && (setTitle(session.title), setRenaming(true))}>
           Rename
         </Button>
-        {session.state === "working" && (
-          <Button variant="outlined" disabled={!online || pause.isPending} disabledInteractive={!online || pause.isPending} onClick={() => online && pause.mutate()}>
-            Pause
-          </Button>
-        )}
-        {session.state === "paused" && (
-          <Button variant="outlined" disabled={!online || resume.isPending} disabledInteractive={!online || resume.isPending} onClick={() => online && resume.mutate()}>
-            Resume
-          </Button>
-        )}
         <Button variant="outlined" disabled={!online} disabledInteractive={!online} onClick={() => online && setArchiving(true)}>
           Archive
         </Button>
+        {canDelete && (
+          <Button variant="outlined" disabled={!online} disabledInteractive={!online} onClick={() => online && setDeleting(true)}>
+            Delete
+          </Button>
+        )}
       </div>
       {!online && <p className="type-body-small">{OFFLINE_REASON} These actions need the server.</p>}
-      {(pause.isError || resume.isError) && (
-        <p className="type-body-medium" role="alert">
-          {(pause.error ?? resume.error)?.message}
-        </p>
-      )}
 
       <Dialog
         open={renaming}
@@ -135,6 +142,45 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
         {rename.isError && (
           <p className="type-body-medium" role="alert">
             {rename.error.message}
+          </p>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={deleting}
+        alert
+        onClose={() => setDeleting(false)}
+        title="Delete this agent?"
+        actions={
+          <>
+            <Button variant="text" onClick={() => setDeleting(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="filled"
+              disabled={del.isPending}
+              onClick={() =>
+                del.mutate(
+                  { force: running > 0 },
+                  {
+                    onSuccess: () => {
+                      setDeleting(false);
+                      snackbar.show({ message: "Deleted" });
+                      void navigate({ to: "/agents" });
+                    },
+                  },
+                )
+              }
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p className="type-body-large">{running > 0 ? `${plural(running, "child", "children")} still running will be stopped. ` : ""}The session and its history are removed. This cannot be undone.</p>
+        {del.isError && (
+          <p className="type-body-medium" role="alert">
+            {del.error.message}
           </p>
         )}
       </Dialog>

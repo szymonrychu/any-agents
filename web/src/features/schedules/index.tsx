@@ -1,23 +1,17 @@
 import { useMemo } from "react";
-import { useSchedules } from "@/api";
+import { useCan, useSchedules } from "@/api";
 import { TriggersLayout } from "../triggers/TriggersLayout";
 import type { TriggerRow } from "../triggers/rows";
-import { useNow } from "../triggers/useNow";
 import { CreateSchedule } from "./CreateSchedule";
-import type { ScheduleDraft } from "./CreateSchedule";
-import { nextRun } from "./form";
+import type { ScheduleCopy } from "./CreateSchedule";
+import { rowOf } from "./model";
 
 export default function Schedules() {
   const q = useSchedules();
-  const now = useNow();
-  // The next run is worked out here from the cron and the zone, not read from the server.
-  const rows = useMemo<TriggerRow[] | undefined>(
-    () =>
-      q.data?.map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, agent: s.agent, lastRun: s.lastRun, nextAt: nextRun(s, now), tz: s.timezone })),
-    [q.data, now],
-  );
+  const canCreate = useCan("schedule_put");
+  const rows = useMemo<TriggerRow[] | undefined>(() => q.data?.map(rowOf), [q.data]);
   return (
-    <TriggersLayout<TriggerRow, ScheduleDraft>
+    <TriggersLayout<TriggerRow, ScheduleCopy>
       base="/schedules"
       title="Schedules"
       singular="schedule"
@@ -26,6 +20,7 @@ export default function Schedules() {
       error={q.error}
       onRetry={() => void q.refetch()}
       emptyText="A schedule starts an agent at the times you choose, for example every Monday at 06:00."
+      canCreate={canCreate}
       placeholder="Pick a schedule to see when it runs."
       renderCreate={(p) => <CreateSchedule {...p} />}
     />

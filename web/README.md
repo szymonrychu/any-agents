@@ -46,3 +46,8 @@ All are controlled from React and take `ref` (focus()). Icon-only controls requi
   arrow for details); wider windows render a header row in the pane. `ListDetail` provides the pane context. `Page` is a single pane.
   `useHideNavBar()` lets a detail replace the bar; `usePageTitle()` sets the tab title.
 - The RAG, Skills and Specifications screens read where each lives from the system description (`getSystem()`); a module without a url shows no link.
+
+## Data layer
+
+- The server API types and fetch SDK in `src/api/generated` come from `../api/openapi.json`: `npm run generate:api`, commit the result (`npm run check` fails when it is stale). Screens never import them; each area maps the contract to the UI types in `src/api/http/<area>.ts` (its methods and its event mappers).
+- A production build talks to the server on the same origin and contains no mock (`npm run check:dist` fails if it does). `npm run dev` and the e2e build (`npm run build:mock`) run the in-memory mock, `?scenario=` and `?clock=frozen` in the URL.

@@ -31,7 +31,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
   const send = useSendMessage(session.id);
   const answer = useAnswerQuestion(session.id);
   const after = useAfterDecision(session);
-  const q = question?.question ?? null;
+  const q = question?.questions.length === 1 ? question.questions[0]! : null;
   const [draft, setDraft, clear] = useDraft(q ? `answer-${q.id}` : `message-${session.id}`);
   const key = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
     setError(null);
     if (q) {
       answer.mutate(
-        { questionId: q.id, answer: [text] },
+        { approvalId: question!.approvalId, answers: [{ questionId: q.id, values: [text] }] },
         {
           onSuccess: () => {
             clear();

@@ -13,6 +13,8 @@ export interface RowContext {
   /** live state of other sessions, by id, so child rows are not stale */
   sessions: ReadonlyMap<string, Session>;
   unknown: boolean;
+  /** names of the helpers inside the session, by id */
+  subagents: ReadonlyMap<string, string>;
   openRuns: ReadonlySet<string>;
   openCalls: ReadonlySet<string>;
   toggleRun: (id: string) => void;
@@ -48,6 +50,7 @@ function Call({ call, ctx }: { call: ToolCallItem; ctx: RowContext }) {
         <div id={bodyId} className="call__body">
           <CodeBlock label="Input" text={inputText(call.input)} />
           {call.output !== null ? <CodeBlock label="Output" text={call.output || "(no output)"} /> : <p className="type-body-small">No output yet.</p>}
+          {call.truncated && <p className="type-body-small">The output is cut short.</p>}
         </div>
       )}
     </li>
@@ -73,6 +76,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
         <div className="trow trow--agent" aria-busy={it.streaming || undefined}>
           <Who name={ctx.agent} at={it.at} />
           <Markdown text={it.text} />
+          {it.truncated && <p className="trow__note type-label-medium">This text is cut short.</p>}
         </div>
       );
     }
@@ -130,15 +134,47 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
         </div>
       );
     }
-    case "question": {
-      const q = row.item.question;
+    case "question":
       return (
         <div className="trow trow--event type-body-medium">
           <Icon name="help" />
           <span>
-            {ctx.agent} asked: {q.question}
-            {q.answer && <strong> You answered: {q.answer.join(", ")}</strong>}
+            {ctx.agent} asked: {row.item.questions.map((q) => q.question).join(" ")}
+            {row.item.answered && <strong> You answered.</strong>}
           </span>
+        </div>
+      );
+    case "thought": {
+      const open = ctx.openCalls.has(row.id);
+      return (
+        <div className="trow trow--thought">
+          <button type="button" className="run__head" aria-expanded={open} onClick={() => ctx.toggleCall(row.id)}>
+            <Icon name={open ? "expand_more" : "chevron_right"} />
+            <span className="type-body-medium">Thinking</span>
+          </button>
+          {open && <p className="type-body-medium trow__thought">{row.item.text}</p>}
+        </div>
+      );
+    }
+    case "status":
+      return <p className="trow trow--state type-label-medium">{row.item.text}</p>;
+    case "subagent": {
+      const open = ctx.openRuns.has(row.id);
+      const name = ctx.subagents.get(row.subagentId) ?? "Helper";
+      const bodyId = `sub-${row.id}`;
+      return (
+        <div className="trow trow--tools">
+          <button type="button" className="run__head" aria-expanded={open} aria-controls={bodyId} onClick={() => ctx.toggleRun(row.id)}>
+            <Icon name={open ? "expand_more" : "chevron_right"} />
+            <span className="type-body-medium">Helper {name}, {row.rows.length} {row.rows.length === 1 ? "step" : "steps"}</span>
+          </button>
+          {open && (
+            <div id={bodyId} className="trow__nested">
+              {row.rows.map((r) => (
+                <RowView key={r.id} row={r} ctx={ctx} />
+              ))}
+            </div>
+          )}
         </div>
       );
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useConnection } from "@/api";
+import { loginUrl, useConnection } from "@/api";
 import { Banner, Button } from "@/ui";
 import { clock } from "./lib/format";
 import { useNow } from "./lib/now";
@@ -40,8 +40,23 @@ export function ConnectionBanner() {
 
   if (c.state === "signed_out") {
     return (
-      <Banner tone="error" title="Signed out" actions={<Button variant="text" onClick={() => window.location.reload()}>Sign in again</Button>}>
-        Your sign-in ended. What you typed stays on this page.
+      <Banner
+        tone="error"
+        title="Signed out"
+        actions={
+          <Button variant="text" onClick={() => window.open(loginUrl(), "_blank", "noopener")}>
+            Sign in again
+          </Button>
+        }
+      >
+        Your sign-in ended. What you typed stays on this page. Signing in opens a new tab; come back here when it is done.
+      </Banner>
+    );
+  }
+  if (c.state === "forbidden") {
+    return (
+      <Banner tone="error" title="No access">
+        Your account no longer has access to this console. Ask an administrator, then reload the page.
       </Banner>
     );
   }

@@ -28,20 +28,21 @@ test.describe("settings frame", () => {
   test("lists the kinds in order and the objects of a kind", async ({ page }) => {
     await page.goto(`/settings${Q}`);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(page.getByText("Chats the agents answer in")).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Model configs/ })).toBeVisible();
     const text = await page.locator(".list-detail__list").innerText();
-    const order = ["Models", "Harnesses", "Agent templates", "Egress policies", "MCP servers", "Appearance"].map((n) => text.indexOf(n));
+    const order = ["Alerts", "Chats and requests", "Queue", "Activity", "Appearance", "Agents", "Agent templates", "Model configs", "MCP servers", "Egress policies", "Harnesses", "Matrix rooms"].map((n) => text.indexOf(n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    await page.getByRole("link", { name: /^Models/ }).click();
+    await page.getByRole("link", { name: /^Model configs/ }).click();
     await expect(page.getByRole("link", { name: /llama-local/ })).toBeVisible();
-    await page.goto(`/settings/agent-templates${Q}`);
+    await page.goto(`/settings/agents${Q}`);
     await expect(page.getByRole("link", { name: /^implementor/ }).first()).toBeVisible();
-    await expect(page.getByText("Agents", { exact: true }).first()).toBeVisible();
   });
 });
 
 test("a focused form field draws one ring, not two", async ({ page }) => {
-  await page.goto(`/settings/models/llama-local${Q}`);
+  await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
   const model = page.getByRole("textbox", { name: /^Model/ });
   await expect(model).toHaveValue("llm");
   await page.keyboard.press("Tab");
@@ -54,7 +55,7 @@ test("a focused form field draws one ring, not two", async ({ page }) => {
 
 test.describe("settings editor", () => {
   test("form edit shows in YAML, YAML edit shows in the form, review, save @main", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
     await expect(model).toHaveValue("llm");
     await model.fill("llm-two");
@@ -86,7 +87,7 @@ test.describe("settings editor", () => {
   });
 
   test("a change made over MCP while saving asks which version to keep", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
     await model.fill("mine");
     await model.blur();
@@ -106,7 +107,7 @@ test.describe("settings editor", () => {
   });
 
   test("use theirs drops my edit and takes the other version", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
     await model.fill("mine");
     await model.blur();
@@ -118,7 +119,7 @@ test.describe("settings editor", () => {
   });
 
   test("an outside change with no local edits updates in place", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("llm");
     await outside(page, "ModelConfig", "llama-local", "model: llm", "model: elsewhere");
     await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("elsewhere");
@@ -126,7 +127,7 @@ test.describe("settings editor", () => {
   });
 
   test("an object managed from git is read only and can be copied", async ({ page }) => {
-    await page.goto(`/settings/models/claude-opus-5-5${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/claude-opus-5-5${Q}`);
     await expect(page.getByText(/managed from git/i).first()).toBeVisible();
     await expect(page.getByRole("textbox")).toHaveCount(0);
     await expect(page.getByText("claude-opus-5-5", { exact: true }).last()).toBeVisible();
@@ -138,7 +139,7 @@ test.describe("settings editor", () => {
   });
 
   test("a field the schema does not know is listed and kept @main", async ({ page }) => {
-    await page.goto(`/settings/models/claude-fable-5-2${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/claude-fable-5-2${Q}`);
     await expect(page.getByText(/Not in this form/)).toBeVisible();
     await page.getByRole("button", { name: /Show in YAML/ }).first().click();
     await expect(cmLine(page, "fallbackModel")).toBeVisible();
@@ -152,7 +153,7 @@ test.describe("settings editor", () => {
   });
 
   test("broken YAML says where and why and blocks the save", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     await page.getByRole("tab", { name: "YAML" }).click();
     await cmLine(page, "provider").click();
     await page.keyboard.press("End");
@@ -165,7 +166,7 @@ test.describe("settings editor", () => {
   });
 
   test("leaving with changes asks once", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
     await model.fill("changed");
     await model.blur();
@@ -174,14 +175,14 @@ test.describe("settings editor", () => {
     await expect(dialog).toBeVisible();
     await page.getByRole("button", { name: /Keep editing/ }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page).toHaveURL(/settings\/models\/llama-local/);
+    await expect(page).toHaveURL(/settings\/modelconfigs\/kagent\/llama-local/);
     await leave(page);
     await page.getByRole("button", { name: /^Leave$/ }).click();
-    await expect(page).not.toHaveURL(/settings\/models\/llama-local/);
+    await expect(page).not.toHaveURL(/settings\/modelconfigs\/kagent\/llama-local/);
   });
 
   test("keyboard only: tab to a field, edit, undo, review", async ({ page }) => {
-    await page.goto(`/settings/models/llama-local${Q}`);
+    await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
     await model.focus();
     await page.keyboard.press("Control+a");
@@ -206,15 +207,15 @@ test.describe("settings editor", () => {
   });
 
   test("create a new object and delete it", async ({ page }) => {
-    await page.goto(`/settings/models${Q}`);
-    await page.getByRole("button", { name: "New model" }).click();
+    await page.goto(`/settings/modelconfigs${Q}`);
+    await page.getByRole("button", { name: "New model config" }).click();
     await page.getByRole("textbox", { name: "Name" }).fill("fresh-model");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(/_new/);
     await page.getByRole("textbox", { name: /^Model/ }).fill("m-1");
     await page.getByRole("button", { name: "Review and create" }).click();
     await page.getByRole("button", { name: /^Create$/ }).click();
-    await expect(page).toHaveURL(/settings\/models\/fresh-model/);
+    await expect(page).toHaveURL(/settings\/modelconfigs\/kagent\/fresh-model/);
     await page.getByRole("button", { name: /More actions for fresh-model/ }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("button", { name: /^Delete$/ }).last().click();
@@ -222,7 +223,7 @@ test.describe("settings editor", () => {
   });
 
   test("the list says so when the server is unreachable", async ({ page }) => {
-    await page.goto(`/settings/models?scenario=errors&clock=frozen`);
+    await page.goto(`/settings/modelconfigs?scenario=errors&clock=frozen`);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   });
 });
@@ -231,9 +232,9 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`axe ${scheme}`, () => {
     test.use({ colorScheme: scheme });
     for (const [route, ready] of [
-      ["/settings/models/llama-local", "Model"],
-      ["/settings/models/claude-opus-5-5", "Model"],
-      ["/settings/agent-templates", "Agent templates"],
+      ["/settings/modelconfigs/kagent/llama-local", "Model"],
+      ["/settings/modelconfigs/kagent/claude-opus-5-5", "Model"],
+      ["/settings/agenttemplates", "Agent templates"],
     ] as const) {
       test(route, async ({ page }) => {
         await page.goto(`${route}${Q}`);
@@ -244,7 +245,7 @@ for (const scheme of ["light", "dark"] as const) {
       });
     }
     test("yaml tab and review", async ({ page }) => {
-      await page.goto(`/settings/models/llama-local${Q}`);
+      await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
       await page.getByRole("tab", { name: "YAML" }).click();
       await expect(page.locator(".cm-content")).toBeVisible();
       let r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

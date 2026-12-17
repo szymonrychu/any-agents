@@ -20,7 +20,10 @@ const placeholder = "[credential]"
 // an address or skip, never as its content. So the token stays hidden even when
 // a struct holds a Credential in an unexported field, where fmt cannot call the
 // methods below.
-type Credential struct{ reveal func() string }
+type Credential struct {
+	reveal func() string
+	stale  bool
+}
 
 // New wraps a token; an empty token gives the zero Credential.
 func New(token string) Credential {
@@ -32,6 +35,13 @@ func New(token string) Credential {
 
 // IsZero reports whether there is no token.
 func (c Credential) IsZero() bool { return c.reveal == nil }
+
+func (c Credential) Stale() Credential {
+	c.stale = true
+	return c
+}
+
+func (c Credential) IsStale() bool { return c.stale }
 
 // Reveal returns the token. Only the Matrix client may call it.
 func (c Credential) Reveal() string {

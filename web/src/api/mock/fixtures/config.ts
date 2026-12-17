@@ -567,13 +567,18 @@ export function seedToObject(kind: string, seed: ConfigSeed): ConfigObject {
   }
 }
 
-export const KIND_META: { kind: string; plural: string; title: string }[] = [
-  { kind: 'Agent', plural: 'agents', title: 'Agents' },
-  { kind: 'AgentTemplate', plural: 'agenttemplates', title: 'Agent templates' },
-  { kind: 'Harness', plural: 'harnesses', title: 'Harnesses' },
-  { kind: 'ModelConfig', plural: 'modelconfigs', title: 'Models' },
-  { kind: 'RemoteMCPServer', plural: 'remotemcpservers', title: 'MCP servers' },
-  { kind: 'EgressPolicy', plural: 'egresspolicies', title: 'Egress policies' },
+export const KIND_META: { kind: string; id: string; title: string; section: string; group: string }[] = [
+  { kind: 'Agent', id: 'agents', title: 'Agents', section: 'agents', group: 'api.kagent.dev' },
+  { kind: 'AgentTemplate', id: 'agenttemplates', title: 'Agent templates', section: 'agents', group: 'api.kagent.dev' },
+  { kind: 'Harness', id: 'harnesses', title: 'Harnesses', section: 'runtime', group: 'api.kagent.dev' },
+  { kind: 'ModelConfig', id: 'modelconfigs', title: 'Model configs', section: 'models', group: 'api.kagent.dev' },
+  { kind: 'RemoteMCPServer', id: 'remotemcpservers', title: 'MCP servers', section: 'tools', group: 'api.kagent.dev' },
+  { kind: 'EgressPolicy', id: 'egresspolicies', title: 'Egress policies', section: 'network', group: 'api.kagent.dev' },
+  { kind: 'Repository', id: 'repositories', title: 'Repositories', section: 'console', group: 'console.example.com' },
+  { kind: 'RunPolicy', id: 'runpolicies', title: 'Run policies', section: 'console', group: 'console.example.com' },
+  { kind: 'MatrixConnector', id: 'matrixconnectors', title: 'Matrix connector', section: 'matrix', group: 'matrix.example.com' },
+  { kind: 'MatrixRoom', id: 'matrixrooms', title: 'Matrix rooms', section: 'matrix', group: 'matrix.example.com' },
+  { kind: 'MatrixAccessRule', id: 'matrixaccessrules', title: 'Matrix access rules', section: 'matrix', group: 'matrix.example.com' },
 ]
 
 type Ref = { kind: string; name: string }

@@ -188,6 +188,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // error that is not an *ops.Error is a generic internal error.
 func writeError(w http.ResponseWriter, err error) {
 	e, _ := ops.FromError(err)
+	if e.Code == ops.CodeUnavailable && w.Header().Get("Retry-After") == "" {
+		w.Header().Set("Retry-After", "5")
+	}
 	writeJSON(w, e.HTTPStatus(), ops.Envelope(e))
 }
 

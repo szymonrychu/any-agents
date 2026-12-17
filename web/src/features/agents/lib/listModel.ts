@@ -153,7 +153,7 @@ const WAITING_FOR: Record<string, string> = {
   approve_push: "approve push",
   approve_tool: "approve a tool call",
   answer_question: "answer a question",
-  failed_session: "failed run",
+  failed_run: "failed run",
   failed_trigger: "failed trigger",
   connector_login: "sign in",
 };
@@ -169,8 +169,6 @@ export function rowLine(s: Session): string {
       return s.queuePosition ? `Number ${s.queuePosition} in the queue` : "Waiting in queue";
     case "failed":
       return s.failure?.message ?? "Failed";
-    case "paused":
-      return s.liveLine ?? "Paused";
     case "done":
       return "Done";
     case "stopped":
@@ -199,7 +197,7 @@ export type StateFilter = "needs_you" | "working" | "waiting" | "finished";
 export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }[] = [
   { id: "needs_you", label: "Needs you", states: ["needs_you"] },
   { id: "working", label: "Working", states: ["working"] },
-  { id: "waiting", label: "Waiting", states: ["queued", "paused"] },
+  { id: "waiting", label: "Waiting", states: ["queued"] },
   { id: "finished", label: "Finished", states: ["done", "failed", "stopped"] },
 ];
 

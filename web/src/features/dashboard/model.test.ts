@@ -3,9 +3,9 @@ import type { AttentionItem, HealthPart } from "@/api";
 import { decisionOf, expiresIn, headline, hrefOf, nextDecision, nextPhrase, pageTitle, queueLine, summariseHealth, targetOf } from "./model";
 
 const base = { sessionId: "s1", title: "Rotate token", agent: "infra-coder", since: "2026-12-16T11:00:00Z", expiresAt: null };
-const push: AttentionItem = { ...base, id: "a1", kind: "approve_push", changeSetId: "c", headSha: "x", repository: "r", branch: "b", files: 4, additions: 42, deletions: 7 };
-const question: AttentionItem = { ...base, id: "a2", kind: "answer_question", agent: "media-agent", questionId: "q", question: "Keep 4K originals?" };
-const failed: AttentionItem = { ...base, id: "a3", kind: "failed_session", reason: "Out of memory" };
+const push: AttentionItem = { ...base, id: "a1", kind: "approve_push", changeSetId: "c", approvalId: "ap", headSha: "x", repository: "r", branch: "b", files: 4, additions: 42, deletions: 7 };
+const question: AttentionItem = { ...base, id: "a2", kind: "answer_question", agent: "media-agent", approvalId: "aq", question: "Keep 4K originals?" };
+const failed: AttentionItem = { ...base, id: "a3", kind: "failed_run", runId: "r1", reason: "Out of memory" };
 const trigger: AttentionItem = { ...base, id: "a4", sessionId: null, kind: "failed_trigger", triggerKind: "schedule", triggerId: "sc-backup", runId: "r", message: "Could not start" };
 const login: AttentionItem = { ...base, id: "a5", sessionId: null, kind: "connector_login", connector: "gitlab", message: "Token expired" };
 const unknown: AttentionItem = { ...base, id: "a6", sessionId: null, kind: "unknown", rawKind: "future" };

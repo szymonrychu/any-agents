@@ -8,7 +8,7 @@ function s(id: string, state: string, extra: Partial<Session> = {}): Session {
   const at = new Date(Date.UTC(2026, 11, 16, 10, n)).toISOString();
   return {
     id, parentId: null, title: `Title ${id}`, agent: "implementor", state, startedBy: { kind: "person", name: "me", at }, createdAt: at, updatedAt: at,
-    liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1, ...extra,
+    liveLine: null, queuePosition: null, waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [], ...extra,
   };
 }
 const byId = (list: Session[]) => new Map(list.map((x) => [x.id, x]));

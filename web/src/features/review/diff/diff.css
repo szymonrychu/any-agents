@@ -496,3 +496,7 @@
   color: inherit;
   font-style: inherit;
 }
+
+.diff-file__table td.diff-code {
+  unicode-bidi: isolate;
+}

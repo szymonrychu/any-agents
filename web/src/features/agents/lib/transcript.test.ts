@@ -50,19 +50,19 @@ describe("transcript rows", () => {
   });
 
   it("finds what waits for the person", () => {
-    const q: TranscriptItem = { id: "q", at: iso(0), kind: "question", question: { id: "qq", question: "?", options: [], multiple: false, allowFreeText: true, answer: null } };
+    const q: TranscriptItem = { id: "q", at: iso(0), kind: "question", approvalId: "qa", answered: false, questions: [{ id: "qq", question: "?", options: [], multiple: false }] };
     const ap: TranscriptItem = { id: "ap", at: iso(0), kind: "approval_request", approvalId: "x", tools: [], decision: null };
-    const cs = { status: "open" } as ChangeSet;
+    const cs = { state: "pending" } as ChangeSet;
     const s = { state: "needs_you", waitingFor: "approve_tool" };
     expect(pendingDecision(s, [q, ap], cs)?.kind).toBe("approval");
     expect(pendingDecision({ state: "needs_you", waitingFor: "approve_push" }, [q], cs)?.kind).toBe("push");
     expect(pendingDecision({ state: "working", waitingFor: null }, [], cs)).toBeNull();
-    const answered: TranscriptItem = { ...q, question: { ...(q as Extract<TranscriptItem, { kind: "question" }>).question, answer: ["x"] } } as TranscriptItem;
+    const answered: TranscriptItem = { ...q, answered: true } as TranscriptItem;
     expect(pendingDecision({ state: "working", waitingFor: null }, [answered], null)).toBeNull();
   });
 
   it("says what happens to a message", () => {
-    expect(deliveryHint("working")).toContain("after its current step");
+    expect(deliveryHint("working")).toContain("after its current turn");
     expect(deliveryHint("queued")).toContain("waits");
     expect(deliveryHint("done")).toContain("continues");
   });

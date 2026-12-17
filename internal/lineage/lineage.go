@@ -1,0 +1,57 @@
+// Package lineage: which sessions an actor may read (an agent: its own and what it started) and how deep a chain of agent starts is.
+package lineage
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/signin"
+	"github.com/szymonrychu/any-agents/internal/store"
+)
+
+type Scope struct {
+	All bool
+	IDs []string
+}
+
+func (s Scope) Has(id string) bool {
+	if s.All {
+		return true
+	}
+	for _, v := range s.IDs {
+		if v == id {
+			return true
+		}
+	}
+	return false
+}
+
+// Of is the one place to widen what an agent may read.
+func Of(ctx context.Context, db store.DB) (Scope, error) {
+	a, ok := ops.ActorFrom(ctx)
+	if !ok || a.Kind != ops.ActorAgent {
+		return Scope{All: true}, nil
+	}
+	own, _ := signin.SessionOf(a)
+	if own == "" {
+		return Scope{}, nil
+	}
+	rows, err := db.Query(ctx, `WITH RECURSIVE d(id) AS (SELECT $1::text UNION SELECT l.id FROM d JOIN (`+links+`) l ON l.parent = d.id) SELECT id FROM d`, own)
+	if err != nil {
+		return Scope{}, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return Scope{IDs: ids}, err
+}
+
+func Depth(ctx context.Context, db store.DB, session string) (int, error) {
+	var d int
+	err := db.QueryRow(ctx, `WITH RECURSIVE u(id, n) AS (SELECT $1::text, 0 UNION SELECT l.parent, u.n + 1 FROM u JOIN (`+links+`) l ON l.id = u.id WHERE u.n < 16)
+		SELECT max(n) FROM u`, session).Scan(&d)
+	return d, err
+}
+
+const links = `SELECT parent_session_id AS parent, session_id AS id FROM runs WHERE session_id <> '' AND parent_session_id <> ''
+	UNION SELECT parent_session_id, id FROM sessions WHERE parent_session_id IS NOT NULL`

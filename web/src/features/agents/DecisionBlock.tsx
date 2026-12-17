@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import type { AttentionItem, ChangeSet, Session } from "@/api";
+import type { AnswerInput, AttentionItem, ChangeSet, Session } from "@/api";
 import { isApiError, useAnswerQuestion, useDashboard, useDecideTool, useSendBackChangeSet } from "@/api";
 import { nextDecision, nextPhrase, targetOf } from "@/features/dashboard/model";
 import { Button, Dialog, FilterChip, TextArea, TextField, useSnackbar } from "@/ui";
@@ -102,7 +102,7 @@ function PushBlock({ session, changeSet, autoFocus, onDone }: BlockProps & { cha
               disabled={sendBack.isPending}
               onClick={() =>
                 sendBack.mutate(
-                  { headSha: changeSet.headSha, version: changeSet.version, comments: [], note },
+                  { headSha: changeSet.headSha, version: changeSet.version, note },
                   {
                     onSuccess: () => {
                       setAsking(false);
@@ -120,7 +120,7 @@ function PushBlock({ session, changeSet, autoFocus, onDone }: BlockProps & { cha
         }
       >
         <div className="decision-dialog">
-          <TextArea label="What should change?" rows={3} value={note} onChange={(e) => setNote(e.target.value)} helper="The agent works on it again. To comment on lines, use Review changes." />
+          <TextArea label="What should change?" rows={3} value={note} onChange={(e) => setNote(e.target.value)} helper="The agent works on it again. The comments you left on lines go with it." />
           {sendBack.isError && (
             <p className="type-body-medium" role="alert">
               {errorText(sendBack.error)}
@@ -133,17 +133,18 @@ function PushBlock({ session, changeSet, autoFocus, onDone }: BlockProps & { cha
 }
 
 function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item: QuestionItem }) {
-  const q = item.question;
   const online = useOnline();
   const after = useAfterDecision(session);
   const answer = useAnswerQuestion(session.id);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const first = useRef<HTMLElement>(null);
   useFocusFirst(first, autoFocus);
+  const only = item.questions.length === 1 ? item.questions[0]! : null;
 
-  const send = (values: string[]) =>
+  const send = (answers: AnswerInput[]) =>
     answer.mutate(
-      { questionId: q.id, answer: values },
+      { approvalId: item.approvalId, answers },
       {
         onSuccess: () => {
           after("Answered");
@@ -152,28 +153,48 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
       },
     );
 
+  const valuesOf = (id: string) => [...(picked[id] ?? []), ...(typed[id]?.trim() ? [typed[id]!.trim()] : [])];
+  const ready = item.questions.every((q) => valuesOf(q.id).length > 0);
+  const oneTap = only !== null && !only.multiple && only.options.length > 0;
+
   return (
-    <Shell title="Answer a question" offline={!online}>
-      <p className="type-body-large">{q.question}</p>
-      {q.options.length > 0 && (
-        <div className="decision-block__options" role="group" aria-label="Options">
-          {q.options.map((o, i) =>
-            q.multiple ? (
-              <FilterChip key={o} selected={picked.includes(o)} onSelectedChange={(on) => setPicked((p) => (on ? [...p, o] : p.filter((x) => x !== o)))}>
-                {o}
-              </FilterChip>
-            ) : (
-              <Button key={o} ref={i === 0 ? first : undefined} variant="tonal" disabled={!online} disabledInteractive={!online} onClick={() => online && send([o])}>
-                {o}
-              </Button>
-            ),
+    <Shell title={only ? "Answer a question" : "Answer questions"} offline={!online}>
+      {item.questions.map((q) => (
+        <div key={q.id} className="decision-block__question">
+          <p className="type-body-large">{q.question}</p>
+          {q.options.length > 0 && (
+            <div className="decision-block__options" role="group" aria-label="Options">
+              {q.options.map((o, i) =>
+                oneTap ? (
+                  <Button key={o} ref={i === 0 ? first : undefined} variant="tonal" disabled={!online} disabledInteractive={!online} onClick={() => online && send([{ questionId: q.id, values: [o] }])}>
+                    {o}
+                  </Button>
+                ) : (
+                  <FilterChip
+                    key={o}
+                    selected={(picked[q.id] ?? []).includes(o)}
+                    onSelectedChange={(on) =>
+                      setPicked((p) => ({ ...p, [q.id]: on ? (q.multiple ? [...(p[q.id] ?? []), o] : [o]) : (p[q.id] ?? []).filter((x) => x !== o) }))
+                    }
+                  >
+                    {o}
+                  </FilterChip>
+                ),
+              )}
+            </div>
           )}
+          {!oneTap && <TextField label={q.options.length > 0 ? "Or write your own answer" : "Your answer"} value={typed[q.id] ?? ""} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />}
         </div>
-      )}
-      {q.multiple && (
+      ))}
+      {!oneTap && (
         <div className="decision-block__actions">
-          <Button variant="filled" disabled={!online || picked.length === 0} disabledInteractive={!online || picked.length === 0} onClick={() => online && picked.length > 0 && send(picked)}>
-            Send answer
+          <Button
+            variant="filled"
+            disabled={!online || !ready || answer.isPending}
+            disabledInteractive={!online || !ready}
+            onClick={() => online && ready && send(item.questions.map((q) => ({ questionId: q.id, values: valuesOf(q.id) })))}
+          >
+            {only ? "Send answer" : "Send answers"}
           </Button>
         </div>
       )}
