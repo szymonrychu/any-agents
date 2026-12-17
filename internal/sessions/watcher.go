@@ -478,7 +478,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		if msg == "" {
 			msg = "the turn " + string(turn.State)
 		}
-		return end(queue.StateFailed, &queue.Outcome{Code: "turn_" + string(turn.State), Message: msg, Cause: queue.CauseUnknown}, contract.SessionFailed, contract.CauseUnknown)
+		cause := queue.CrashCause(msg)
+		if cause == queue.CauseCrashed {
+			cause = queue.CauseUnknown
+		}
+		return end(queue.StateFailed, &queue.Outcome{Code: "turn_" + string(turn.State), Message: msg, Cause: cause}, contract.SessionFailed, contract.Cause(cause))
 	case kagent.StateCanceled:
 		if run.CancelRequestedAt != nil {
 			return true, nil // the dispatcher stops the session and cancels the run

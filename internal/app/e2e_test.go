@@ -830,3 +830,18 @@ func TestARunThatWaitsForAnAnswerEndsWhenItsSessionIsGone(t *testing.T) {
 		return str(run, "state") != "waiting_input" && str(run, "state") != "recovering"
 	})
 }
+
+func TestATurnThatFailedOnMemoryGivesTheCauseOnTheSessionAndTheRun(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Fail("the sandbox ran out of memory") })
+	r := w.start(t, nil)
+	id := createRun(t, r, "build it")
+	run := r.waitRun(t, id, "failed")
+	if got := str(run, "outcome", "cause"); got != "memory_limit" {
+		t.Fatalf("run cause = %q, run = %v", got, run)
+	}
+	s := r.must(t, "GET", "/sessions/"+str(run, "session_id"), nil)
+	if str(s, "state") != "failed" || str(s, "cause") != "memory_limit" {
+		t.Fatalf("session = %v", s)
+	}
+}
