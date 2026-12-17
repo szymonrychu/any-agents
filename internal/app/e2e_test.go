@@ -903,3 +903,29 @@ func TestAMessageToAWorkingSessionIsAQueuedRunOfItsOwn(t *testing.T) {
 		t.Fatalf("run = %v", run)
 	}
 }
+
+func TestAFailedTurnOfACrashedSessionIsRecoveredOnceWhicheverIsSeenFirst(t *testing.T) {
+	w := newWorld(t, 4)
+	var mu sync.Mutex
+	continues := 0
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		if strings.Contains(tn.Text, "interrupted") {
+			mu.Lock()
+			continues++
+			mu.Unlock()
+			tn.Say("recovered")
+			tn.Finish()
+			return
+		}
+		w.fake.CrashActor(tn.Session, "OOMKilled: the container used more memory than its limit")
+		tn.Fail("the turn failed")
+	})
+	r := w.start(t, nil)
+	id := createRun(t, r, "build it")
+	run := r.waitRun(t, id, "succeeded")
+	mu.Lock()
+	defer mu.Unlock()
+	if continues != 1 || run["attempt"].(float64) != 2 {
+		t.Fatalf("continue messages = %d, run = %v", continues, run)
+	}
+}

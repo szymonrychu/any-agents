@@ -475,6 +475,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	case kagent.StateCompleted:
 		return end(queue.StateSucceeded, nil, contract.SessionIdle, "")
 	case kagent.StateFailed, kagent.StateRejected:
+		if turn.State == kagent.StateFailed {
+			if handled, over, err := w.recoverIfCrashed(ctx, run); handled {
+				return over, err
+			}
+		}
 		if msg == "" {
 			msg = "the turn " + string(turn.State)
 		}
@@ -532,6 +537,32 @@ func (w *Watcher) closeOpenCalls(ctx context.Context, session string) error {
 		return err
 	}
 	return w.storeItems(ctx, session, ends)
+}
+
+// recoverIfCrashed recovers a run whose turn failed because its session crashed, the way health does. handled
+// is false when the session did not crash, or the run is no longer the one working on it. An error of kagent
+// leaves the run as it is: only an answer ends or recovers it.
+func (w *Watcher) recoverIfCrashed(ctx context.Context, run queue.Run) (handled, over bool, err error) {
+	cur, err := w.s.o.Queue.Get(ctx, run.ID)
+	if err != nil {
+		return true, false, err
+	}
+	if cur.State != queue.StateRunning || cur.Attempt != run.Attempt {
+		return false, false, nil
+	}
+	ks, err := w.s.o.Kagent.GetSession(ctx, run.SessionID)
+	switch {
+	case errors.Is(err, kagent.ErrSessionGone):
+		return false, false, nil
+	case err != nil && w.s.o.Reach.Outage(ctx):
+		return true, false, nil
+	case err != nil:
+		return true, false, err
+	case ks.State != kagent.RuntimeFailed:
+		return false, false, nil
+	}
+	over, err = w.recoverSession(ctx, cur, ks, true)
+	return true, over, err
 }
 
 // quiet reports whether nothing more comes from the turn by itself: it is over or asks a person.
@@ -606,6 +637,11 @@ func (w *Watcher) health(ctx context.Context, run queue.Run, f *follower, turnID
 	if err == nil && (turn.State == kagent.StateCompleted || (!crashed && quiet(turn))) {
 		return w.settled(ctx, run, f, turn, newTurnState())
 	}
+	return w.recoverSession(ctx, run, ks, crashed)
+}
+
+// recoverSession hands a session that crashed, or went silent, to queue.Recover with what kagent says of its actor.
+func (w *Watcher) recoverSession(ctx context.Context, run queue.Run, ks kagent.Session, crashed bool) (over bool, err error) {
 	in := queue.RecoverInput{Actor: queue.ActorUnknown}
 	ai, err := w.s.o.Kagent.ActorOfSession(ctx, run.SessionID, "")
 	switch {
