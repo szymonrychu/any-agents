@@ -87,6 +87,7 @@ const (
 	CauseWorkerLost  Cause = "worker_lost"
 	CauseTimeout     Cause = "timeout"
 	CauseUnknown     Cause = "unknown"
+	CauseStopped     Cause = "stopped"
 )
 
 // Outcome is how a finished run ended.

@@ -20,7 +20,7 @@ func registerEnums(r *ops.Registry) {
 		ops.CodeManagedByCode, ops.CodePreconditionFailed, ops.CodeLimitReached, ops.CodeUnavailable, ops.CodeInternal)
 	ops.EnumOf(r, WaitHeldGrouping, WaitNotBefore, WaitPaused, WaitAgentNotReady, WaitNoSlot, WaitSessionTooLarge,
 		WaitAgentLimit, WaitQuota, WaitGroupBusy, WaitKagentUnavailable, WaitRetryBackoff, WaitStopNotConfirmed)
-	ops.EnumOf(r, CauseMemoryLimit, CauseCrashed, CauseSilent, CauseWorkerLost, CauseTimeout, CauseUnknown)
+	ops.EnumOf(r, CauseMemoryLimit, CauseCrashed, CauseSilent, CauseWorkerLost, CauseTimeout, CauseUnknown, CauseStopped)
 	ops.EnumOf(r, ManagedGit, ManagedHelm, ManagedConsole, ManagedUnknown)
 	ops.EnumOf(r, SourceManual, SourceWebhook, SourceSchedule, SourceSession, SourceMatrix)
 	ops.EnumOf(r, RunHeld, RunQueued, RunStarting, RunRunning, RunWaitingApproval, RunWaitingInput, RunRecovering,

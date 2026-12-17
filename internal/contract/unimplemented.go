@@ -293,3 +293,56 @@ func (Unimplemented) AlertSettingsGet(context.Context, None) (AlertSettings, err
 func (Unimplemented) AlertSettingsPut(context.Context, AlertSettingsPutIn) (AlertSettings, error) {
 	return notBuilt[AlertSettings]()
 }
+
+// MatrixOff answers the Matrix and alert operations when no Matrix address is set.
+type MatrixOff struct{}
+
+var (
+	_ Matrix = MatrixOff{}
+	_ Alerts = MatrixOff{}
+)
+
+func notConnected[T any]() (T, error) {
+	var zero T
+	return zero, ops.Unavailable("Matrix is not connected")
+}
+
+func (MatrixOff) MatrixChatList(context.Context, MatrixChatListIn) (ops.List[MatrixChat], error) {
+	return notConnected[ops.List[MatrixChat]]()
+}
+
+func (MatrixOff) MatrixChatGet(context.Context, MatrixChatIn) (MatrixChat, error) {
+	return notConnected[MatrixChat]()
+}
+
+func (MatrixOff) MatrixChatAllow(context.Context, MatrixChatAllowIn) (MatrixChatResult, error) {
+	return notConnected[MatrixChatResult]()
+}
+
+func (MatrixOff) MatrixChatBlock(context.Context, MatrixChatBlockIn) (MatrixChatResult, error) {
+	return notConnected[MatrixChatResult]()
+}
+
+func (MatrixOff) MatrixRequestList(context.Context, MatrixRequestListIn) (ops.List[MatrixRequest], error) {
+	return notConnected[ops.List[MatrixRequest]]()
+}
+
+func (MatrixOff) MatrixRequestGet(context.Context, MatrixRequestIn) (MatrixRequest, error) {
+	return notConnected[MatrixRequest]()
+}
+
+func (MatrixOff) MatrixRequestApprove(context.Context, MatrixRequestApproveIn) (MatrixRequestResult, error) {
+	return notConnected[MatrixRequestResult]()
+}
+
+func (MatrixOff) MatrixRequestReject(context.Context, MatrixRequestRejectIn) (MatrixRequestResult, error) {
+	return notConnected[MatrixRequestResult]()
+}
+
+func (MatrixOff) AlertSettingsGet(context.Context, None) (AlertSettings, error) {
+	return notConnected[AlertSettings]()
+}
+
+func (MatrixOff) AlertSettingsPut(context.Context, AlertSettingsPutIn) (AlertSettings, error) {
+	return notConnected[AlertSettings]()
+}

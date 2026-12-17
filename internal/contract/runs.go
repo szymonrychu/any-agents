@@ -99,7 +99,9 @@ type Quota struct {
 	Key       string    `json:"key" jsonschema:"quota key"`
 	Agent     *AgentRef `json:"agent,omitempty" jsonschema:"the agent it applies to; empty for a global quota"`
 	Window    string    `json:"window" jsonschema:"window length as a duration, e.g. 24h"`
-	Limit     int       `json:"limit" jsonschema:"runs allowed per window"`
+	Group     string    `json:"group,omitempty" jsonschema:"the group of runs it counts, for example a repository or an issue; the quota of one agent exists once per group"`
+	Limit     int       `json:"limit" jsonschema:"runs allowed per window; 0 with unlimited true means no limit is set"`
+	Unlimited bool      `json:"unlimited,omitempty" jsonschema:"no limit is set for the agent: runs are only counted"`
 	Used      int       `json:"used" jsonschema:"runs used in the current window"`
 	ResetsAt  time.Time `json:"resets_at" jsonschema:"when the current window ends"`
 	Exhausted bool      `json:"exhausted" jsonschema:"used has reached limit"`

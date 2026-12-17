@@ -63,6 +63,8 @@ type Delivery struct {
 	GroupKey   string          `json:"group_key,omitempty" jsonschema:"the group key the rule gave it"`
 	RunID      string          `json:"run_id,omitempty" jsonschema:"the run it started or joined"`
 	Payload    map[string]any  `json:"payload,omitempty" jsonschema:"the body, only on delivery_get"`
+	ReplayOf   string          `json:"replay_of,omitempty" jsonschema:"set when this delivery is a replay: the id of the delivery it repeats, which keeps its own outcome and run"`
+	ReplayedBy *Actor          `json:"replayed_by,omitempty" jsonschema:"who asked for the replay"`
 }
 
 // WebhookNameIn addresses one webhook.

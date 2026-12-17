@@ -709,6 +709,28 @@ func (s *Service) Pauses(ctx context.Context) ([]Pause, error) {
 	return store.Many[Pause](ctx, s.pool, "SELECT agent, paused_at, paused_by, reason FROM queue_pauses ORDER BY agent")
 }
 
+// HeldSlots counts, per pool, the runs that hold a slot: the same ones the dispatcher counts as handed
+// out, so that the substrate showing them late does not show the pool emptier than the queue.
+func (s *Service) HeldSlots(ctx context.Context) (map[string]int, error) {
+	now, err := s.now(ctx, s.pool)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.Many[struct {
+		Pool string `db:"pool"`
+		N    int    `db:"n"`
+	}](ctx, s.pool, `SELECT pool, count(*)::int AS n FROM runs WHERE pool <> '' AND (state = 'starting'
+		OR (state IN ('running', 'waiting_approval', 'waiting_input', 'recovering') AND slot_until > $1)) GROUP BY pool`, now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.Pool] = r.N
+	}
+	return out, nil
+}
+
 // QuotaUsage is the count of one group of one agent against its quota.
 type QuotaUsage struct {
 	Agent     string        `json:"agent"`
