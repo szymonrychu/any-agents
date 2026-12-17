@@ -127,6 +127,7 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 			continue
 		}
 		if !run.State.Active() {
+			w.stoppedBeforeRead(ctx, run)
 			return
 		}
 		if w.s.o.Reach.Down() {
@@ -148,6 +149,24 @@ func (w *Watcher) follow(ctx context.Context, id int64) {
 		if !pause(ctx, w.s.o.Poll/5) {
 			return
 		}
+	}
+}
+
+// stoppedBeforeRead marks the session of a run that the dispatcher cancelled before the watcher read the
+// canceled turn: it says it was stopped, and its open calls end, unless another run works on it already.
+func (w *Watcher) stoppedBeforeRead(ctx context.Context, run queue.Run) {
+	if run.State != queue.StateCancelled || run.CancelRequestedAt == nil || run.SessionID == "" {
+		return
+	}
+	active, err := w.s.activeRunOf(ctx, w.s.o.Pool, run.SessionID)
+	if err == nil && active == 0 {
+		err = w.closeOpenCalls(ctx, run.SessionID)
+	}
+	if err == nil && active == 0 {
+		err = w.setState(ctx, run.SessionID, contract.SessionIdle, contract.CauseStopped)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("watcher: marking a stopped session", "run", run.ID, "err", w.s.o.Mask(err.Error()))
 	}
 }
 
@@ -464,8 +483,11 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	}
 	actor := watcherActor
 	end := func(to queue.State, o *queue.Outcome, session contract.SessionState, cause contract.Cause) (bool, error) {
-		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, to, o)
-		if terr != nil && !errors.Is(terr, queue.ErrConflict) {
+		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, o)
+		if errors.Is(terr, queue.ErrConflict) {
+			return true, nil // the run has moved on: this turn changes nothing
+		}
+		if terr != nil {
 			return false, terr
 		}
 		return true, w.setState(ctx, run.SessionID, session, cause)
@@ -493,7 +515,7 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		if err != nil {
 			return false, err
 		}
-		if cur.CancelRequestedAt != nil {
+		if cur.CancelRequestedAt != nil && cur.Attempt == run.Attempt && cur.State != queue.StateRecovering {
 			if err := w.closeOpenCalls(ctx, run.SessionID); err != nil {
 				return false, err
 			}
@@ -505,7 +527,9 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		if turn.Ask != nil && turn.Ask.Kind == kagent.AskApproval {
 			to, state = queue.StateWaitingApproval, contract.SessionWaitingApproval
 		}
-		if _, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, to, nil); terr != nil && !errors.Is(terr, queue.ErrConflict) {
+		if _, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, nil); errors.Is(terr, queue.ErrConflict) {
+			return true, nil
+		} else if terr != nil {
 			return false, terr
 		}
 		return true, w.setState(ctx, run.SessionID, state, "")
@@ -547,7 +571,10 @@ func (w *Watcher) recoverIfCrashed(ctx context.Context, run queue.Run) (handled,
 	if err != nil {
 		return true, false, err
 	}
-	if cur.State != queue.StateRunning || cur.Attempt != run.Attempt {
+	if cur.Attempt != run.Attempt || cur.State == queue.StateRecovering {
+		return true, true, nil // the recovery, or a later attempt, has the run: this turn is not its turn
+	}
+	if cur.State != queue.StateRunning {
 		return false, false, nil
 	}
 	ks, err := w.s.o.Kagent.GetSession(ctx, run.SessionID)
@@ -592,7 +619,7 @@ func (w *Watcher) pollWaiting(ctx context.Context, run queue.Run, f *follower) e
 		_, err := w.settled(ctx, run, f, turn, newTurnState())
 		return err
 	}
-	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
+	if _, err := w.s.o.Queue.Transition(ctx, watcherActor, run.ID, run.Attempt, queue.StateRunning, nil); err != nil && !errors.Is(err, queue.ErrConflict) {
 		return err
 	}
 	return w.setState(ctx, run.SessionID, contract.SessionWorking, "")

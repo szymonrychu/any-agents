@@ -75,7 +75,7 @@ func TestCancel_WinsWhenTheTurnEndsByItselfBeforeTheStop(t *testing.T) {
 			if to == queue.StateFailed {
 				out = &queue.Outcome{Code: "boom", Message: "m"}
 			}
-			got, err := e.svc.Transition(t.Context(), actor, run.ID, to, out)
+			got, err := e.svc.Transition(t.Context(), actor, run.ID, run.Attempt, to, out)
 			if err != nil || got.State != queue.StateCancelled || got.Outcome.Code != "cancelled" ||
 				!strings.Contains(got.Outcome.Message, "ended by itself") || !strings.Contains(got.Outcome.Message, string(to)) {
 				t.Fatalf("run = %+v (%v)", got, err)

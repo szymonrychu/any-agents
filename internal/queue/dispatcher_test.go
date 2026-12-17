@@ -297,7 +297,7 @@ func TestFollowUp_WaitsForTheActiveRunThenContinuesItsSession(t *testing.T) {
 	if r := e.get(t, fu.ID); r.State != queue.StateQueued || r.WaitReason.Code != queue.WaitGroupBusy {
 		t.Fatalf("follow-up while active = %+v", r)
 	}
-	if _, err := e.svc.Transition(t.Context(), actor, first.ID, queue.StateSucceeded, nil); err != nil {
+	if _, err := e.svc.Transition(t.Context(), actor, first.ID, e.get(t, first.ID).Attempt, queue.StateSucceeded, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.step(t, d)
@@ -570,7 +570,7 @@ func completeRun(t *testing.T, e *env, d *queue.Dispatcher, group string) int64 
 	if got := e.get(t, r.ID); got.State != queue.StateRunning {
 		t.Fatalf("run %d = %+v", r.ID, got)
 	}
-	if _, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateSucceeded, nil); err != nil {
+	if _, err := e.svc.Transition(t.Context(), actor, r.ID, e.get(t, r.ID).Attempt, queue.StateSucceeded, nil); err != nil {
 		t.Fatal(err)
 	}
 	return r.ID
@@ -624,7 +624,7 @@ func TestQuota_RunCountsWhenItWindowPassesAndNeverForRedeliveryOrRecovery(t *tes
 	r := e.enqueue(t, in).Run
 	e.enqueue(t, in) // redelivery: the same run
 	e.step(t, d)
-	if _, err := e.svc.Transition(t.Context(), actor, r.ID, queue.StateSucceeded, nil); err != nil {
+	if _, err := e.svc.Transition(t.Context(), actor, r.ID, e.get(t, r.ID).Attempt, queue.StateSucceeded, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(t, "SELECT count(*) FROM quotas"); n != 1 {

@@ -556,16 +556,19 @@ var transitions = map[State][]State{
 	StateRunning:         {StateWaitingApproval, StateWaitingInput, StateSucceeded, StateFailed},
 	StateWaitingApproval: {StateRunning, StateSucceeded, StateFailed},
 	StateWaitingInput:    {StateRunning, StateSucceeded, StateFailed},
-	StateRecovering:      {StateFailed},
 }
 
 // Transition moves a started run on: the run watcher uses it when a run waits for a person, works
-// again, or ends. A failed run needs an outcome.
-func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, to State, outcome *Outcome) (Run, error) {
+// again, or ends. A failed run needs an outcome. attempt is the attempt the caller watched: a run that
+// has moved on to another one is not changed, and a run that recovers is changed only by its recovery.
+func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, attempt int, to State, outcome *Outcome) (Run, error) {
 	if to == StateFailed && outcome == nil {
 		return Run{}, fmt.Errorf("%w: a failed run needs an outcome", ErrInvalid)
 	}
 	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+		if r.Attempt != attempt {
+			return fmt.Errorf("%w: run %d is at attempt %d, not %d", ErrConflict, id, r.Attempt, attempt)
+		}
 		if !slices.Contains(transitions[r.State], to) {
 			return fmt.Errorf("%w: run %d cannot go from %s to %s", ErrConflict, id, r.State, to)
 		}
