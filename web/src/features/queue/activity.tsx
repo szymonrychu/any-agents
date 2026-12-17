@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAudit, useCan } from "@/api";
 import type { AuditFilter, AuditRecord } from "@/api";
+import { LoadProblem } from "@/app/LoadProblem";
 import { Page } from "@/app/Page";
 import { ago } from "@/features/settings/kinds";
 import { PlainName } from "@/features/matrix/PlainName";
-import { Banner, Button, Select, Skeleton, TextField } from "@/ui";
+import { Button, Select, Skeleton, TextField } from "@/ui";
 import { OPERATION_NAMES, describeAudit, operationWords } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
@@ -52,9 +53,7 @@ function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: 
   if (q.isError) {
     return (
       <li className="row queue__audit-row">
-        <Banner tone="error" title="Could not load the activity" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
-          {q.error.message}
-        </Banner>
+        <LoadProblem what="The activity did not load" error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />
       </li>
     );
   }

@@ -1,5 +1,5 @@
 import type { JsonSchema } from "@/api";
-import { lastKey, plainTitle } from "./path";
+import { isServerField, lastKey, plainTitle } from "./path";
 import type { Path } from "./path";
 
 /** Container levels (objects and lists) below spec that the form builds widgets for. Deeper values are a small YAML block. */
@@ -81,6 +81,24 @@ export function refKindFor(path: Path): string | undefined {
   return REF_BY_PARENT[parent];
 }
 
+/** The kinds whose names the form of this schema offers: only those are worth asking the server for. */
+export function refKindsOf(schema: JsonSchema | undefined): string[] {
+  const found = new Set<string>();
+  const walk = (s: JsonSchema | undefined, parent: string, depth: number) => {
+    if (!s || depth > 12) return;
+    if (parent === "template" && s.properties?.ref) found.add("AgentTemplate");
+    for (const [key, child] of Object.entries(s.properties ?? {})) {
+      const kind = REF_BY_PARENT[key];
+      if (kind && child.properties?.name) found.add(kind);
+      walk(child, key, depth + 1);
+    }
+    if (s.items) walk(s.items, parent, depth + 1);
+    if (typeof s.additionalProperties === "object") walk(s.additionalProperties, parent, depth + 1);
+  };
+  walk(schema, "", 0);
+  return [...found];
+}
+
 function splitHelp(description: string | undefined): { help?: string; more?: string } {
   if (!description) return {};
   const flat = description.replace(/\s+/g, " ").trim();
@@ -121,7 +139,7 @@ function ruleHints(schema: JsonSchema, required = false): string[] {
     if (schema.pattern.includes("[a-z0-9]")) out.push("Lowercase letters, digits, hyphen and dot");
     else out.push(schema.pattern.length <= 24 ? `Must match ${schema.pattern}` : "Must follow a fixed format");
   }
-  if (typeof schema.format === "string") out.push(`Format: ${schema.format}`);
+  if (typeof schema.format === "string" && !/^(int32|int64|float|double|byte)$/.test(schema.format)) out.push(`Format: ${schema.format}`);
   return out;
 }
 
@@ -296,7 +314,7 @@ export function unknownPaths(js: unknown, schema: JsonSchema, path: Path = []): 
   const addl = schema.additionalProperties;
   const out: Path[] = [];
   for (const [k, v] of Object.entries(js)) {
-    if (path.length === 0 && k === "status") continue;
+    if (isServerField([...path, k])) continue;
     const child = props?.[k];
     if (child) out.push(...unknownPaths(v, child, [...path, k]));
     else if (addl && typeof addl === "object") out.push(...unknownPaths(v, addl as JsonSchema, [...path, k]));

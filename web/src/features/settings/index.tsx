@@ -1,9 +1,10 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useConfigKinds } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
+import { LoadProblem } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { List, ListItem } from "@/ui";
-import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath } from "./kinds";
+import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath, lowerTitle, singular, withArticle } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
 import "./settings.css";
 
@@ -23,7 +24,7 @@ export default function Settings() {
       backTo={backTo}
       backLabel={seg3 ? "Back to the list of objects" : "Back to settings"}
       listLabel={kind ? kind.title : "Kinds of settings"}
-      placeholder={<p className="type-body-large">{kind ? `Pick one of the ${kind.title.toLowerCase()} to edit it.` : "Pick a kind to see its objects."}</p>}
+      placeholder={<p className="type-body-large">{kind ? `Pick ${withArticle(lowerTitle(singular(kind)))} to edit it.` : "Pick a kind to see its objects."}</p>}
       detail={<Outlet />}
       list={kind ? <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} /> : <KindsPane active={seg1} />}
     />
@@ -53,7 +54,7 @@ function KindsPane({ active }: { active: string | undefined }) {
   return (
     <div className="list-pane">
       <PaneHeader title="Settings" />
-      {kinds.isError && <p className="type-body-medium objgroup__error">Could not load the kinds. {kinds.error.message}</p>}
+      {kinds.isError && <LoadProblem what="The kinds of settings did not load" error={kinds.error} onRetry={() => void kinds.refetch()} works="The pages above still work." />}
       <section aria-label="Pages">
         <h3 className="type-title-small objgroup__title">Every day</h3>
         <List kind="actions" label="Pages">

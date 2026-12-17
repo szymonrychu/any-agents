@@ -76,7 +76,7 @@ export function TestPanel({ webhook, event, payload, onChange, dirty }: TestPane
           )}
           {result.prompt !== undefined && <pre className="trg-pre" data-testid="prompt-preview">{result.prompt}</pre>}
           {result.problems.length > 0 && (
-            <ul className="trg-unknown" data-testid="test-problems">
+            <ul className="trg-unknown" data-testid="test-problems" aria-label={result.matched ? "Things to look at" : "Why it does not match"}>
               {result.problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}

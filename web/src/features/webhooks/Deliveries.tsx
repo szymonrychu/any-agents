@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCan, useDelivery, useDeliveries, useReplayDelivery } from "@/api";
+import { useCan, useDelivery, useDeliveries, useMe, useReplayDelivery } from "@/api";
 import type { Delivery } from "@/api";
 import { Button, Icon, List, ListItem, StateShape, useSnackbar } from "@/ui";
 import { ago, outcomeShape, outcomeWord } from "../triggers/format";
@@ -50,6 +50,7 @@ function DeliveryDetail({ webhook, id, onTestWith }: { webhook: string; id: stri
   const replay = useReplayDelivery(webhook);
   const can = useCan("delivery_replay");
   const snackbar = useSnackbar();
+  const me = useMe().data;
   const d = q.data;
   return (
     <div className="trg-delivery" data-testid="delivery-detail">
@@ -74,7 +75,7 @@ function DeliveryDetail({ webhook, id, onTestWith }: { webhook: string; id: stri
             disabled={replay.isPending}
             onClick={() =>
               replay.mutate(id, {
-                onSuccess: () => snackbar.show({ message: "Replayed through the rules" }),
+                onSuccess: (r) => snackbar.show({ message: `Replayed${me ? ` by ${me.name}` : ""} through the rules: ${outcomeWord(r.outcome)}.` }),
                 onError: (e) => snackbar.show({ message: `Could not replay it. ${e.message}` }),
               })
             }

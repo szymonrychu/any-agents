@@ -141,3 +141,28 @@ export function describeAudit(r: AuditRecord): AuditSentence {
   const why = r.outcome === "ok" ? undefined : r.outcome === "refused" ? `Refused: ${WHY[r.code ?? ""] ?? "that is not allowed"}.` : `It did not work${r.code && WHY[r.code] ? `: ${WHY[r.code]}` : ""}.`;
   return { verb, what, ...(href ? { href } : {}), ...(why ? { why } : {}) };
 }
+
+/** "24h0m0s" says "per day", "1h0m0s" "per hour", "90m0s" "per 90 minutes". */
+export function windowWords(w: string): string {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(w);
+  if (!m || (!m[1] && !m[2] && !m[3])) return `per ${w}`;
+  const mins = Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) + Number(m[3] ?? 0) / 60;
+  if (mins % 1440 === 0) return mins === 1440 ? "per day" : `per ${mins / 1440} days`;
+  if (mins % 60 === 0) return mins === 60 ? "per hour" : `per ${mins / 60} hours`;
+  return mins < 1 ? `per ${Math.round(mins * 60)} seconds` : `per ${Math.round(mins)} minutes`;
+}
+
+/** The group a quota counts for (a repository, a branch): what is left of the key once the agent is taken off. */
+export function quotaGroup(q: Quota): string {
+  const parts = q.key.split("|");
+  if (parts.length > 1) return parts.slice(1).join("|");
+  const agent = q.agent?.name;
+  if (agent && q.key.startsWith(`${agent}:`)) return q.key.slice(agent.length + 1);
+  return "";
+}
+
+/** "3 of 20 started per day", "3 started per day, no limit". A limit of 0 is none (internal/queue: only a limit above 0 holds a run back). */
+export function quotaWords(q: Quota): string {
+  const per = windowWords(q.window);
+  return q.limit > 0 ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
+}

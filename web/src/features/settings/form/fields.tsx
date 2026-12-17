@@ -63,7 +63,10 @@ export function FieldMeta({ desc, path, errors, showErrors = false }: { desc: Fi
           ))}
         </ul>
       )}
-      <code className="field__path">{pathText(path)}</code>
+      <details className="field__more">
+        <summary>More</summary>
+        <code className="field__path">{pathText(path)}</code>
+      </details>
     </div>
   );
 }

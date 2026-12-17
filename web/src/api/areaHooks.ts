@@ -1,5 +1,5 @@
 // Reads and actions of Matrix, alerts, queue and activity.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
@@ -116,4 +116,17 @@ export function useResetQuota() {
 export function useAudit(filter: AuditFilter, cursor: string | undefined, enabled = true) {
   const api = useApi()
   return useQuery<AuditPage>({ queryKey: [...keys.audit(filter.actor ?? '', filter.operation ?? ''), cursor ?? ''], queryFn: () => api.listAudit(filter, cursor), enabled })
+}
+
+/** Names of the objects of the given kind ids, for pickers. A kind that fails to load gives no names and nothing else. */
+export function useObjectNames(kindIds: readonly string[]): Record<string, string[]> {
+  const api = useApi()
+  const results = useQueries({
+    queries: kindIds.map((id) => ({
+      queryKey: keys.configObjects(id),
+      queryFn: () => api.listConfigObjects(id),
+      retry: false,
+    })),
+  })
+  return Object.fromEntries(kindIds.map((id, i) => [id, results[i]?.data?.map((o) => o.name) ?? []]))
 }

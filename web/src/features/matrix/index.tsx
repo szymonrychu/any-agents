@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useCan, useMatrixChats, useMatrixRequests } from "@/api";
 import { Page } from "@/app/Page";
-import { Banner, Button, Skeleton } from "@/ui";
+import { QueryGate } from "@/app/LoadProblem";
+import { Banner, Button } from "@/ui";
 import type { ReactNode } from "react";
 import { ChatCard, RequestCard } from "./cards";
 import { groupChats, splitRequests } from "./model";
@@ -29,16 +30,15 @@ export default function MatrixPage() {
           {said.text}
         </Banner>
       )}
-      {(chats.isPending || requests.isPending) && <Skeleton className="editor-loading__a" />}
-      {chats.isError && (
-        <Banner tone="error" title="Could not load the chats" actions={<Button variant="text" onClick={() => void chats.refetch()}>Try again</Button>}>
-          {chats.error.message}
-        </Banner>
+      {chats.data === undefined && (
+        <QueryGate query={chats} matrix what="The chats did not load" works="The rest of Settings still works.">
+          {() => null}
+        </QueryGate>
       )}
-      {requests.isError && (
-        <Banner tone="error" title="Could not load the requests" actions={<Button variant="text" onClick={() => void requests.refetch()}>Try again</Button>}>
-          {requests.error.message}
-        </Banner>
+      {chats.data !== undefined && requests.data === undefined && (
+        <QueryGate query={requests} matrix what="The requests did not load" works="The chats below still work.">
+          {() => null}
+        </QueryGate>
       )}
       {chats.data && (
         <>

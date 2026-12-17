@@ -4,8 +4,9 @@ import { isApiError, useActiveRuns, useCan, useConfigObjects, useMoveRun, usePau
 import type { AgentRef, Quota, QueueEntry } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
-import { Banner, Button, Dialog, Icon, IconButton, Select, Skeleton, TextField, useSnackbar } from "@/ui";
-import { agentLabel, quotaAfter, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import { QueryGate } from "@/app/LoadProblem";
+import { Banner, Button, Dialog, Icon, IconButton, Select, TextField, useSnackbar } from "@/ui";
+import { agentLabel, quotaAfter, quotaGroup, quotaWords, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
 
@@ -19,11 +20,10 @@ export default function QueuePage() {
   const hideNs = sameNamespace([...(active.data ?? []).map((r) => r.agent), ...(q.data?.waiting ?? []).map((w) => w.agent), ...(q.data?.pausedAgents ?? [])]);
   return (
     <Page title="Queue" back={{ to: "/settings", label: "Back to settings" }} subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
-      {q.isPending && <Skeleton className="editor-loading__a" />}
-      {q.isError && (
-        <Banner tone="error" title="Could not load the queue" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
-          {q.error.message}
-        </Banner>
+      {q.data === undefined && (
+        <QueryGate query={q} what="The queue did not load" works="The rest of Settings still works.">
+          {() => null}
+        </QueryGate>
       )}
       {q.data && (
         <div className="queue">
@@ -221,7 +221,7 @@ function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { na
       {quotas?.map((q) => (
         <div key={q.key} className="row queue__quota">
           <p className="type-body-medium queue__quota-text">
-            {q.agent ? agentLabel(q.agent, hideNs) : q.key}: {q.used} of {q.limit} used in {q.window}.{quotaAfter(q)}
+            {q.agent ? agentLabel(q.agent, hideNs) : q.key}{quotaGroup(q) ? ` for ${quotaGroup(q)}` : ""}: {quotaWords(q)}{quotaAfter(q)}
           </p>
           {canReset && (
             <Button variant="tonal" size="medium" onClick={() => setAsking(q)}>

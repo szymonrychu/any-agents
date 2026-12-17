@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { useSchedulePreview } from "@/api";
 import { Button, Select, TextField } from "@/ui";
-import { DEFAULT_BUILDER, HOUR_STEPS, WEEKDAY_NAMES, WEEK_ORDER, clock, describe, fromCron, toCron } from "../triggers/builder";
+import { DEFAULT_BUILDER, HOUR_STEPS, WEEKDAY_NAMES, WEEK_ORDER, clock, describe, describeCron, fromCron, toCron } from "../triggers/builder";
 import type { Builder, BuilderKind } from "../triggers/builder";
 import { nextRuns, parseCron } from "../triggers/cron";
 import { dateText } from "../triggers/format";
@@ -149,7 +149,7 @@ export function ScheduleWhen({ cron, timezone, onCron, onTimezone, cronError, ti
             </>
           ) : (
             <div className="trg-note" data-testid="builder-note">
-              <p className="type-body-large">The builder cannot show this one, so it stays as text.</p>
+              <p className="type-body-large">{parseCron(cron).ok ? `${describeCron(cron) ?? "It runs at the times listed below"}. ` : "This is not a cron text yet. "}The builder shows simple schedules, so this one stays as text.</p>
               <Button variant="text" onClick={() => onCron(toCron(DEFAULT_BUILDER))}>
                 Start again with the builder
               </Button>

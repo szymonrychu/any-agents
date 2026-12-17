@@ -1,4 +1,4 @@
-import { isPrefix, pathText } from "./path";
+import { isPrefix, isServerField, pathText } from "./path";
 import type { Path } from "./path";
 import { toJS } from "./doc";
 
@@ -50,7 +50,7 @@ export function changedPaths(before: unknown, after: unknown, path: Path = []): 
 
 /** Changes between two YAML texts. Empty when only comments or layout differ. */
 export function changesBetween(baseText: string, text: string): Change[] {
-  return changedPaths(toJS(baseText), toJS(text));
+  return changedPaths(toJS(baseText), toJS(text)).filter((c) => !isServerField(c.path));
 }
 
 /** "2 changes". Comment-only edits still count as one so the bar does not hide a real difference. */
@@ -66,3 +66,11 @@ export function touches(changes: Change[], path: Path): boolean {
 }
 
 export const describeChange = (c: Change): string => pathText(c.path);
+
+/** Fields of the sent spec that the saved object no longer has: the server did not know them and removed them. */
+export function droppedFields(sentText: string, savedText: string): string[] {
+  const spec = (t: string) => (toJS(t) as { spec?: unknown } | null)?.spec;
+  return changedPaths(spec(sentText), spec(savedText), ["spec"])
+    .filter((c) => c.kind === "removed")
+    .map((c) => pathText(c.path));
+}

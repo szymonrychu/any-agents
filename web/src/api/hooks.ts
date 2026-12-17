@@ -637,7 +637,16 @@ export function useSetSchedulePaused(name: string) {
 }
 export function useRunScheduleNow(name: string) {
   const api = useApi()
-  return useMutation<StartedRun, Error, void>({ mutationFn: () => api.runScheduleNow(name) })
+  const qc = useQueryClient()
+  return useMutation<StartedRun, Error, void>({
+    mutationFn: () => api.runScheduleNow(name),
+    onSuccess: (r) => {
+      const last = { runId: r.runId, at: new Date().toISOString(), state: 'running' }
+      qc.setQueryData<Schedule>(keys.schedule(name), (s) => (s ? { ...s, lastRun: last } : s))
+      qc.setQueryData<Schedule[]>(keys.schedules, (l) => l?.map((x) => (x.name === name ? { ...x, lastRun: last } : x)))
+      void qc.invalidateQueries({ queryKey: keys.schedule(name) })
+    },
+  })
 }
 
 export function useRenewSession() {

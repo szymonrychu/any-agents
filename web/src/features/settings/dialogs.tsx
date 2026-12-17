@@ -1,6 +1,7 @@
 import type { UsedBy } from "@/api";
 import { Button, Dialog } from "@/ui";
 import { useKindLabel } from "./parts";
+import { lowerTitle } from "./kinds";
 
 export function LeaveDialog({ open, onKeep, onLeave }: { open: boolean; onKeep: () => void; onLeave: () => void }) {
   return (
@@ -52,7 +53,7 @@ export function DeleteDialog({ open, name, usedBy, busy, error, onCancel, onDele
           <ul className="type-body-medium">
             {usedBy.map((u) => (
               <li key={`${u.kind}/${u.name}`}>
-                {u.name} ({label(u.kind).toLowerCase()})
+                {u.name} ({lowerTitle(label(u.kind))})
               </li>
             ))}
           </ul>

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ALERT_KINDS, isApiError, useAlertSettings, useCan, usePutAlertSettings } from "@/api";
 import type { AlertSettings } from "@/api";
 import { Page } from "@/app/Page";
-import { Banner, Button, Checkbox, Skeleton, Switch, TextField, useSnackbar } from "@/ui";
+import { QueryGate } from "@/app/LoadProblem";
+import { Button, Checkbox, Switch, TextField, useSnackbar } from "@/ui";
 import "./settings.css";
 
 const KIND_WORDS: Record<string, string> = {
@@ -20,11 +21,10 @@ export default function Alerts() {
   const q = useAlertSettings();
   return (
     <Page title="Alerts" subtitle="When a Matrix message tells you that something needs you">
-      {q.isPending && <Skeleton className="editor-loading__a" />}
-      {q.isError && (
-        <Banner tone="error" title="Could not load the alert settings" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
-          {q.error.message}
-        </Banner>
+      {q.data === undefined && (
+        <QueryGate query={q} matrix what="The alert settings did not load" works="The rest of Settings still works.">
+          {() => null}
+        </QueryGate>
       )}
       {q.data && <Form key={JSON.stringify(q.data)} initial={q.data} />}
     </Page>

@@ -84,6 +84,12 @@ export function changedLine(actor: { kind: string; name: string; at: string } | 
   return `Changed ${via} ${ago(actor.at, now)}`;
 }
 
+/** "Model configs" becomes "model configs", "MCP servers" stays "MCP servers". */
+export const lowerTitle = (t: string): string => (/^([A-Z]{2}|Matrix)/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+
+/** "agent" becomes "an agent", "model config" becomes "a model config". */
+export const withArticle = (w: string): string => `${/^[aeiou]/i.test(w) && !/^MCP/.test(w) ? "an" : "a"} ${w}`;
+
 export function pluralize(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -97,4 +103,13 @@ export function safeHttpUrl(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The namespaces to choose from: those the objects of a kind are in, else those of the agents. */
+export function knownNamespaces(...lists: (readonly { namespace: string }[] | undefined)[]): string[] {
+  for (const l of lists) {
+    const ns = [...new Set((l ?? []).map((o) => o.namespace).filter(Boolean))].sort();
+    if (ns.length > 0) return ns;
+  }
+  return [];
 }

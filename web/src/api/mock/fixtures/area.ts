@@ -143,8 +143,9 @@ export function queueSeed(now: number): { queue: QueueState; active: RunLine[] }
 
 export function quotaSeed(now: number): Quota[] {
   return [
-    { key: 'agent:researcher:day', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h', resetsAt: iso(now + 180 * min), exhausted: true },
-    { key: 'agent:implementor:day', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h', resetsAt: iso(now + 300 * min), exhausted: false },
+    { key: 'researcher|example-org/deploy', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h0m0s', resetsAt: iso(now + 180 * min), exhausted: true },
+    { key: 'implementor|example-org/deploy', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h0m0s', resetsAt: iso(now + 300 * min), exhausted: false },
+    { key: 'implementor|example-org/charts', agent: { namespace: 'kagent', name: 'implementor' }, used: 2, limit: 0, window: '24h0m0s', resetsAt: iso(now + 420 * min), exhausted: false },
   ]
 }
 
