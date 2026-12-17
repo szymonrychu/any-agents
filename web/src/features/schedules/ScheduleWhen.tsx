@@ -187,7 +187,7 @@ export function ScheduleWhen({ cron, timezone, onCron, onTimezone, cronError, ti
       </div>
 
       <p className="type-title-small trg-when__words" data-testid="when-words">
-        {builder ? describe(builder) : parseCron(cron).ok ? `Cron ${cron.trim()}` : "Not a cron text yet"}
+        {builder ? describe(builder) : parseCron(cron).ok ? (describeCron(cron) ?? `Cron ${cron.trim()}`) : "Not a cron text yet"}
         {timezoneError ? "" : `, ${timezone}`}
       </p>
       <div>

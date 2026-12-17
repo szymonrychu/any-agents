@@ -138,6 +138,8 @@ export interface Quota {
   window: string
   resetsAt: string
   exhausted: boolean
+  /** the group (repository, branch) the quota counts for; the server may not say */
+  group?: string
 }
 
 export interface AuditRecord {

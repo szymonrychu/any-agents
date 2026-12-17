@@ -64,7 +64,7 @@ export function FieldMeta({ desc, path, errors, showErrors = false }: { desc: Fi
         </ul>
       )}
       <details className="field__more">
-        <summary>More</summary>
+        <summary>In the YAML</summary>
         <code className="field__path">{pathText(path)}</code>
       </details>
     </div>

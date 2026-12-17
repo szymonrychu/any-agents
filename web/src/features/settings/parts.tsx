@@ -23,7 +23,9 @@ export function statusSentence(o: Pick<ConfigObject, "readiness" | "conditions">
   const head = o.readiness === "ready" ? "Ready." : o.readiness === "not_ready" ? "Not ready." : "Status unknown.";
   const detail = [ready?.reason, ready?.message].filter(Boolean);
   if (!ready || detail.length === 0) return head;
-  return `${head} ${ready.reason ? `${ready.reason}: ` : ""}${ready.message}`.trimEnd();
+  const reason = ready.reason && ready.reason.toLowerCase() !== head.replace(/\.$/, "").toLowerCase() ? `${ready.reason}: ` : "";
+  const text = `${reason}${ready.message ?? ""}`.trim();
+  return text ? `${head} ${/[.!?]$/.test(text) ? text : `${text}.`}` : head;
 }
 
 export function StatusLine({ object }: { object: ConfigObject }) {

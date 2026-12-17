@@ -39,7 +39,7 @@ export default function Activity() {
 function Pages({ filter }: { filter: AuditFilter }) {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   return (
-    <ol className="rows queue__audit" aria-label="Activity">
+    <ol className="tonal-rows queue__audit" aria-label="Activity">
       {cursors.map((c, i) => (
         <Chunk key={c ?? "first"} filter={filter} cursor={c} last={i === cursors.length - 1} onMore={(next) => setCursors([...cursors, next])} />
       ))}
@@ -49,22 +49,22 @@ function Pages({ filter }: { filter: AuditFilter }) {
 
 function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: string | undefined; last: boolean; onMore: (cursor: string) => void }) {
   const q = useAudit(filter, cursor);
-  if (q.isPending) return <li className="row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
+  if (q.isPending) return <li className="tonal-row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
   if (q.isError) {
     return (
-      <li className="row queue__audit-row">
+      <li className="tonal-row queue__audit-row">
         <LoadProblem what="The activity did not load" error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />
       </li>
     );
   }
   return (
     <>
-      {q.data.items.length === 0 && cursor === undefined && <li className="row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
+      {q.data.items.length === 0 && cursor === undefined && <li className="tonal-row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
       {q.data.items.map((r) => (
         <Row key={r.id} record={r} />
       ))}
       {last && q.data.nextCursor && (
-        <li className="row queue__audit-row">
+        <li className="tonal-row queue__audit-row">
           <Button variant="tonal" size="medium" onClick={() => onMore(q.data.nextCursor)}>
             Show older
           </Button>
@@ -78,7 +78,7 @@ function Row({ record: r }: { record: AuditRecord }) {
   const navigate = useNavigate();
   const s = describeAudit(r);
   return (
-    <li className="row queue__audit-row">
+    <li className="tonal-row queue__audit-row">
       <p className="type-body-large">
         <PlainName>{r.actor.name}</PlainName> {s.verb}{" "}
         {s.href ? (

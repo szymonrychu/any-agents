@@ -33,9 +33,9 @@ export default function QueuePage() {
             {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
             {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
             {active.data && active.data.length > 0 && (
-              <div className="rows">
+              <div className="tonal-rows">
                 {active.data.map((r) => (
-                  <div key={r.id} className="row queue__row">
+                  <div key={r.id} className="tonal-row queue__row">
                     <span className="queue__lead"><Icon name="play_arrow" size="medium" /></span>
                     <div className="queue__what">
                       <p className="type-body-large">
@@ -164,12 +164,12 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
       <h2 className="type-title-medium">Waiting ({entries.length})</h2>
       {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
       {entries.length > 0 && (
-        <div className="rows">
+        <div className="tonal-rows">
           {entries.map((e, i) => {
             const up = priorityToMoveUp(entries, i);
             const down = priorityToMoveDown(entries, i);
             return (
-              <div key={e.runId} className="row queue__row">
+              <div key={e.runId} className="tonal-row queue__row">
                 <span className="queue__lead type-title-medium">{e.position}</span>
                 <div className="queue__what">
                   <p className="type-body-large">
@@ -210,16 +210,16 @@ function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { na
   return (
     <section aria-label="Limits" className="queue__section">
       <h2 className="type-title-medium">Limits</h2>
-      <div className="rows">
+      <div className="tonal-rows">
         {slots.map((s) => (
-          <p key={`${s.namespace}/${s.name}`} className="row type-body-medium queue__slots">
+          <p key={`${s.namespace}/${s.name}`} className="tonal-row type-body-medium queue__slots">
             Worker pool {s.name}: {s.slotsUsed} of {s.slotsTotal} slots in use.
           </p>
         ))}
       {error && <p className="type-body-medium">Could not load the quotas. {error}</p>}
       {quotas?.length === 0 && <p className="type-body-medium queue__empty">No quota is set.</p>}
       {quotas?.map((q) => (
-        <div key={q.key} className="row queue__quota">
+        <div key={q.key} className="tonal-row queue__quota">
           <p className="type-body-medium queue__quota-text">
             {q.agent ? agentLabel(q.agent, hideNs) : q.key}{quotaGroup(q) ? ` for ${quotaGroup(q)}` : ""}: {quotaWords(q)}{quotaAfter(q)}
           </p>

@@ -57,7 +57,7 @@ export default function MatrixPage() {
           {reqs.decided.length > 0 && (
             <details className="matrix__decided">
               <summary className="type-title-small">Requests decided before ({reqs.decided.length})</summary>
-              <div className="rows">
+              <div className="tonal-rows">
                 {reqs.decided.map((r) => (
                   <RequestCard key={r.id} request={r} canApprove={false} canReject={false} onSaid={setSaid} />
                 ))}
@@ -76,7 +76,7 @@ function Section<T>({ title, empty, items, notice, children }: { title: string; 
       <h2 className="type-title-medium">
         {title} ({items.length})
       </h2>
-      {items.length === 0 ? <p className="type-body-medium matrix__empty">{empty}</p> : <div className="rows">{items.map(children)}</div>}
+      {items.length === 0 ? <p className="type-body-medium matrix__empty">{empty}</p> : <div className="tonal-rows">{items.map(children)}</div>}
       {items.length > 0 && notice && <p className="type-body-small matrix__notice">{notice}</p>}
     </section>
   );

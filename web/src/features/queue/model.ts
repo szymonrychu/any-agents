@@ -33,6 +33,7 @@ const OPERATIONS: Record<string, string> = {
   run_cancel: "cancelled a run",
   run_retry: "retried a run",
   run_create: "started a run",
+  run_start: "started a run",
   quota_reset: "reset a quota",
 };
 export const operationWords = (op: string): string => OPERATIONS[op] ?? op.replace(/_/g, " ");
@@ -72,6 +73,7 @@ const VERBS: Record<string, [string, string]> = {
   run_cancel: ["cancelled", "cancel"],
   run_retry: ["retried", "retry"],
   run_create: ["started", "start"],
+  run_start: ["started", "start"],
   quota_reset: ["reset", "reset"],
 };
 
@@ -117,7 +119,7 @@ const dec = (s: string): string => {
 
 /** Says an audit record in words. The raw operation and target stay out of it. */
 export function describeAudit(r: AuditRecord): AuditSentence {
-  const [past, base] = VERBS[r.operation] ?? [r.operation.replace(/_/g, " "), r.operation.replace(/_/g, " ")];
+  const [past, base] = VERBS[r.operation] ?? ["did something with", "do something with"];
   const verb = r.outcome === "ok" ? past : `tried to ${base}`;
   const parts = r.target.split("/").filter(Boolean).map(dec);
   let what = "something";
@@ -152,14 +154,8 @@ export function windowWords(w: string): string {
   return mins < 1 ? `per ${Math.round(mins * 60)} seconds` : `per ${Math.round(mins)} minutes`;
 }
 
-/** The group a quota counts for (a repository, a branch): what is left of the key once the agent is taken off. */
-export function quotaGroup(q: Quota): string {
-  const parts = q.key.split("|");
-  if (parts.length > 1) return parts.slice(1).join("|");
-  const agent = q.agent?.name;
-  if (agent && q.key.startsWith(`${agent}:`)) return q.key.slice(agent.length + 1);
-  return "";
-}
+/** The group a quota counts for, when the server says it. The key is opaque and is never read. */
+export const quotaGroup = (q: Quota): string => q.group ?? "";
 
 /** "3 of 20 started per day", "3 started per day, no limit". A limit of 0 is none (internal/queue: only a limit above 0 holds a run back). */
 export function quotaWords(q: Quota): string {
