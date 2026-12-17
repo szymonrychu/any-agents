@@ -50,40 +50,39 @@ func (g *Gate) protected(ctx context.Context, t *target, ref string) (bool, erro
 		return false, err
 	}
 	branch := strings.TrimPrefix(ref, "refs/heads/")
-	if t.object.Spec.Forge == v1alpha1.ProviderGitLab {
-		var answer struct {
-			Protected *bool `json:"protected"`
-		}
-		if err := g.ask(ctx, cred, "https://"+u.Host+"/api/v4/projects/"+url.PathEscape(t.name)+"/repository/branches/"+url.PathEscape(branch), &answer); err != nil {
-			return false, err
-		}
-		return answer.Protected != nil && *answer.Protected, nil
-	}
-	api := "https://" + u.Host + "/api/v3"
-	if u.Host == "github.com" {
-		api = "https://api.github.com"
-	}
 	segments := strings.Split(branch, "/")
 	for i, s := range segments {
 		segments[i] = url.PathEscape(s)
 	}
-	repo := api + "/repos/" + t.name
+	path := strings.Join(segments, "/")
 	var answer struct {
 		Protected *bool `json:"protected"`
 	}
-	if err := g.ask(ctx, cred, repo+"/branches/"+strings.Join(segments, "/"), &answer); err != nil {
+	endpoint := ""
+	repo := ""
+	if t.object.Spec.Forge == v1alpha1.ProviderGitLab {
+		endpoint = "https://" + u.Host + "/api/v4/projects/" + url.PathEscape(t.name) + "/repository/branches/" + url.PathEscape(branch)
+	} else {
+		api := "https://" + u.Host + "/api/v3"
+		if u.Host == "github.com" {
+			api = "https://api.github.com"
+		}
+		repo = api + "/repos/" + t.name
+		endpoint = repo + "/branches/" + path
+	}
+	if err := g.ask(ctx, cred, endpoint, &answer); err != nil {
 		return false, err
 	}
 	if answer.Protected == nil {
 		return false, errors.New("ask the forge about the branch: no answer about protection")
 	}
-	if *answer.Protected {
-		return true, nil
+	if *answer.Protected || repo == "" {
+		return *answer.Protected, nil
 	}
 	var rules []struct {
 		Type string `json:"type"`
 	}
-	if err := g.ask(ctx, cred, repo+"/rules/branches/"+strings.Join(segments, "/"), &rules); err != nil {
+	if err := g.ask(ctx, cred, repo+"/rules/branches/"+path+"?per_page=100", &rules); err != nil {
 		return false, err
 	}
 	return slices.ContainsFunc(rules, func(r struct {

@@ -79,3 +79,10 @@ func TestProtected_ARulesetThatForbidsRewritesProtects(t *testing.T) {
 		}
 	}
 }
+
+func TestProtected_GitLabWithoutTheFieldIsAnError(t *testing.T) {
+	g, tg, _ := askForge(t, v1alpha1.ProviderGitLab, map[string]string{"/branches/x": `{"name": "x"}`})
+	if prot, err := g.protected(t.Context(), tg, "refs/heads/x"); err == nil || prot {
+		t.Fatalf("protected %v, error %v", prot, err)
+	}
+}
