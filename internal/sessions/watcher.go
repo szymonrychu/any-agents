@@ -484,8 +484,15 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		}
 		return end(queue.StateFailed, &queue.Outcome{Code: "turn_" + string(turn.State), Message: msg, Cause: cause}, contract.SessionFailed, contract.Cause(cause))
 	case kagent.StateCanceled:
-		if run.CancelRequestedAt != nil {
-			return true, nil // the dispatcher stops the session and cancels the run
+		cur, err := w.s.o.Queue.Get(ctx, run.ID)
+		if err != nil {
+			return false, err
+		}
+		if cur.CancelRequestedAt != nil {
+			if err := w.closeOpenCalls(ctx, run.SessionID); err != nil {
+				return false, err
+			}
+			return true, w.setState(ctx, run.SessionID, contract.SessionIdle, contract.CauseStopped)
 		}
 		return end(queue.StateFailed, &queue.Outcome{Code: "turn_canceled", Message: "the turn was cancelled outside the console", Cause: queue.CauseUnknown}, contract.SessionIdle, "")
 	case kagent.StateInputRequired:
@@ -499,6 +506,32 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 		return true, w.setState(ctx, run.SessionID, state, "")
 	}
 	return false, nil
+}
+
+// closeOpenCalls ends every tool call of the session that has no result: the stop of the turn is its result.
+func (w *Watcher) closeOpenCalls(ctx context.Context, session string) error {
+	rows, err := w.s.o.Pool.Query(ctx, `SELECT c.item_id, c.turn_id, c.tool FROM session_items c
+		WHERE c.session_id = $1 AND c.kind = 'tool_call' AND NOT EXISTS (SELECT 1 FROM session_items r
+			WHERE r.session_id = c.session_id AND r.kind = 'tool_result' AND r.tool->>'call_id' = c.tool->>'call_id')`, session)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ends []transcript.Item
+	for rows.Next() {
+		var id, turn string
+		var tool *contract.ToolCall
+		if err := rows.Scan(&id, &turn, &tool); err != nil {
+			return err
+		}
+		ends = append(ends, transcript.Item{ID: "stopped-" + id, TurnID: turn, Role: transcript.RoleAgent, Kind: transcript.KindToolResult,
+			Tool: &transcript.Tool{CallID: tool.CallID, Name: tool.Name, Output: "interrupted", IsError: true}})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return w.storeItems(ctx, session, ends)
 }
 
 // quiet reports whether nothing more comes from the turn by itself: it is over or asks a person.

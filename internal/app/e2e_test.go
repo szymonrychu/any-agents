@@ -845,3 +845,37 @@ func TestATurnThatFailedOnMemoryGivesTheCauseOnTheSessionAndTheRun(t *testing.T)
 		t.Fatalf("session = %v", s)
 	}
 }
+
+func TestAnInterruptedSessionSaysItWasStoppedAndItsOpenToolCallIsClosed(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		tn.ToolCall("c1", "bash", map[string]any{"command": "sleep 99"})
+		tn.Hang()
+	})
+	r := w.start(t, nil)
+	id := createRun(t, r, "wait")
+	session := str(r.waitRun(t, id, "running"), "session_id")
+	eventually(t, "the tool call to be stored", func() bool {
+		_, items := r.call("GET", "/sessions/"+session+"/items", nil)
+		return len(list(items, "items")) >= 2
+	})
+	r.must(t, "POST", "/sessions/"+session+"/interrupt", map[string]any{"reason": "test"})
+	r.waitRun(t, id, "cancelled")
+	eventually(t, "the session to say it was stopped", func() bool {
+		_, s := r.call("GET", "/sessions/"+session, nil)
+		return str(s, "cause") == "stopped"
+	})
+	if s := r.must(t, "GET", "/sessions/"+session, nil); str(s, "state") != "idle" {
+		t.Fatalf("session = %v", s)
+	}
+	closed := false
+	for _, it := range list(r.must(t, "GET", "/sessions/"+session+"/items", nil), "items") {
+		m := it.(map[string]any)
+		if str(m, "kind") == "tool_result" && str(m, "tool", "call_id") == "c1" && m["tool"].(map[string]any)["is_error"] == true {
+			closed = true
+		}
+	}
+	if !closed {
+		t.Fatal("the open tool call has no end")
+	}
+}

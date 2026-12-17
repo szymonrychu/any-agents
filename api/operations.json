@@ -1190,7 +1190,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -1532,7 +1533,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "detail": {
@@ -1654,7 +1656,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -2103,7 +2106,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -2429,7 +2433,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -2755,7 +2760,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -3081,7 +3087,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -3412,7 +3419,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
@@ -4775,7 +4783,7 @@
               "type": "boolean"
             },
             "cause": {
-              "description": "why it crashed or failed",
+              "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
               "type": "string",
               "x-extensible-enum": [
                 "memory_limit",
@@ -4783,7 +4791,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "changes": {
@@ -4943,7 +4952,7 @@
               "type": "boolean"
             },
             "cause": {
-              "description": "why it crashed or failed",
+              "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
               "type": "string",
               "x-extensible-enum": [
                 "memory_limit",
@@ -4951,7 +4960,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "changes": {
@@ -5315,7 +5325,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -5323,7 +5333,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -5817,7 +5828,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -5825,7 +5836,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -6037,7 +6049,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -6045,7 +6057,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -6262,7 +6275,7 @@
           "type": "boolean"
         },
         "cause": {
-          "description": "why it crashed or failed",
+          "description": "why it crashed or failed, or stopped when a person or a helper stopped it",
           "type": "string",
           "x-extensible-enum": [
             "memory_limit",
@@ -6270,7 +6283,8 @@
             "silent",
             "worker_lost",
             "timeout",
-            "unknown"
+            "unknown",
+            "stopped"
           ]
         },
         "changes": {
@@ -10889,7 +10903,8 @@
                 "silent",
                 "worker_lost",
                 "timeout",
-                "unknown"
+                "unknown",
+                "stopped"
               ]
             },
             "code": {
