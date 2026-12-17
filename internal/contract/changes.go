@@ -69,6 +69,13 @@ type ChangeFile struct {
 	Binary    bool       `json:"binary" jsonschema:"the file is binary: no hunks"`
 	Generated bool       `json:"generated" jsonschema:"a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file"`
 	TooLarge  bool       `json:"too_large" jsonschema:"the diff is too large to show: no hunks"`
+	LFS       *ChangeLFS `json:"lfs,omitempty" jsonschema:"set when the file is a Git LFS object on either side: it has no hunks, and change_blob_get returns the object when it is small enough"`
+}
+
+// ChangeLFS is what a file of a change is as a Git LFS object.
+type ChangeLFS struct {
+	OldSize int64 `json:"old_size,omitempty" jsonschema:"bytes of the object before the change, absent when the file was not an LFS object"`
+	NewSize int64 `json:"new_size,omitempty" jsonschema:"bytes of the object after the change, absent when the file is deleted or is no LFS object any more"`
 }
 
 // WarningCode says what a warning is about.

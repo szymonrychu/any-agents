@@ -69,7 +69,7 @@ func registerComponents(r *ops.Registry) {
 		reflect.TypeFor[Activity](), reflect.TypeFor[Session](), reflect.TypeFor[Subagent](), reflect.TypeFor[Agent](),
 		reflect.TypeFor[ToolCall](), reflect.TypeFor[Item](),
 		reflect.TypeFor[ToolRequest](), reflect.TypeFor[Question](), reflect.TypeFor[Approval](),
-		reflect.TypeFor[Commit](), reflect.TypeFor[LostCommit](), reflect.TypeFor[ChangeLost](), reflect.TypeFor[ChangeFile](), reflect.TypeFor[Check](), reflect.TypeFor[ReviewComment](),
+		reflect.TypeFor[Commit](), reflect.TypeFor[LostCommit](), reflect.TypeFor[ChangeLost](), reflect.TypeFor[ChangeFile](), reflect.TypeFor[ChangeLFS](), reflect.TypeFor[Check](), reflect.TypeFor[ReviewComment](),
 		reflect.TypeFor[Change](), reflect.TypeFor[HunkLine](), reflect.TypeFor[Hunk](),
 		reflect.TypeFor[SignatureView](), reflect.TypeFor[Variable](), reflect.TypeFor[DeliveryRef](), reflect.TypeFor[Webhook](),
 		reflect.TypeFor[Delivery](), reflect.TypeFor[ScheduleRun](), reflect.TypeFor[Schedule](),

@@ -7595,6 +7595,10 @@
               "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
+            "lfs": {
+              "$ref": "#/$defs/ChangeLFS",
+              "description": "set when the file is a Git LFS object on either side: it has no hunks, and change_blob_get returns the object when it is small enough"
+            },
             "old_path": {
               "description": "path before a rename",
               "type": "string"
@@ -7627,6 +7631,19 @@
             "generated",
             "too_large"
           ],
+          "type": "object"
+        },
+        "ChangeLFS": {
+          "properties": {
+            "new_size": {
+              "description": "bytes of the object after the change, absent when the file is deleted or is no LFS object any more",
+              "type": "integer"
+            },
+            "old_size": {
+              "description": "bytes of the object before the change, absent when the file was not an LFS object",
+              "type": "integer"
+            }
+          },
           "type": "object"
         },
         "ChangeLost": {
@@ -7901,6 +7918,10 @@
               "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
+            "lfs": {
+              "$ref": "#/$defs/ChangeLFS",
+              "description": "set when the file is a Git LFS object on either side: it has no hunks, and change_blob_get returns the object when it is small enough"
+            },
             "old_path": {
               "description": "path before a rename",
               "type": "string"
@@ -7933,6 +7954,19 @@
             "generated",
             "too_large"
           ],
+          "type": "object"
+        },
+        "ChangeLFS": {
+          "properties": {
+            "new_size": {
+              "description": "bytes of the object after the change, absent when the file is deleted or is no LFS object any more",
+              "type": "integer"
+            },
+            "old_size": {
+              "description": "bytes of the object before the change, absent when the file was not an LFS object",
+              "type": "integer"
+            }
+          },
           "type": "object"
         },
         "ChangeLost": {
@@ -8441,6 +8475,10 @@
               "description": "a hint from the name of the file alone that a tool may have written it: anybody can choose a name, so show its hunks like those of any other file",
               "type": "boolean"
             },
+            "lfs": {
+              "$ref": "#/$defs/ChangeLFS",
+              "description": "set when the file is a Git LFS object on either side: it has no hunks, and change_blob_get returns the object when it is small enough"
+            },
             "old_path": {
               "description": "path before a rename",
               "type": "string"
@@ -8473,6 +8511,19 @@
             "generated",
             "too_large"
           ],
+          "type": "object"
+        },
+        "ChangeLFS": {
+          "properties": {
+            "new_size": {
+              "description": "bytes of the object after the change, absent when the file is deleted or is no LFS object any more",
+              "type": "integer"
+            },
+            "old_size": {
+              "description": "bytes of the object before the change, absent when the file was not an LFS object",
+              "type": "integer"
+            }
+          },
           "type": "object"
         },
         "Hunk": {
