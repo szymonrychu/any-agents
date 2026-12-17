@@ -121,7 +121,7 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 		ID         int64     `db:"id"`
 		ReceivedAt time.Time `db:"received_at"`
 		Outcome    string    `db:"outcome"`
-	}](ctx, s.Pool, "SELECT id, received_at, outcome FROM deliveries WHERE webhook = $1 AND replay_of IS NULL ORDER BY id DESC LIMIT 1", o.GetName())
+	}](ctx, s.Pool, "SELECT id, received_at, outcome FROM deliveries WHERE webhook = $1 AND replayed_by IS NULL ORDER BY id DESC LIMIT 1", o.GetName())
 	switch {
 	case err == nil:
 		out.LastDelivery = &contract.DeliveryRef{ID: strconv.FormatInt(last.ID, 10), At: last.ReceivedAt, Outcome: contract.DeliveryOutcome(last.Outcome)}
