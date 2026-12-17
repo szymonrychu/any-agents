@@ -18,6 +18,7 @@ spec:
         {{- include "any-agents.selectorLabels" $sel | nindent 8 }}
     spec:
       serviceAccountName: {{ .Values.gate.serviceAccountName }}
+      shareProcessNamespace: true
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
