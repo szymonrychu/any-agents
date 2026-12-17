@@ -34,6 +34,8 @@ type analysis struct {
 	warnings  []contract.ChangeWarning
 	totals    []contract.WarningTotal
 	hidden    contract.ChangeHidden
+	force     bool
+	lost      contract.ChangeLost
 	additions int
 	deletions int
 }
@@ -56,7 +58,8 @@ const (
 var published = []string{"--not", "--exclude=refs/held/*", "--all"}
 
 // analyse looks at the objects of a pushed head. upstream is the ref on the forge.
-func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string) (*analysis, error) {
+// ask says that the rule holds a force push for a person.
+func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string, ask bool) (*analysis, error) {
 	dir := p.repo.held()
 	a := &analysis{}
 	if kind, err := g.output(ctx, dir, "cat-file", "-t", u.New); err != nil || kind != "commit" {
@@ -69,8 +72,10 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 			return nil, err
 		}
 		if !ok {
-			a.refuse = "this is a force push, which is not supported yet: merge the branch of the forge into yours and push without --force"
-			return a, nil
+			if a.refuse = g.forceRefusal(ctx, p, u, ask); a.refuse != "" {
+				return a, nil
+			}
+			a.force = true
 		}
 	}
 	branch, err := g.defaultBranch(ctx, p.repo)
@@ -78,7 +83,7 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 		return nil, err
 	}
 	a.target = strings.TrimPrefix(branch, "refs/heads/")
-	if a.base, err = g.base(ctx, p.repo, upstream, branch, u.New); err != nil {
+	if a.base, err = g.base(ctx, p.repo, upstream, branch, u.New, a.force); err != nil {
 		return nil, err
 	}
 
@@ -97,6 +102,11 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 	if err := g.scan(ctx, dir, a, entries, blobs, messages); err != nil {
 		return nil, err
 	}
+	if a.force {
+		if err := g.lostCommits(ctx, p, u, upstream, a); err != nil {
+			return nil, err
+		}
+	}
 	a.title = "New branch " + strings.TrimPrefix(u.Ref, "refs/heads/")
 	if n := len(a.commits); n > 0 {
 		a.title = a.commits[n-1].Subject
@@ -105,16 +115,19 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 }
 
 // base is the commit the net diff starts at: the branch on the forge, or for a
-// new branch where it left the default branch.
-func (g *Gate) base(ctx context.Context, r *repo, upstream, branch, head string) (string, error) {
-	if upstream != zeroSHA {
+// new branch where it left the default branch, or for a force push where it left
+// the branch on the forge.
+func (g *Gate) base(ctx context.Context, r *repo, upstream, branch, head string, force bool) (string, error) {
+	from := upstream
+	if upstream == zeroSHA {
+		var err error
+		if from, err = g.ref(ctx, r, branch); err != nil || from == zeroSHA {
+			return "", err
+		}
+	} else if !force {
 		return upstream, nil
 	}
-	main, err := g.ref(ctx, r, branch)
-	if err != nil || main == zeroSHA {
-		return "", err
-	}
-	out, err := g.output(ctx, r.held(), "merge-base", main, head)
+	out, err := g.output(ctx, r.held(), "merge-base", from, head)
 	if e, ok := errors.AsType[*gitError](err); ok && e.code == 1 { // nothing in common
 		return "", nil
 	}
@@ -155,14 +168,20 @@ func (g *Gate) readCommits(ctx context.Context, dir, head string, a *analysis) (
 			a.refuse = "a commit has an impossible date"
 			return nil, nil
 		}
-		subject := cut(maskText(validText(strings.TrimSpace(c[3]))), maxSubject)
-		if subject == "" {
-			subject = "(no message)"
-		}
-		a.commits[at] = contract.Commit{SHA: c[0], Author: cut(maskText(validText(strings.TrimSpace(c[1]))), maxSubject), At: when, Subject: subject}
+		a.commits[at] = contract.Commit{SHA: c[0], Author: shown(c[1]), At: when, Subject: subject(c[3])}
 		messages[at] = c[1] + "\n" + c[4]
 	}
 	return messages, nil
+}
+
+// shown is text of a commit as it can be stored and shown.
+func shown(s string) string { return cut(maskText(validText(strings.TrimSpace(s))), maxSubject) }
+
+func subject(s string) string {
+	if s = shown(s); s != "" {
+		return s
+	}
+	return "(no message)"
 }
 
 // readFiles lists the files of the net diff.

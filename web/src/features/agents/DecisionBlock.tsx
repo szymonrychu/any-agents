@@ -73,7 +73,7 @@ function PushBlock({ session, changeSet, autoFocus, onDone }: BlockProps & { cha
   useFocusFirst(first, autoFocus);
 
   return (
-    <Shell title="Approve push" offline={!online}>
+    <Shell title={changeSet.force ? "Approve a push that overwrites the branch" : "Approve push"} offline={!online}>
       <p className="type-body-large">
         Push {plural(changeSet.commits.length, "commit")} to {changeSet.repository}, branch {changeSet.branch}.
       </p>

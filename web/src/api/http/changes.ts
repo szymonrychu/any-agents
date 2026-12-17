@@ -87,6 +87,7 @@ export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeS
     deletions: c.deletions,
     state: c.state,
     force: c.force,
+    lost: c.lost && typeof c.lost.count === 'number' ? { count: c.lost.count, foreign: c.lost.foreign ?? 0, commits: (c.lost.commits ?? []).map((x) => ({ sha: x.sha, subject: x.subject, author: x.author, at: x.at, foreign: x.foreign })) } : null,
     pushError: c.push_error ?? null,
     checks: c.checks.map((k) => ({ name: k.name, state: k.state, url: k.url ?? null })),
     hidden: { count: c.hidden?.count ?? 0, places },
@@ -141,7 +142,7 @@ async function withDecider(c: Change): Promise<ChangeSet> {
   return toChange(c, a.decided_by ? toActor(a.decided_by, a.decided_at ?? c.created_at) : undefined)
 }
 
-async function decide(changeId: string, body: { decision: 'approve' | 'reject'; expected_head?: string; comment?: string; acknowledge_hidden?: boolean }): Promise<ChangeSet> {
+async function decide(changeId: string, body: { decision: 'approve' | 'reject'; expected_head?: string; comment?: string; acknowledge_hidden?: boolean; acknowledge_lost?: boolean }): Promise<ChangeSet> {
   const before = await get(changeId)
   try {
     await approvalDecide({ ...ok, path: { id: before.approval_id }, body })
@@ -212,7 +213,7 @@ export const changesApi: ChangesApi = {
   },
 
   approveChangeSet(changeId, input) {
-    return decide(changeId, { decision: 'approve', expected_head: input.headSha, ...(input.acknowledgeHidden ? { acknowledge_hidden: true } : {}) })
+    return decide(changeId, { decision: 'approve', expected_head: input.headSha, ...(input.acknowledgeHidden ? { acknowledge_hidden: true } : {}), ...(input.acknowledgeLost ? { acknowledge_lost: true } : {}) })
   },
 
   sendBackChangeSet(changeId, input) {

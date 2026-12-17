@@ -418,6 +418,7 @@ export class MockApi implements ConsoleApi {
     return this.call('changes', () => {
       const cs = this.checkHead(changeId, input)
       if (cs.hidden.count > 0 && !input.acknowledgeHidden) throw conflict('Parts of this change are hidden. Say you know.', clone(cs))
+      if (cs.force && (cs.lost === null || cs.lost.count > 0) && !input.acknowledgeLost) throw conflict('This push removes commits. Say you know.', clone(cs))
       const sessionId = cs.sessionId
       const actor = this.core.person()
       const done: ChangeSet = { ...cs, state: 'pushed', decidedBy: actor }

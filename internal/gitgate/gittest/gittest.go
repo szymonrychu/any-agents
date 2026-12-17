@@ -38,6 +38,16 @@ func New(t testing.TB) *Forge {
 }
 
 func (f *Forge) serve(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/v3/repos/") { // no branch is protected
+		if auth := r.Header.Get("Authorization"); auth != "Bearer "+f.Read && auth != "Bearer "+f.Write {
+			http.Error(w, "no", http.StatusUnauthorized)
+		} else if strings.Contains(r.URL.Path, "/rules/branches/") {
+			_, _ = w.Write([]byte("[]"))
+		} else {
+			_, _ = w.Write([]byte(`{"protected": false}`))
+		}
+		return
+	}
 	push := strings.HasSuffix(r.URL.Path, "/git-receive-pack") || r.URL.Query().Get("service") == "git-receive-pack"
 	if _, token, _ := r.BasicAuth(); token != f.Write && (token != f.Read || push) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)

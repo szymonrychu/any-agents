@@ -18,6 +18,17 @@ const (
 	GateRefuse GateAction = "Refuse"
 )
 
+// ForcePushAction is what the push gate does with a force push.
+// +kubebuilder:validation:Enum=Refuse;Ask
+type ForcePushAction string
+
+const (
+	// ForcePushRefuse rejects a force push. This is the default.
+	ForcePushRefuse ForcePushAction = "Refuse"
+	// ForcePushAsk holds a force push for a person, whatever the action of the rule says.
+	ForcePushAsk ForcePushAction = "Ask"
+)
+
 // RepositorySpec describes one repository that agents clone and push to.
 type RepositorySpec struct {
 	// Forge is GitHub or GitLab.
@@ -80,6 +91,13 @@ type GateRule struct {
 	// +optional
 	// +kubebuilder:default=Hold
 	Action *GateAction `json:"action,omitempty"`
+	// ForcePush is Refuse or Ask. Absent means Refuse. Ask holds a push that does not
+	// contain the branch of the forge for a person, also when Action is Allow; nothing
+	// else lets such a push pass. The default branch and a branch that the forge reports
+	// as protected are refused whatever this says.
+	// +optional
+	// +kubebuilder:default=Refuse
+	ForcePush *ForcePushAction `json:"forcePush,omitempty"`
 }
 
 // RepositoryStatus is what the controller observed.
