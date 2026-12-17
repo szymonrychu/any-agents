@@ -2249,6 +2249,10 @@ export type ApprovalDecideData = {
          */
         acknowledge_hidden?: boolean;
         /**
+         * required to approve a force push of which lost.count is above 0, else conflict: the caller accepts that the branch loses those commits
+         */
+        acknowledge_lost?: boolean;
+        /**
          * the answers, for a question
          */
         answers?: null | Array<{
