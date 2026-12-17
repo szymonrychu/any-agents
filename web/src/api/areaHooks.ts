@@ -1,0 +1,119 @@
+// Reads and actions of Matrix, alerts, queue and activity.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useApi, useMe } from './hooks'
+import { keys } from './keys'
+import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
+
+/** True when the server lists the operation for this person. Writes and admin actions show only then. */
+export function useCan(operation: string): boolean {
+  return useMe().data?.operations.includes(operation) ?? false
+}
+
+export function useMatrixChats() {
+  const api = useApi()
+  return useQuery<MatrixChat[]>({ queryKey: keys.matrixChats, queryFn: () => api.listMatrixChats(), refetchOnWindowFocus: true })
+}
+
+export function useMatrixRequests() {
+  const api = useApi()
+  return useQuery<MatrixRequest[]>({ queryKey: keys.matrixRequests, queryFn: () => api.listMatrixRequests(), refetchOnWindowFocus: true })
+}
+
+function useRefreshMatrix() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['matrix'] })
+    void qc.invalidateQueries({ queryKey: ['config'] })
+  }
+}
+
+export function useAllowChat(roomId: string) {
+  const api = useApi()
+  const refresh = useRefreshMatrix()
+  return useMutation<ChatResult, Error, AllowChatInput>({ mutationFn: (v) => api.allowMatrixChat(roomId, v), onSettled: refresh })
+}
+
+export function useBlockChat(roomId: string) {
+  const api = useApi()
+  const refresh = useRefreshMatrix()
+  return useMutation<ChatResult, Error, string>({ mutationFn: (seen) => api.blockMatrixChat(roomId, seen), onSettled: refresh })
+}
+
+export function useApproveRequest(id: number) {
+  const api = useApi()
+  const refresh = useRefreshMatrix()
+  return useMutation<RequestResult, Error, { seen: string; pick?: string }>({ mutationFn: (v) => api.approveMatrixRequest(id, v), onSettled: refresh })
+}
+
+export function useRejectRequest(id: number) {
+  const api = useApi()
+  const refresh = useRefreshMatrix()
+  return useMutation<RequestResult, Error, string>({ mutationFn: (seen) => api.rejectMatrixRequest(id, seen), onSettled: refresh })
+}
+
+export function useAlertSettings() {
+  const api = useApi()
+  return useQuery<AlertSettings>({ queryKey: keys.alertSettings, queryFn: () => api.getAlertSettings() })
+}
+
+export function usePutAlertSettings() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<AlertSettings, Error, AlertSettings>({ mutationFn: (v) => api.putAlertSettings(v), onSuccess: (s) => qc.setQueryData(keys.alertSettings, s) })
+}
+
+export function useQueue() {
+  const api = useApi()
+  return useQuery<QueueState>({ queryKey: keys.queue, queryFn: () => api.getQueue() })
+}
+
+export function useActiveRuns() {
+  const api = useApi()
+  return useQuery<RunLine[]>({ queryKey: keys.activeRuns, queryFn: () => api.listActiveRuns() })
+}
+
+export function useQuotas() {
+  const api = useApi()
+  return useQuery<Quota[]>({ queryKey: keys.quotas, queryFn: () => api.listQuotas() })
+}
+
+function useRefreshQueue() {
+  const qc = useQueryClient()
+  return () => void qc.invalidateQueries({ queryKey: ['queue'] })
+}
+
+export function usePauseQueue() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<QueueState, Error, PauseInput>({ mutationFn: (v) => api.pauseQueue(v), onSuccess: (q) => qc.setQueryData(keys.queue, q) })
+}
+
+export function useResumeQueue() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<QueueState, Error, { agent?: { name: string; namespace: string }; reason?: string }>({ mutationFn: (v) => api.resumeQueue(v), onSuccess: (q) => qc.setQueryData(keys.queue, q) })
+}
+
+export function useMoveRun() {
+  const api = useApi()
+  const refresh = useRefreshQueue()
+  return useMutation<void, Error, { id: string; priority: number }>({ mutationFn: (v) => api.moveRun(v.id, v.priority), onSettled: refresh })
+}
+
+export function useReleaseRun() {
+  const api = useApi()
+  const refresh = useRefreshQueue()
+  return useMutation<void, Error, string>({ mutationFn: (id) => api.releaseRun(id), onSettled: refresh })
+}
+
+export function useResetQuota() {
+  const api = useApi()
+  const refresh = useRefreshQueue()
+  return useMutation<Quota, Error, string>({ mutationFn: (key) => api.resetQuota(key), onSettled: refresh })
+}
+
+/** One page of the activity log; the screen asks for the next with the cursor. */
+export function useAudit(filter: AuditFilter, cursor: string | undefined, enabled = true) {
+  const api = useApi()
+  return useQuery<AuditPage>({ queryKey: [...keys.audit(filter.actor ?? '', filter.operation ?? ''), cursor ?? ''], queryFn: () => api.listAudit(filter, cursor), enabled })
+}

@@ -9,6 +9,7 @@ import { NOTE } from "./parts";
 
 export interface ReviewScreenProps {
   kind: string;
+  namespace: string;
   name: string;
   /** a new object: saving creates it */
   create: boolean;
@@ -27,8 +28,8 @@ type Phase = { name: "checking" } | { name: "ready" } | { name: "errors"; errors
 
 /** Shows what will change, asks the server first (dry run) and puts its field errors at their fields. */
 export function ReviewScreen(p: ReviewScreenProps) {
-  const save = useSaveConfigObject(p.kind, p.name);
-  const create = useCreateConfigObject(p.kind);
+  const save = useSaveConfigObject(p.kind, p.namespace, p.name);
+  const create = useCreateConfigObject(p.kind, p.namespace);
   const [phase, setPhase] = useState<Phase>({ name: "checking" });
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -37,7 +38,7 @@ export function ReviewScreen(p: ReviewScreenProps) {
 
   const send = async (dryRun: boolean): Promise<ConfigObject | null> => {
     try {
-      const r = p.create ? await create.mutateAsync({ yaml: p.text, dryRun }) : await save.mutateAsync({ yaml: p.text, resourceVersion: p.baseRv, dryRun });
+      const r = p.create ? await create.mutateAsync({ name: p.name, yaml: p.text, dryRun }) : await save.mutateAsync({ yaml: p.text, resourceVersion: p.baseRv, dryRun });
       if (!r.ok) {
         setPhase({ name: "errors", errors: r.fieldErrors });
         onFieldErrors(r.fieldErrors);
@@ -102,7 +103,7 @@ export function ReviewScreen(p: ReviewScreenProps) {
             {phase.errors.map((e) => (
               <li key={`${e.path}${e.message}`}>
                 <button type="button" className="problems__go" onClick={() => p.onGoToField(e.path)}>
-                  {e.path}: {e.message}
+                  {e.path ? `${e.path}: ` : ""}{e.message}
                 </button>
               </li>
             ))}

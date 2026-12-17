@@ -19,6 +19,7 @@ export interface TranscriptViewProps {
   sessions: ReadonlyMap<string, Session>;
   now: number;
   unknown: boolean;
+  subagents: ReadonlyMap<string, string>;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => Promise<void>;
@@ -27,7 +28,7 @@ export interface TranscriptViewProps {
 }
 
 /** The activity: virtual, follows the end, stops following when scrolled up, and says what came while away. */
-export function TranscriptView({ rows, agent, sessions, now, unknown, hasOlder, loadingOlder, loadOlder, focusRowId }: TranscriptViewProps) {
+export function TranscriptView({ rows, agent, sessions, now, unknown, subagents, hasOlder, loadingOlder, loadOlder, focusRowId }: TranscriptViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(!focusRowId);
   const [leftAt, setLeftAt] = useState<number | null>(null);
@@ -60,12 +61,13 @@ export function TranscriptView({ rows, agent, sessions, now, unknown, hasOlder, 
       agent,
       sessions,
       unknown,
+      subagents,
       openRuns,
       openCalls,
       toggleRun: (id) => setOpenRuns((s) => toggle(s, id)),
       toggleCall: (id) => setOpenCalls((s) => toggle(s, id)),
     }),
-    [now, agent, sessions, unknown, openRuns, openCalls],
+    [now, agent, sessions, unknown, subagents, openRuns, openCalls],
   );
 
   const onScroll = () => {

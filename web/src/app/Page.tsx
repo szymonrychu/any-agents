@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { PageHeading } from "./PageHeading";
-import { PaneHeader } from "./PaneHeader";
+import { useNavigate } from "@tanstack/react-router";
+import { PaneContext, PaneHeader, usePane } from "./PaneHeader";
 import { usePageTitle, useShellView } from "./shellContext";
 
 export interface PageProps {
@@ -14,14 +15,21 @@ export interface PageProps {
    * stays empty. The tab title is still `title`.
    */
   sentence?: ReactNode;
+  /** A page that is not a main entry: on a phone or tablet the bar has a way back to this address. */
+  back?: { to: string; label: string };
   children?: ReactNode;
 }
 
 /** A single-column screen: header row, then content on the window margin with a measure under 72 characters. */
-export function Page({ title, subtitle, actions, sentence, children }: PageProps) {
+export function Page({ title, subtitle, actions, sentence, back, children }: PageProps) {
+  const pane = usePane();
+  const navigate = useNavigate();
+  const withBack = back ? { ...pane, onBack: () => void navigate({ to: back.to }), backLabel: back.label } : pane;
   return (
     <>
-      {sentence !== undefined ? <SentenceTitle title={title} sentence={sentence} /> : <PaneHeader title={title} subtitle={subtitle} actions={actions} />}
+      <PaneContext value={withBack}>
+        {sentence !== undefined ? <SentenceTitle title={title} sentence={sentence} /> : <PaneHeader title={title} subtitle={subtitle} actions={actions} />}
+      </PaneContext>
       <div className="page">
         <div className="page__body">{children}</div>
       </div>

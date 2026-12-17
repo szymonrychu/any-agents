@@ -62,7 +62,8 @@ export interface DiffViewProps {
   /** Fetches the diff of a file whose `diff` is undefined. */
   loadDiff?: (file: DiffFile) => Promise<string | null>;
   /** Fetches the old side of a file so hidden lines can be shown. Without it hunk headers are plain separators. */
-  loadSource?: (file: DiffFile) => Promise<string>;
+  /** the old text of a file; `cut` says it is not the whole file */
+  loadSource?: (file: DiffFile) => Promise<{ text: string; cut: "truncated" | "binary" | null }>;
   /** Render every file body at once instead of when it comes near the screen. For tests and short lists. */
   eager?: boolean;
   /** Names the list of files for assistive technology. */

@@ -5,6 +5,8 @@ import {
   keys,
   useAddReviewComment,
   useApproveChangeSet,
+  useCan,
+  useChange,
   useChangeSet,
   useConnection,
   useConsole,
@@ -14,31 +16,33 @@ import {
   useSendBackChangeSet,
   useSetFileViewed,
 } from "@/api";
-import type { ChangeSet } from "@/api";
+import type { ChangeSet, Review } from "@/api";
 import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { isTypingTarget } from "@/app/Shell";
-import { Button, Checkbox, Dialog, IconButton, useSnackbar } from "@/ui";
+import { Button, Checkbox, Dialog, IconButton, Isolate, useSnackbar } from "@/ui";
 import { DisplayOptions } from "./DisplayOptions";
 import { DiffView, fileAnchor, parsePatch, refKey } from "./diff";
 import type { DiffComment, DiffFile, LineRef } from "./diff";
 import { findChange } from "./diff/patch";
-import { ApproveBar } from "./ApproveBar";
+import { ApproveBar, ChangeFacts } from "./ApproveBar";
 import { Composer } from "./Composer";
 import { FileTree, orderLikeTree } from "./FileTree";
 import { SendBackSheet } from "./SendBackSheet";
 import { Sheet } from "./Sheet";
 import { Shortcuts } from "./Shortcuts";
 import {
+  acknowledgeLabel,
   decidedSentence,
-  extendTarget,
+  hiddenPlaceText,
   isFolded,
   newCommits,
   nextAfter,
   nextDecision,
   plural,
   progressText,
+  sameRead,
   targetWords,
   toDiffComment,
   toDiffFile,
@@ -72,16 +76,19 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const connection = useConnection();
   const dashboard = useDashboard();
 
-  const liveQuery = useChangeSet(sessionId);
-  const live = liveQuery.data ?? initial;
-  const reviewQuery = useReview(sessionId);
+  // A change never moves: a new push is a new change and the shown one is superseded. What is shown stays until the person asks.
+  const [shown, setShown] = useState<ChangeSet>(initial);
+  const shownLive = useChange(shown.id).data ?? shown;
+  const live = useChangeSet(sessionId).data ?? initial;
+  const reviewQuery = useReview(shown.id);
   const review = reviewQuery.data;
 
-  const [shown, setShown] = useState<ChangeSet>(initial);
   const [override, setOverride] = useState<Record<string, boolean>>({});
   const [prefs, setPrefs] = useReviewPrefs();
   const [compose, setCompose] = useState<{ target: LineRef; editing: DiffComment | null } | null>(null);
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draft = drafts[shown.id] ?? "";
+  const setDraft = useCallback((v: string) => setDrafts((d) => ({ ...d, [shown.id]: v })), [shown.id]);
   const [composeError, setComposeError] = useState<string | null>(null);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState<string | null>(null);
@@ -104,18 +111,27 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const canSplit = width >= SPLIT_MIN_PANE;
   const mode = canSplit && prefs.mode === "split" ? "split" : "unified";
 
-  const setViewed = useSetFileViewed(sessionId);
-  const addComment = useAddReviewComment(sessionId);
-  const removeComment = useRemoveReviewComment(sessionId);
-  const approve = useApproveChangeSet(sessionId);
-  const sendBack = useSendBackChangeSet(sessionId);
+  const setViewed = useSetFileViewed(shown.id);
+  const addComment = useAddReviewComment(shown.id);
+  const removeComment = useRemoveReviewComment(shown.id);
+  const approve = useApproveChangeSet(shown.id);
+  const sendBack = useSendBackChangeSet(shown.id);
 
   // ----- state of the decision -----
+  const canDecide = useCan("approval_decide");
+  const canComment = useCan("change_comment_add");
+  const canUncomment = useCan("change_comment_delete");
+  const canView = useCan("change_viewed_set");
   const deciding = approve.isPending || sendBack.isPending;
-  const decided = live.status !== "open" && !deciding;
-  const newCount = live.status === "open" ? newCommits(shown, live) : 0;
-  const stale = newCount > 0;
+  const newer = live.id !== shown.id && live.state === "pending" ? live : null;
+  const stale = shownLive.state === "superseded" || newer !== null;
+  const newCount = newer ? newCommits(shown, newer) : stale ? 1 : 0;
+  const decided = shownLive.state !== "pending" && !stale && !deciding;
   const offline = connection.state !== "live";
+  const [ackedChange, setAckedChange] = useState<string | null>(null);
+  const hiddenCount = shown.hidden.count;
+  // The tick belongs to the head it was given for: a new head asks again.
+  const acknowledged = hiddenCount === 0 || ackedChange === shown.id;
 
   const viewed = useMemo(() => viewedPaths(review, shown.headSha), [review, shown.headSha]);
   const ordered = useMemo(() => orderLikeTree(shown.files), [shown.files]);
@@ -134,31 +150,29 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const loadDiff = useCallback(
     (file: DiffFile) =>
       qc
-        .fetchQuery({ queryKey: keys.filePatch(sessionId, shown.headSha, file.path), queryFn: () => api.getFilePatch(sessionId, file.path, shown.headSha), staleTime: Infinity })
+        .fetchQuery({ queryKey: keys.filePatch(shown.id, file.path), queryFn: () => api.getFilePatch(shown.id, file.path), staleTime: Infinity })
         .then((p) => p.diff),
-    [qc, api, sessionId, shown.headSha],
+    [qc, api, shown.id],
   );
   const loadSource = useCallback(
     (file: DiffFile) =>
       qc
-        .fetchQuery({ queryKey: keys.fileText(sessionId, shown.headSha, "old", file.path), queryFn: () => api.getFileText(sessionId, file.path, "old", shown.headSha), staleTime: Infinity })
-        .then((t) => t.text),
-    [qc, api, sessionId, shown.headSha],
+        .fetchQuery({ queryKey: keys.fileText(shown.id, "old", file.path), queryFn: () => api.getFileText(shown.id, file.path, "old"), staleTime: Infinity })
+        .then((t) => ({ text: t.text, cut: t.binary ? ("binary" as const) : t.truncated ? ("truncated" as const) : null })),
+    [qc, api, shown.id],
   );
 
   const quoteOf = useCallback(
     (t: LineRef): string[] => {
-      const p = qc.getQueryData<{ diff: string | null }>(keys.filePatch(sessionId, shown.headSha, t.path));
+      const p = qc.getQueryData<{ diff: string | null }>(keys.filePatch(shown.id, t.path));
       if (!p?.diff) return [];
       const hunks = parsePatch(p.diff);
       const out: string[] = [];
-      for (let n = t.startLine ?? t.line; n <= t.line; n++) {
-        const c = findChange(hunks, t.side, n);
-        if (c) out.push(c.content);
-      }
+      const c = findChange(hunks, t.side, t.line);
+      if (c) out.push(c.content);
       return out;
     },
-    [qc, sessionId, shown.headSha],
+    [qc, shown.id],
   );
 
   // ----- scrolling -----
@@ -245,14 +259,11 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   // ----- comments -----
   const openComposer = useCallback(
     (t: LineRef, editing: DiffComment | null = null) => {
-      setCompose((c) => {
-        if (c && !editing && !c.editing) return { target: extendTarget(c.target, t), editing: null };
-        return { target: t, editing };
-      });
+      setCompose({ target: t, editing });
       if (editing) setDraft(editing.body);
       setComposeError(null);
     },
-    [],
+    [setDraft],
   );
 
   const closeComposer = useCallback(() => {
@@ -270,7 +281,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         }
       });
     }
-  }, [compose]);
+  }, [compose, setDraft]);
 
   // The line being commented stays above the sheet.
   useEffect(() => {
@@ -293,7 +304,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
     if (!body) return;
     setComposeError(null);
     addComment.mutate(
-      { path: target.path, side: target.side, line: target.line, ...(target.startLine ? { startLine: target.startLine } : {}), body, headSha: shown.headSha },
+      { path: target.path, side: target.side, line: target.line, body, headSha: shown.headSha },
       {
         onSuccess: () => {
           if (editing) removeComment.mutate(editing.id);
@@ -328,9 +339,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
 
   const doApprove = useCallback(() => {
     setConfirmOpen(false);
+    if (stale || offline || deciding || !acknowledged) return;
     setBarError(null);
     approve.mutate(
-      { headSha: shown.headSha, version: shown.version },
+      { headSha: shown.headSha, version: shown.version, ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}) },
       {
         onSuccess: () => finish("Approved and pushed"),
         onError: (e) => {
@@ -339,18 +351,21 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       },
     );
-  }, [approve, shown, finish]);
+  }, [approve, shown, finish, stale, offline, deciding, acknowledged, hiddenCount]);
 
   const onApprove = () => {
     if (unviewed > 0) setConfirmOpen(true);
     else doApprove();
   };
 
+  // The question about unviewed files must not outlive the reason to ask it.
+  if ((stale || offline) && confirmOpen) setConfirmOpen(false);
+
   const doSendBack = useCallback(
     (note: string) => {
       setSendBackError(null);
       sendBack.mutate(
-        { headSha: shown.headSha, version: shown.version, comments: (review?.comments ?? []).map(toNewComment), note },
+        { headSha: shown.headSha, version: shown.version, note: note || "Please look at the comments on the lines." },
         {
           onSuccess: () => {
             setSendBackOpen(false);
@@ -366,27 +381,43 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       );
     },
-    [sendBack, shown, review, finish],
+    [sendBack, shown, finish],
   );
 
   const showNewVersion = useCallback(async () => {
-    const next = live;
-    const oldHead = shown.headSha;
-    const wasViewed = [...viewedPaths(review, oldHead)];
-    setShown(next);
+    const old = shown;
+    const wasViewed = [...viewedPaths(review, old.headSha)];
+    let next: ChangeSet | null = newer;
+    try {
+      next ??= await api.getPendingChange(shownLive);
+    } catch {
+      next = null;
+    }
+    if (!next) {
+      snackbar.show({ message: "There is no newer version to show yet." });
+      return;
+    }
+    const target = next;
+    qc.setQueryData(keys.change(target.id), target);
+    setShown(target);
     setOverride({});
-    setStatus(`New version shown. ${plural(next.files.length, "file")}.`);
+    setCompose(null);
+    setCurrent(orderLikeTree(target.files)[0]?.path ?? null);
+    setStatus(`New version shown. ${plural(target.files.length, "file")}.`);
+    // Viewed carries over for a file whose patch is the same under both changes; both reads are by change id, so both are safe.
+    const read = (id: string, path: string) => qc.fetchQuery({ queryKey: keys.filePatch(id, path), queryFn: () => api.getFilePatch(id, path), staleTime: Infinity });
+    let latest: Review | null = null;
     for (const path of wasViewed) {
-      if (!next.files.some((f) => f.path === path)) continue;
+      if (!target.files.some((f) => f.path === path)) continue;
       try {
-        const patch = (h: string) => qc.fetchQuery({ queryKey: keys.filePatch(sessionId, h, path), queryFn: () => api.getFilePatch(sessionId, path, h), staleTime: Infinity });
-        const [a, b] = await Promise.all([patch(oldHead), patch(next.headSha)]);
-        if (a.diff === b.diff) setViewed.mutate({ path, headSha: next.headSha, viewed: true });
+        const [a, b] = await Promise.all([read(old.id, path), read(target.id, path)]);
+        if (sameRead(a.diff, b.diff)) latest = await api.setFileViewed(target.id, path, target.headSha, true);
       } catch {
         /* not carried over: the file shows as not viewed */
       }
     }
-  }, [live, shown.headSha, review, qc, api, sessionId, setViewed]);
+    if (latest) qc.setQueryData(keys.review(target.id), latest);
+  }, [shown, shownLive, newer, review, qc, api, snackbar]);
 
   // ----- keyboard, while the review is open -----
   const onKeyDown = (e: KeyboardEvent) => {
@@ -408,10 +439,10 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         go(Math.max(0, idx - 1));
         break;
       case "v":
-        if (here && !decided) toggleViewed(here, !viewed.has(here));
+        if (here && !decided && canView) toggleViewed(here, !viewed.has(here));
         break;
       case "c": {
-        if (decided || !here) return;
+        if (decided || !here || !canComment) return;
         const focused = document.activeElement instanceof HTMLElement && document.activeElement.dataset.lineRef ? document.activeElement : null;
         const sec = document.getElementById(fileAnchor(here));
         const btn = focused ?? sec?.querySelector<HTMLElement>("td.diff-gutter-insert .diff-lineno--button, td.diff-gutter-delete .diff-lineno--button") ?? sec?.querySelector<HTMLElement>(".diff-lineno--button");
@@ -445,7 +476,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
 
   // ----- pieces -----
   const target = targetWords(shown);
-  const offReason = offline ? "No connection. Deciding is off until it is back." : null;
+  const offReason = offline ? "No connection. Deciding is off until it is back." : !canDecide ? "You are not allowed to decide this change." : null;
   const busy = approve.isPending ? "approve" : sendBack.isPending ? "sendback" : null;
   const readOnly = decided || stale;
   const sheetMode = !wide;
@@ -492,19 +523,20 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         <div ref={scrollRef} className="review__scroll" tabIndex={-1} onWheel={() => (lock.current = null)} onTouchStart={() => (lock.current = null)}>
           <div className="review__summary">
             <p className="type-label-large review__where">
-              {shown.repository}, branch {shown.branch} into {shown.targetBranch}
+              <Isolate>{shown.repository}</Isolate>, branch <Isolate>{shown.branch}</Isolate> into <Isolate>{shown.targetBranch}</Isolate>
             </p>
-            <p className="type-title-medium review__title">{shown.title}</p>
+            <p className="type-title-medium review__title"><Isolate>{shown.title}</Isolate></p>
             <p className="type-body-medium review__counts">
               {plural(shown.files.length, "file")}, <span className="review__add">+{shown.additions}</span> <span className="review__del">-{shown.deletions}</span>,{" "}
               <button type="button" className="review__commits-toggle" aria-expanded={commitsOpen} aria-controls="review-commits" onClick={() => setCommitsOpen((v) => !v)}>
                 {plural(shown.commits.length, "commit")}
               </button>
             </p>
+            <ChangeFacts cs={shown} live={shownLive} />
             <ul id="review-commits" className="review__commits" hidden={!commitsOpen}>
               {shown.commits.map((c) => (
                 <li key={c.sha} className="type-body-small">
-                  {c.message}
+                  <Isolate>{c.message}</Isolate>
                 </li>
               ))}
             </ul>
@@ -516,9 +548,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             ignoreWhitespace={prefs.whitespace}
             comments={comments}
             readOnly={readOnly}
-            onComment={readOnly ? undefined : (t) => openComposer(t)}
-            onEditComment={readOnly ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line, startLine: c.startLine }, c)}
-            onDeleteComment={readOnly ? undefined : deleteComment}
+            onComment={readOnly || !canComment ? undefined : (t) => openComposer(t)}
+            onEditComment={readOnly || !canComment || !canUncomment ? undefined : (c) => openComposer({ path: c.path, side: c.side, line: c.line }, c)}
+            onDeleteComment={readOnly || !canUncomment ? undefined : deleteComment}
             composer={composerNode && compose ? { target: compose.target, node: composerNode } : null}
             highlight={compose?.target ?? null}
             folded={folded}
@@ -529,7 +561,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             fileActions={(f) => (
               <>
                 {folded.has(f.path) && (commentsByFile.get(f.path) ?? 0) > 0 && <span className="review__count type-label-medium">{plural(commentsByFile.get(f.path)!, "comment")}</span>}
-                {!decided && <Checkbox checked={viewed.has(f.path)} label="Viewed" onChange={(v) => toggleViewed(f.path, v)} />}
+                {!decided && canView && <Checkbox checked={viewed.has(f.path)} label="Viewed" onChange={(v) => toggleViewed(f.path, v)} />}
               </>
             )}
           />
@@ -541,8 +573,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             busy={busy}
             offReason={offReason}
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
-            decided={decided ? { sentence: decidedSentence(live, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
+            decided={decided ? { sentence: decidedSentence(shownLive, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
+            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), more: Math.max(0, hiddenCount - shown.hidden.places.length), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);
@@ -591,7 +624,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
               <Button variant="text" onClick={() => setConfirmOpen(false)}>
                 Keep reviewing
               </Button>
-              <Button variant="filled" onClick={doApprove}>
+              <Button variant="filled" disabled={deciding || stale || offline || !acknowledged} onClick={doApprove}>
                 Approve and push
               </Button>
             </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actorText, ago, changedText, dateText, fillPrompt, insertAt, payloadKeys, runShape, samplePayload, unknownVariables, variablesIn, whenText } from './format'
+import { ago, dateText, insertAt, outcomeShape, runShape, unknownVariables, variablesIn, whenText } from './format'
 
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-12-16T12:00:00Z')
@@ -31,35 +31,20 @@ describe('whenText', () => {
 })
 
 describe('words', () => {
-  it('maps run states, unknown ones included', () => {
+  it('maps run states and outcomes, unknown ones included', () => {
     expect(runShape('succeeded')).toBe('done')
-    expect(runShape('skipped')).toBe('stopped')
+    expect(runShape('waiting_input')).toBe('needs-you')
     expect(runShape('from the future')).toBe('unknown')
-  })
-
-  it('says who changed something', () => {
-    const when = '2026-12-16T11:58:00Z'
-    expect(changedText({ kind: 'mcp', name: 'helper session', at: when }, NOW)).toBe('Changed by helper session over MCP, 2 min ago')
-    expect(actorText({ kind: 'person', name: 'alex', at: when })).toBe('alex')
-    expect(actorText({ kind: 'strange', name: 'x', at: when })).toBe('x')
+    expect(outcomeShape('rejected')).toBe('failed')
   })
 })
 
 describe('prompts', () => {
-  it('finds, compares and fills variables', () => {
-    const p = 'A {{event}} on {{ repository }} by {{who}} and {{event}} again'
-    expect(variablesIn(p)).toEqual(['event', 'repository', 'who'])
-    expect(unknownVariables(p, ['event', 'repository'])).toEqual(['who'])
+  it('finds and compares the variables of a template', () => {
+    const p = 'A {{.Event}} on {{ .Repository }} by {{- .Who}} and {{.Event}} again'
+    expect(variablesIn(p)).toEqual(['Event', 'Repository', 'Who'])
+    expect(unknownVariables(p, ['Event', 'Repository'])).toEqual(['Who'])
     expect(unknownVariables(p, [])).toEqual([])
-    expect(fillPrompt(p, { event: 'push', repository: 'infra' })).toBe('A push on infra by <who is missing> and push again')
-  })
-
-  it('makes a sample payload from the variables and reads its keys back', () => {
-    const s = samplePayload(['event', 'pipeline_id'])
-    expect(JSON.parse(s)).toEqual({ event: 'example event', pipeline_id: 'example pipeline id' })
-    expect(payloadKeys(s)).toEqual(['event', 'pipeline_id'])
-    expect(payloadKeys('[1]')).toBeNull()
-    expect(payloadKeys('{oops')).toBeNull()
   })
 
   it('inserts at the cursor and replaces a selection', () => {

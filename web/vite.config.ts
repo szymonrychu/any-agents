@@ -3,7 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { csp } from "./csp.ts";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // The mock backend and its scenario switch exist in dev and in the e2e build (mode mock), never in a production build.
+  define: { __WITH_MOCK__: JSON.stringify(mode !== "production") },
   plugins: [react(), csp()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
@@ -29,4 +31,4 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     setupFiles: ["./src/test-setup.ts"],
   },
-});
+}));

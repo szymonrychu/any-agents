@@ -1,3 +1,4 @@
+import { showBidi } from "@/ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Button, IconButton, Skeleton } from "@/ui";
@@ -98,7 +99,7 @@ function FileSection(props: SectionProps) {
     };
   }, [wantsBody, unreadable, key, loadDiff, inlineDiff]);
 
-  const hunks = useMemo(() => (typeof text === "string" ? parsePatch(text) : null), [text]);
+  const hunks = useMemo(() => (typeof text === "string" ? parsePatch(showBidi(text)) : null), [text]);
   const mine = useMemo(() => comments.filter((c: DiffComment) => c.path === file.path), [comments, file.path]);
   const interactive = !readOnly && !!onComment;
 

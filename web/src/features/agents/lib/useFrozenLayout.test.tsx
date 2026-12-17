@@ -8,7 +8,7 @@ function s(id: string, state: string, i: number): Session {
   const at = new Date(Date.UTC(2026, 11, 16, 10, i)).toISOString();
   return {
     id, parentId: null, title: id, agent: "a", state, startedBy: { kind: "person", name: "me", at }, createdAt: at, updatedAt: at, liveLine: null, queuePosition: null,
-    waitingFor: null, childCount: 0, runningChildren: 0, archived: false, failure: null, repository: null, version: 1,
+    waitingFor: null, childCount: 0, archived: false, failure: null, project: null, runId: null, subagents: [],
   };
 }
 

@@ -3,8 +3,10 @@ import type { AttentionItem } from "@/api";
 /** Holds an agent up or a login: first. Failures after them. Unknown kinds last. */
 function rank(item: AttentionItem): number {
   switch (item.kind) {
-    case "failed_session":
+    case "failed_run":
     case "failed_trigger":
+    case "stop_not_confirmed":
+    case "kagent_unavailable":
       return 1;
     case "unknown":
       return 2;
