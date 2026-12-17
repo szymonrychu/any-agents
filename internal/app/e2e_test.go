@@ -830,3 +830,76 @@ func TestARunThatWaitsForAnAnswerEndsWhenItsSessionIsGone(t *testing.T) {
 		return str(run, "state") != "waiting_input" && str(run, "state") != "recovering"
 	})
 }
+
+func TestATurnThatFailedOnMemoryGivesTheCauseOnTheSessionAndTheRun(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Fail("the sandbox ran out of memory") })
+	r := w.start(t, nil)
+	id := createRun(t, r, "build it")
+	run := r.waitRun(t, id, "failed")
+	if got := str(run, "outcome", "cause"); got != "memory_limit" {
+		t.Fatalf("run cause = %q, run = %v", got, run)
+	}
+	s := r.must(t, "GET", "/sessions/"+str(run, "session_id"), nil)
+	if str(s, "state") != "failed" || str(s, "cause") != "memory_limit" {
+		t.Fatalf("session = %v", s)
+	}
+}
+
+func TestAnInterruptedSessionSaysItWasStoppedAndItsOpenToolCallIsClosed(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		tn.ToolCall("c1", "bash", map[string]any{"command": "sleep 99"})
+		tn.Hang()
+	})
+	r := w.start(t, nil)
+	id := createRun(t, r, "wait")
+	session := str(r.waitRun(t, id, "running"), "session_id")
+	eventually(t, "the tool call to be stored", func() bool {
+		_, items := r.call("GET", "/sessions/"+session+"/items", nil)
+		return len(list(items, "items")) >= 2
+	})
+	r.must(t, "POST", "/sessions/"+session+"/interrupt", map[string]any{"reason": "test"})
+	r.waitRun(t, id, "cancelled")
+	eventually(t, "the session to say it was stopped", func() bool {
+		_, s := r.call("GET", "/sessions/"+session, nil)
+		return str(s, "cause") == "stopped"
+	})
+	if s := r.must(t, "GET", "/sessions/"+session, nil); str(s, "state") != "idle" {
+		t.Fatalf("session = %v", s)
+	}
+	closed := false
+	for _, it := range list(r.must(t, "GET", "/sessions/"+session+"/items", nil), "items") {
+		m := it.(map[string]any)
+		if str(m, "kind") == "tool_result" && str(m, "tool", "call_id") == "c1" && m["tool"].(map[string]any)["is_error"] == true {
+			closed = true
+		}
+	}
+	if !closed {
+		t.Fatal("the open tool call has no end")
+	}
+}
+
+func TestAMessageToAWorkingSessionIsAQueuedRunOfItsOwn(t *testing.T) {
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) {
+		if strings.Contains(tn.Text, "first message") {
+			tn.Hang()
+			return
+		}
+		tn.Finish()
+	})
+	r := w.start(t, nil)
+	session := str(r.waitRun(t, createRun(t, r, "stay"), "succeeded"), "session_id")
+	eventually(t, "the session row", func() bool { code, _ := r.call("GET", "/sessions/"+session, nil); return code == 200 })
+	r.must(t, "POST", "/sessions/"+session+"/messages", map[string]any{"text": "first message"})
+	r.waitRun(t, "2", "running")
+	out := r.must(t, "POST", "/sessions/"+session+"/messages", map[string]any{"text": "and this"})
+	if str(out, "disposition") != "queued" {
+		t.Fatalf("send = %v", out)
+	}
+	run := r.must(t, "GET", "/runs/"+str(out, "run_id"), nil)
+	if str(run, "run", "state") != "queued" {
+		t.Fatalf("run = %v", run)
+	}
+}

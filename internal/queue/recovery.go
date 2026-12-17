@@ -60,7 +60,7 @@ func Decide(in Observation) Decision {
 	var reason string
 	switch in.Actor {
 	case ActorCrashed:
-		action, cause, reason = ActionRevertAndContinue, crashCause(in.CrashMessage), "the session crashed"
+		action, cause, reason = ActionRevertAndContinue, CrashCause(in.CrashMessage), "the session crashed"
 		if in.CrashMessage != "" {
 			reason += ": " + in.CrashMessage
 		}
@@ -85,8 +85,8 @@ func Decide(in Observation) Decision {
 	return Decision{Action: action, Cause: cause, RetryAfter: in.Policy.Backoff * time.Duration(in.Attempts), Reason: reason}
 }
 
-// crashCause is memory_limit only when the text proves a memory kill.
-func crashCause(text string) Cause {
+// CrashCause is memory_limit only when the text proves a memory kill.
+func CrashCause(text string) Cause {
 	lower := strings.ToLower(text)
 	for _, proof := range []string{"oomkilled", "out of memory", "oom-kill"} {
 		if strings.Contains(lower, proof) {

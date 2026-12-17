@@ -236,15 +236,24 @@ func TestReplayQueuesTheWorkAgainWithAnAuditRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != list.Items[0].ID || got.RunID == "" || got.RunID == list.Items[0].RunID {
+	if got.ID == list.Items[0].ID || got.RunID == "" || got.RunID == list.Items[0].RunID || got.ReplayOf != list.Items[0].ID || got.ReplayedBy == nil || got.ReplayedBy.Subject != "user-1" {
 		t.Fatalf("replay: %+v (first run %s)", got, list.Items[0].RunID)
 	}
-	if r.count(t, "runs") != 2 || r.count(t, "deliveries") != 1 {
+	if r.count(t, "runs") != 2 || r.count(t, "deliveries") != 2 {
 		t.Fatalf("runs=%d deliveries=%d", r.count(t, "runs"), r.count(t, "deliveries"))
 	}
-	var action, target, result, actor string
-	if err := r.pool.QueryRow(t.Context(), "SELECT action, target, result, actor->>'subject' FROM audit").Scan(&action, &target, &result, &actor); err != nil {
+	if orig, err := r.svc.DeliveryGet(ctx, contract.DeliveryIDIn{ID: list.Items[0].ID}); err != nil || orig.RunID != list.Items[0].RunID || orig.ReplayOf != "" {
+		t.Fatalf("the original after the replay: %+v %v", orig, err)
+	}
+	if again, err := r.svc.DeliveryGet(ctx, contract.DeliveryIDIn{ID: got.ID}); err != nil || again.ReplayOf != list.Items[0].ID || again.ReplayedBy == nil || again.RunID != got.RunID {
+		t.Fatalf("the replay as read: %+v %v", again, err)
+	}
+	var action, target, result, actor, detailID, eventSubject string
+	if err := r.pool.QueryRow(t.Context(), "SELECT action, target, result, actor->>'subject', detail->>'replay_id' FROM audit").Scan(&action, &target, &result, &actor, &detailID); err != nil {
 		t.Fatalf("audit: %v", err)
+	}
+	if err := r.pool.QueryRow(t.Context(), "SELECT subject_id FROM events WHERE type = 'delivery.received' ORDER BY id DESC LIMIT 1").Scan(&eventSubject); err != nil || eventSubject != got.ID || detailID != got.ID {
+		t.Fatalf("event subject %q, audit replay_id %q, want %q: %v", eventSubject, detailID, got.ID, err)
 	}
 	if action != "delivery.replay" || target != list.Items[0].ID || result != "ok" || actor != "user-1" {
 		t.Fatalf("audit: %s %s %s %s", action, target, result, actor)
