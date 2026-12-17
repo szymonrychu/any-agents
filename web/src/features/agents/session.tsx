@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -41,7 +41,7 @@ function stateLine(s: Session, unknown: boolean, now: number): string {
   }
 }
 
-function SessionBody({ session }: { session: Session }) {
+function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const id = session.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const hash = useLocation({ select: (l) => l.hash });
@@ -50,19 +50,21 @@ function SessionBody({ session }: { session: Session }) {
   const snackbar = useSnackbar();
   const transcript = useTranscript(id);
   const changes = useChangeSet(id);
+  const pendingChanges = useSessionChanges(isRunId(id) ? undefined : id).data ?? [];
   const all = useSessions();
   const stop = useStopSession(id);
   const recover = useRecoverSession(id);
   const retry = useRetryRun();
   const canInterrupt = useCan(isRunId(id) ? "run_cancel" : "session_interrupt");
-  const canRecover = useCan("session_recover") && !isRunId(id) && session.state === "failed";
-  const canRetry = useCan("run_retry") && session.runId !== null && ["failed", "stopped"].includes(session.state) && isRunId(id);
+  const canRecover = useCan("session_recover") && !gone && !isRunId(id) && session.state === "failed";
+  const canRetry = useCan("run_retry") && !gone && session.runId !== null && ["failed", "stopped"].includes(session.state) && isRunId(id);
   const running = runningChildrenOf(all.data ?? [], id);
   const [withChildren, setWithChildren] = useState(true);
-  useSessionStream(isRunId(id) ? undefined : id);
+  useSessionStream(isRunId(id) ? undefined : id, gone);
   const [tab, setTab] = useState<"activity" | "changes" | "details">("activity");
   const [stopping, setStopping] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
+  const navigate = useNavigate();
   const compact = useBreakpoint() === "compact";
   const width = useElementWidth(rootRef);
   useKeyboardInset(rootRef);
@@ -79,7 +81,7 @@ function SessionBody({ session }: { session: Session }) {
   const lastError = [...rows].reverse().find((r) => r.kind === "error");
   const focusRowId = hash === "error" && lastError ? lastError.id : null;
   const changeCount = cs?.files.length ?? 0;
-  const canStop = canInterrupt && ["working", "queued", "needs_you"].includes(session.state);
+  const canStop = !gone && canInterrupt && ["working", "queued", "needs_you"].includes(session.state);
 
   const tabs = [
     { value: "activity", label: "Activity" },
@@ -118,6 +120,7 @@ function SessionBody({ session }: { session: Session }) {
           key={id}
           session={session}
           focusSignal={focusSignal}
+          gone={gone}
           question={pending?.kind === "question" && pending.item.questions.length === 1 ? pending.item : null}
           onAnswered={() => setFocusSignal((n) => n + 1)}
         />
@@ -147,6 +150,10 @@ function SessionBody({ session }: { session: Session }) {
             <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
               Recover
             </Button>
+          ) : gone ? (
+            <Button variant="tonal" onClick={() => void navigate({ to: "/agents" })}>
+              All agents
+            </Button>
           ) : canRetry ? (
             <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
               Try again
@@ -161,7 +168,7 @@ function SessionBody({ session }: { session: Session }) {
       )}
       <p className="type-body-medium session__state" data-testid="session-state">
         <StateShape state={shapeState(online ? session.state : "unknown")} size={20} decorative />
-        <span>{stateLine(session, !online, now)}</span>
+        <span>{gone ? "This agent no longer exists. You can still read what it did." : stateLine(session, !online, now)}</span>
       </p>
 
       <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />
@@ -172,12 +179,12 @@ function SessionBody({ session }: { session: Session }) {
         </section>
         {wide && (
           <aside className="session__side" aria-label="Changes">
-            <ChangesPanel session={session} changeSet={cs} error={changes.error} onRetry={() => void changes.refetch()} heading />
+            <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} heading />
           </aside>
         )}
         {!wide && (
           <section id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" className="session__panel session__panel--scroll" hidden={active !== "changes"}>
-            {active === "changes" && <ChangesPanel session={session} changeSet={cs} error={changes.error} onRetry={() => void changes.refetch()} />}
+            {active === "changes" && <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} />}
           </section>
         )}
         <section id="panel-details" role="tabpanel" aria-labelledby="tab-details" className="session__panel session__panel--scroll" hidden={active !== "details"}>
@@ -235,7 +242,7 @@ export default function SessionDetail() {
   const navigate = useNavigate();
   useHideNavBar();
 
-  if (q.data) return <SessionBody key={q.data.id} session={q.data} />;
+  if (q.data) return <SessionBody key={q.data.id} session={q.data} gone={q.isError && isApiError(q.error) && q.error.code === "not_found"} />;
   if (q.isError) {
     const missing = isApiError(q.error) && q.error.code === "not_found";
     const e = describeError(q.error);

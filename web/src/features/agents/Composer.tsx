@@ -26,7 +26,7 @@ function grow(el: HTMLTextAreaElement | null) {
  * The message field: grows to 6 lines, says what will happen to the message, keeps what was typed.
  * While a question that takes free text is open, the same field is the answer field.
  */
-export function Composer({ session, focusSignal, question, onAnswered }: { session: Session; focusSignal: number; question?: QuestionItem | null; onAnswered?: () => void }) {
+export function Composer({ session, focusSignal, question, onAnswered, gone = false }: { session: Session; focusSignal: number; question?: QuestionItem | null; onAnswered?: () => void; gone?: boolean }) {
   const online = useOnline();
   const send = useSendMessage(session.id);
   const answer = useAnswerQuestion(session.id);
@@ -45,7 +45,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
 
   const submit = () => {
     const text = draft.trim();
-    if (!text || !online || send.isPending || answer.isPending) return;
+    if (!text || !online || gone || send.isPending || answer.isPending) return;
     setError(null);
     if (q) {
       answer.mutate(
@@ -74,7 +74,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
     );
   };
 
-  const hint = online ? (q ? "Sends your answer to the question above." : deliveryHint(session.state)) : `${OFFLINE_REASON} What you type stays here. Send it when the connection is back.`;
+  const hint = gone ? "This agent no longer exists, so nothing can be sent. What you typed stays here so you can copy it." : online ? (q ? "Sends your answer to the question above." : deliveryHint(session.state)) : `${OFFLINE_REASON} What you type stays here. Send it when the connection is back.`;
   return (
     <form
       className="composer"
@@ -111,7 +111,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
           <Button
             type="submit"
             variant={q.options.length === 0 ? "filled" : "tonal"}
-            disabled={!draft.trim() || answer.isPending || !online}
+            disabled={!draft.trim() || answer.isPending || !online || gone}
             disabledInteractive={!online}
             aria-describedby={online ? undefined : "composer-why"}
           >
@@ -123,7 +123,7 @@ export function Composer({ session, focusSignal, question, onAnswered }: { sessi
             label="Send message"
             variant="tonal"
             type="submit"
-            disabled={!draft.trim() || send.isPending || !online}
+            disabled={!draft.trim() || send.isPending || !online || gone}
             disabledInteractive={!online}
             aria-describedby={online ? undefined : "composer-why"}
           />

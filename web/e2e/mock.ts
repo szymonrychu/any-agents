@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 /** The mock backend on the page, for tests that step the world by hand. See src/api/mock/backend.ts. */
 export interface MockHandle {
   tick(): void;
+  api: { deleteSession(id: string): Promise<void> };
   setOffline(offline: boolean): void;
   sim: { spawnFromSchedule(): void };
   /** A helper session changes a webhook or a schedule; `announce: false` keeps the event stream silent. */

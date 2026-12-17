@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
-import { useConnection, useDashboard, useMarkVisit } from "@/api";
+import { isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle, useShellView } from "@/app/shellContext";
@@ -189,7 +189,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
           <ul className="dash-plain type-body-medium">
             {data.quotas.map((q) => (
               <li key={q.key}>
-                {q.key}: {q.used} of {q.limit}, resets {new Date(q.resetsAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}
+                {q.key}: {q.used} of {q.limit}{isRealTime(q.resetsAt) ? `, resets ${new Date(q.resetsAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : ""}
               </li>
             ))}
           </ul>

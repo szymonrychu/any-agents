@@ -26,6 +26,7 @@ import type {
   ServerEventInput,
 } from '../types'
 import { allPages, ok, type EventMappers } from './core'
+import { sameRef } from '../changeRef'
 import { toActor } from './map'
 
 export interface ChangesApi {
@@ -33,6 +34,8 @@ export interface ChangesApi {
   getChangeSet(sessionId: string): Promise<ChangeSet>
   /** one change by id; it never moves: a new push is a new change and the old one is superseded */
   getChange(changeId: string): Promise<ChangeSet>
+  /** every pending change of the session, one per branch */
+  listPending(sessionId: string): Promise<ChangeSet[]>
   /** the pending change of the same repository and branch as this one, or null */
   getPendingChange(of: ChangeSet): Promise<ChangeSet | null>
   getFilePatch(changeId: string, path: string): Promise<FilePatch>
@@ -157,10 +160,13 @@ export const changesApi: ChangesApi = {
     return withDecider(await get(changeId))
   },
 
+  async listPending(sessionId) {
+    const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: sessionId, state: 'pending', cursor, limit: 200 } }).then((r) => r.data))
+    return list.map((c) => toChange(c as Change))
+  },
+
   async getPendingChange(of) {
-    const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: of.sessionId, state: 'pending', cursor, limit: 200 } }).then((r) => r.data))
-    const hit = list.find((c) => c.repository === of.repository && c.ref.replace(/^refs\/heads\//, '') === of.branch && c.id !== of.id)
-    return hit ? toChange(hit as Change) : null
+    return (await changesApi.listPending(of.sessionId)).find((c) => sameRef(c, of) && c.id !== of.id) ?? null
   },
 
   async getFilePatch(changeId, path) {

@@ -155,7 +155,9 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
 
   const valuesOf = (id: string) => [...(picked[id] ?? []), ...(typed[id]?.trim() ? [typed[id]!.trim()] : [])];
   const ready = item.questions.every((q) => valuesOf(q.id).length > 0);
-  const oneTap = only !== null && !only.multiple && only.options.length > 0;
+  // The message field under the block is the one place for free text of a single question; the block has the options only
+  const freeText = only === null;
+  const optionsOnly = only !== null && only.options.length > 0;
 
   return (
     <Shell title={only ? "Answer a question" : "Answer questions"} offline={!online}>
@@ -164,29 +166,22 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
           <p className="type-body-large">{q.question}</p>
           {q.options.length > 0 && (
             <div className="decision-block__options" role="group" aria-label="Options">
-              {q.options.map((o, i) =>
-                oneTap ? (
-                  <Button key={o} ref={i === 0 ? first : undefined} variant="tonal" disabled={!online} disabledInteractive={!online} onClick={() => online && send([{ questionId: q.id, values: [o] }])}>
-                    {o}
-                  </Button>
-                ) : (
-                  <FilterChip
-                    key={o}
-                    selected={(picked[q.id] ?? []).includes(o)}
-                    onSelectedChange={(on) =>
-                      setPicked((p) => ({ ...p, [q.id]: on ? (q.multiple ? [...(p[q.id] ?? []), o] : [o]) : (p[q.id] ?? []).filter((x) => x !== o) }))
-                    }
-                  >
-                    {o}
-                  </FilterChip>
-                ),
-              )}
+              {q.options.map((o, i) => (
+                <FilterChip
+                  key={o}
+                  ref={i === 0 ? first : undefined}
+                  selected={(picked[q.id] ?? []).includes(o)}
+                  onSelectedChange={(on) => setPicked((p) => ({ ...p, [q.id]: on ? (q.multiple ? [...(p[q.id] ?? []), o] : [o]) : (p[q.id] ?? []).filter((x) => x !== o) }))}
+                >
+                  {o}
+                </FilterChip>
+              ))}
             </div>
           )}
-          {!oneTap && <TextField label={q.options.length > 0 ? "Or write your own answer" : "Your answer"} value={typed[q.id] ?? ""} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />}
+          {freeText && <TextField label={q.options.length > 0 ? "Or write your own answer" : "Your answer"} value={typed[q.id] ?? ""} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />}
         </div>
       ))}
-      {!oneTap && (
+      {(optionsOnly || freeText) && (
         <div className="decision-block__actions">
           <Button
             variant="filled"

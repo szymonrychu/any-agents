@@ -227,7 +227,7 @@ interface ItemBase {
 }
 
 export type TranscriptItem =
-  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'after_turn' | 'queued'; actor: Actor })
+  | (ItemBase & { kind: 'person_message'; text: string; delivery: 'sending' | 'delivered' | 'queued'; actor: Actor })
   | (ItemBase & { kind: 'agent_text'; text: string; streaming: boolean })
   | (ItemBase & { kind: 'thought'; text: string })
   | (ItemBase & { kind: 'status'; text: string })
@@ -237,7 +237,7 @@ export type TranscriptItem =
       name: string
       input: Record<string, unknown>
       output: string | null
-      state: 'running' | 'done' | 'failed'
+      state: 'running' | 'done' | 'failed' | 'stopped'
       startedAt: string
       endedAt: string | null
     })
@@ -257,7 +257,7 @@ export interface TranscriptPage {
   olderCursor: string | null
 }
 
-export type MessageDelivery = 'delivered' | 'after_turn' | 'queued'
+export type MessageDelivery = 'delivered' | 'queued'
 
 export interface SendMessageInput {
   text: string

@@ -153,6 +153,20 @@ export class Simulation {
     c.emitQueue(sys)
   }
 
+  /** The agent holds a push on another branch of the same session: a second pending change beside the first. */
+  addBranchChange(sid: string, branch: string): ChangeSet | null {
+    const c = this.core
+    const cs = c.world.changeSets.get(sid)
+    const versions = c.world.fileVersions.get(sid)
+    if (!cs || !versions) return null
+    const sha = Array.from({ length: 40 }, () => c.rng.int(0, 15).toString(16)).join('')
+    const other: ChangeSet = { ...cs, id: `${cs.id}-${branch}`, approvalId: `${cs.approvalId}-${branch}`, branch, headSha: sha, state: 'pending' }
+    c.world.changes.set(other.id, other)
+    c.world.changeFiles.set(other.id, new Map(versions))
+    c.emit({ type: 'changeset.update', changeSet: other }, c.actor('system', 'kagent'))
+    return other
+  }
+
   /** A new push to the same branch: a new change (new id, version + 1); a pending one before it is superseded. */
   addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0): void {
     const c = this.core
