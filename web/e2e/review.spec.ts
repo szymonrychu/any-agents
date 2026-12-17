@@ -261,6 +261,8 @@ test.describe("review", () => {
     await expect(keys).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(keys).toBeHidden();
+    // The person is known once the decision buttons are on; until then the page does not let anyone mark files.
+    await expect(page.getByRole("button", { name: "Approve and push" })).toBeEnabled();
     // Focus is inside the review (the heading, put there on arrival).
     await page.getByRole("heading", { level: 1, name: "Review changes" }).focus();
     for (let i = 0; i < 6; i++) {
