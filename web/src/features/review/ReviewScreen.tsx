@@ -7,6 +7,7 @@ import {
   useApproveChangeSet,
   useCan,
   useChange,
+  useMe,
   useChangeSet,
   useConnection,
   useConsole,
@@ -80,6 +81,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const [shown, setShown] = useState<ChangeSet>(initial);
   const shownLive = useChange(shown.id).data ?? shown;
   const live = useChangeSet(sessionId).data ?? initial;
+  const me = useMe();
   const reviewQuery = useReview(shown.id);
   const review = reviewQuery.data;
 
@@ -573,7 +575,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             busy={busy}
             offReason={offReason}
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
-            decided={decided ? { sentence: decidedSentence(shownLive, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
+            decided={decided ? { sentence: decidedSentence(shownLive, now, me.data?.name), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
             hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), more: Math.max(0, hiddenCount - shown.hidden.places.length), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}

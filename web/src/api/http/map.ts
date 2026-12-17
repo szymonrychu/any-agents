@@ -7,6 +7,11 @@ export function toActor(a: WireActor, at: string): Actor {
   return { kind, name: a.name, at }
 }
 
+/** The server writes a time that never happened as year 1; it is no time. */
+export function known(t: string | null | undefined): string | undefined {
+  return t && Date.parse(t) > Date.UTC(2000, 0, 1) ? t : undefined
+}
+
 export const agentName = (a: AgentRef | { name: string; namespace: string }) => a.name
 
 const CAUSE: Record<string, string> = {
@@ -54,10 +59,14 @@ function shape(s: WireSession): Pick<Session, 'state' | 'liveLine' | 'waitingFor
 }
 
 function subagents(n: SessionNode): Subagent[] {
-  return n.subagents.map((a) => ({ id: a.id, name: a.name, running: a.state === 'running', startedAt: a.started_at, endedAt: a.ended_at ?? null }))
+  return n.subagents.map((a) => ({ id: a.id, name: a.name, running: a.state === 'running', startedAt: known(a.started_at) ?? a.started_at, endedAt: known(a.ended_at) ?? null }))
 }
 
+/** Sessions the person stopped here: the server calls them idle, the page says stopped until work starts again. */
+export const stoppedByPerson = new Set<string>()
+
 export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Session {
+  if (s.state === 'working') stoppedByPerson.delete(s.id)
   const base: Session = {
     id: s.id,
     parentId: s.parent_session_id ?? null,
@@ -66,7 +75,7 @@ export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Sess
     ...shape(s as WireSession),
     startedBy: toActor(s.creator, s.created_at),
     createdAt: s.created_at,
-    updatedAt: s.last_activity_at,
+    updatedAt: known(s.last_activity_at) ?? s.created_at,
     queuePosition: null,
     childCount: s.child_count,
     archived: s.archived,
@@ -74,6 +83,7 @@ export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Sess
     runId: s.run_id ?? null,
     subagents: 'subagents' in s ? subagents(s) : [],
   }
+  if (!queue && stoppedByPerson.has(s.id) && base.state === 'done') return { ...base, state: 'stopped' }
   return queue ? waiting(base, queue.position, queue.wait_reason) : base
 }
 
@@ -101,7 +111,7 @@ export const runIdOf = (id: string) => id.slice(RUN_PREFIX.length)
 
 /** A run as a session row: the run that has no session yet, or the finished run of the dashboard. */
 export function fromRun(r: Run, position?: number): Session {
-  const at = r.finished_at ?? r.started_at ?? r.queued_at
+  const at = known(r.finished_at) ?? known(r.started_at) ?? known(r.queued_at) ?? r.created_at
   const base: Session = {
     id: r.session_id ?? RUN_PREFIX + r.id,
     parentId: r.parent_session_id ?? null,

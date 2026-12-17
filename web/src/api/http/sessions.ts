@@ -35,7 +35,7 @@ import type {
   TranscriptPage,
 } from '../types'
 import { allPages, ok, type EventMappers } from './core'
-import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, toSession } from './map'
+import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, stoppedByPerson, toSession } from './map'
 
 /** Where an approval or a run is shown, for the address routes. */
 export interface Target {
@@ -279,6 +279,7 @@ export const sessionsApi: SessionsApi = {
       return { session: fromRun(data), stoppedChildren: 0 }
     }
     const { data } = await sessionInterrupt({ ...ok, path: { id }, body: { include_children: opts?.includeChildren ?? false } })
+    stoppedByPerson.add(id)
     return { session: await sessionOf(id), stoppedChildren: data.stopped.filter((s) => s !== id).length }
   },
 

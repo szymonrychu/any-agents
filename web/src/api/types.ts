@@ -237,7 +237,7 @@ export type TranscriptItem =
       name: string
       input: Record<string, unknown>
       output: string | null
-      state: 'running' | 'done' | 'failed'
+      state: 'running' | 'done' | 'failed' | 'stopped'
       startedAt: string
       endedAt: string | null
     })

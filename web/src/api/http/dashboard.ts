@@ -14,7 +14,7 @@ import {
 } from '../generated'
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
 import { allPages, ok, type EventMappers } from './core'
-import { RUN_PREFIX, fromRun, toSession } from './map'
+import { RUN_PREFIX, fromRun, known, toSession } from './map'
 
 export interface DashboardApi {
   getDashboard(): Promise<Dashboard>
@@ -47,7 +47,7 @@ function healthState(status: string): HealthPart['state'] {
 }
 
 export function toHealth(h: Health): HealthPart {
-  return { name: h.component, state: healthState(h.status), since: h.checked_at, effect: h.message ?? '' }
+  return { name: h.component, state: healthState(h.status), since: known(h.checked_at) ?? new Date().toISOString(), effect: h.message ?? '' }
 }
 
 async function toAttention(a: Attention): Promise<AttentionItem> {
@@ -114,7 +114,7 @@ export const dashboardApi: DashboardApi = {
       allPages((cursor) => sessionList({ ...ok, query: { state: 'working', cursor, limit: 200 } }).then((r) => r.data)),
       queueGet(ok).then((r) => r.data),
     ])
-    const since = me.last_visit_at ?? new Date(Date.now() - DAY).toISOString()
+    const since = known(me.last_visit_at) ?? new Date(Date.now() - DAY).toISOString()
     const items = await Promise.all(attention.map(toAttention))
     const counts: Record<string, number> = {}
     const into = { idle: 'done', working: 'working', waiting_input: 'needs_you', waiting_approval: 'needs_you', stalled: 'failed', crashed: 'failed', failed: 'failed' } as Record<string, string>

@@ -34,7 +34,7 @@ describe("words", () => {
     const now = Date.parse("2026-12-16T12:00:00Z");
     const at = "2026-12-16T11:58:00Z";
     expect(decidedSentence(cs({ state: "pushed", decidedBy: { kind: "mcp", name: "helper session", at } }), now)).toBe("Approved and pushed by helper session over MCP, 2 minutes ago.");
-    expect(decidedSentence(cs({ state: "rejected", decidedBy: { kind: "person", name: "Alex", at } }), now)).toBe("Sent back by you, on another device, 2 minutes ago.");
+    expect(decidedSentence(cs({ state: "rejected", decidedBy: { kind: "person", name: "Alex", at } }), now)).toBe("Sent back by you, 2 minutes ago.");
     expect(decidedSentence(cs({ state: "pushed" }), now)).toBe("Approved and pushed elsewhere.");
   });
 });
