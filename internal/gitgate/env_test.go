@@ -23,6 +23,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/approval"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/gitgate"
+	"github.com/szymonrychu/any-agents/internal/gitgate/gittest"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
@@ -93,9 +94,7 @@ func (e *env) gitWrapper() string {
 	p := filepath.Join(e.t.TempDir(), "git")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + e.argv + "'\necho $$ >> '" + e.pids + "'\n" +
 		"if [ -s '" + e.full + "' ]; then case \" $* \" in *\" $(cat '" + e.full + "') \"*) trap '' XFSZ; ulimit -f 0;; esac; fi\nexec '" + git + "' \"$@\"\n"
-	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
-		e.t.Fatal(err)
-	}
+	gittest.WriteExecutable(e.t, p, script)
 	return p
 }
 
