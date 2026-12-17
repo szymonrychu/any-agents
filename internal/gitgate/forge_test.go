@@ -29,6 +29,10 @@ type forge struct {
 	pushes int
 	// down makes every request fail.
 	down bool
+	// public lets anyone read; pushing still needs the write token.
+	public bool
+	// requests and auths count the requests and those that carried an Authorization header.
+	requests, auths int
 	// failDiscovery and failPost make the push requests fail: the one that asks for
 	// the refs, or the one that carries the commits.
 	failDiscovery, failPost bool
@@ -57,7 +61,14 @@ func newForge(t *testing.T) *forge {
 func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
 	push := strings.HasSuffix(r.URL.Path, "/git-receive-pack") || r.URL.Query().Get("service") == "git-receive-pack"
 	_, token, _ := r.BasicAuth()
-	if token != f.write && (token != f.read || push) {
+	f.mu.Lock()
+	f.requests++
+	if r.Header.Get("Authorization") != "" {
+		f.auths++
+	}
+	public := f.public
+	f.mu.Unlock()
+	if token != f.write && (token != f.read || push) && (push || !public) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
 		http.Error(w, "no", http.StatusUnauthorized)
 		return
@@ -101,6 +112,12 @@ func (f *forge) set(change func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	change()
+}
+
+func (f *forge) seen() (requests, auths int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.requests, f.auths
 }
 
 func (f *forge) pushCount() int {
