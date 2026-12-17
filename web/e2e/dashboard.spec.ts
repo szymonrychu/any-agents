@@ -20,8 +20,9 @@ test("from the sentence to the decision and back, with the item gone @main", asy
   await page.getByRole("link", { name: /Answer a question/ }).click();
   await expect(page).toHaveURL(/\/agents\/s-4k#decision$/);
   // Focus lands on the decision, not on the page.
-  await expect(page.getByRole("button", { name: "Keep all originals" })).toBeFocused();
-  await page.getByRole("button", { name: "Delete only where HDR10 is not lost" }).click();
+  await expect(page.getByRole("radio", { name: "Keep all originals" })).toBeFocused();
+  await page.getByRole("radio", { name: "Delete only where HDR10 is not lost" }).click();
+  await page.getByRole("button", { name: "Send answer" }).click();
 
   // The result is named, and so is what is next.
   const bar = page.getByRole("group", { name: "Notification" });

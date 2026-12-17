@@ -87,7 +87,7 @@ async function loadAgents(): Promise<AgentOption[]> {
   return list.map((a) => ({
     name: a.name,
     namespace: a.namespace,
-    description: [a.harness, a.model, a.pool].filter(Boolean).join(', '),
+    description: [a.harness, a.model].filter(Boolean).join(', '),
     ready: a.ready,
   }))
 }
