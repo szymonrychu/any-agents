@@ -1,2 +1,9 @@
 # The counting test value "0123456789abcdef..." that ea42425 replaced with one built at run time.
 865d334929527dad2651d8658127d3ba4797c078:internal/hooks/helpers_test.go:generic-api-key:40
+# The sample quota keys (base64 of an agent and a repository of the examples), now built at run time.
+a0dbf10c3c6de6a999c1bd7fa0410cce78937708:web/src/api/mock/fixtures/area.ts:generic-api-key:146
+a0dbf10c3c6de6a999c1bd7fa0410cce78937708:web/src/api/mock/fixtures/area.ts:generic-api-key:147
+a0dbf10c3c6de6a999c1bd7fa0410cce78937708:web/src/api/mock/fixtures/area.ts:generic-api-key:148
+a93e229736a05993a7952e3e324250a5541f6cb5:web/src/api/mock/fixtures/area.ts:generic-api-key:146
+a93e229736a05993a7952e3e324250a5541f6cb5:web/src/api/mock/fixtures/area.ts:generic-api-key:147
+a93e229736a05993a7952e3e324250a5541f6cb5:web/src/api/mock/fixtures/area.ts:generic-api-key:148

@@ -72,7 +72,7 @@ describe("dashboard model", () => {
     const s = summariseHealth([part("a", "ok"), part("b", "degraded"), part("c", "down")]);
     expect(s.ok).toBe(false);
     expect(s.broken.map((p) => p.name)).toEqual(["c", "b"]);
-    expect(queueLine({ waiting: 0, running: 2, limit: 3 })).toBe("Nothing waits. 2 of 3 places in use.");
-    expect(queueLine({ waiting: 4, running: 3, limit: 3 })).toBe("4 waiting, 3 of 3 places in use.");
+    expect(queueLine({ waiting: 0 })).toBe("Nothing waits.");
+    expect(queueLine({ waiting: 4 })).toBe("4 waiting.");
   });
 });

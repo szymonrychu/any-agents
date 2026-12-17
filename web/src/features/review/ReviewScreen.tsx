@@ -7,7 +7,9 @@ import {
   useApproveChangeSet,
   useCan,
   useChange,
-  useChangeSet,
+  useMe,
+  useSessionChanges,
+  sameRef,
   useConnection,
   useConsole,
   useDashboard,
@@ -35,7 +37,6 @@ import { Shortcuts } from "./Shortcuts";
 import {
   acknowledgeLabel,
   decidedSentence,
-  hiddenPlaceText,
   isFolded,
   newCommits,
   nextAfter,
@@ -79,7 +80,8 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   // A change never moves: a new push is a new change and the shown one is superseded. What is shown stays until the person asks.
   const [shown, setShown] = useState<ChangeSet>(initial);
   const shownLive = useChange(shown.id).data ?? shown;
-  const live = useChangeSet(sessionId).data ?? initial;
+  const pending = useSessionChanges(sessionId).data ?? [];
+  const me = useMe();
   const reviewQuery = useReview(shown.id);
   const review = reviewQuery.data;
 
@@ -123,7 +125,8 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const canUncomment = useCan("change_comment_delete");
   const canView = useCan("change_viewed_set");
   const deciding = approve.isPending || sendBack.isPending;
-  const newer = live.id !== shown.id && live.state === "pending" ? live : null;
+  // One session can wait with a change per branch: only the same repository and branch is a newer version
+  const newer = pending.find((c) => c.id !== shown.id && sameRef(c, shown)) ?? null;
   const stale = shownLive.state === "superseded" || newer !== null;
   const newCount = newer ? newCommits(shown, newer) : stale ? 1 : 0;
   const decided = shownLive.state !== "pending" && !stale && !deciding;
@@ -573,9 +576,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             busy={busy}
             offReason={offReason}
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
-            decided={decided ? { sentence: decidedSentence(shownLive, now), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
+            decided={decided ? { sentence: decidedSentence(shownLive, now, me.data?.name), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
             error={barError}
-            hidden={hiddenCount > 0 ? { places: shown.hidden.places.map(hiddenPlaceText), more: Math.max(0, hiddenCount - shown.hidden.places.length), label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
+            hidden={hiddenCount > 0 ? { label: acknowledgeLabel(hiddenCount), acknowledged, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
               setSendBackError(null);

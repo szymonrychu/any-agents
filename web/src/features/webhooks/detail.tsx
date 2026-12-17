@@ -4,7 +4,7 @@ import { useState } from "react";
 import { isApiError, keys, useCan, useDeleteWebhook, useDeliveries, useSetWebhookEnabled, useSpecSchema, usePutWebhook, useWebhook } from "@/api";
 import type { Webhook } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
-import { IconButton, Switch, useSnackbar } from "@/ui";
+import { IconButton, Switch, useSnackbar, Isolate } from "@/ui";
 import { SpecEditor } from "../triggers/SpecEditor";
 import { SpecList } from "../triggers/SpecList";
 import { ErrorState, ListSkeleton } from "../triggers/States";
@@ -17,8 +17,8 @@ import { useNow } from "../triggers/useNow";
 import { Deliveries } from "./Deliveries";
 import { TestPanel } from "./TestPanel";
 import { WebhookForm } from "./WebhookForm";
-import { SIGNATURE_WORDS, providerOf, statusLine } from "./model";
-import { samplePayload } from "./sample";
+import { SIGNATURE_WORDS, statusLine } from "./model";
+import { sampleFor } from "./sample";
 
 
 export default function WebhookDetail() {
@@ -45,12 +45,6 @@ export default function WebhookDetail() {
   );
 }
 
-function firstEvent(w: Webhook): string {
-  const rules = Array.isArray(w.spec.rules) ? w.spec.rules : [];
-  const ev = (rules[0] as { events?: { name?: string }[] } | undefined)?.events?.[0]?.name;
-  return ev ?? "event";
-}
-
 function WebhookBody({ w }: { w: Webhook }) {
   const now = useNow();
   const qc = useQueryClient();
@@ -64,8 +58,7 @@ function WebhookBody({ w }: { w: Webhook }) {
   const put = usePutWebhook(w.name);
   const setEnabled = useSetWebhookEnabled(w.name);
   const del = useDeleteWebhook(w.name);
-  const provider = providerOf(w.spec);
-  const [test, setTest] = useState(() => ({ event: firstEvent(w), payload: samplePayload(provider, firstEvent(w)) }));
+  const [test, setTest] = useState(() => sampleFor(w.spec));
   const [toggling, setToggling] = useState<boolean | null>(null);
 
   const latest = deliveries.data?.[0];
@@ -101,7 +94,7 @@ function WebhookBody({ w }: { w: Webhook }) {
       onDelete={(v) => del.mutateAsync(v)}
       deleteWhat={
         <>
-          <p>Deleting {w.name} stops it starting agents. Anything that posts to its address gets an error from then on.</p>
+          <p>Deleting <Isolate>{w.name}</Isolate> stops it starting agents. Anything that posts to its address gets an error from then on.</p>
           <p>Runs it already started keep going.</p>
         </>
       }

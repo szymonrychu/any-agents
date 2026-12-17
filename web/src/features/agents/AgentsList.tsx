@@ -6,7 +6,8 @@ import type { Session } from "@/api";
 import { useAgents, useSessions } from "@/api";
 import { AssistChip, Button, FilterChip, FilterChipSet, Icon, SearchField, Select, Skeleton, StateShape } from "@/ui";
 import { useOnline } from "./Connection";
-import { StateMessage, describeError } from "./StateMessage";
+import { LoadProblem } from "@/app/LoadProblem";
+import { StateMessage } from "./StateMessage";
 import { age, shapeState, stateWord } from "./lib/format";
 import type { Expansion, GroupId, ListFilters, Row, StateFilter } from "./lib/listModel";
 import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, applyFilters, belowText, flatten, isFiltering, layoutOf, rowLine } from "./lib/listModel";
@@ -352,12 +353,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   let body;
   if (q.isError && !q.data) {
-    const e = describeError(q.error);
-    body = (
-      <StateMessage title="The agents could not be loaded" role="alert" action={{ label: "Try again", onClick: () => void q.refetch() }} details={e.details}>
-        {e.message}
-      </StateMessage>
-    );
+    body = <LoadProblem what="The agents could not be loaded" error={q.error} onRetry={() => void q.refetch()} />;
   } else if (!q.data) {
     body = slow ? (
       <div className="agents-skeleton" aria-hidden="true">

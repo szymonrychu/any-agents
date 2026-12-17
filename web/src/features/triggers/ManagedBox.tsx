@@ -1,5 +1,5 @@
 import type { ManagedBy } from "@/api";
-import { Button } from "@/ui";
+import { Button, Isolate } from "@/ui";
 
 export interface ManagedBoxProps {
   singular: "webhook" | "schedule";
@@ -15,7 +15,7 @@ export function ManagedBox({ singular, managedBy: m, onCopyAsNew, canCreate }: M
     <div className="managed-box" role="note" data-testid="managed-box">
       <p className="type-title-small managed-box__title">Read only</p>
       <p className="type-body-medium managed-box__text">
-        {m.reason ?? `${m.source === "helm" ? "Installed by Helm" : "Kept in git"}. Change it there, or copy it to a new ${singular} you can edit here.`}
+        {m.reason ? <Isolate>{m.reason}</Isolate> : `${m.source === "helm" ? "Installed by Helm" : "Kept in git"}. Change it there, or copy it to a new ${singular} you can edit here.`}
       </p>
       {(m.repository || m.path) && (
         <p className="managed-box__where">

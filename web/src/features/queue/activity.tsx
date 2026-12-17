@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAudit, useCan } from "@/api";
 import type { AuditFilter, AuditRecord } from "@/api";
+import { LoadProblem } from "@/app/LoadProblem";
 import { Page } from "@/app/Page";
 import { ago } from "@/features/settings/kinds";
 import { PlainName } from "@/features/matrix/PlainName";
-import { Banner, Button, Select, Skeleton, TextField } from "@/ui";
+import { Button, Select, Skeleton, TextField } from "@/ui";
 import { OPERATION_NAMES, describeAudit, operationWords } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
@@ -38,7 +39,7 @@ export default function Activity() {
 function Pages({ filter }: { filter: AuditFilter }) {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   return (
-    <ol className="rows queue__audit" aria-label="Activity">
+    <ol className="tonal-rows queue__audit" aria-label="Activity">
       {cursors.map((c, i) => (
         <Chunk key={c ?? "first"} filter={filter} cursor={c} last={i === cursors.length - 1} onMore={(next) => setCursors([...cursors, next])} />
       ))}
@@ -48,24 +49,23 @@ function Pages({ filter }: { filter: AuditFilter }) {
 
 function Chunk({ filter, cursor, last, onMore }: { filter: AuditFilter; cursor: string | undefined; last: boolean; onMore: (cursor: string) => void }) {
   const q = useAudit(filter, cursor);
-  if (q.isPending) return <li className="row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
-  if (q.isError) {
+  if (q.isPending) return <li className="tonal-row queue__audit-row"><Skeleton className="editor-loading__a" /></li>;
+  if (q.isError && q.data === undefined) {
     return (
-      <li className="row queue__audit-row">
-        <Banner tone="error" title="Could not load the activity" actions={<Button variant="text" onClick={() => void q.refetch()}>Try again</Button>}>
-          {q.error.message}
-        </Banner>
+      <li className="tonal-row queue__audit-row">
+        <LoadProblem what="The activity did not load" error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />
       </li>
     );
   }
   return (
     <>
-      {q.data.items.length === 0 && cursor === undefined && <li className="row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
+      {q.isError && <li className="tonal-row queue__audit-row type-body-medium load-problem__muted" role="status">This could not be refreshed. It shows the data from {new Date(q.dataUpdatedAt).toLocaleTimeString()}.</li>}
+      {q.data.items.length === 0 && cursor === undefined && <li className="tonal-row queue__audit-row type-body-medium queue__empty">Nothing matches.</li>}
       {q.data.items.map((r) => (
         <Row key={r.id} record={r} />
       ))}
       {last && q.data.nextCursor && (
-        <li className="row queue__audit-row">
+        <li className="tonal-row queue__audit-row">
           <Button variant="tonal" size="medium" onClick={() => onMore(q.data.nextCursor)}>
             Show older
           </Button>
@@ -79,7 +79,7 @@ function Row({ record: r }: { record: AuditRecord }) {
   const navigate = useNavigate();
   const s = describeAudit(r);
   return (
-    <li className="row queue__audit-row">
+    <li className="tonal-row queue__audit-row">
       <p className="type-body-large">
         <PlainName>{r.actor.name}</PlainName> {s.verb}{" "}
         {s.href ? (

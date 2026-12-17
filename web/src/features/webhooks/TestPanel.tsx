@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTestWebhook } from "@/api";
 import type { WebhookTestResult } from "@/api";
-import { Button, TextArea, TextField } from "@/ui";
+import { Button, TextArea, TextField, Isolate } from "@/ui";
 
 export interface TestPanelProps {
   webhook: string;
@@ -69,14 +69,14 @@ export function TestPanel({ webhook, event, payload, onChange, dirty }: TestPane
           <p className="type-title-small">{result.matched ? `Rule ${result.rule ?? ""} matches. Nothing was started.` : "No rule matches. Nothing was started."}</p>
           {result.agent && (
             <p className="type-body-medium">
-              Agent: {result.agent.name}
-              {result.title ? `. Title: ${result.title}` : ""}
-              {result.groupKey ? `. Joins: ${result.groupKey}` : ""}
+              Agent: <Isolate>{result.agent.name}</Isolate>
+              {result.title ? <>. Title: <Isolate>{result.title}</Isolate></> : ""}
+              {result.groupKey ? <>. Joins: <Isolate>{result.groupKey}</Isolate></> : ""}
             </p>
           )}
-          {result.prompt !== undefined && <pre className="trg-pre" data-testid="prompt-preview">{result.prompt}</pre>}
+          {result.prompt !== undefined && <pre className="trg-pre" data-testid="prompt-preview"><Isolate>{result.prompt}</Isolate></pre>}
           {result.problems.length > 0 && (
-            <ul className="trg-unknown" data-testid="test-problems">
+            <ul className="trg-unknown" data-testid="test-problems" aria-label={result.matched ? "Things to look at" : "Why it does not match"}>
               {result.problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}

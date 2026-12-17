@@ -95,11 +95,11 @@ export function decisionOf(item: AttentionItem, ageText: string, now: number): D
     case "approve_push":
       return { ...base, kindLabel: "Approve push", summary: `${item.title}, ${plural(item.files, "file")}`, diff: { files: item.files, additions: item.additions, deletions: item.deletions }, action: "Review changes" };
     case "approve_tool":
-      return { ...base, kindLabel: "Approve a tool call", summary: `${item.title}: wants to use ${item.tools.join(", ")}`, action: "Review" };
+      return { ...base, kindLabel: "Approve a tool call", summary: item.title, action: "Review" };
     case "answer_question":
       return { ...base, kindLabel: "Answer a question", summary: `"${item.question}"`, action: "Answer" };
     case "failed_run":
-      return { ...base, kindLabel: "Run failed", summary: `${item.title}: ${item.reason}`, action: "Open run" };
+      return { ...base, kindLabel: "Run failed", summary: item.reason && item.reason !== item.title ? `${item.title}: ${item.reason}` : item.title, action: "Open run" };
     case "stop_not_confirmed":
       return { ...base, kindLabel: "Stop not confirmed", summary: `${item.title}: the stop was asked for, but the agent has not confirmed it`, action: "Open" };
     case "kagent_unavailable":
@@ -154,7 +154,7 @@ export function summariseHealth(parts: readonly HealthPart[]): SystemSummary {
   return { ok: broken.length === 0, total: parts.length, broken };
 }
 
-export function queueLine(q: { waiting: number; running: number; limit: number }): string {
-  if (q.waiting === 0) return `Nothing waits. ${q.running} of ${q.limit} places in use.`;
-  return `${q.waiting} waiting, ${q.running} of ${q.limit} places in use.`;
+/** Only what waits; the places in use are said once, by the pools. */
+export function queueLine(q: { waiting: number }): string {
+  return q.waiting === 0 ? "Nothing waits." : `${q.waiting} waiting.`;
 }

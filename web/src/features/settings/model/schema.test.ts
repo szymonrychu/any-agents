@@ -34,7 +34,7 @@ describe("form description from the CRD schema", () => {
     const h = fieldsOf("Harness");
     expect(find(h, "env")!.maxItems).toBe(100);
     expect(find(h, "env")!.kind).toBe("list");
-    expect(find(h, "substrate")!.hints.length).toBeGreaterThan(0);
+    expect(find(h, "substrate")!.hints).toEqual([]);
   });
   it("picks widgets: list of objects, number, boolean, text, secret reference, map", () => {
     const at = fieldsOf("AgentTemplate");
@@ -101,5 +101,14 @@ describe("plain rules", () => {
     expect(f.hints.join()).not.toMatch(/At least/);
     const g = describeField("name", { type: "string", minLength: 3 }, ["spec", "name"], true);
     expect(g.hints).toContain("At least 3 characters");
+  });
+});
+
+describe("patternWords", () => {
+  it("says common patterns in words and the pattern only as the last resort", async () => {
+    const { patternWords } = await import("./pattern");
+    expect(patternWords("^[-._a-zA-Z0-9]+$")).toBe("Use only letters, digits, dot, underscore and dash");
+    expect(patternWords("^https://.+")).toBe("Use an https address");
+    expect(patternWords("^(a|b)c{3}$")).toContain("^(a|b)c{3}$");
   });
 });

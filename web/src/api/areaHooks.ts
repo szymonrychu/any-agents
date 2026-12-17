@@ -1,5 +1,5 @@
 // Reads and actions of Matrix, alerts, queue and activity.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
@@ -9,14 +9,14 @@ export function useCan(operation: string): boolean {
   return useMe().data?.operations.includes(operation) ?? false
 }
 
-export function useMatrixChats() {
+export function useMatrixChats(enabled = true) {
   const api = useApi()
-  return useQuery<MatrixChat[]>({ queryKey: keys.matrixChats, queryFn: () => api.listMatrixChats(), refetchOnWindowFocus: true })
+  return useQuery<MatrixChat[]>({ queryKey: keys.matrixChats, queryFn: () => api.listMatrixChats(), refetchOnWindowFocus: true, enabled })
 }
 
-export function useMatrixRequests() {
+export function useMatrixRequests(enabled = true) {
   const api = useApi()
-  return useQuery<MatrixRequest[]>({ queryKey: keys.matrixRequests, queryFn: () => api.listMatrixRequests(), refetchOnWindowFocus: true })
+  return useQuery<MatrixRequest[]>({ queryKey: keys.matrixRequests, queryFn: () => api.listMatrixRequests(), refetchOnWindowFocus: true, enabled })
 }
 
 function useRefreshMatrix() {
@@ -51,9 +51,9 @@ export function useRejectRequest(id: number) {
   return useMutation<RequestResult, Error, string>({ mutationFn: (seen) => api.rejectMatrixRequest(id, seen), onSettled: refresh })
 }
 
-export function useAlertSettings() {
+export function useAlertSettings(enabled = true) {
   const api = useApi()
-  return useQuery<AlertSettings>({ queryKey: keys.alertSettings, queryFn: () => api.getAlertSettings() })
+  return useQuery<AlertSettings>({ queryKey: keys.alertSettings, queryFn: () => api.getAlertSettings(), enabled })
 }
 
 export function usePutAlertSettings() {
@@ -116,4 +116,17 @@ export function useResetQuota() {
 export function useAudit(filter: AuditFilter, cursor: string | undefined, enabled = true) {
   const api = useApi()
   return useQuery<AuditPage>({ queryKey: [...keys.audit(filter.actor ?? '', filter.operation ?? ''), cursor ?? ''], queryFn: () => api.listAudit(filter, cursor), enabled })
+}
+
+/** Names of the objects of the given kind ids, for pickers. A kind that fails to load gives no names and nothing else. */
+export function useObjectNames(kindIds: readonly string[]): Record<string, string[]> {
+  const api = useApi()
+  const results = useQueries({
+    queries: kindIds.map((id) => ({
+      queryKey: keys.configObjects(id),
+      queryFn: () => api.listConfigObjects(id),
+      retry: false,
+    })),
+  })
+  return Object.fromEntries(kindIds.map((id, i) => [id, results[i]?.data?.map((o) => o.name) ?? []]))
 }

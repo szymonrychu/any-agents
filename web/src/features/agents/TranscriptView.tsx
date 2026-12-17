@@ -93,7 +93,13 @@ export function TranscriptView({ rows, agent, sessions, now, unknown, subagents,
   // Follow mode: stick to the end after every change of content or size.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && following) el.scrollTop = el.scrollHeight;
+    if (el && following) {
+      // A scroll up whose event has not come yet must not be undone by a render in between
+      if (el.scrollTop < lastTop.current - 1 && el.scrollHeight - el.scrollTop - el.clientHeight > FOLLOW_LEAVE) return;
+      el.scrollTop = el.scrollHeight;
+      // Its scroll event may arrive late; without this a scroll up right after looks like no movement
+      lastTop.current = el.scrollTop;
+    }
   });
 
   // The on-screen keyboard shrinks the view without a render; following keeps the end in view.
