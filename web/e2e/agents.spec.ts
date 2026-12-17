@@ -246,6 +246,18 @@ test("a lost connection keeps typed text and turns server actions off with a rea
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 });
 
+test("a session deleted while open stays readable, says so, and keeps the typed text @main", async ({ page }) => {
+  await page.goto("/agents/s-history?clock=frozen");
+  const field = page.getByRole("textbox", { name: /Message/ });
+  await field.fill("Keep this too");
+  await mock(page, (m) => void m.api.deleteSession("s-history"));
+  await expect(page.getByTestId("session-state")).toContainText("no longer exists");
+  await expect(page.getByTestId("transcript")).toBeVisible();
+  await expect(field).toHaveValue("Keep this too");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "All agents" })).toBeVisible();
+});
+
 test("typed text survives a reload, per session", async ({ page }) => {
   await page.goto("/agents/s-history?clock=frozen");
   await page.getByRole("textbox", { name: /Message/ }).fill("Draft for history");

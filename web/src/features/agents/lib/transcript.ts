@@ -192,7 +192,7 @@ export function pendingDecision(session: Pick<Session, "state" | "waitingFor">, 
 export function deliveryHint(state: string): string {
   switch (state) {
     case "working":
-      return "The agent reads it after its current turn.";
+      return "It starts when the current work is done.";
     case "queued":
       return "It waits until the agent runs.";
     case "failed":
@@ -207,9 +207,9 @@ export function deliveryNote(delivery: string): string | null {
     case "sending":
       return "Sending";
     case "after_turn":
-      return "Read after this turn";
+      return "Starts when the current work is done";
     case "queued":
-      return "Waits until the agent runs";
+      return "Waits in the queue as its own run";
     default:
       return null;
   }

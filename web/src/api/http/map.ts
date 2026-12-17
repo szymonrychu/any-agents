@@ -15,7 +15,7 @@ const CAUSE: Record<string, string> = {
   silent: 'It stopped answering.',
   worker_lost: 'Its worker was lost.',
   timeout: 'It took too long.',
-  unknown: 'It stopped for a reason the server does not know.',
+  unknown: 'It failed.',
 }
 
 export function causeText(cause: string | undefined, fallback = 'It failed.'): string {

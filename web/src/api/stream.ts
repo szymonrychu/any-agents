@@ -75,7 +75,8 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'session.removed': {
       const prev = qc.getQueryData<Session[]>(keys.sessions)?.find((s) => s.id === ev.sessionId)
       qc.setQueryData<Session[]>(keys.sessions, (l) => l?.filter((s) => s.id !== ev.sessionId))
-      qc.removeQueries({ queryKey: keys.session(ev.sessionId) })
+      // An open page keeps what it shows and learns from the 404 that the session is gone
+      void qc.invalidateQueries({ queryKey: keys.session(ev.sessionId) })
       patchDashboardForSession(qc, prev, null, ev.sessionId)
       return
     }

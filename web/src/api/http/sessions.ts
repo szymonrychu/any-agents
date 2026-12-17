@@ -198,7 +198,16 @@ async function sessionOf(id: string): Promise<Session> {
   }
   const { data } = await sessionGet({ ...ok, path: { id } })
   const q = data.run_id ? (await queueByRun()).get(data.run_id) : undefined
-  return toSession(data, q)
+  const session = toSession(data, q)
+  if (session.state !== 'failed' || !data.run_id || (session.failure && session.failure.reason !== 'unknown' && session.failure.reason !== 'failed')) return session
+  // The server did not name a cause: the run's outcome says what happened.
+  try {
+    const { data: r } = await runGet({ ...ok, path: { id: data.run_id } })
+    const said = r.run.outcome?.message
+    return said ? { ...session, failure: { reason: r.run.outcome?.cause ?? 'failed', message: said } } : session
+  } catch {
+    return session
+  }
 }
 
 export const sessionsApi: SessionsApi = {
