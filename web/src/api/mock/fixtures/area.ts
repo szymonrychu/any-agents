@@ -141,11 +141,14 @@ export function queueSeed(now: number): { queue: QueueState; active: RunLine[] }
   return { queue, active: [run('run-a1', 'S-18 task 3: history-service paging', 'implementor', 95), run('run-a2', 'Write cursor tests for the history endpoint', 'claude-code', 20), run('run-a3', 'Summarise overnight spend', 'report-researcher', 6)] }
 }
 
+/** Opaque like the server's: base64url of the agent, a newline and the group, built here so no encoded text sits in the source. */
+const quotaKey = (agent: string, group: string): string => btoa(`${agent}\n${group}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
 export function quotaSeed(now: number): Quota[] {
   return [
-    { key: 'cmVzZWFyY2hlcgpleGFtcGxlLW9yZy9kZXBsb3k', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h', resetsAt: iso(now + 180 * min), exhausted: true },
-    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvZGVwbG95', group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h', resetsAt: iso(now + 300 * min), exhausted: false },
-    { key: 'aW1wbGVtZW50b3IKZXhhbXBsZS1vcmcvY2hhcnRz', group: 'example-org/charts', agent: { namespace: 'kagent', name: 'implementor' }, used: 2, limit: 0, unlimited: true, window: '24h', resetsAt: iso(now + 420 * min), exhausted: false },
+    { key: quotaKey('researcher', 'example-org/deploy'), group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'researcher' }, used: 20, limit: 20, window: '24h', resetsAt: iso(now + 180 * min), exhausted: true },
+    { key: quotaKey('implementor', 'example-org/deploy'), group: 'example-org/deploy', agent: { namespace: 'kagent', name: 'implementor' }, used: 6, limit: 30, window: '24h', resetsAt: iso(now + 300 * min), exhausted: false },
+    { key: quotaKey('implementor', 'example-org/charts'), group: 'example-org/charts', agent: { namespace: 'kagent', name: 'implementor' }, used: 2, limit: 0, unlimited: true, window: '24h', resetsAt: iso(now + 420 * min), exhausted: false },
   ]
 }
 
