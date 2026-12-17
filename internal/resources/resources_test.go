@@ -507,3 +507,21 @@ func TestASecretTheServiceMayNotReadIsShownByNameWithKeysUnknown(t *testing.T) {
 		t.Fatalf("%+v %+v", got.Object, got.Conditions)
 	}
 }
+
+func TestAFieldTheKindDoesNotHaveIsRefusedWithOneErrorPerFieldAlsoInADryRun(t *testing.T) {
+	r := newRig(t)
+	obj := map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": "Agent", "metadata": map[string]any{"name": "a1"},
+		"spec": map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"ref": map[string]any{"name": "t"}, "extra": "x"}, "bogus": true}}
+	for _, dry := range []bool{true, false} {
+		_, err := r.svc.ResourceApply(r.ctx, contract.ResourceApplyIn{Kind: "agents", Namespace: r.ns, Name: "a1", Object: obj, DryRun: dry})
+		oe := opsErr(t, err)
+		fields, _ := oe.Details["fields"].([]ops.FieldError)
+		paths := map[string]bool{}
+		for _, f := range fields {
+			paths[f.Path] = true
+		}
+		if oe.Code != ops.CodeInvalid || len(fields) != 2 || !paths["spec.bogus"] || !paths["spec.template.extra"] {
+			t.Fatalf("dry=%v: %+v", dry, oe)
+		}
+	}
+}

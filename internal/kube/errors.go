@@ -3,6 +3,7 @@ package kube
 import (
 	"errors"
 	"net"
+	"regexp"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -54,6 +55,9 @@ func Translate(err error) error {
 		}
 		return ops.InvalidFields("the cluster refused the object", fields)
 	case apierrors.IsBadRequest(err):
+		if fields := strictFieldErrors(status.Status().Message); len(fields) > 0 {
+			return ops.InvalidFields("the object has fields that the kind does not have", fields)
+		}
 		return ops.Invalid("%s", Safe(status.Status().Message))
 	case apierrors.IsForbidden(err):
 		return ops.Forbidden("the console has no right to do this in the cluster")
@@ -61,4 +65,18 @@ func Translate(err error) error {
 		return ops.Unavailable("the cluster did not answer in time")
 	}
 	return err
+}
+
+var strictField = regexp.MustCompile(`(unknown|duplicate) field "([^"]+)"`)
+
+// strictFieldErrors reads the fields a strict decoding of the cluster refused, one error each.
+func strictFieldErrors(message string) []ops.FieldError {
+	if !strings.Contains(message, "strict decoding error") {
+		return nil
+	}
+	var out []ops.FieldError
+	for _, m := range strictField.FindAllStringSubmatch(message, -1) {
+		out = append(out, ops.FieldError{Path: Safe(m[2]), Message: m[1] + " field"})
+	}
+	return out
 }
