@@ -12,7 +12,9 @@ import (
 	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/gatelink"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/gitgate/gittest"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
@@ -85,4 +87,28 @@ func (g *gate) push(session string) error {
 		return errors.New("the second push was not held: " + out)
 	}
 	return nil
+}
+
+// proposals puts a pull request and a branch with changes on the forge, as an agent's work that waits to be merged or opened.
+func (g *gate) proposals() {
+	w := gittest.NewWork(g.t)
+	w.OK("clone", "-q", g.forge.Dir(repository), ".")
+	w.OK("checkout", "-q", "-b", "agent/add-metrics")
+	w.Commit("Count the runs of each state", map[string]string{"queue/metrics.go": "package queue\n\nfunc Count(state string) int { return 0 }\n"})
+	w.Commit("Export the count", map[string]string{"queue/lease.go": "package queue\n\ntype Lease struct{}\n\nfunc (Lease) Metrics() int { return Count(\"running\") }\n"})
+	w.OK("push", "-q", g.forge.Dir(repository), "HEAD:refs/pull/7/head", "HEAD:refs/heads/agent/add-metrics")
+}
+
+// forgeHeads answers what the forge API would say about the pull request and the branch that proposals made.
+type forgeHeads struct {
+	forgecalls.Gate
+	forge *gittest.Forge
+}
+
+func (h forgeHeads) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
+	ref := "refs/heads/" + in.Branch
+	if in.Number > 0 {
+		ref = fmt.Sprintf("refs/pull/%d/head", in.Number)
+	}
+	return gitgate.Head{Found: true, SHA: h.forge.Git(in.Repository, "rev-parse", ref), Title: "Add metrics to the queue", Base: "main", Link: h.forge.URL + "/" + in.Repository + "/pull/7"}, nil
 }

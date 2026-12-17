@@ -118,3 +118,14 @@ func TestTheGateTakesTheSettingsOfTheChartAndOnlyTheListedPeersReachIt(t *testin
 		t.Errorf("the gate reaches the ports %v, want %v", to, want)
 	}
 }
+
+func TestTheForgeCallIsOffByDefaultAndTheChartSwitchesItOn(t *testing.T) {
+	_, off := settingsOf(t, render(t, "deployment-server.yaml", "publicUrl=https://agents.example.com,auth.issuer=https://id.example.com,auth.clientId=web,auth.audiences={api},auth.adminGroups={admins},auth.sessionKey.existingSecret.name=s"))
+	if len(off.Forge.ServiceAccounts) != 0 {
+		t.Fatalf("on by default: %v", off.Forge.ServiceAccounts)
+	}
+	c, on := settingsOf(t, render(t, "deployment-server.yaml", "forge.serviceAccounts={proxy/mcp-login}", "publicUrl=https://agents.example.com,auth.issuer=https://id.example.com,auth.clientId=web,auth.audiences={api},auth.adminGroups={admins},auth.sessionKey.existingSecret.name=s"))
+	if !slices.Equal(on.Forge.ServiceAccounts, []string{"proxy/mcp-login"}) || on.Forge.Listen != "0.0.0.0:8086" || !slices.ContainsFunc(c.Ports, func(p corev1.ContainerPort) bool { return p.ContainerPort == 8086 }) {
+		t.Fatalf("forge settings = %+v", on.Forge)
+	}
+}

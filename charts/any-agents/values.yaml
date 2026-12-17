@@ -66,6 +66,17 @@ webhook:
   # The base of /hooks/{name} when it is not publicUrl.
   publicUrl: ""
 
+# The call the tool proxy asks before it forwards the opening or the merge of a pull request or merge request: an
+# agent makes it only after a person approved exactly that call. Off until serviceAccounts lists the callers
+# (namespace/name); their tokens must have the audience any-agents-forge. Needs the gate. Reads the Repository
+# objects, so the repository of such a call must list the agent.
+forge:
+  serviceAccounts: []
+  # The tools that are held; every other tool answers allow.
+  tools: [create_pull_request, merge_pull_request, create_merge_request, merge_merge_request]
+  # How long an approval that nobody used, and a refusal, counts.
+  expire: 24h
+
 # The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
 matrix:
   url: ""
@@ -123,6 +134,8 @@ server:
     agents: 8085
     # The webhook listener.
     webhook: 8081
+    # The forge call listener: only the tool proxy reaches it (networkPolicy.ingress.proxy), only with forge.serviceAccounts.
+    forge: 8086
     metrics: 9090
   service:
     type: ClusterIP
@@ -222,6 +235,8 @@ networkPolicy:
     metrics:
       - namespaceSelector:
           matchLabels: {kubernetes.io/metadata.name: monitoring}
+    # Who reaches the forge call port: the tool proxy. Nobody until you list it.
+    proxy: []
     # Who reaches the git port and the agents port: the sandboxes of the agents. Nobody until you list them.
     sandboxes: []
   egress:

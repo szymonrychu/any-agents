@@ -21,6 +21,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
@@ -103,7 +104,9 @@ func run(ctx context.Context, listen, hooks string, out io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Log: log, Kubernetes: kubetest.Config(t)})
+	g.proposals()
+	a, err := app.New(ctx, cfg, app.Options{Log: log, Kubernetes: kubetest.Config(t),
+		ForgeGate: func(real forgecalls.Gate) forgecalls.Gate { return forgeHeads{Gate: real, forge: g.forge} }})
 	if err != nil {
 		return err
 	}
@@ -117,7 +120,7 @@ func run(ctx context.Context, listen, hooks string, out io.Writer) (err error) {
 	go func() { _ = srv.Serve(ln) }()
 	defer func() { _ = srv.Close() }()
 
-	d := demo{base: "http://" + ln.Addr().String(), hooks: "http://" + a.WebhookAddr().String(), kube: kubetest.Config(t), ns: ns, gate: g}
+	d := demo{forge: a.Forge(), base: "http://" + ln.Addr().String(), hooks: "http://" + a.WebhookAddr().String(), kube: kubetest.Config(t), ns: ns, gate: g}
 	if err := d.fill(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil
@@ -135,7 +138,7 @@ func settings(database, kagent, ns, listen, hooks string) []string {
 		"DATABASE_URL": database, "KAGENT_URL": kagent, "OWNER_ISSUER": "https://id.example.com", "OWNER_SUBJECT": "owner",
 		"AGENTS":       `{"agents/reviewer":{"template":"agents/dev"},"agents/implementor":{"template":"agents/dev"},"agents/chat":{"template":"agents/dev"}}`,
 		"LIMITS_AGENT": `{"agents/implementor":1}`, "LIMITS_POLL": "1s", "LIMITS_QUIET": "1s", "LIMITS_MAX": "2s", "LIMITS_SILENT": "24h",
-		"LISTEN": listen, "METRICS_LISTEN": "", "WEBHOOK_LISTEN": hooks, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents",
+		"FORGE_SERVICE_ACCOUNTS": "dev/proxy", "FORGE_LISTEN": "127.0.0.1:0", "LISTEN": listen, "METRICS_LISTEN": "", "WEBHOOK_LISTEN": hooks, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents",
 	} {
 		env = append(env, brand.EnvPrefix+k+"="+v)
 	}

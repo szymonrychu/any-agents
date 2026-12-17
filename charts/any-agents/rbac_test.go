@@ -125,6 +125,10 @@ func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.P
 				bad = append(bad, at+": secrets may be read with get only, not "+v)
 			}
 		}
+	case group == "authentication.k8s.io" && res == "tokenreviews":
+		if len(rule.Verbs) != 1 || rule.Verbs[0] != "create" || !clusterRole {
+			bad = append(bad, at+": tokenreviews only with create, in a ClusterRole")
+		}
 	case group == "apiextensions.k8s.io" && res == "customresourcedefinitions":
 		if len(rule.Verbs) != 1 || rule.Verbs[0] != "get" || len(rule.ResourceNames) == 0 {
 			bad = append(bad, at+": customresourcedefinitions only with get and resourceNames")
@@ -171,6 +175,29 @@ func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *tes
 	}
 	if bad := check(all); len(bad) > 0 {
 		t.Fatalf("the manifests are too wide:\n%s", strings.Join(bad, "\n"))
+	}
+}
+
+func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeCallIsOn(t *testing.T) {
+	has := func(set ...string) bool {
+		args := append([]string{"template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml"}, set...)
+		cmd := exec.Command("helm", args...)
+		cmd.Env = append(os.Environ(), "HELM_PLUGINS=/nonexistent")
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := parse("templates/rbac.yaml", raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bad := check(all); len(bad) > 0 {
+			t.Fatalf("too wide: %v", bad)
+		}
+		return slices.ContainsFunc(all, func(r rules) bool { return hasResource(r, "authentication.k8s.io", "tokenreviews") })
+	}
+	if has() || !has("--set", "forge.serviceAccounts={proxy/mcp-login}") {
+		t.Error("tokenreviews must be there with the forge call on, and only then")
 	}
 }
 
