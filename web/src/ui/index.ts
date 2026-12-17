@@ -23,5 +23,5 @@ export { TopAppBar, NavigationBar, NavigationRail, Toolbar } from "./Bars";
 export type { NavDestination } from "./Bars";
 export { StateShape, STATE_LABELS, toAgentState, cookiePath } from "./StateShape";
 export type { AgentState, StateShapeSize } from "./StateShape";
-export { Isolate, showBidi } from "./Isolate";
+export { Isolate, capitalize, showBidi } from "./Isolate";
 export type { ElementRef } from "./common";

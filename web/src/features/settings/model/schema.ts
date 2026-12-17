@@ -1,5 +1,6 @@
 import type { JsonSchema } from "@/api";
-import { capitalize, isServerField, lastKey, plainTitle } from "./path";
+import { capitalize } from "@/ui";
+import { isServerField, lastKey, plainTitle } from "./path";
 import type { Path } from "./path";
 
 /** Container levels (objects and lists) below spec that the form builds widgets for. Deeper values are a small YAML block. */

@@ -88,6 +88,3 @@ const SERVER_METADATA = new Set(["uid", "resourceVersion", "creationTimestamp", 
 
 /** Fields the server owns: they are neither offered in the form nor counted as a change. */
 export const isServerField = (path: Path): boolean => path[0] === "status" || (path[0] === "metadata" && typeof path[1] === "string" && SERVER_METADATA.has(path[1]));
-
-/** A sentence starts with a capital. */
-export const capitalize = (s: string): string => (s === "" ? s : s[0]!.toUpperCase() + s.slice(1));

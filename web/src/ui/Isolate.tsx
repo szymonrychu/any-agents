@@ -11,3 +11,6 @@ export function showBidi(text: string): string {
 export function Isolate({ children }: { children: ReactNode }) {
   return <bdi className="isolate">{children}</bdi>;
 }
+
+/** A sentence starts with a capital. */
+export const capitalize = (s: string): string => (s === "" ? s : s[0]!.toUpperCase() + s.slice(1));

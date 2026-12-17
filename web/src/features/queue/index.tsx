@@ -5,7 +5,7 @@ import type { AgentRef, Quota, QueueEntry } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
 import { QueryGate } from "@/app/LoadProblem";
-import { Banner, Button, Dialog, Icon, IconButton, Select, TextField, useSnackbar } from "@/ui";
+import { Banner, Button, Dialog, Icon, IconButton, Isolate, Select, TextField, capitalize, useSnackbar } from "@/ui";
 import { agentLabel, quotaAfter, quotaGroup, quotaWords, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";

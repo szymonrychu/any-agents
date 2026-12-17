@@ -1,5 +1,6 @@
 import { auditList, queueGet, queuePause, queueResume, quotaList, quotaReset, runList, runMove, runRelease, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
 import type { AuditFilter, AuditPage, PauseInput, Quota, QueueState, RunLine, WaitReason } from '../areaTypes'
+import { known } from '../time'
 import { allPages, ok, type EventMappers } from './core'
 
 export interface QueueApi {
@@ -45,7 +46,7 @@ function runLine(r: Run): RunLine {
     agent: r.agent,
     state: r.state,
     priority: r.priority,
-    ...(r.started_at ? { startedAt: r.started_at } : {}),
+    ...(known(r.started_at) ? { startedAt: r.started_at! } : {}),
     ...(r.session_id ? { sessionId: r.session_id } : {}),
     ...(wait(r.wait_reason) ? { waitReason: wait(r.wait_reason)! } : {}),
   }

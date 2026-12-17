@@ -1,3 +1,4 @@
+import { isRealTime } from "@/api";
 import type { ConfigKind } from "@/api";
 
 export interface KindGroup {
@@ -66,6 +67,7 @@ export function kindById(kinds: ConfigKind[] | undefined, id: string): ConfigKin
 
 /** "3 minutes ago", for the line that says who changed an object. */
 export function ago(iso: string, now = Date.now()): string {
+  if (!isRealTime(iso)) return "a while ago";
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (!Number.isFinite(s)) return "a while ago";
   if (s < 45) return "just now";

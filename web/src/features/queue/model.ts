@@ -1,3 +1,4 @@
+import { isRealTime } from "@/api";
 import type { AgentRef, AuditRecord, Quota, QueueEntry, QueueState } from "@/api";
 
 /** The priority that puts an entry one tier ahead of the one above it, or null at the top. A higher number starts earlier. */
@@ -41,6 +42,7 @@ export const OPERATION_NAMES: readonly string[] = Object.keys(OPERATIONS);
 
 /** "in 3 hours" or "2 minutes ago" for a time that may lie ahead. */
 export function when(iso: string, now = Date.now()): string {
+  if (!isRealTime(iso)) return "";
   const s = Math.round((Date.parse(iso) - now) / 1000);
   if (!Number.isFinite(s)) return "";
   const abs = Math.abs(s);
@@ -54,7 +56,7 @@ export const agentLabel = (a: AgentRef, hideNs: boolean): string => (hideNs ? a.
 
 /** What follows a quota line: when it counts again, said only while that is still ahead. */
 export function quotaAfter(q: Quota, now = Date.now()): string {
-  if (!q.resetsAt || Date.parse(q.resetsAt) <= now) return q.exhausted ? " Used up." : "";
+  if (!isRealTime(q.resetsAt) || Date.parse(q.resetsAt) <= now) return q.exhausted ? " Used up." : "";
   return q.exhausted ? ` Used up, it counts again ${when(q.resetsAt, now)}.` : ` Counts again ${when(q.resetsAt, now)}.`;
 }
 

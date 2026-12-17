@@ -2,8 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfigKinds } from "@/api";
 import type { ConfigObject } from "@/api";
-import { Button, Isolate } from "@/ui";
-import { capitalize } from "./model/path";
+import { Button, Isolate, capitalize } from "@/ui";
 import { ago, kindById, objectPath, pluralize, safeHttpUrl, singular } from "./kinds";
 
 /** The singular name of a kind id, "Model config", before the kinds are loaded the id itself. */

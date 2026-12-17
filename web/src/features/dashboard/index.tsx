@@ -7,11 +7,11 @@ import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle, useShellView } from "@/app/shellContext";
 import { ConnectionBanner } from "@/features/agents/Connection";
 import { StartAgentDialog } from "@/features/agents/StartAgentDialog";
-import { StateMessage, describeError } from "@/features/agents/StateMessage";
+import { LoadProblem } from "@/app/LoadProblem";
 import { age, ago, plural, shapeState, stateWord } from "@/features/agents/lib/format";
 import { useNow } from "@/features/agents/lib/now";
 import { useDelayed } from "@/features/agents/lib/useDelayed";
-import { Button, Icon, Skeleton, StateShape } from "@/ui";
+import { Button, Icon, Isolate, Skeleton, StateShape, capitalize } from "@/ui";
 import type { Decision } from "./model";
 import { orderDecisions } from "@/features/decisions/order";
 import { decisionOf, headline, hrefOf, pageTitle, queueLine, summariseHealth } from "./model";
@@ -175,7 +175,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
             {data.pools.map((p) => (
               <li key={p.name}>
                 <strong>{p.name}</strong>: {p.slotsUsed} of {p.slotsTotal} in use{p.fits ? "" : ". A session may not fit in memory here"}
-                {p.note ? `. ${p.note}` : ""}
+                {p.note ? <>. <Isolate>{capitalize(p.note)}</Isolate></> : ""}
               </li>
             ))}
           </ul>
@@ -333,13 +333,10 @@ export default function Dashboard() {
   let body;
   if (q.data) body = <Loaded data={q.data} unknown={unknown} />;
   else if (q.isError) {
-    const e = describeError(q.error);
     body = (
       <div className="dash">
         <Sentence>Cannot reach the server</Sentence>
-        <StateMessage title="The dashboard could not be loaded" role="alert" action={{ label: "Try again", onClick: () => void q.refetch() }} details={e.details}>
-          {e.message} Nothing is lost. You can try again.
-        </StateMessage>
+        <LoadProblem what="The dashboard could not be loaded" error={q.error} onRetry={() => void q.refetch()} works="Nothing is lost." />
       </div>
     );
   } else {
