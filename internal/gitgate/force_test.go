@@ -7,6 +7,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 func (e *env) forcePush(action *v1alpha1.GateAction, push v1alpha1.ForcePushAction) {
@@ -97,6 +98,10 @@ func TestForce_AskedHoldsNamesWhatIsLostAndApproveMovesTheBranch(t *testing.T) {
 	}
 	if _, err := e.gate.ChangePatchGet(person(t.Context()), contract.ChangePatchIn{ID: id, Range: true, LimitBytes: 10}); err != nil {
 		t.Errorf("a cut range diff: %v", err)
+	}
+	if err := e.decide(id, contract.DecisionApprove, rewrite, ""); code(err) != ops.CodeConflict || !strings.Contains(err.Error(), "2 commits") || !strings.Contains(err.Error(), "1 ") ||
+		e.change(id).State != contract.ChangePending || e.forge.ref(app, branch) != theirs {
+		t.Fatalf("approving without acknowledge_lost: %v", err)
 	}
 	e.approve(id)
 	e.wait(id, contract.ChangePushed)

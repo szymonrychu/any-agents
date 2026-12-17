@@ -63,12 +63,18 @@ func startGate(ctx context.Context, t *tb, fake *fakekagent.Server, database, ns
 	return &gate{GateProcess: g, t: t, fake: fake, forge: forge}, nil
 }
 
-// push is what an agent does in its sandbox: it clones and pushes through the gate, which holds it.
-func (g *gate) push(session string) error {
+// clone is a working copy of the repository through the gate, as the agent of session has it.
+func (g *gate) clone(session string) *gittest.Work {
 	token := signintest.ActorJWT("actor/agents/"+session, map[string]any{"aud": []string{"kagent-agent-info", gatelink.Audience}, "exp": time.Now().Add(time.Hour).Unix()})
 	g.fake.AddActorToken(token, "agents", "chat", "uid", session)
 	w := gittest.NewWork(g.t, "http.extraHeader", "Authorization: Bearer "+token)
 	w.OK("clone", "-q", "http://"+g.GitAddr().String()+"/"+strings.TrimPrefix(g.forge.URL, "https://")+"/"+repository, ".")
+	return w
+}
+
+// push is what an agent does in its sandbox: it clones and pushes through the gate, which holds it.
+func (g *gate) push(session string) error {
+	w := g.clone(session)
 	w.OK("checkout", "-q", "-b", "agent/renew-the-lease")
 	w.Commit("Renew the lease before it ends", map[string]string{
 		"queue/lease.go":           "package queue\n\nimport \"time\"\n\ntype Lease struct{ until time.Time }\n\nfunc (l *Lease) Renew() { l.until = time.Now().Add(time.Minute) }\n",
@@ -83,6 +89,27 @@ func (g *gate) push(session string) error {
 	})
 	if out, err := w.Git("push", "origin", "agent/renew-the-lease"); err == nil || !strings.Contains(out, "held for approval") {
 		return errors.New("the second push was not held: " + out)
+	}
+	return nil
+}
+
+// pushForced leaves a force push that takes two commits off a branch, one that the agent pushed through
+// the gate and one that a person pushed.
+func (g *gate) pushForced(session string) error {
+	w := g.clone(session)
+	w.OK("checkout", "-q", "-b", "agent/forced")
+	w.Commit("Count the renewals", map[string]string{"queue/metrics.go": "package queue\n\nvar Renewals int\n"})
+	if out, err := w.Git("push", "origin", "agent/forced"); err != nil {
+		return errors.New("the push of a rule that allows it did not pass: " + out)
+	}
+	tree := g.forge.Git(repository, "rev-parse", "refs/heads/agent/forced^{tree}")
+	person := g.forge.Git(repository, "commit-tree", "-p", "refs/heads/agent/forced", "-m", "Hotfix the lease timeout", tree)
+	g.forge.Git(repository, "update-ref", "refs/heads/agent/forced", person)
+	w.OK("fetch", "-q", "origin")
+	w.OK("reset", "-q", "--hard", "origin/main")
+	w.Commit("Count the renewals per lease", map[string]string{"queue/metrics.go": "package queue\n\nvar RenewalsPerLease = map[string]int{}\n"})
+	if out, err := w.Git("push", "--force", "origin", "agent/forced"); err == nil || !strings.Contains(out, "held for approval") {
+		return errors.New("the force push was not held: " + out)
 	}
 	return nil
 }
