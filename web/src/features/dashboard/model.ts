@@ -87,15 +87,6 @@ export function isFailure(item: AttentionItem): boolean {
   return item.kind === "failed_run" || item.kind === "failed_trigger" || item.kind === "stop_not_confirmed" || item.kind === "kagent_unavailable";
 }
 
-/** "title: more", unless the more only says the title again; then the longer of the two stands alone. */
-function said(title: string, more: string, words: string[] = []): string {
-  const t = title.trim().toLowerCase()
-  const m = more.trim().toLowerCase()
-  if (!m || m.includes(t)) return more.trim() || title
-  if (t.includes(m) || (words.length > 0 && words.every((w) => t.includes(w.toLowerCase())))) return title
-  return `${title}: ${more}`
-}
-
 export function decisionOf(item: AttentionItem, ageText: string, now: number): Decision {
   const expiry = expiresIn(item.expiresAt, now);
   const meta = [item.agent, ageText, expiry].filter(Boolean).join(", ");
@@ -104,11 +95,11 @@ export function decisionOf(item: AttentionItem, ageText: string, now: number): D
     case "approve_push":
       return { ...base, kindLabel: "Approve push", summary: `${item.title}, ${plural(item.files, "file")}`, diff: { files: item.files, additions: item.additions, deletions: item.deletions }, action: "Review changes" };
     case "approve_tool":
-      return { ...base, kindLabel: "Approve a tool call", summary: said(item.title, `wants to use ${item.tools.join(", ")}`, item.tools), action: "Review" };
+      return { ...base, kindLabel: "Approve a tool call", summary: item.title, action: "Review" };
     case "answer_question":
       return { ...base, kindLabel: "Answer a question", summary: `"${item.question}"`, action: "Answer" };
     case "failed_run":
-      return { ...base, kindLabel: "Run failed", summary: said(item.title, item.reason), action: "Open run" };
+      return { ...base, kindLabel: "Run failed", summary: item.reason && item.reason !== item.title ? `${item.title}: ${item.reason}` : item.title, action: "Open run" };
     case "stop_not_confirmed":
       return { ...base, kindLabel: "Stop not confirmed", summary: `${item.title}: the stop was asked for, but the agent has not confirmed it`, action: "Open" };
     case "kagent_unavailable":

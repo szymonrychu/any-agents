@@ -73,12 +73,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const wide = width >= SIDE_BY_SIDE_PX;
   const active = wide && tab === "changes" ? "activity" : tab;
   const subagentNames = useMemo(() => new Map(session.subagents.map((h) => [h.id, h.name])), [session.subagents]);
-  // A call that was running when the work ended did not finish: it says stopped, not running
-  const over = !["working", "needs_you", "queued"].includes(session.state);
-  const rows = useMemo(
-    () => buildRows(over ? transcript.items.map((i) => (i.kind === "tool_call" && i.state === "running" ? { ...i, state: "stopped" as const } : i)) : transcript.items),
-    [transcript.items, over],
-  );
+  const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
   const cs = changes.data ?? null;
   const pending = pendingDecision(session, transcript.items, cs);

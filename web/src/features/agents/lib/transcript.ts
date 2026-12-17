@@ -206,8 +206,6 @@ export function deliveryNote(delivery: string): string | null {
   switch (delivery) {
     case "sending":
       return "Sending";
-    case "after_turn":
-      return "Starts when the current work is done";
     case "queued":
       return "Waits in the queue as its own run";
     default:

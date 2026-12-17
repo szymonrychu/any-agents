@@ -252,7 +252,7 @@ export class MockApi implements ConsoleApi {
       if (input.text.trim() === '') throw new ApiError({ code: 'validation', message: 'Write a message first.' })
       const s = this.core.session(sessionId)
       const actor = this.core.person()
-      const delivery = s.state === 'working' ? 'after_turn' : s.state === 'queued' ? 'queued' : 'delivered'
+      const delivery = s.state === 'working' || s.state === 'queued' ? 'queued' : 'delivered'
       const item: TranscriptItem = { id: this.id(`${sessionId}-m`), at: this.core.iso(), kind: 'person_message', text: input.text, delivery, actor }
       this.pushItem(sessionId, item, actor)
       if (['done', 'needs_you', 'stopped', 'failed'].includes(s.state) && s.state !== 'failed') {

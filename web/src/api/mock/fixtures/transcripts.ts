@@ -27,7 +27,7 @@ export class TranscriptBuilder {
     return this.t
   }
 
-  person(text: string, delivery: 'delivered' | 'after_turn' | 'queued' = 'delivered'): this {
+  person(text: string, delivery: 'delivered' | 'queued' = 'delivered'): this {
     const at = this.at(20)
     this.items.push({ id: this.id(), at, kind: 'person_message', text, delivery, actor: { ...PERSON, at } })
     return this

@@ -79,7 +79,7 @@ describe('hooks on the mock', () => {
     await waitFor(() => expect(t.result.current.send.status).toBe('success'))
     const mine = t.result.current.tr.items.filter((i) => i.kind === 'person_message' && i.text === 'Use 100.')
     expect(mine).toHaveLength(1)
-    expect(mine[0]).toMatchObject({ delivery: 'after_turn' })
+    expect(mine[0]).toMatchObject({ delivery: 'queued' })
   })
 
   it('a superseded change stays in the cache as it was, the session shows the new one, and a 409 on it is kept', async () => {

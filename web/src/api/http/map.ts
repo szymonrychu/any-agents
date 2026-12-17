@@ -45,6 +45,7 @@ function shape(s: WireSession): Pick<Session, 'state' | 'liveLine' | 'waitingFor
     case 'waiting_approval':
       return { state: 'needs_you', liveLine: 'Waiting for your approval', waitingFor: s.changes > 0 ? 'approve_push' : 'approve_tool', failure: null }
     case 'idle':
+      if (s.cause === 'stopped') return { state: 'stopped', liveLine: null, ...none }
       return { state: 'done', liveLine: null, ...none }
     case 'stalled':
       return { state: 'failed', liveLine: null, waitingFor: null, failure: { reason: 'stalled', message: 'It stopped making progress.' } }
@@ -62,11 +63,7 @@ function subagents(n: SessionNode): Subagent[] {
   return n.subagents.map((a) => ({ id: a.id, name: a.name, running: a.state === 'running', startedAt: known(a.started_at) ?? a.started_at, endedAt: known(a.ended_at) ?? null }))
 }
 
-/** A bridge until the server says it: a session the person stopped here, which the server still calls idle. A state or outcome from the server wins; it would be read in shape() case 'idle' below. */
-export const stoppedByPerson = new Set<string>()
-
 export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Session {
-  if (s.state === 'working') stoppedByPerson.delete(s.id)
   const base: Session = {
     id: s.id,
     parentId: s.parent_session_id ?? null,
@@ -83,7 +80,6 @@ export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Sess
     runId: s.run_id ?? null,
     subagents: 'subagents' in s ? subagents(s) : [],
   }
-  if (!queue && stoppedByPerson.has(s.id) && base.state === 'done') return { ...base, state: 'stopped' }
   return queue ? waiting(base, queue.position, queue.wait_reason) : base
 }
 

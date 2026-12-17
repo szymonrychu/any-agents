@@ -117,7 +117,7 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       return
     case 'transcript.tool_result':
       patchTranscript(qc, ev.sessionId, (items) =>
-        items.map((i) => (i.kind === 'tool_call' && i.callId === ev.callId ? { ...i, output: ev.output, state: ev.failed ? 'failed' : 'done', endedAt: ev.at } : i)),
+        items.map((i) => (i.kind === 'tool_call' && i.callId === ev.callId ? { ...i, output: ev.output, state: !ev.failed ? 'done' : ev.output === 'interrupted' ? 'stopped' : 'failed', endedAt: ev.at } : i)),
       )
       return
     case 'health.update':

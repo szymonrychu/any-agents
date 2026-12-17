@@ -77,9 +77,9 @@ async function toAttention(a: Attention): Promise<AttentionItem> {
       return { ...base, kind: 'answer_question', approvalId: x.id, question: x.questions?.[0]?.text ?? a.title }
     }
     case 'failed_run':
-      return { ...base, kind: 'failed_run', runId: a.run_id ?? '', reason: a.title }
+      return { ...base, kind: 'failed_run', runId: a.run_id ?? '', reason: a.reason ?? '' }
     case 'failed_trigger':
-      return { ...base, kind: 'failed_trigger', triggerKind: a.resource?.kind.toLowerCase() === 'schedule' ? 'schedule' : 'webhook', triggerId: a.resource?.name ?? '', runId: a.run_id ?? '', message: a.title }
+      return { ...base, kind: 'failed_trigger', triggerKind: a.resource?.kind.toLowerCase() === 'schedule' ? 'schedule' : 'webhook', triggerId: a.resource?.name ?? '', runId: a.run_id ?? '', message: a.reason ?? a.title }
     case 'connector_login':
       return { ...base, kind: 'connector_login', connector: a.resource?.name ?? '', message: a.title }
     case 'stop_not_confirmed':

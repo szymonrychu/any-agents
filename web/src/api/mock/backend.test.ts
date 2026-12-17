@@ -256,7 +256,7 @@ describe('sessions', () => {
   it('a message while working is read after this step, and a repeat key is not sent twice', async () => {
     const b = mk()
     const a = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
-    expect(a.delivery).toBe('after_turn')
+    expect(a.delivery).toBe('queued')
     const again = await b.api.sendMessage('s-history', { text: 'Use 100 as the limit.', idempotencyKey: 'k1' })
     expect(again).toEqual(a)
     const items = b.core.world.transcripts.get('s-history')!

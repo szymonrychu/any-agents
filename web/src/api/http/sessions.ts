@@ -35,7 +35,7 @@ import type {
   TranscriptPage,
 } from '../types'
 import { allPages, ok, type EventMappers } from './core'
-import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, stoppedByPerson, toSession } from './map'
+import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, toSession } from './map'
 
 /** Where an approval or a run is shown, for the address routes. */
 export interface Target {
@@ -164,7 +164,7 @@ export function toItem(i: Item, result?: Item): TranscriptItem | null {
         name: i.tool.name,
         input: i.tool.input ?? {},
         output: result?.tool?.output ?? null,
-        state: result ? (result.tool?.is_error ? 'failed' : 'done') : 'running',
+        state: result ? callState(result.tool?.is_error, result.tool?.output) : 'running',
         startedAt: i.at,
         endedAt: result?.at ?? null,
         ...(result?.truncated ? { truncated: true } : {}),
@@ -279,7 +279,6 @@ export const sessionsApi: SessionsApi = {
       return { session: fromRun(data), stoppedChildren: 0 }
     }
     const { data } = await sessionInterrupt({ ...ok, path: { id }, body: { include_children: opts?.includeChildren ?? false } })
-    stoppedByPerson.add(id)
     return { session: await sessionOf(id), stoppedChildren: data.stopped.filter((s) => s !== id).length }
   },
 
@@ -364,6 +363,11 @@ export const sessionsEvents: EventMappers = {
 function approvalEvent(a: Approval, type: 'transcript.append' | 'transcript.update'): ServerEventInput[] {
   const item = approvalItem(a)
   return item ? [{ type, sessionId: a.session_id, item }] : []
+}
+
+/** A call the server cut short answers with an error whose output is "interrupted": that is a stop, not a failure. */
+export function callState(isError: boolean | undefined, output: string | undefined): 'done' | 'failed' | 'stopped' {
+  return !isError ? 'done' : output === 'interrupted' ? 'stopped' : 'failed'
 }
 
 /** The stream of one open session. */
