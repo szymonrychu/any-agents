@@ -24,7 +24,10 @@ exists for forks: it renames module, name and API group everywhere.
   (those that did not come through the gate from the agent are named in its warning), `change_patch_get` with `range: true`
   shows the range diff, and approving pushes with a lease on exactly the old head. It needs the API of the forge
   (`/api/v3` of GitHub Enterprise or api.github.com, `/api/v4` of GitLab) to ask whether the branch is protected; the default branch and
-  a protected one are never force pushed, whatever a rule says. It needs git 2.45 or newer with git-remote-https, which the image
+  a protected one are never force pushed, whatever a rule says. Git LFS goes through it too (`<repository>.git/info/lfs`): downloads are
+  fetched by the gate from the forge's storage (https and public addresses only) and checked, uploads are kept at the gate until approval
+  and then sent to the forge before the branch, a push with a pointer whose object nobody has is refused, and locking answers 501.
+  The reviewer sees an LFS file with its sizes, and small objects through `change_blob_get`. It needs git 2.45 or newer with git-remote-https, which the image
   has (`mise run docker:smoke` checks it), a volume, and exactly one process.
 - `internal/approval`: approvals that wait for a person. `internal/asks`: the questions and tool calls of sessions as approvals.
 - `internal/gatelink`: joins the two processes. `any-agents gate` is the push gate; `serve` reads the content of changes
@@ -72,6 +75,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `GATE_URL` | `serve`: the internal address of the gate; without it the content of changes answers `unavailable` |  |
 | `GATE_LISTEN`, `GATE_INTERNAL_LISTEN` | `gate`: git for the agents, and the signed reads | 127.0.0.1:8082, 127.0.0.1:8084 |
 | `GATE_DIR`, `GATE_CA` | `gate`: the data directory, required; a CA bundle for the forges |  |
+| `GATE_LFS_OBJECT_BYTES`, `GATE_LFS_PUSH_BYTES`, `GATE_LFS_REPO_BYTES` | `gate`: the size limits of Git LFS, in bytes: one object, the objects of one push, all the objects held for one repository | 1073741824, 2147483648, 4294967296 |
 | `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
 | `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_DELIVERIES` | how long rows are kept | 720h, 8760h, 24h, 2160h, 168h, 720h |
 

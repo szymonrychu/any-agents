@@ -33,9 +33,11 @@ var severity = []contract.WarningCode{contract.WarnCI, contract.WarnSecret, cont
 	contract.WarnSymlink, contract.WarnSubmodule, contract.WarnExecutable, contract.WarnNotScanned, contract.WarnTooLarge}
 
 // scan looks at every file version that the push brings, also those that a
-// later commit removed again, and at the messages. It refuses LFS pointers.
-func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entry, blobs []blob, messages []string) error {
-	s := &scanner{a: a, inDiff: map[string]bool{}, kinds: map[contract.WarningCode]*kind{}}
+// later commit removed again, and at the messages. The objects of Git LFS pointers
+// that the gate holds are searched like files.
+func (g *Gate) scan(ctx context.Context, p push, a *analysis, entries []entry, blobs []blob, messages []string) error {
+	dir := p.repo.held()
+	s := &scanner{a: a, inDiff: map[string]bool{}, kinds: map[contract.WarningCode]*kind{}, left: maxScan}
 	for i, e := range entries {
 		s.inDiff[e.path], s.inDiff[e.oldPath] = true, true
 		s.modes(e, a.files[i])
@@ -49,7 +51,6 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		}
 		s.hide(hiddenLines(m), contract.HiddenPlace{Commit: a.commits[i].SHA})
 	}
-	left := int64(maxScan)
 	var read []blob
 	for _, b := range blobs {
 		if b.gone && !s.inDiff[b.path] {
@@ -61,50 +62,30 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 		}
 		switch {
 		case b.size <= maxPointer:
-		case b.size > maxScanFile || b.size > left:
+		case b.size > maxScanFile || b.size > s.left:
 			s.warn(contract.ChangeWarning{Code: contract.WarnNotScanned, Path: showPath(b.path), Message: "this file is too large to be searched for secrets and hidden characters"})
 			s.place(contract.HiddenPlace{Kind: string(contract.WarnNotScanned), Path: showPath(b.path), Commit: b.commit})
 			continue
 		}
-		left -= b.size
+		s.left -= b.size
 		read = append(read, b)
 	}
 	err := g.readBlobs(ctx, dir, read, func(b blob, text string) error {
-		if pointer(text) {
-			a.refuse = "this push holds Git LFS pointers (" + showPath(b.path) + "), and LFS is not supported yet"
-			return errStop
-		}
-		if isBinary(text) {
-			s.place(contract.HiddenPlace{Kind: "binary", Path: showPath(b.path), Commit: b.commit, Size: b.size})
+		if o, ok := parsePointer(text); ok {
+			s.pointers = append(s.pointers, lfsPointer{blob: b, lfsObject: o})
 			return nil
 		}
-		found, hidden := findings(text, nil), hiddenLines(text)
-		if len(found) == 0 && len(hidden) == 0 {
-			return nil
-		}
-		// What the published version of the file has already is not news.
-		if before, err := g.output(ctx, dir, "cat-file", "blob", tree(a.base)+":"+b.path); err == nil {
-			old := map[string]bool{}
-			for line := range strings.Lines(before) {
-				old[strings.TrimRight(line, "\r\n")] = true
-			}
-			found = findings(text, old)
-			hidden = slices.DeleteFunc(hidden, func(h hiddenLine) bool { return old[h.text] })
-		}
-		for _, h := range hidden {
-			s.place(contract.HiddenPlace{Kind: h.label, Characters: h.chars, Path: showPath(b.path), Line: h.line, Commit: b.onlyIn()})
-		}
-		for _, f := range found {
-			m := "this file holds " + f.what
-			if b.gone {
-				m = "a commit of this push holds " + f.what + ", a later one removes it; pushing publishes it all the same"
-			}
-			s.warn(contract.ChangeWarning{Code: f.code, Message: m, Path: showPath(b.path), Line: f.line, Commit: b.onlyIn()})
-		}
+		g.scanText(ctx, dir, s, b, text, true)
 		return nil
 	})
-	if err != nil && a.refuse == "" {
+	if err != nil {
 		return err
+	}
+	if err := g.scanObjects(ctx, p, s); err != nil {
+		return err
+	}
+	if a.refuse != "" {
+		return nil
 	}
 	for _, b := range s.lost {
 		s.warn(contract.ChangeWarning{Code: contract.WarnOnlyInCommit, Path: showPath(b.path), Commit: b.commit,
@@ -120,10 +101,51 @@ func (g *Gate) scan(ctx context.Context, dir string, a *analysis, entries []entr
 }
 
 type scanner struct {
-	a      *analysis
-	inDiff map[string]bool
-	lost   []blob
-	kinds  map[contract.WarningCode]*kind
+	a        *analysis
+	inDiff   map[string]bool
+	lost     []blob
+	kinds    map[contract.WarningCode]*kind
+	left     int64 // of the text that is searched in one push
+	pointers []lfsPointer
+}
+
+// lfsPointer is a pointer file of a new file version.
+type lfsPointer struct {
+	blob
+	lfsObject
+}
+
+// scanText searches the text of one file, or of one Git LFS object. A file is compared with
+// the published version, whose lines are not news.
+func (g *Gate) scanText(ctx context.Context, dir string, s *scanner, b blob, text string, compare bool) {
+	if isBinary(text) {
+		s.place(contract.HiddenPlace{Kind: "binary", Path: showPath(b.path), Commit: b.commit, Size: b.size})
+		return
+	}
+	found, hidden := findings(text, nil), hiddenLines(text)
+	if len(found) == 0 && len(hidden) == 0 {
+		return
+	}
+	if compare {
+		if before, err := g.output(ctx, dir, "cat-file", "blob", tree(s.a.base)+":"+b.path); err == nil {
+			old := map[string]bool{}
+			for line := range strings.Lines(before) {
+				old[strings.TrimRight(line, "\r\n")] = true
+			}
+			found = findings(text, old)
+			hidden = slices.DeleteFunc(hidden, func(h hiddenLine) bool { return old[h.text] })
+		}
+	}
+	for _, h := range hidden {
+		s.place(contract.HiddenPlace{Kind: h.label, Characters: h.chars, Path: showPath(b.path), Line: h.line, Commit: b.onlyIn()})
+	}
+	for _, f := range found {
+		m := "this file holds " + f.what
+		if b.gone {
+			m = "a commit of this push holds " + f.what + ", a later one removes it; pushing publishes it all the same"
+		}
+		s.warn(contract.ChangeWarning{Code: f.code, Message: m, Path: showPath(b.path), Line: f.line, Commit: b.onlyIn()})
+	}
 }
 
 // kind is what there is of one kind of warning. Each has its own limit, so that
@@ -298,8 +320,6 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	}
 }
 
-var errStop = fmt.Errorf("stop")
-
 // readBlobs calls f with the content of each blob, in order.
 func (g *Gate) readBlobs(ctx context.Context, dir string, blobs []blob, f func(blob, string) error) error {
 	if len(blobs) == 0 {
@@ -338,11 +358,6 @@ func (g *Gate) readBlobs(ctx context.Context, dir string, blobs []blob, f func(b
 	cancel()
 	<-done
 	return err
-}
-
-func pointer(text string) bool {
-	return len(text) <= maxPointer &&
-		(strings.HasPrefix(text, "version https://git-lfs.github.com/spec/") || strings.HasPrefix(text, "version https://hawser.github.com/spec/"))
 }
 
 // isBinary decides as git does: a NUL byte near the start.

@@ -64,9 +64,11 @@ var baseConfig = [][2]string{
 // credential is a token for one forge URL. It reaches git in the environment only.
 type credential struct{ url, user, token string }
 
-func (c *credential) header() string {
-	return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(c.user+":"+c.token))
+func (c *credential) basic() string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(c.user+":"+c.token))
 }
+
+func (c *credential) header() string { return "Authorization: " + c.basic() }
 
 // command is one run of git.
 type command struct {

@@ -182,7 +182,7 @@ func TestRetention_RemovesContentAndMirrors(t *testing.T) {
 	if err := e.decide(id, contract.DecisionReject, "", "no"); err != nil {
 		t.Fatal(err)
 	}
-	refused := w.commit("force me", map[string]string{"model": "version https://git-lfs.github.com/spec/v1\n"})
+	refused := w.commit("force me", map[string]string{"model": pointerOf([]byte("missing"))})
 	_, _ = w.git("push", "origin", "HEAD:"+branch)
 	held := func(object string) bool {
 		dirs, _ := filepath.Glob(filepath.Join(e.opts.Dir, "repos", "*", "held.git"))

@@ -42,19 +42,14 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	path, service, advertise := route(r)
 	if service == "" {
-		if strings.Contains(r.URL.Path, "/info/lfs/") {
-			w.Header().Set("Content-Type", "application/vnd.git-lfs+json")
-			w.WriteHeader(http.StatusNotImplemented)
-			_, _ = io.WriteString(w, `{"message":"Git LFS is not supported by the push gate yet"}`)
+		if isLFS(r) {
+			g.serveLFS(w, r)
 			return
 		}
 		http.NotFound(w, r)
 		return
 	}
-	agent, err := g.o.Agents.Agent(r)
-	if err == nil && (agent.Ref.Namespace == "" || agent.Ref.Name == "" || agent.SessionID == "") {
-		err = ops.Unauthenticated("the request does not come from a session of an agent")
-	}
+	agent, err := g.agentOf(r)
 	if err != nil {
 		g.fail(w, r, err, ops.Unauthenticated("the agent behind this request is not known"))
 		return
@@ -99,6 +94,15 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// agentOf asks who is behind a request; it must be a session of an agent.
+func (g *Gate) agentOf(r *http.Request) (Agent, error) {
+	agent, err := g.o.Agents.Agent(r)
+	if err == nil && (agent.Ref.Namespace == "" || agent.Ref.Name == "" || agent.SessionID == "") {
+		err = ops.Unauthenticated("the request does not come from a session of an agent")
+	}
+	return agent, err
+}
+
 // route splits /<forge host>/<path>/info/refs and the two POST endpoints.
 func route(r *http.Request) (repository, service string, advertise bool) {
 	if r.URL.RawPath != "" { // an escaped slash or the like: never part of a name
@@ -133,6 +137,10 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error, other *op
 	status := e.HTTPStatus()
 	if status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", "5")
+	}
+	if isLFS(r) {
+		lfsMessage(w, status, "%s", e.Message)
+		return
 	}
 	http.Error(w, e.Message, status)
 }

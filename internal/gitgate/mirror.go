@@ -32,6 +32,9 @@ type repo struct {
 	refreshed  time.Time
 	// garbage says that objects may be stored that nothing needs.
 	garbage atomic.Bool
+	// lfsMu guards lfsReserved, the bytes of LFS objects that are being written.
+	lfsMu       sync.Mutex
+	lfsReserved int64
 }
 
 func (r *repo) mirror() string { return filepath.Join(r.dir, "mirror.git") }
@@ -380,17 +383,7 @@ func (g *Gate) defaultBranch(ctx context.Context, r *repo) (string, error) {
 
 // checkDisk refuses when the directories of the repository are over the limit.
 func (g *Gate) checkDisk(r *repo) error {
-	var size int64
-	err := filepath.WalkDir(r.dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return ignoreGone(err)
-		}
-		info, err := d.Info()
-		if err == nil {
-			size += info.Size()
-		}
-		return ignoreGone(err)
-	})
+	size, err := dirBytes(r.dir)
 	if err != nil {
 		return err
 	}

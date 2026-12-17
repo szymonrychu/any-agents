@@ -362,20 +362,6 @@ func TestPush_ABranchThatMovedAsksForAMerge(t *testing.T) {
 	}
 }
 
-func TestPush_LFSIsRefusedWithAClearText(t *testing.T) {
-	e := newEnv(t, nil)
-	before := e.forge.refs(app)
-	w := e.clone("implementor", "s1")
-	pointer := "version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("a", 64) + "\nsize 12\n"
-	w.commit("big file", map[string]string{"model.bin": pointer})
-	sha := w.commit("without it", map[string]string{"model.bin": "small\n"})
-	out, err := w.git("push", "origin", "HEAD:refs/heads/kagent/lfs")
-	if err == nil || !strings.Contains(out, "LFS") || strings.Contains(out, "held") {
-		t.Fatalf("LFS push: %v\n%s", err, out)
-	}
-	e.untouched(before, sha)
-}
-
 func TestRules_FirstMatchDecides(t *testing.T) {
 	e := newEnv(t, nil)
 	allow, hold := v1alpha1.GateAllow, v1alpha1.GateHold

@@ -189,6 +189,9 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return outcome{}, err
 	}
 
+	if out, err := g.lfsForward(ctx, t, r, c, cred); err != nil || out != nil {
+		return deref(out), err
+	}
 	if err := g.crashAt("before push"); err != nil {
 		return outcome{}, err
 	}

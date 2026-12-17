@@ -36,6 +36,7 @@ type analysis struct {
 	hidden    contract.ChangeHidden
 	force     bool
 	lost      contract.ChangeLost
+	lfs       []lfsObject // Git LFS objects of the gate that the change needs at the forge
 	additions int
 	deletions int
 }
@@ -99,7 +100,7 @@ func (g *Gate) analyse(ctx context.Context, p push, u refUpdate, upstream string
 	if err != nil || a.refuse != "" {
 		return a, err
 	}
-	if err := g.scan(ctx, dir, a, entries, blobs, messages); err != nil {
+	if err := g.scan(ctx, p, a, entries, blobs, messages); err != nil {
 		return nil, err
 	}
 	if a.force {
@@ -198,6 +199,10 @@ func (g *Gate) readFiles(ctx context.Context, dir, head string, a *analysis) ([]
 	if err != nil {
 		return nil, err
 	}
+	pointers, err := g.pointersOf(ctx, dir, entries)
+	if err != nil {
+		return nil, err
+	}
 	fields := strings.Split(stats, "\x00")
 	for _, e := range entries {
 		if len(e.path) > maxPath || len(e.oldPath) > maxPath {
@@ -222,6 +227,10 @@ func (g *Gate) readFiles(ctx context.Context, dir, head string, a *analysis) ([]
 		file.Additions, _ = strconv.Atoi(n[0])
 		file.Deletions, _ = strconv.Atoi(n[1])
 		file.TooLarge = !file.Binary && file.Additions+file.Deletions > maxDiffLines
+		if before, after := pointers[e.oldSHA], pointers[e.newSHA]; before.Size > 0 || after.Size > 0 {
+			file.LFS = &contract.ChangeLFS{OldSize: before.Size, NewSize: after.Size}
+			file.Binary, file.TooLarge, file.Additions, file.Deletions = true, false, 0, 0
+		}
 		a.additions += file.Additions
 		a.deletions += file.Deletions
 		a.files = append(a.files, file)

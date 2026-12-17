@@ -86,7 +86,8 @@ func NewGate(ctx context.Context, cfg *config.Config, o Options) (_ *GateProcess
 		return nil, err
 	}
 	g.closes = append(g.closes, g.pool.Close)
-	if g.gate, err = gitgate.New(gitgate.Options{Pool: g.pool, Dir: cfg.Gate.Dir, CAFile: cfg.Gate.CA, Log: o.Log, Repositories: g.controllers, Secrets: g.controllers,
+	if g.gate, err = gitgate.New(gitgate.Options{Pool: g.pool, Dir: cfg.Gate.Dir, CAFile: cfg.Gate.CA, Log: o.Log,
+		Limits: gitgate.Limits{LFSObjectBytes: cfg.Gate.LFSObjectBytes, LFSPushBytes: cfg.Gate.LFSPushBytes, LFSRepoBytes: cfg.Gate.LFSRepoBytes}, Repositories: g.controllers, Secrets: g.controllers,
 		Agents: gatelink.Agents{Resolver: client.AgentResolver(gatelink.Audience)}, Sessions: gatelink.Outbox{Pool: g.pool}}); err != nil {
 		return nil, err
 	}
