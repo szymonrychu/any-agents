@@ -419,7 +419,7 @@ export type Change = {
      */
     upstream_sha: string;
     /**
-     * grows with every new push to the same ref while it waits
+     * counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded
      */
     version: number;
     /**
@@ -2599,7 +2599,7 @@ export type ChangeGetResponses = {
          */
         upstream_sha: string;
         /**
-         * grows with every new push to the same ref while it waits
+         * counts the pushes to the same ref; each push is a change of its own with a new id, and the earlier one becomes superseded
          */
         version: number;
         /**
