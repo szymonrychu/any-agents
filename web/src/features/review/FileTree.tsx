@@ -6,6 +6,8 @@ export interface TreeFile {
   path: string;
   viewed: boolean;
   comments: number;
+  /** for example the size of a file kept in LFS */
+  note?: string;
 }
 
 interface Node {
@@ -94,6 +96,7 @@ export function FileTree({ files, current, onSelect }: FileTreeProps) {
           <button type="button" className="review-tree__file type-body-medium" aria-current={current === f.path ? "true" : undefined} data-viewed={f.viewed ? "" : undefined} onClick={() => onSelect(f.path)}>
             <span className="review-tree__spacer" aria-hidden="true" />
             <span className="review-tree__name">{splitPath(f.path).name}</span>
+            {f.note && <span className="review-tree__badge type-label-small">{f.note}</span>}
             {f.comments > 0 && <span className="review-tree__badge type-label-small">{f.comments} {f.comments === 1 ? "comment" : "comments"}</span>}
             {f.viewed && (
               <span className="review-tree__viewed">

@@ -1,9 +1,11 @@
+import { lfsHidesDiff } from "./lfs";
 import type { DiffFile } from "./types";
 
 /** Files that are not worth reading by default start folded, with the reason said in words. */
 export const LARGE_CHANGE_LINES = 500;
 
 export function foldReason(file: DiffFile): string | null {
+  if (lfsHidesDiff(file.lfs)) return "Large file kept in LFS";
   if (file.binary) return "Binary file";
   if (file.tooLarge) return "Too large to show";
   if (file.status === "deleted") return "Deleted file";
