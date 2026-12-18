@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { client } from '../generated/client.gen'
-import { changesApi } from './changes'
+import { changesApi, changesEvents } from './changes'
 import { toForgeApproval } from './forge'
 import type { Approval } from '../generated'
 
@@ -23,6 +23,9 @@ describe('held pull request calls', () => {
     }))
     expect((await changesApi.listPending('s1')).map((c) => c.id)).toEqual(['1', '3'])
     expect((await changesApi.getChangeSet('s1')).id).toBe('1')
+    const ev = changesEvents['change.updated']!(wire('2', 'forge/a2'), {})
+    expect(ev.map((e) => e.type)).toEqual(['invalidate', 'review.update'])
+    expect(changesEvents['change.updated']!(wire('1', 'refs/heads/agent/a'), {}).map((e) => e.type)).toEqual(['changeset.update', 'review.update'])
   })
 
   it('keep every option as it came', () => {
