@@ -67,6 +67,33 @@ export function onSignedOut(fn: () => void): () => void {
   return () => signedOutListeners.delete(fn)
 }
 
+let signedInBefore = false
+let leaving = false
+
+/** An answer of the server was fine in this tab: a later 401 is an ended sign-in, not a first visit. */
+export function markSignedIn(): void {
+  signedInBefore = true
+}
+
+/** True while the page is on its way to the login: pages show a short "Signing you in". */
+export const isSigningIn = (): boolean => leaving
+
+/** The address to send a never signed in tab to, or null when the sign-in ended and the banner is the answer. */
+export function firstVisitLogin(wasSignedIn: boolean, here: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
+  return wasSignedIn ? null : loginUrl(here)
+}
+
+/** A 401 on the first answer of a page load sends the whole page to the login. True when it did. */
+export function handleUnauthorized(here: Location = window.location): boolean {
+  const to = firstVisitLogin(signedInBefore, here)
+  if (to === null) return false
+  if (!leaving) {
+    leaving = true
+    here.assign(to)
+  }
+  return true
+}
+
 export async function request(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let res: Response
   try {
@@ -74,9 +101,12 @@ export async function request(input: RequestInfo | URL, init?: RequestInit): Pro
   } catch {
     throw new ApiError({ code: 'offline', message: 'No connection to the server.', retryable: true })
   }
-  if (res.ok) return res
+  if (res.ok) {
+    signedInBefore = true
+    return res
+  }
   const err = await errorFromResponse(res)
-  if (res.status === 401) for (const fn of signedOutListeners) fn()
+  if (res.status === 401 && !handleUnauthorized()) for (const fn of signedOutListeners) fn()
   throw err
 }
 
@@ -89,6 +119,7 @@ export const ok = { throwOnError: true } as const
 export function loginUrl(here: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location): string {
   let next = here.pathname + here.search + here.hash
   if (next.length > 2048) next = here.pathname
+  if (!next.startsWith('/') || next.startsWith('//')) next = '/'
   return `/auth/login?next=${encodeURIComponent(next)}`
 }
 

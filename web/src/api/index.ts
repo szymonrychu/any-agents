@@ -13,7 +13,7 @@ export { StreamController, applyEvent } from './stream'
 export { ConsoleProvider, createQueryClient } from './provider'
 export * from './hooks'
 export * from './areaHooks'
-export { loginUrl } from './http/core'
+export { isSigningIn, loginUrl } from './http/core'
 export { isRunId } from './http/map'
 export type { Target } from './http/sessions'
 
@@ -23,7 +23,7 @@ export type { Target } from './http/sessions'
  * has no mock in it (the constant is false, the import below is dropped).
  */
 export async function createBackend(): Promise<Backend> {
-  if (__WITH_MOCK__) {
+  if (__WITH_MOCK__ && !new URLSearchParams(location.search).has('http')) {
     const { getMockBackend, MOCK_MARKER } = await import('./mock/backend')
     document.documentElement.dataset.backend = MOCK_MARKER
     const backend = getMockBackend()
