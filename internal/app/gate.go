@@ -178,6 +178,10 @@ func (g *GateProcess) probes() http.Handler {
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readyAfter)
 		defer cancel()
+		if err := g.controllers.Ready(); err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
 		if store.Ready(ctx, g.pool) != nil {
 			http.Error(w, "not ready", http.StatusServiceUnavailable)
 			return

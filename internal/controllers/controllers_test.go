@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
 
 	"github.com/szymonrychu/any-agents/internal/controllers"
@@ -411,5 +412,24 @@ func TestTheServerSetNeverReadsASecretOfARepositoryNorWritesItsStatus(t *testing
 	}
 	if _, found, _ := unstructured.NestedMap(got.Object, "status"); found {
 		t.Fatalf("the server wrote a Repository status: %v", got.Object["status"])
+	}
+}
+
+func TestNotReadyWhileTheAPICannotBeReachedAndReadyAfterTheFirstSync(t *testing.T) {
+	down, err := controllers.New(controllers.Options{Dyn: dynamic.NewForConfigOrDie(&rest.Config{Host: "http://127.0.0.1:1"}), Namespace: "ns", AgentNamespace: "kagent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- down.Run(ctx) }()
+	time.Sleep(time.Second)
+	if err := down.Ready(); err == nil || !strings.Contains(err.Error(), "webhooks") {
+		t.Errorf("Ready with no API = %v", err)
+	}
+	cancel()
+	_ = <-done
+	if err := start(t).c.Ready(); err != nil {
+		t.Errorf("Ready after the first sync = %v", err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,6 +35,12 @@ import (
 	"k8s.io/client-go/util/workqueue"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/kube"
+)
+
+const (
+	firstSyncWarn = 30 * time.Second
+	watchWarnGap  = time.Minute
 )
 
 // Options configures New.
@@ -64,6 +71,8 @@ type Controllers struct {
 	factory   dynamicinformer.DynamicSharedInformerFactory
 	secrets   *secretReader
 	running   atomic.Bool
+	warnMu    sync.Mutex
+	warnedAt  map[string]time.Time
 }
 
 // New checks the options and builds the informers; Run starts them.
@@ -80,13 +89,16 @@ func New(o Options) (*Controllers, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	c := &Controllers{Options: o, informers: map[string]cache.SharedIndexInformer{}, queues: map[string]workqueue.TypedRateLimitingInterface[string]{},
+	c := &Controllers{Options: o, informers: map[string]cache.SharedIndexInformer{}, queues: map[string]workqueue.TypedRateLimitingInterface[string]{}, warnedAt: map[string]time.Time{},
 		secrets: newSecretReader(o.Dyn, o.Namespace, min(30*time.Second, o.Resync/2))}
 	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(o.Dyn, o.Resync, o.Namespace, nil)
 	for _, plural := range o.Kinds {
 		inf := factory.ForResource(c.gvr(plural)).Informer()
 		q := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[string]())
 		c.informers[plural], c.queues[plural] = inf, q
+		if err := inf.SetWatchErrorHandler(func(_ *cache.Reflector, err error) { c.warnWatch(plural, err) }); err != nil {
+			return nil, err
+		}
 		enqueue := func(obj any) {
 			if key, err := cache.MetaNamespaceKeyFunc(obj); err == nil {
 				q.Add(key)
@@ -150,6 +162,12 @@ func (c *Controllers) Run(ctx context.Context) error {
 		return errors.New("controllers: Run was called twice")
 	}
 	c.factory.Start(ctx.Done())
+	slow := time.AfterFunc(firstSyncWarn, func() {
+		if err := c.Ready(); err != nil {
+			c.Log.Warn("the first sync with the Kubernetes API is taking long", "reason", err.Error())
+		}
+	})
+	defer slow.Stop()
 	var wg sync.WaitGroup
 	for _, plural := range c.Kinds {
 		wg.Add(1)
@@ -164,6 +182,33 @@ func (c *Controllers) Run(ctx context.Context) error {
 	}
 	wg.Wait()
 	return nil
+}
+
+// Ready is nil once every informer had its first sync, and stays nil after: a later outage of the API
+// does not make the process unready.
+func (c *Controllers) Ready() error {
+	var waiting []string
+	for _, plural := range c.Kinds {
+		if !c.informers[plural].HasSynced() {
+			waiting = append(waiting, plural)
+		}
+	}
+	if len(waiting) > 0 {
+		return fmt.Errorf("waiting for the first sync of %s with the Kubernetes API", strings.Join(waiting, ", "))
+	}
+	return nil
+}
+
+func (c *Controllers) warnWatch(plural string, err error) {
+	c.warnMu.Lock()
+	quiet := time.Since(c.warnedAt[plural]) < watchWarnGap
+	if !quiet {
+		c.warnedAt[plural] = time.Now()
+	}
+	c.warnMu.Unlock()
+	if !quiet {
+		c.Log.Warn("cannot list or watch", "kind", plural, "err", kube.Safe(err.Error()))
+	}
 }
 
 // WaitSynced blocks until the caches hold what the cluster held when Run started.
