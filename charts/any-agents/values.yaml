@@ -238,6 +238,7 @@ networkPolicy:
     kagent:
       to: []
       ports: [{port: 8083}]
+    # Cilium does not match ipBlock against nodes, so there a CiliumNetworkPolicy with toEntities kube-apiserver is needed as well.
     kubernetesApi:
       to: []
       ports: [{port: 443}, {port: 6443}]
