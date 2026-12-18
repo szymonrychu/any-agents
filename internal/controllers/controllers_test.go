@@ -422,13 +422,13 @@ func TestNotReadyWhileTheAPICannotBeReachedAndReadyAfterTheFirstSync(t *testing.
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- down.Run(ctx) }()
+	go func() { _ = down.Run(ctx); close(done) }()
 	time.Sleep(time.Second)
 	if err := down.Ready(); err == nil || !strings.Contains(err.Error(), "webhooks") {
 		t.Errorf("Ready with no API = %v", err)
 	}
 	cancel()
-	_ = <-done
+	<-done
 	if err := start(t).c.Ready(); err != nil {
 		t.Errorf("Ready after the first sync = %v", err)
 	}
