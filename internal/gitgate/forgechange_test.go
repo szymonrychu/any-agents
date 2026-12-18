@@ -33,7 +33,7 @@ func TestForgeChange_ShowsAPullRequestLikeAPushAndIsNeverPushed(t *testing.T) {
 		t.Fatalf("out = %+v, %v", out, err)
 	}
 	c, err := e.gate.ChangeGet(t.Context(), contract.ChangeIDIn{ID: out.ChangeID})
-	if err != nil || c.HeadSHA != head || len(c.Commits) != 2 || len(c.Files) != 2 || c.State != contract.ChangePending || c.ApprovalID != ap.ID {
+	if err != nil || c.HeadSHA != head || len(c.Commits) != 2 || len(c.Files) != 2 || c.State != contract.ChangePending || c.ApprovalID != ap.ID || c.Kind != contract.ChangeKindForge {
 		t.Fatalf("change = %+v, %v", c, err)
 	}
 	if d, err := e.gate.ChangeFileGet(t.Context(), contract.ChangeFileIn{ID: out.ChangeID, Path: "a.txt"}); err != nil || len(d.Hunks) == 0 {

@@ -7,6 +7,9 @@
 // and while its head commit at the forge is the one the person saw. The gate reads the forge and keeps
 // the content of the pull request as a change, which the pages show like a held push.
 //
+// The caller must call the tool only on HTTP 200 with result allow. Every other answer, every error and every
+// answer it cannot read means do not call; errors carry result refused too.
+//
 // New(Options) returns the Service: Check, Handler (POST /forge/check, for ServiceAccounts that Reviewer
 // confirms), Decide (the approval.Decider of kind forge) and Run (expires approvals; run it as a loop of the
 // leader). Settings: ServiceAccounts (empty: off), Tools, Expire (default 24h).
@@ -139,8 +142,8 @@ func refused(format string, a ...any) Answer {
 }
 
 type headState struct {
-	sha, title, link, base string
-	missing                bool
+	sha, title, link, base, repository, refusal string
+	missing                                     bool
 }
 
 type found struct {
@@ -148,12 +151,13 @@ type found struct {
 	State      string
 	Until      *time.Time `db:"forge_until"`
 	HeadSHA    string     `db:"head_sha"`
+	Base       string     `db:"base"`
 	ChangeID   *int64     `db:"change_id"`
 	Comment    string
 	Approvable bool
 }
 
-const lookup = `SELECT id, state, forge_until, coalesce(forge->>'head_sha', '') AS head_sha, change_id, comment, coalesce((forge->>'approvable')::boolean, false) AS approvable
+const lookup = `SELECT id, state, forge_until, coalesce(forge->>'head_sha', '') AS head_sha, coalesce(forge->>'base', '') AS base, change_id, comment, coalesce((forge->>'approvable')::boolean, false) AS approvable
 	FROM approvals WHERE kind = 'forge' AND forge_digest = $1 AND forge_used_at IS NULL AND state IN ('pending', 'approved', 'rejected') AND forge_until > $2
 	ORDER BY id DESC LIMIT 1 FOR UPDATE`
 
@@ -172,6 +176,12 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 	}
 	sh := shapes[r.Tool]
 	c, err := sh.parse(args)
+	if err == nil {
+		err = sh.fill(args, &c)
+	}
+	if err == nil && (len(c.title) > maxTitle || len(c.text) > maxText || len(c.head) > maxTitle || len(c.base) > maxTitle) {
+		err = fmt.Errorf("a title or text is longer than what a person is shown (%d and %d bytes)", maxTitle, maxText)
+	}
 	if err != nil {
 		return refused("this call is not in the shape that can be approved: %s", err.Error()), nil
 	}
@@ -179,9 +189,24 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 	canonical, _ := json.Marshal(args)
 	sum := sha256.Sum256([]byte(strings.Join([]string{r.Agent, r.Server, r.Tool, string(canonical)}, "\x00")))
 	digest := hex.EncodeToString(sum[:])
-	key := strings.ToLower(strings.Join([]string{r.Agent, sh.provider, c.repository, strconv.FormatInt(c.number, 10), c.head, c.base}, "|"))
 
 	head := s.readHead(ctx, r.Agent, sh.provider, c)
+	if head.refusal != "" {
+		return refused("%s", head.refusal), nil
+	}
+	if head.repository != "" {
+		c.repository = head.repository
+	}
+	if c.action == merge {
+		c.base = head.base
+		switch {
+		case head.sha != "" && !strings.EqualFold(c.expect, head.sha):
+			return refused("a merge must carry %s with the head commit that a person is shown: send %s=%s", sh.expectKey, sh.expectKey, head.sha), nil
+		case head.sha == "" && c.expect == "":
+			return refused("a merge must carry %s with the head commit of the %s", sh.expectKey, requestName(sh.provider)), nil
+		}
+	}
+	key := strings.ToLower(strings.Join([]string{r.Agent, sh.provider, c.repository, strconv.FormatInt(c.number, 10), c.head, c.base}, "|"))
 	if head.missing {
 		if c.action == merge {
 			return refused("the forge has no such %s: check the number", requestName(sh.provider)), nil
@@ -208,15 +233,15 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 			return err
 		}
 		if err == nil {
-			moved := old.HeadSHA != head.sha && (c.action == merge || old.HeadSHA != "")
+			moved := old.HeadSHA != head.sha && (c.action == merge || old.HeadSHA != "") || c.action == merge && old.Base != head.base
 			switch {
 			case old.State == "rejected":
-				out = refused("A person refused this call: %s", reason(old.Comment))
+				out = refused("A person refused this call: %s%s", reason(old.Comment), s.comments(ctx, tx, old.ChangeID))
 				return nil
 			case !moved && old.State == "approved":
 				return s.use(ctx, tx, old.ID, &out)
 			case !moved:
-				out = heldAnswer(old.ID, c.action == merge && !old.Approvable)
+				out = heldAnswer(old.ID, !old.Approvable)
 				if old.ChangeID == nil && old.HeadSHA != "" {
 					todo = &created{id: old.ID, call: c, head: head, key: key}
 				}
@@ -230,7 +255,7 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 		if err != nil {
 			return err
 		}
-		out = heldAnswer(id, c.action == merge && head.sha == "")
+		out = heldAnswer(id, head.sha == "")
 		if head.sha != "" {
 			todo = &created{id: id, call: c, head: head, key: key}
 		}
@@ -243,6 +268,27 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 		s.makeChange(ctx, r.Agent, sh.provider, todo)
 	}
 	return out, nil
+}
+
+// comments are the line comments of the person on the change, for the agent that is refused.
+func (s *Service) comments(ctx context.Context, tx pgx.Tx, change *int64) string {
+	if change == nil {
+		return ""
+	}
+	list, err := store.Many[struct {
+		Path string `db:"path"`
+		Line int    `db:"line"`
+		Body string `db:"body"`
+	}](ctx, tx, "SELECT path, line, body FROM change_comments WHERE change_id = $1 AND deleted_at IS NULL ORDER BY id LIMIT 20", *change)
+	if err != nil || len(list) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nReview comments:\n")
+	for _, c := range list {
+		fmt.Fprintf(&b, "- %s:%d: %s\n", clean(c.Path, 200, true), c.Line, clean(c.Body, 500, true))
+	}
+	return b.String()
 }
 
 func requestName(provider string) string {
@@ -270,13 +316,16 @@ func heldAnswer(id int64, unapprovable bool) Answer {
 func (s *Service) readHead(ctx context.Context, agent, provider string, c call) headState {
 	in := gitgate.HeadIn{Agent: agent, Provider: provider, Repository: c.repository, Number: c.number, Branch: c.head}
 	h, err := s.o.Gate.ForgeHeadGet(ctx, in)
+	if e, ok := errors.AsType[*ops.Error](err); ok && e.Code == ops.CodeNotFound {
+		return headState{refusal: "no Repository object lets this agent use " + clean(c.repository, 200, true) + ": the call is not possible"}
+	}
 	switch {
 	case err != nil:
 		return headState{}
 	case !h.Found:
 		return headState{missing: true}
 	}
-	return headState{sha: h.SHA, title: h.Title, link: h.Link, base: h.Base}
+	return headState{sha: h.SHA, title: h.Title, link: h.Link, base: h.Base, repository: h.Repository}
 }
 
 type created struct {
@@ -303,11 +352,11 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, r Request, sh shape, c 
 	approvable, note := true, ""
 	if head.sha == "" {
 		note = "The head commit is not known: the gate could not read it at the forge."
-		approvable = c.action != merge
+		approvable = false
 	}
 	call := &contract.ForgeCall{Agent: contract.AgentRef{Namespace: ns, Name: name}, Server: clean(r.Server, 100, true), Tool: r.Tool, Action: c.action,
 		Repository: c.repository, Head: clean(c.head, maxTitle, true), Base: clean(c.base, maxTitle, true), Title: clean(c.title, maxTitle, true),
-		Text: clean(c.text, maxText, false), Link: head.link, HeadSHA: head.sha, Approvable: approvable, Note: note, Checks: "unknown"}
+		Text: clean(c.text, maxText, false), Options: c.options, Link: head.link, HeadSHA: head.sha, Approvable: approvable, Note: note, Checks: "unknown"}
 	if c.number > 0 {
 		call.Number = strconv.FormatInt(c.number, 10)
 	}
@@ -472,7 +521,7 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /forge/check", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.caller(r); err != nil {
-			write(w, err.HTTPStatus(), ops.Envelope(err))
+			write(w, err.HTTPStatus(), refusal(err))
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
@@ -480,13 +529,13 @@ func (s *Service) Handler() http.Handler {
 		dec := json.NewDecoder(strings.NewReader(string(body)))
 		dec.DisallowUnknownFields()
 		if err != nil || dec.Decode(&req) != nil || len(req.Arguments) == 0 {
-			write(w, http.StatusBadRequest, ops.Envelope(ops.Invalid("the request must be {agent, server, tool, arguments}")))
+			write(w, http.StatusBadRequest, refusal(ops.Invalid("the request must be {agent, server, tool, arguments}")))
 			return
 		}
 		ans, err := s.Check(r.Context(), req)
 		if err != nil {
 			e, _ := ops.FromError(err)
-			write(w, e.HTTPStatus(), ops.Envelope(e))
+			write(w, e.HTTPStatus(), refusal(e))
 			return
 		}
 		write(w, http.StatusOK, ans)
@@ -517,6 +566,9 @@ func (s *Service) caller(r *http.Request) *ops.Error {
 	}
 	return nil
 }
+
+// refusal is the body of every error: it says refused, so that nothing but an explicit allow can be read as one.
+func refusal(e *ops.Error) Answer { return Answer{Result: "refused", Text: e.Message} }
 
 func write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

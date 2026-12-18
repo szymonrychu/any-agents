@@ -57,6 +57,7 @@ type changeRow struct {
 	PushError     string
 	ThreadID      int64
 	ContentGone   bool
+	Forge         bool
 }
 
 func idText(id *int64) string {
@@ -68,7 +69,7 @@ func idText(id *int64) string {
 
 const changeCols = `c.id, c.version, c.approval_id, c.session_id, c.run_id, c.repository, c.repo_url, c.ref, c.target_branch, c.base_sha, c.head_sha,
 	c.upstream_sha, c.force, c.lost, c.state, c.title, c.commits, c.warnings, c.warning_totals, c.hidden, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
-	coalesce(c.thread_id, c.id) AS thread_id, c.content_gone`
+	coalesce(c.thread_id, c.id) AS thread_id, c.content_gone, c.forge`
 
 // load reads changes with their files and comments, and the marks of viewer.
 // where is what follows WHERE, and may hold ORDER BY and LIMIT.
@@ -81,7 +82,7 @@ func load(ctx context.Context, db store.DB, viewer, where string, args ...any) (
 	at := map[int64]*contract.Change{}
 	var ids, threads []int64
 	for i, r := range rows {
-		out[i] = contract.Change{ID: strconv.FormatInt(r.ID, 10), Version: r.Version, ApprovalID: idText(r.ApprovalID), SessionID: r.SessionID,
+		out[i] = contract.Change{ID: strconv.FormatInt(r.ID, 10), Kind: kindOf(r.Forge), Version: r.Version, ApprovalID: idText(r.ApprovalID), SessionID: r.SessionID,
 			RunID: idText(r.RunID), Repository: r.Repository, Ref: r.Ref, TargetBranch: r.TargetBranch, BaseSHA: r.BaseSHA, HeadSHA: r.HeadSHA,
 			UpstreamSHA: r.UpstreamSHA, Force: r.Force, Lost: r.Lost, State: contract.ChangeState(r.State), Title: r.Title, Commits: r.Commits, Warnings: r.Warnings,
 			WarningTotals: r.WarningTotals, Hidden: r.Hidden,
@@ -519,4 +520,11 @@ func (g *Records) ChangeViewedSet(ctx context.Context, in contract.ChangeViewedS
 		return err
 	})
 	return out, err
+}
+
+func kindOf(forge bool) contract.ChangeKind {
+	if forge {
+		return contract.ChangeKindForge
+	}
+	return contract.ChangeKindPush
 }

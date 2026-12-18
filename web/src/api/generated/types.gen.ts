@@ -147,7 +147,7 @@ export type Approval = {
          */
         approvable: boolean;
         /**
-         * base branch, for a new one
+         * base branch: the target of a new one, or the one a merge goes to now
          */
         base?: string;
         /**
@@ -178,6 +178,19 @@ export type Approval = {
          * number of the pull request or merge request, for a merge
          */
         number?: string;
+        /**
+         * the other arguments that change the result, for example the merge method; show them next to the title
+         */
+        options?: Array<{
+            /**
+             * the argument
+             */
+            name: string;
+            /**
+             * its value as text
+             */
+            value: string;
+        }>;
         /**
          * owner/name on the forge
          */
@@ -455,6 +468,10 @@ export type Change = {
      * change id
      */
     id: string;
+    /**
+     * push: a push held at the gate. forge: the content of a pull request or merge request that an agent wants to open or merge, which is never pushed; its approval has the call in forge
+     */
+    kind: string;
     /**
      * for a force push the commits the branch would lose; empty otherwise
      */
@@ -2295,7 +2312,7 @@ export type ApprovalGetResponses = {
              */
             approvable: boolean;
             /**
-             * base branch, for a new one
+             * base branch: the target of a new one, or the one a merge goes to now
              */
             base?: string;
             /**
@@ -2326,6 +2343,19 @@ export type ApprovalGetResponses = {
              * number of the pull request or merge request, for a merge
              */
             number?: string;
+            /**
+             * the other arguments that change the result, for example the merge method; show them next to the title
+             */
+            options?: Array<{
+                /**
+                 * the argument
+                 */
+                name: string;
+                /**
+                 * its value as text
+                 */
+                value: string;
+            }>;
             /**
              * owner/name on the forge
              */
@@ -2485,7 +2515,7 @@ export type ApprovalDecideResponses = {
              */
             approvable: boolean;
             /**
-             * base branch, for a new one
+             * base branch: the target of a new one, or the one a merge goes to now
              */
             base?: string;
             /**
@@ -2516,6 +2546,19 @@ export type ApprovalDecideResponses = {
              * number of the pull request or merge request, for a merge
              */
             number?: string;
+            /**
+             * the other arguments that change the result, for example the merge method; show them next to the title
+             */
+            options?: Array<{
+                /**
+                 * the argument
+                 */
+                name: string;
+                /**
+                 * its value as text
+                 */
+                value: string;
+            }>;
             /**
              * owner/name on the forge
              */
@@ -2847,6 +2890,10 @@ export type ChangeGetResponses = {
          * change id
          */
         id: string;
+        /**
+         * push: a push held at the gate. forge: the content of a pull request or merge request that an agent wants to open or merge, which is never pushed; its approval has the call in forge
+         */
+        kind: string;
         /**
          * for a force push the commits the branch would lose; empty otherwise
          */

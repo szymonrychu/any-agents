@@ -272,7 +272,7 @@ func (d demo) deliveries(ctx context.Context) error {
 // forgeCalls is what the tool proxy asks when an agent merges a pull request and opens a new one: both are held.
 func (d demo) forgeCalls(ctx context.Context) error {
 	for _, r := range []forgecalls.Request{
-		{Agent: "agents/chat", Server: "github", Tool: "merge_pull_request", Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","pullNumber":7,"commit_title":"Add metrics to the queue"}`)},
+		{Agent: "agents/chat", Server: "github", Tool: "merge_pull_request", Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","pullNumber":7,"expectedHeadSha":"` + d.gate.forge.Git(repository, "rev-parse", "refs/pull/7/head") + `"}`)},
 		{Agent: "agents/chat", Server: "github", Tool: "create_pull_request", Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","title":"Add metrics to the queue","head":"agent/add-metrics","base":"main","body":"Counts the runs of each state."}`)},
 	} {
 		if err := d.until(ctx, "the held call "+r.Tool, func() bool {

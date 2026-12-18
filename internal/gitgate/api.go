@@ -36,6 +36,8 @@ type Head struct {
 	Title string `json:"title,omitempty"`
 	Link  string `json:"link,omitempty"`
 	Base  string `json:"base,omitempty"`
+	// Repository is the full path of the project, also when the call named a GitLab project by its number.
+	Repository string `json:"repository,omitempty"`
 }
 
 // ForgeHeadGet reads a head at the forge with the read credential of the Repository object that the agent may use.
@@ -100,7 +102,7 @@ func (g *Gate) ForgeHeadGet(ctx context.Context, in HeadIn) (Head, error) {
 	if sha == "" {
 		return Head{}, ops.Unavailable("the forge named no head commit")
 	}
-	return Head{Found: true, SHA: sha, Title: cleanText(answer.Title, cred, 300), Link: link, Base: cleanText(firstOf(answer.Base.Ref, answer.Target), cred, 300)}, nil
+	return Head{Found: true, SHA: sha, Title: cleanText(answer.Title, cred, 300), Link: link, Base: cleanText(firstOf(answer.Base.Ref, answer.Target), cred, 300), Repository: t.name}, nil
 }
 
 func firstOf(list ...string) string {
@@ -122,6 +124,11 @@ func (g *Gate) findForge(ctx context.Context, in HeadIn) (*target, error) {
 	if in.Provider == "gitlab" {
 		want = v1alpha1.ProviderGitLab
 	}
+	if want == v1alpha1.ProviderGitLab && isNumber(in.Repository) {
+		if in.Repository, err = g.projectPath(ctx, list, in); err != nil {
+			return nil, err
+		}
+	}
 	var found *target
 	for _, r := range list {
 		if r.Spec.Forge != want || !mayUse(r.Spec.Agents, in.Agent) {
@@ -140,4 +147,41 @@ func (g *Gate) findForge(ctx context.Context, in HeadIn) (*target, error) {
 		return nil, ops.NotFound("no Repository object lets this agent use %s", in.Repository)
 	}
 	return found, nil
+}
+
+func isNumber(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+// projectPath asks each GitLab host that has a Repository object of the agent for the path of the project
+// with this number, with that object's read credential, and keeps one that is a Repository object too.
+func (g *Gate) projectPath(ctx context.Context, list []v1alpha1.Repository, in HeadIn) (string, error) {
+	asked := map[string]bool{}
+	for _, r := range list {
+		if r.Spec.Forge != v1alpha1.ProviderGitLab || !mayUse(r.Spec.Agents, in.Agent) {
+			continue
+		}
+		full, _, err := repourl.Canonical(r.Spec.URL)
+		u, perr := url.Parse(full)
+		if err != nil || perr != nil || asked[u.Host] {
+			continue
+		}
+		asked[u.Host] = true
+		cred, err := g.credential(ctx, &target{object: r, url: full}, r.Spec.ReadCredentialRef, "read")
+		if err != nil {
+			continue
+		}
+		var p struct {
+			Path string `json:"path_with_namespace"`
+		}
+		if g.ask(ctx, cred, "https://"+u.Host+"/api/v4/projects/"+in.Repository, &p) != nil || p.Path == "" {
+			continue
+		}
+		for _, o := range list {
+			if _, path, err := repourl.Canonical(o.Spec.URL); err == nil && o.Spec.Forge == v1alpha1.ProviderGitLab && strings.HasPrefix(strings.ToLower(o.Spec.URL), "https://"+strings.ToLower(u.Host)+"/") && strings.EqualFold(path, p.Path) {
+				return path, nil
+			}
+		}
+	}
+	return "", ops.NotFound("no Repository object lets this agent use project %s", in.Repository)
 }

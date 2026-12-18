@@ -213,7 +213,7 @@
                 "type": "boolean"
               },
               "base": {
-                "description": "base branch, for a new one",
+                "description": "base branch: the target of a new one, or the one a merge goes to now",
                 "type": "string"
               },
               "checks": {
@@ -247,6 +247,27 @@
               "number": {
                 "description": "number of the pull request or merge request, for a merge",
                 "type": "string"
+              },
+              "options": {
+                "description": "the other arguments that change the result, for example the merge method; show them next to the title",
+                "items": {
+                  "properties": {
+                    "name": {
+                      "description": "the argument",
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "its value as text",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "repository": {
                 "description": "owner/name on the forge",
@@ -684,6 +705,14 @@
             "description": "change id",
             "type": "string"
           },
+          "kind": {
+            "description": "push: a push held at the gate. forge: the content of a pull request or merge request that an agent wants to open or merge, which is never pushed; its approval has the call in forge",
+            "type": "string",
+            "x-extensible-enum": [
+              "push",
+              "forge"
+            ]
+          },
           "lost": {
             "$ref": "#/components/schemas/ChangeLost",
             "description": "for a force push the commits the branch would lose; empty otherwise"
@@ -836,6 +865,7 @@
         },
         "required": [
           "id",
+          "kind",
           "version",
           "approval_id",
           "session_id",
@@ -3477,7 +3507,7 @@
                           "type": "boolean"
                         },
                         "base": {
-                          "description": "base branch, for a new one",
+                          "description": "base branch: the target of a new one, or the one a merge goes to now",
                           "type": "string"
                         },
                         "checks": {
@@ -3511,6 +3541,27 @@
                         "number": {
                           "description": "number of the pull request or merge request, for a merge",
                           "type": "string"
+                        },
+                        "options": {
+                          "description": "the other arguments that change the result, for example the merge method; show them next to the title",
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "description": "the argument",
+                                "type": "string"
+                              },
+                              "value": {
+                                "description": "its value as text",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "repository": {
                           "description": "owner/name on the forge",
@@ -3769,7 +3820,7 @@
                           "type": "boolean"
                         },
                         "base": {
-                          "description": "base branch, for a new one",
+                          "description": "base branch: the target of a new one, or the one a merge goes to now",
                           "type": "string"
                         },
                         "checks": {
@@ -3803,6 +3854,27 @@
                         "number": {
                           "description": "number of the pull request or merge request, for a merge",
                           "type": "string"
+                        },
+                        "options": {
+                          "description": "the other arguments that change the result, for example the merge method; show them next to the title",
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "description": "the argument",
+                                "type": "string"
+                              },
+                              "value": {
+                                "description": "its value as text",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "repository": {
                           "description": "owner/name on the forge",
@@ -4354,6 +4426,14 @@
                       "description": "change id",
                       "type": "string"
                     },
+                    "kind": {
+                      "description": "push: a push held at the gate. forge: the content of a pull request or merge request that an agent wants to open or merge, which is never pushed; its approval has the call in forge",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "push",
+                        "forge"
+                      ]
+                    },
                     "lost": {
                       "$ref": "#/components/schemas/ChangeLost",
                       "description": "for a force push the commits the branch would lose; empty otherwise"
@@ -4506,6 +4586,7 @@
                   },
                   "required": [
                     "id",
+                    "kind",
                     "version",
                     "approval_id",
                     "session_id",
@@ -6495,7 +6576,7 @@
                               "type": "boolean"
                             },
                             "base": {
-                              "description": "base branch, for a new one",
+                              "description": "base branch: the target of a new one, or the one a merge goes to now",
                               "type": "string"
                             },
                             "checks": {
@@ -6529,6 +6610,27 @@
                             "number": {
                               "description": "number of the pull request or merge request, for a merge",
                               "type": "string"
+                            },
+                            "options": {
+                              "description": "the other arguments that change the result, for example the merge method; show them next to the title",
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "description": "the argument",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "its value as text",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "value"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
                             },
                             "repository": {
                               "description": "owner/name on the forge",
@@ -6682,7 +6784,7 @@
                               "type": "boolean"
                             },
                             "base": {
-                              "description": "base branch, for a new one",
+                              "description": "base branch: the target of a new one, or the one a merge goes to now",
                               "type": "string"
                             },
                             "checks": {
@@ -6716,6 +6818,27 @@
                             "number": {
                               "description": "number of the pull request or merge request, for a merge",
                               "type": "string"
+                            },
+                            "options": {
+                              "description": "the other arguments that change the result, for example the merge method; show them next to the title",
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "description": "the argument",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "its value as text",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "value"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
                             },
                             "repository": {
                               "description": "owner/name on the forge",
@@ -6940,6 +7063,14 @@
                           "description": "change id",
                           "type": "string"
                         },
+                        "kind": {
+                          "description": "push: a push held at the gate. forge: the content of a pull request or merge request that an agent wants to open or merge, which is never pushed; its approval has the call in forge",
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "push",
+                            "forge"
+                          ]
+                        },
                         "lost": {
                           "$ref": "#/components/schemas/ChangeLost",
                           "description": "for a force push the commits the branch would lose; empty otherwise"
@@ -7092,6 +7223,7 @@
                       },
                       "required": [
                         "id",
+                        "kind",
                         "version",
                         "approval_id",
                         "session_id",
