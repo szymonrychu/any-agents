@@ -25,7 +25,7 @@ export function viewedPaths(review: Review | undefined, headSha: string): Set<st
 }
 
 export function toDiffFile(f: ChangedFile, rev: string): DiffFile {
-  return { path: f.path, oldPath: f.oldPath, status: f.status, additions: f.additions, deletions: f.deletions, binary: f.binary, generated: f.generated, tooLarge: f.tooLarge, rev };
+  return { path: f.path, oldPath: f.oldPath, status: f.status, additions: f.additions, deletions: f.deletions, binary: f.binary, generated: f.generated, tooLarge: f.tooLarge, lfs: f.lfs, rev };
 }
 
 export function toDiffComment(c: ReviewComment): DiffComment {

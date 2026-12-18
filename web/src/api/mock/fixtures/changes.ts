@@ -7,6 +7,7 @@ export interface FileVersions {
   oldText: string
   newText: string
   generated?: boolean
+  lfs?: { oldSize: number | null; newSize: number | null }
 }
 
 const REGISTRY_OLD = `# Registry values for the homelab cluster.
@@ -249,6 +250,13 @@ export const CHANGE_FILES: FileVersions[] = [
   { path: 'docs/runbooks/registry-robot-rotation.md', oldPath: null, oldText: '', newText: RUNBOOK_NEW },
 ]
 
+/** Large files kept in LFS: one grown, one new, one moved out of LFS (its diff is shown as usual). Added to a session's change by sim.addLfsFiles. */
+export const LFS_FILES: FileVersions[] = [
+  { path: 'assets/registry-dashboard.psd', oldPath: 'assets/registry-dashboard.psd', oldText: 'old', newText: 'new', lfs: { oldSize: 10_000_000, newSize: 12_000_000 } },
+  { path: 'assets/registry-backup.bin', oldPath: null, oldText: '', newText: 'x', lfs: { oldSize: null, newSize: 48_000_000 } },
+  { path: 'docs/logo.svg', oldPath: 'docs/logo.svg', oldText: '<svg/>', newText: '<svg width="1"/>', lfs: { oldSize: 12_000_000, newSize: null } },
+]
+
 export interface BuiltChanges {
   files: ChangedFile[]
   versions: Map<string, FileVersions>
@@ -270,7 +278,7 @@ export function buildChanges(files: FileVersions[]): BuiltChanges {
     additions += d.additions
     deletions += d.deletions
     const status = f.oldText === '' ? 'added' : f.newText === '' ? 'deleted' : f.oldPath !== f.path ? 'renamed' : 'modified'
-    return { path: f.path, oldPath: status === 'added' ? null : f.oldPath, status, additions: d.additions, deletions: d.deletions, binary: false, generated: f.generated === true, tooLarge: false }
+    return { path: f.path, oldPath: status === 'added' ? null : f.oldPath, status, additions: d.additions, deletions: d.deletions, binary: false, generated: f.generated === true, tooLarge: false, lfs: f.lfs ?? null }
   })
   return { files: out, versions, additions, deletions }
 }

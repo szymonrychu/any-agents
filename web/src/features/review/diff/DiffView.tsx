@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { Button, IconButton, Skeleton } from "@/ui";
 import { FileBody } from "./FileBody";
 import { fileAnchor, foldReason, splitPath } from "./fold";
+import { lfsHidesDiff, lfsWords } from "./lfs";
 import { parsePatch } from "./patch";
 import type { DiffComment, DiffFile, DiffViewProps } from "./types";
 import "./diff.css";
@@ -80,7 +81,9 @@ function FileSection(props: SectionProps) {
   const mine0 = loaded?.key === key ? loaded : null;
   const text = file.diff !== undefined ? file.diff : mine0 && !mine0.error ? mine0.diff : undefined;
   const failed = mine0?.error ?? null;
-  const unreadable = !!file.binary || !!file.tooLarge;
+  const inLfs = lfsHidesDiff(file.status, file.lfs);
+  const lfsLine = lfsWords(file.status, file.lfs);
+  const unreadable = !!file.binary || !!file.tooLarge || inLfs;
   const inlineDiff = file.diff !== undefined;
   const fileRef = useRef(file);
   useEffect(() => {
@@ -108,7 +111,13 @@ function FileSection(props: SectionProps) {
   let body: React.ReactNode = null;
   if (wantsBody) {
     if (unreadable) {
-      body = <p className="diff-note type-body-medium">{file.binary ? "This is a binary file. There is no text to show." : "This file is too large to show here."}</p>;
+      body = inLfs ? (
+        <p className="diff-note type-body-medium">
+          Large file kept in LFS: {lfsLine}. Its content cannot be shown here.
+        </p>
+      ) : (
+        <p className="diff-note type-body-medium">{file.binary ? "This is a binary file. There is no text to show." : "This file is too large to show here."}</p>
+      );
     } else if (failed) {
       body = (
         <div className="diff-note">
@@ -166,6 +175,7 @@ function FileSection(props: SectionProps) {
             <Stats file={file} />
             {file.status === "renamed" || renamed ? <span className="diff-file__note">Renamed from {file.oldPath}</span> : null}
             {reason && <span className="diff-file__note">{reason}</span>}
+            {lfsLine && <span className="diff-file__note">{lfsLine}</span>}
           </p>
         </div>
         {fileActions && <div className="diff-file__actions">{fileActions(file)}</div>}

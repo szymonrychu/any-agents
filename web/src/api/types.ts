@@ -339,6 +339,8 @@ export interface ChangedFile {
   /** a hint only: such a file is shown like any other */
   generated: boolean
   tooLarge: boolean
+  /** kept in Git LFS on either side: no hunks, only sizes */
+  lfs: { oldSize: number | null; newSize: number | null } | null
 }
 
 export interface Check {

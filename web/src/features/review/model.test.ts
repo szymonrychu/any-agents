@@ -53,14 +53,14 @@ describe("versions and viewed", () => {
     expect(viewedPaths(undefined, "b").size).toBe(0);
   });
   it("folds by choice, then viewed, then reason", () => {
-    const f = { path: "a", oldPath: "a", status: "modified", additions: 1, deletions: 1, binary: true, generated: false, tooLarge: false };
+    const f = { path: "a", oldPath: "a", status: "modified", additions: 1, deletions: 1, binary: true, generated: false, tooLarge: false, lfs: null };
     expect(isFolded(f, new Set(), {})).toBe(true);
     expect(isFolded(f, new Set(), { a: false })).toBe(false);
     expect(isFolded({ ...f, binary: false }, new Set(["a"]), {})).toBe(true);
     expect(isFolded({ ...f, binary: false }, new Set(), {})).toBe(false);
   });
   it("never folds a generated file by itself", () => {
-    expect(isFolded({ path: "a", oldPath: "a", status: "modified", additions: 1, deletions: 1, binary: false, generated: true, tooLarge: false }, new Set(), {})).toBe(false);
+    expect(isFolded({ path: "a", oldPath: "a", status: "modified", additions: 1, deletions: 1, binary: false, generated: true, tooLarge: false, lfs: null }, new Set(), {})).toBe(false);
   });
   it("finds the next file", () => {
     expect(nextAfter([{ path: "a" }, { path: "b" }], "a")).toBe("b");
