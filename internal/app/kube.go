@@ -23,6 +23,14 @@ import (
 const webhookStop = 10 * time.Second
 
 func clusterConfig(path string, o Options) (*rest.Config, error) {
+	c, err := loadConfig(path, o)
+	if c != nil {
+		c.QPS, c.Burst = 50, 100
+	}
+	return c, err
+}
+
+func loadConfig(path string, o Options) (*rest.Config, error) {
 	if o.Kubernetes != nil {
 		return o.Kubernetes, nil
 	}
