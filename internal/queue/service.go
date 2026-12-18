@@ -491,7 +491,7 @@ func finish(ctx context.Context, tx pgx.Tx, id int64, to State, o Outcome, now t
 // dispatcher settles it, because only it knows whether a session exists. It cancels the run when
 // nothing was sent, and stops the session first when something was.
 func (s *Service) Cancel(ctx context.Context, actor store.Actor, id int64) (Run, error) {
-	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	return s.change(ctx, actor, id, nil, func(tx pgx.Tx, r Run, now time.Time) error {
 		switch {
 		case r.State.Terminal():
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
@@ -506,7 +506,7 @@ func (s *Service) Cancel(ctx context.Context, actor store.Actor, id int64) (Run,
 // Release ends a run whose session could not be stopped, for an admin who takes the responsibility:
 // the session may still be running. It needs a stop that was tried and did not work.
 func (s *Service) Release(ctx context.Context, actor store.Actor, id int64) (Run, error) {
-	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	return s.change(ctx, actor, id, nil, func(tx pgx.Tx, r Run, now time.Time) error {
 		if !r.State.Active() || r.LastStopError == "" {
 			return fmt.Errorf("%w: run %d is %s and has no stop that failed", ErrConflict, id, r.State)
 		}
@@ -543,7 +543,7 @@ func (s *Service) KagentReach(ctx context.Context, tx pgx.Tx, since *time.Time, 
 
 // SetPriority changes the priority of a run that has not started.
 func (s *Service) SetPriority(ctx context.Context, actor store.Actor, id int64, priority int) (Run, error) {
-	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	return s.change(ctx, actor, id, nil, func(tx pgx.Tx, r Run, now time.Time) error {
 		if r.State != StateHeld && r.State != StateQueued {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
@@ -561,11 +561,11 @@ var transitions = map[State][]State{
 // Transition moves a started run on: the run watcher uses it when a run waits for a person, works
 // again, or ends. A failed run needs an outcome. attempt is the attempt the caller watched: a run that
 // has moved on to another one is not changed, and a run that recovers is changed only by its recovery.
-func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, attempt int, to State, outcome *Outcome) (Run, error) {
+func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, attempt int, to State, outcome *Outcome, also ...Also) (Run, error) {
 	if to == StateFailed && outcome == nil {
 		return Run{}, fmt.Errorf("%w: a failed run needs an outcome", ErrInvalid)
 	}
-	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	return s.change(ctx, actor, id, also, func(tx pgx.Tx, r Run, now time.Time) error {
 		if r.Attempt != attempt {
 			return fmt.Errorf("%w: run %d is at attempt %d, not %d", ErrConflict, id, r.Attempt, attempt)
 		}
@@ -592,8 +592,13 @@ func (s *Service) Transition(ctx context.Context, actor store.Actor, id int64, a
 // rolls back and passes it on.
 var errNoChange = errors.New("no change")
 
-// change locks a run, applies f, and writes the run.updated event of the result.
-func (s *Service) change(ctx context.Context, actor store.Actor, id int64, f func(pgx.Tx, Run, time.Time) error) (Run, error) {
+// Also is written in the transaction of a change of a run, after it, with the run as it is then, so that what
+// belongs to the change (the state of the session of the run) is never apart from it. A run is locked before
+// anything that Also locks.
+type Also func(ctx context.Context, tx pgx.Tx, r Run) error
+
+// change locks a run, applies f, runs also, and writes the run.updated event of the result.
+func (s *Service) change(ctx context.Context, actor store.Actor, id int64, also []Also, f func(pgx.Tx, Run, time.Time) error) (Run, error) {
 	var out Run
 	err := store.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		now, err := s.now(ctx, tx)
@@ -612,6 +617,11 @@ func (s *Service) change(ctx context.Context, actor store.Actor, id int64, f fun
 		}
 		if out, err = getRun(ctx, tx, id, false); err != nil {
 			return err
+		}
+		for _, a := range also {
+			if err := a(ctx, tx, out); err != nil {
+				return err
+			}
 		}
 		return runEvent(ctx, tx, "run.updated", out, actor)
 	})

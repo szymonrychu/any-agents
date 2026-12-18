@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/transcript"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
 
@@ -24,7 +25,10 @@ type sink struct{ *Service }
 // Sink returns the webhook.Sink that stores deliveries and queues their runs.
 func (s *Service) Sink() webhook.Sink { return &sink{s} }
 
-var errDuplicate = errors.New("duplicate delivery")
+var (
+	errDuplicate = errors.New("duplicate delivery")
+	errBodySeen  = errors.New("body seen under another delivery id")
+)
 
 // storedWork is the work of one rule as it is kept for a replay.
 type storedWork struct {
@@ -55,7 +59,7 @@ func (k *sink) Store(ctx context.Context, d webhook.Delivery) error {
 	err = store.InTx(ctx, k.Pool, func(tx pgx.Tx) error {
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO deliveries (provider, delivery_id, webhook, event, outcome, payload, received_at, retain_until, group_key, work)
-			VALUES ($1, $2, $3, $4, 'accepted', $5, $6, $7, $8, $9) ON CONFLICT (provider, delivery_id) DO NOTHING RETURNING id`,
+			VALUES ($1, $2, $3, $4, 'accepted', $5, $6, $7, $8, $9) ON CONFLICT (provider, delivery_id) WHERE outcome <> 'ignored' DO NOTHING RETURNING id`,
 			strings.ToLower(string(d.Provider)), d.IDKey, d.Hook, d.EventName, string(payload), received, received.Add(k.Retention), firstGroup(works), rawWork).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errDuplicate
@@ -68,7 +72,7 @@ func (k *sink) Store(ctx context.Context, d webhook.Delivery) error {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			return errDuplicate
+			return errBodySeen
 		}
 		run, err := k.enqueue(ctx, tx, store.Actor{Subject: "webhook:" + d.Hook, Name: d.Hook, Kind: "system", Via: "webhook"},
 			id, d.Hook, d.IDKey, d.Event.Label(), "", works)
@@ -83,11 +87,60 @@ func (k *sink) Store(ctx context.Context, d webhook.Delivery) error {
 	if errors.Is(err, errDuplicate) {
 		return nil
 	}
+	if errors.Is(err, errBodySeen) {
+		return k.ignoreDuplicate(ctx, d, received)
+	}
 	if err != nil {
 		return err
 	}
 	k.Queue.Notify(ctx)
 	return nil
+}
+
+// ignoreDuplicate keeps the row of a body that was seen under another delivery id and names the first.
+func (k *sink) ignoreDuplicate(ctx context.Context, d webhook.Delivery, received time.Time) error {
+	var first int64
+	if err := k.Pool.QueryRow(ctx, "SELECT delivery_id FROM delivery_keys WHERE key = $1", d.BodyKey).Scan(&first); err != nil {
+		return err
+	}
+	return k.Ignore(ctx, webhook.Ignored{Hook: d.Hook, IDKey: d.IDKey, EventName: d.EventName, Provider: d.Provider, Event: d.Event,
+		Reason: "same body as delivery " + strconv.FormatInt(first, 10), ReceivedAt: received})
+}
+
+const maxReason = 300
+
+// Ignore keeps the row of a delivery that no rule took: one insert, no run, no body key, no payload
+// text. It does not hold the delivery id, so the forge sending it again is judged anew; the same id
+// with the same reason, or an id that was accepted, adds no row.
+func (k *sink) Ignore(ctx context.Context, i webhook.Ignored) error {
+	received := i.ReceivedAt.UTC()
+	if received.IsZero() {
+		received = time.Now().UTC()
+	}
+	payload := ""
+	if i.Event.Repository != "" {
+		raw, err := json.Marshal(summary(i.Event))
+		if err != nil {
+			return err
+		}
+		payload = string(raw)
+	}
+	_, err := k.Pool.Exec(ctx, `INSERT INTO deliveries (provider, delivery_id, webhook, event, outcome, reason, payload, received_at, retain_until)
+		SELECT $1::text, $2::text, $3::text, $4::text, 'ignored', $5::text, $6::text, $7::timestamptz, $8::timestamptz
+		WHERE NOT EXISTS (SELECT 1 FROM deliveries WHERE provider = $1 AND delivery_id = $2 AND outcome <> 'ignored')
+		ON CONFLICT DO NOTHING`,
+		strings.ToLower(string(i.Provider)), i.IDKey, i.Hook, i.EventName, cleanReason(i.Reason), payload, received, received.Add(k.Retention))
+	return err
+}
+
+func cleanReason(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, transcript.Mask(s))
+	return cutText(s, maxReason)
 }
 
 func firstGroup(works []storedWork) string {

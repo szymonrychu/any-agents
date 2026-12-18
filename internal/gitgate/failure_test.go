@@ -248,11 +248,15 @@ func TestNew_OneProcessPerDatabase(t *testing.T) {
 		if n := e.count("SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid <> pg_backend_pid() AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"); n != 1 {
 			t.Fatalf("%d locks", n)
 		}
-		e.until("the lock is free", func() bool { return e.count("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'") == 0 })
+		e.until("the lock is free", func() bool {
+			return e.count("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())") == 0
+		})
 	}
 	kill()
 	stop := e.run()
-	e.until("the lock is back", func() bool { return e.count("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'") == 1 })
+	e.until("the lock is back", func() bool {
+		return e.count("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())") == 1
+	})
 	refused("after the connection broke")
 	stop()
 

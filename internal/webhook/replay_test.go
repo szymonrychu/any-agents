@@ -18,6 +18,8 @@ type memorySink struct {
 	stored  []webhook.Delivery
 }
 
+func (m *memorySink) Ignore(context.Context, webhook.Ignored) error { return nil }
+
 func (m *memorySink) Store(_ context.Context, d webhook.Delivery) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

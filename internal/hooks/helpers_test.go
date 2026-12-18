@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -55,6 +56,7 @@ type rig struct {
 	ns    string
 	srv   *httptest.Server
 	hook  v1alpha1.Webhook
+	src   *swapSource
 }
 
 func newRig(t *testing.T, mutate ...func(*hooks.Options)) *rig {
@@ -80,17 +82,15 @@ func newRig(t *testing.T, mutate ...func(*hooks.Options)) *rig {
 		t.Fatal(err)
 	}
 	hook := exampleWebhook(t)
-	registry, err := webhook.NewRegistry(webhook.Hook{Webhook: hook, Secret: []byte(secret)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := webhook.NewHandler(webhook.Options{Hooks: registry, Sink: svc.Sink()})
+	src := &swapSource{}
+	src.set(hook)
+	h, err := webhook.NewHandler(webhook.Options{Hooks: src, Sink: svc.Sink()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &rig{svc: svc, pool: pool, queue: q, dyn: dyn, ns: ns, srv: srv, hook: hook}
+	return &rig{svc: svc, pool: pool, queue: q, dyn: dyn, ns: ns, srv: srv, hook: hook, src: src}
 }
 
 func actx(t *testing.T) context.Context { return ops.WithActor(t.Context(), admin) }
@@ -210,3 +210,20 @@ func opsErr(t *testing.T, err error) *ops.Error {
 }
 
 type hooksOptions = hooks.Options
+
+type swapSource struct {
+	mu   sync.Mutex
+	hook webhook.Hook
+}
+
+func (s *swapSource) set(w v1alpha1.Webhook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hook = webhook.Hook{Webhook: w, Secret: []byte(secret)}
+}
+
+func (s *swapSource) Lookup(string) (webhook.Hook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hook, nil
+}
