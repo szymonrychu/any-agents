@@ -70,27 +70,63 @@ export function onSignedOut(fn: () => void): () => void {
 let signedInBefore = false
 let leaving = false
 
-/** An answer of the server was fine in this tab: a later 401 is an ended sign-in, not a first visit. */
+const TRIED = 'any-agents.signin-tried'
+const TRY_AGAIN_AFTER_MS = 5 * 60_000
+
+/** The time of the last automatic redirect to the login, null when none, 'unavailable' when the tab cannot remember. */
+function readTried(): number | null | 'unavailable' {
+  try {
+    const v = sessionStorage.getItem(TRIED)
+    return v === null ? null : Number(v) || null
+  } catch {
+    return 'unavailable'
+  }
+}
+
+function writeTried(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(TRIED, String(Date.now()))
+    else sessionStorage.removeItem(TRIED)
+  } catch {
+    // no storage: the guard then never redirects by itself
+  }
+}
+
+/** An answer of the server was fine in this tab: a later 401 is an ended sign-in, and the redirect mark is spent. */
 export function markSignedIn(): void {
   signedInBefore = true
+  writeTried(false)
 }
+
+export const wasSignedIn = (): boolean => signedInBefore
 
 /** True while the page is on its way to the login: pages show a short "Signing you in". */
 export const isSigningIn = (): boolean => leaving
 
-/** The address to send a never signed in tab to, or null when the sign-in ended and the banner is the answer. */
-export function firstVisitLogin(wasSignedIn: boolean, here: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
-  return wasSignedIn ? null : loginUrl(here)
+/** A redirect to the login that did not lead to a working sign-in is not tried again by itself for five minutes. */
+export function signInFailed(now = Date.now()): boolean {
+  const t = readTried()
+  return t !== null && t !== 'unavailable' && now - t < TRY_AGAIN_AFTER_MS
+}
+
+/** The address to send a never signed in tab to, or null: the sign-in ended, or one was just tried, or the tab cannot remember a try. */
+export function firstVisitLogin(wasSignedIn: boolean, here: Pick<Location, 'pathname' | 'search' | 'hash'>, tried: number | null | 'unavailable' = null, now = Date.now()): string | null {
+  if (wasSignedIn || tried === 'unavailable') return null
+  if (tried !== null && now - tried < TRY_AGAIN_AFTER_MS) return null
+  return loginUrl(here)
+}
+
+/** Goes to the login once, with the mark set first so that a sign-in that fails does not loop. */
+export function goToLogin(here: Location = window.location): void {
+  leaving = true
+  writeTried(true)
+  here.assign(loginUrl(here))
 }
 
 /** A 401 on the first answer of a page load sends the whole page to the login. True when it did. */
 export function handleUnauthorized(here: Location = window.location): boolean {
-  const to = firstVisitLogin(signedInBefore, here)
-  if (to === null) return false
-  if (!leaving) {
-    leaving = true
-    here.assign(to)
-  }
+  if (firstVisitLogin(signedInBefore, here, readTried()) === null) return false
+  if (!leaving) goToLogin(here)
   return true
 }
 
@@ -106,7 +142,7 @@ export async function request(input: RequestInfo | URL, init?: RequestInit): Pro
     return res
   }
   const err = await errorFromResponse(res)
-  if (res.status === 401 && !handleUnauthorized()) for (const fn of signedOutListeners) fn()
+  if (res.status === 401 && !handleUnauthorized() && signedInBefore) for (const fn of signedOutListeners) fn()
   throw err
 }
 

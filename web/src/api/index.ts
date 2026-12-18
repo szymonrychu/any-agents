@@ -13,7 +13,7 @@ export { StreamController, applyEvent } from './stream'
 export { ConsoleProvider, createQueryClient } from './provider'
 export * from './hooks'
 export * from './areaHooks'
-export { isSigningIn, loginUrl } from './http/core'
+export { goToLogin, isSigningIn, loginUrl, signInFailed } from './http/core'
 export { isRunId } from './http/map'
 export type { Target } from './http/sessions'
 

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { client } from '../generated/client.gen'
 import { agentList } from '../generated'
 import type { ApiError } from '../types'
-import { allPages, firstVisitLogin, loginUrl, markSignedIn, onSignedOut } from './core'
+import { allPages, firstVisitLogin, loginUrl, markSignedIn, onSignedOut, signInFailed } from './core'
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers })))
@@ -77,6 +77,18 @@ describe('a 401 at first visit and after an ended sign-in', () => {
   it('sends a tab that was never signed in to the login, and keeps the banner for an ended one', () => {
     expect(firstVisitLogin(false, here)).toBe('/auth/login?next=%2Fagents%2Fs1%2Freview%3Fchange%3D2%23x')
     expect(firstVisitLogin(true, here)).toBeNull()
+  })
+  it('does not redirect again within five minutes of a try, or when the tab cannot remember one', () => {
+    const now = 1_000_000_000
+    expect(firstVisitLogin(false, here, now - 60_000, now)).toBeNull()
+    expect(firstVisitLogin(false, here, now - 6 * 60_000, now)).not.toBeNull()
+    expect(firstVisitLogin(false, here, 'unavailable', now)).toBeNull()
+  })
+  it('keeps the mark until the first good answer clears it', () => {
+    sessionStorage.setItem('any-agents.signin-tried', String(Date.now()))
+    expect(signInFailed()).toBe(true)
+    markSignedIn()
+    expect(signInFailed()).toBe(false)
   })
   it('passes only a local path as next', () => {
     expect(loginUrl({ pathname: '//elsewhere.example', search: '', hash: '' })).toBe('/auth/login?next=%2F')
