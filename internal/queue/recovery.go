@@ -164,10 +164,10 @@ type RecoverInput struct {
 // becomes recovering, its attempt ends with the cause, and the continue message is stored; the
 // watcher then reverts or cancels the session and calls Recovered. When the attempts are used up
 // the run fails with the cause and shows under "needs you". With nothing to do it writes nothing.
-func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in RecoverInput) (Decision, error) {
+func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in RecoverInput, also ...Also) (Decision, error) {
 	var dec Decision
 	in.CrashMessage, in.LastTool = s.safe(in.CrashMessage), s.safe(in.LastTool)
-	_, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	_, err := s.change(ctx, actor, id, also, func(tx pgx.Tx, r Run, now time.Time) error {
 		waiting := r.State == StateWaitingInput || r.State == StateWaitingApproval
 		// A run that waits for a person is silent by nature: only a lost session, or one that cannot
 		// be read, can recover it. One that is being cancelled is the dispatcher's to stop: giving it
@@ -215,8 +215,8 @@ func (s *Service) Recover(ctx context.Context, actor store.Actor, id int64, in R
 
 // Recovered puts a recovering run back in the queue, for the watcher to call after it has reverted
 // or cancelled the session. The dispatcher continues the same session once the backoff is over.
-func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (Run, error) {
-	run, err := s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64, also ...Also) (Run, error) {
+	run, err := s.change(ctx, actor, id, also, func(tx pgx.Tx, r Run, now time.Time) error {
 		if r.State != StateRecovering || r.Recovery == nil {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
@@ -236,7 +236,7 @@ func (s *Service) Recovered(ctx context.Context, actor store.Actor, id int64) (R
 // Reopen gives a recovering run the turn of its attempt back, for the watcher to call when it finds,
 // before it reverts or cancels anything, that the turn has ended or asks a person after all.
 func (s *Service) Reopen(ctx context.Context, actor store.Actor, id int64) (Run, error) {
-	return s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	return s.change(ctx, actor, id, nil, func(tx pgx.Tx, r Run, now time.Time) error {
 		if r.State != StateRecovering {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}
@@ -256,9 +256,9 @@ func (s *Service) Reopen(ctx context.Context, actor store.Actor, id int64) (Run,
 // confirmed that the session stopped, so it goes to the state of an unconfirmed stop, keeps its slot,
 // and the dispatcher ends it failed (recovery_failed) when a stop is confirmed. A run that is being
 // cancelled is never given up here, because its session may still work: the dispatcher ends it.
-func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64, cause error) (gaveUp bool, err error) {
+func (s *Service) RecoverFailed(ctx context.Context, actor store.Actor, id int64, cause error, also ...Also) (gaveUp bool, err error) {
 	text := cut(s.safe(cause.Error()), 500)
-	_, err = s.change(ctx, actor, id, func(tx pgx.Tx, r Run, now time.Time) error {
+	_, err = s.change(ctx, actor, id, also, func(tx pgx.Tx, r Run, now time.Time) error {
 		if r.State != StateRecovering || r.Recovery == nil {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
 		}

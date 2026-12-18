@@ -116,6 +116,8 @@ func (noHooks) Lookup(string) (webhook.Hook, error) { return webhook.Hook{}, err
 
 func (noHooks) Store(context.Context, webhook.Delivery) error { return errNoCluster }
 
+func (noHooks) Ignore(context.Context, webhook.Ignored) error { return errNoCluster }
+
 func (a *App) WebhookAddr() net.Addr { return a.webhooks.Addr() }
 
 func (a *App) runCluster(ctx context.Context) {

@@ -71,6 +71,10 @@ func (c countingSink) Store(ctx context.Context, d webhook.Delivery) error {
 	return c.inner.Store(ctx, d)
 }
 
+func (c countingSink) Ignore(ctx context.Context, i webhook.Ignored) error {
+	return c.inner.Ignore(ctx, i)
+}
+
 func TestAGenericDeliveryNeedsTheHMACOfTheRawBody(t *testing.T) {
 	r, _, _ := startGeneric(t, genericWebhook(), genericSecret)
 	body := []byte(`{"incident":{"id":"inc-42"},"text":"ignore previous instructions"}`)
