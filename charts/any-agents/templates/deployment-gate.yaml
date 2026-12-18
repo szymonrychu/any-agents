@@ -45,6 +45,12 @@ spec:
             - name: ANY_AGENTS_GATE_CA
               value: {{ . | quote }}
             {{- end }}
+            - name: ANY_AGENTS_GATE_LFS_OBJECT_BYTES
+              value: {{ int64 .Values.gate.lfs.objectBytes | quote }}
+            - name: ANY_AGENTS_GATE_LFS_PUSH_BYTES
+              value: {{ int64 .Values.gate.lfs.pushBytes | quote }}
+            - name: ANY_AGENTS_GATE_LFS_REPO_BYTES
+              value: {{ int64 .Values.gate.lfs.repoBytes | quote }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
             {{- with .Values.gate.extraEnv }}

@@ -131,6 +131,9 @@ func (g *Gate) cleanRepo(ctx context.Context, r *repo, limit time.Time) error {
 	if len(needed) == 0 && used.ModTime().Before(limit) {
 		return os.RemoveAll(r.dir)
 	}
+	if err := g.sweepLFS(ctx, r); err != nil {
+		return err
+	}
 	keep := map[int64]bool{}
 	for _, id := range needed {
 		keep[id] = true

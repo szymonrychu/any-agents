@@ -1,5 +1,5 @@
 import type { ChangeSet, Schedule, StartedRun, TranscriptItem } from '../types'
-import { buildChanges } from './fixtures/changes'
+import { buildChanges, LFS_FILES } from './fixtures/changes'
 import { AGENT_SENTENCES, toolSample } from './fixtures/pools'
 import type { Core} from './core';
 import { SYSTEM_ACTOR } from './core'
@@ -179,6 +179,19 @@ export class Simulation {
     c.world.changeFiles.set(other.id, new Map(versions))
     c.emit({ type: 'changeset.update', changeSet: other }, c.actor('system', 'kagent'))
     return other
+  }
+
+  /** The pending change of a session gains large files kept in LFS. */
+  addLfsFiles(sessionId: string): void {
+    const w = this.core.world
+    const cs = w.changeSets.get(sessionId)
+    const files = w.fileVersions.get(sessionId)
+    if (!cs || !files) return
+    const built = buildChanges(LFS_FILES)
+    cs.files.push(...built.files)
+    cs.warnings.push({ code: 'not_scanned', message: 'this Git LFS object is too large to be searched for secrets and hidden characters', path: 'assets/registry-backup.bin', line: null, commit: null })
+    for (const [p, v] of built.versions) files.set(p, v)
+    this.core.emit({ type: 'changeset.update', changeSet: structuredClone(cs) }, this.core.person())
   }
 
   /** An agent's call to open or merge a pull request is waiting: it shows on the dashboard. */

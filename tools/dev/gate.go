@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -35,7 +41,7 @@ type gate struct {
 
 func startGate(ctx context.Context, t *tb, fake *fakekagent.Server, database, ns string, log *slog.Logger) (*gate, error) {
 	forge := gittest.New(t)
-	forge.Create(repository, map[string]string{"queue/lease.go": "package queue\n\ntype Lease struct{}\n"})
+	forge.Create(repository, map[string]string{"queue/lease.go": "package queue\n\ntype Lease struct{}\n", "assets/logo.txt": forge.LFS(oldLogo)})
 	var env []string
 	for k, v := range map[string]string{"DATABASE_URL": database, "KAGENT_URL": fake.URL, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents", "METRICS_LISTEN": "",
 		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": forge.CA, "GATE_KEY": gateKey} {
@@ -67,18 +73,74 @@ func startGate(ctx context.Context, t *tb, fake *fakekagent.Server, database, ns
 
 // clone is a working copy of the repository through the gate, as the agent of session has it.
 func (g *gate) clone(session string) *gittest.Work {
-	token := signintest.ActorJWT("actor/agents/"+session, map[string]any{"aud": []string{"kagent-agent-info", gatelink.Audience}, "exp": time.Now().Add(time.Hour).Unix()})
-	g.fake.AddActorToken(token, "agents", "chat", "uid", session)
-	w := gittest.NewWork(g.t, "http.extraHeader", "Authorization: Bearer "+token)
+	w := gittest.NewWork(g.t, "http.extraHeader", "Authorization: Bearer "+g.token(session))
 	w.OK("clone", "-q", "http://"+g.GitAddr().String()+"/"+strings.TrimPrefix(g.forge.URL, "https://")+"/"+repository, ".")
 	return w
+}
+
+func (g *gate) token(session string) string {
+	token := signintest.ActorJWT("actor/agents/"+session, map[string]any{"aud": []string{"kagent-agent-info", gatelink.Audience}, "exp": time.Now().Add(time.Hour).Unix()})
+	g.fake.AddActorToken(token, "agents", "chat", "uid", session)
+	return token
+}
+
+var (
+	oldLogo = []byte("logo version one\n")
+	newLogo = []byte("logo version two, a little longer\n")
+)
+
+func pointerOf(content []byte) string {
+	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sha256.Sum256(content), len(content))
+}
+
+// upload is what git-lfs does before a push: it asks the gate where to put the object, and puts it there.
+func (g *gate) upload(session string, content []byte) error {
+	sum := sha256.Sum256(content)
+	oid := hex.EncodeToString(sum[:])
+	endpoint := "http://" + g.GitAddr().String() + "/" + strings.TrimPrefix(g.forge.URL, "https://") + "/" + repository + ".git/info/lfs/objects/"
+	call := func(method, url string, body io.Reader) (*http.Response, error) {
+		req, err := http.NewRequest(method, url, body)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+g.token(session))
+		return http.DefaultClient.Do(req)
+	}
+	raw, _ := json.Marshal(map[string]any{"operation": "upload", "transfers": []string{"basic"}, "objects": []any{map[string]any{"oid": oid, "size": len(content)}}})
+	res, err := call("POST", endpoint+"batch", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	var answer struct {
+		Objects []struct {
+			Actions map[string]struct{ Href string } `json:"actions"`
+		} `json:"objects"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || len(answer.Objects) != 1 {
+		return fmt.Errorf("the batch answer of the gate: %d %v", res.StatusCode, err)
+	}
+	put, err := call("PUT", answer.Objects[0].Actions["upload"].Href, bytes.NewReader(content))
+	if err != nil {
+		return err
+	}
+	_ = put.Body.Close()
+	if put.StatusCode != http.StatusOK {
+		return fmt.Errorf("the upload of the object: %d", put.StatusCode)
+	}
+	return nil
 }
 
 // push is what an agent does in its sandbox: it clones and pushes through the gate, which holds it.
 func (g *gate) push(session string) error {
 	w := g.clone(session)
+	if err := g.upload(session, newLogo); err != nil {
+		return err
+	}
 	w.OK("checkout", "-q", "-b", "agent/renew-the-lease")
 	w.Commit("Renew the lease before it ends", map[string]string{
+		"assets/logo.txt":          pointerOf(newLogo),
+		"assets/shared.txt":        g.forge.LFS([]byte("a file that the forge has already\n")),
 		"queue/lease.go":           "package queue\n\nimport \"time\"\n\ntype Lease struct{ until time.Time }\n\nfunc (l *Lease) Renew() { l.until = time.Now().Add(time.Minute) }\n",
 		".github/workflows/ci.yml": "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: go test ./...\n",
 		"deploy/settings.env":      "REGION=eu\nTOKEN=ghp_" + strings.Repeat("a1B2", 9) + "\n",

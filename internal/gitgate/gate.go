@@ -55,6 +55,13 @@
 // that the gate asks the API of the forge, with the read credential, whether the branch is protected;
 // it is never held when the answer is yes or cannot be had, and never for the default branch.
 //
+// Git LFS goes through the gate too, at <repository>.git/info/lfs (batch API, basic transfer). A download is asked of
+// the forge with the read credential and fetched by the gate, which checks size and sha256 before it sends the object on;
+// the links of the forge never reach the agent. An upload goes to the gate, which checks size and sha256 while it
+// writes, keeps the object with the held data and sends it to the forge, with the write credential, only after the
+// approval and before the branch. A push whose pointers name objects that neither the gate nor the forge has is refused.
+// Locking is answered with 501, which git-lfs takes as "not supported". Limits: LFSObjectBytes, LFSPushBytes, LFSRepoBytes.
+//
 // An agent may use a repository only when the Repository object lists it in
 // agents, as namespace/name, or lists "*". For any other agent it does not exist.
 //
@@ -64,6 +71,7 @@ package gitgate
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -127,7 +135,10 @@ type Limits struct {
 	Commits          int           // new commits on one ref, default 500
 	Files            int           // changed files of one ref, default 2000
 	TreeFiles        int           // all files of one commit, default 300000
-	DiskBytes        int64         // both directories of one repository, default 5 GiB
+	DiskBytes        int64         // all directories of one repository, LFS objects too, default 5 GiB
+	LFSObjectBytes   int64         // one Git LFS object, default 1 GiB
+	LFSPushBytes     int64         // the Git LFS objects of one push, default 2 GiB
+	LFSRepoBytes     int64         // the Git LFS objects that the gate holds for one repository, default 4 GiB
 	PushesPerSession int           // pushes of one session at the same time, default 2
 	Time             time.Duration // one clone, fetch or push, default 10 minutes
 }
@@ -140,6 +151,9 @@ func (l Limits) withDefaults() Limits {
 	def(&l.Files, 2000)
 	def(&l.TreeFiles, 300000)
 	def(&l.DiskBytes, 5<<30)
+	def(&l.LFSObjectBytes, 1<<30)
+	def(&l.LFSPushBytes, 2<<30)
+	def(&l.LFSRepoBytes, 4<<30)
 	def(&l.PushesPerSession, 2)
 	def(&l.Time, 10*time.Minute)
 	return l
@@ -204,6 +218,8 @@ type Gate struct {
 	lock   *os.File // keeps other processes off Dir
 	single *single  // keeps other gates off the database
 	api    *http.Client
+	// linkTLS verifies the storages that the LFS answers of forges point to.
+	linkTLS *tls.Config
 
 	// ctx ends with Close.
 	ctx    context.Context
@@ -217,6 +233,7 @@ type Gate struct {
 	repos    map[string]*repo
 	pushing  map[string]int     // running pushes by session
 	inFlight map[int64]bool     // changes that forward works on
+	flight   map[string]int64   // bytes of LFS transfers going, by session
 	crash    func(string) error // tests stop a push to the forge with it
 }
 
@@ -249,7 +266,7 @@ func New(o Options) (_ *Gate, err error) {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
 	g := &Gate{Records: Records{o}, limits: o.Limits.withDefaults(), log: o.Log, hooks: filepath.Join(o.Dir, "hooks"), wakeup: make(chan struct{}, 1),
-		repos: map[string]*repo{}, pushing: map[string]int{}, inFlight: map[int64]bool{}}
+		repos: map[string]*repo{}, pushing: map[string]int{}, inFlight: map[int64]bool{}, flight: map[string]int64{}}
 	home := filepath.Join(o.Dir, "home")
 	for _, d := range []string{home, g.hooks, filepath.Join(o.Dir, "repos")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -258,6 +275,9 @@ func New(o Options) (_ *Gate, err error) {
 	}
 	g.env = gitEnv(home, o.CAFile)
 	if g.api, err = newAPIClient(o.CAFile); err != nil {
+		return nil, fmt.Errorf("gitgate: %w", err)
+	}
+	if g.linkTLS, err = newLinkTLS(o.CAFile); err != nil {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
 	if g.lock, err = os.OpenFile(filepath.Join(o.Dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600); err != nil {

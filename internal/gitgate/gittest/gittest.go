@@ -5,7 +5,11 @@ package gittest
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cgi"
@@ -14,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 )
@@ -23,6 +28,52 @@ type Forge struct {
 
 	t    testing.TB
 	root string
+	mu   sync.Mutex
+	lfs  map[string]bool
+}
+
+// LFS makes the forge know a Git LFS object, as if somebody had pushed it, and returns its pointer file.
+func (f *Forge) LFS(content []byte) string {
+	sum := sha256.Sum256(content)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.lfs == nil {
+		f.lfs = map[string]bool{}
+	}
+	f.lfs[hex.EncodeToString(sum[:])] = true
+	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sum, len(content))
+}
+
+// batch answers the download batch request of Git LFS: a download action for the objects it knows.
+func (f *Forge) batch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Objects []struct {
+			OID  string `json:"oid"`
+			Size int64  `json:"size"`
+		} `json:"objects"`
+	}
+	if _, token, _ := r.BasicAuth(); token != f.Write && token != f.Read || json.NewDecoder(r.Body).Decode(&in) != nil {
+		http.Error(w, "no", http.StatusUnauthorized)
+		return
+	}
+	type object struct {
+		OID     string         `json:"oid"`
+		Size    int64          `json:"size"`
+		Actions map[string]any `json:"actions,omitempty"`
+		Error   map[string]any `json:"error,omitempty"`
+	}
+	var out []object
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, o := range in.Objects {
+		obj := object{OID: o.OID, Size: o.Size, Actions: map[string]any{"download": map[string]string{"href": f.URL + "/_lfs/" + o.OID}}}
+		if !f.lfs[o.OID] {
+			obj.Actions, obj.Error = nil, map[string]any{"code": 404, "message": "not found"}
+		}
+		out = append(out, obj)
+	}
+	w.Header().Set("Content-Type", "application/vnd.git-lfs+json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"transfer": "basic", "objects": out})
 }
 
 func New(t testing.TB) *Forge {
@@ -38,6 +89,10 @@ func New(t testing.TB) *Forge {
 }
 
 func (f *Forge) serve(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, ".git/info/lfs/objects/batch") {
+		f.batch(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/v3/repos/") { // no branch is protected
 		if auth := r.Header.Get("Authorization"); auth != "Bearer "+f.Read && auth != "Bearer "+f.Write {
 			http.Error(w, "no", http.StatusUnauthorized)

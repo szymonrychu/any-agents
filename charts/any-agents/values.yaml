@@ -175,6 +175,12 @@ gate:
   # Path of the CA bundle of the forges inside the pod, when they are not signed by a public one
   # (mount it through extraVolumes).
   forgeCA: ""
+  # Git LFS through the gate, in bytes: one object, the objects of one push, and all the objects the gate holds for one
+  # repository (the data directory limit of 5 GiB per repository covers them too).
+  lfs:
+    objectBytes: 1073741824
+    pushBytes: 2147483648
+    repoBytes: 4294967296
   persistence:
     size: 10Gi
     storageClass: ""

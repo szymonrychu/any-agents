@@ -85,6 +85,7 @@ export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeS
       binary: f.binary,
       generated: f.generated,
       tooLarge: f.too_large,
+      lfs: f.lfs ? { oldSize: f.lfs.old_size ?? null, newSize: f.lfs.new_size ?? null } : null,
     })),
     additions: c.additions,
     deletions: c.deletions,
@@ -178,7 +179,7 @@ export const changesApi: ChangesApi = {
   async getFilePatch(changeId, path) {
     const { data } = await changeFileGet({ ...ok, path: { id: changeId }, query: { path } })
     const f = data.file
-    const diff = f.binary || f.too_large ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
+    const diff = f.binary || f.too_large || !!f.lfs ? null : hunksToDiff(f.old_path ?? f.path, f.path, data.hunks)
     return { path, oldPath: f.old_path ?? null, changeId, diff }
   },
 

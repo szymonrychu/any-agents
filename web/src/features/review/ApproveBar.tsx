@@ -1,7 +1,7 @@
 import type { ChangeSet } from "@/api";
 import { useState } from "react";
 import { Banner, Button, Checkbox, Isolate } from "@/ui";
-import { ago, foreignSentence, hiddenPlaceText, lostHeadline, lostOrdered, plural, sendBackLabel } from "./model";
+import { ago, foreignSentence, hiddenPlaceText, lostHeadline, lostOrdered, plural, sendBackLabel, warningWords } from "./model";
 
 export interface ApproveBarProps {
   target: string;
@@ -131,7 +131,7 @@ export function ChangeFacts({ cs, live }: { cs: ChangeSet; live: ChangeSet }) {
               </li>
             ))}
           </ul>
-          {cut.length > 0 && <p className="type-body-small">Only the first of each kind are listed: {cut.map((t) => `${t.count} of ${t.code}`).join(", ")}.</p>}
+          {cut.length > 0 && <p className="type-body-small">Only the first of each kind are listed: {cut.map((t) => `${t.count} ${warningWords(t.code)}`).join(", ")}.</p>}
         </section>
       )}
       {cs.hidden.count > 0 && (

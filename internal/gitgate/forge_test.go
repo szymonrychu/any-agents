@@ -2,6 +2,9 @@ package gitgate_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -46,13 +49,26 @@ type forge struct {
 	beforeRefs, before func()
 	// protected names the branches that the API reports as protected.
 	protected map[string]bool
+
+	// lfs holds the objects by repository and oid; storage is where the links of the
+	// batch answer point, the forge itself unless a test says otherwise.
+	lfs     map[string]map[string][]byte
+	storage string
+	// lfsFailPut makes the storage refuse uploads with 500, lfsPuts counts the ones it took.
+	lfsFailPut bool
+	lfsPuts    int
+	// lfsUploadError makes the batch API refuse every upload with this message.
+	lfsUploadError string
 }
+
+const storageSig = "storage-signature-" + "0123456789abcdef"
 
 func newForge(t *testing.T) *forge {
 	t.Helper()
-	f := &forge{t: t, root: t.TempDir(), read: "canary-read-" + strings.Repeat("r", 24), write: "canary-write-" + strings.Repeat("w", 24)}
+	f := &forge{t: t, root: t.TempDir(), read: "canary-read-" + strings.Repeat("r", 24), write: "canary-write-" + strings.Repeat("w", 24), lfs: map[string]map[string][]byte{}}
 	f.srv = httptest.NewTLSServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
+	f.storage = f.srv.URL
 	f.ca = filepath.Join(t.TempDir(), "ca.pem")
 	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	if err := os.WriteFile(f.ca, cert, 0o600); err != nil {
@@ -62,6 +78,9 @@ func newForge(t *testing.T) *forge {
 }
 
 func (f *forge) serve(w http.ResponseWriter, r *http.Request) {
+	if f.serveLFS(w, r) {
+		return
+	}
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v3/repos/"); ok {
 		f.api(w, r, rest)
 		return
@@ -268,4 +287,130 @@ func (w *work) commit(message string, files map[string]string) string {
 	w.ok("add", "-A")
 	w.ok("commit", "-q", "--allow-empty", "-m", message)
 	return w.ok("rev-parse", "HEAD")
+}
+
+// lfsPut stores an object at the forge and returns its oid.
+func (f *forge) lfsPut(repo string, content []byte) string {
+	sum := sha256.Sum256(content)
+	oid := hex.EncodeToString(sum[:])
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.lfs[repo] == nil {
+		f.lfs[repo] = map[string][]byte{}
+	}
+	f.lfs[repo][oid] = content
+	return oid
+}
+
+func (f *forge) lfsGet(repo, oid string) ([]byte, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.lfs[repo][oid]
+	return b, ok
+}
+
+func (f *forge) lfsCount(repo string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.lfs[repo])
+}
+
+// pointerOf is the pointer file of an object.
+func pointerOf(content []byte) string {
+	sum := sha256.Sum256(content)
+	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sum, len(content))
+}
+
+// serveLFS is the LFS server of the forge: the batch API at <repo>.git/info/lfs and the storage under /_lfs.
+func (f *forge) serveLFS(w http.ResponseWriter, r *http.Request) bool {
+	_, token, _ := r.BasicAuth()
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/_lfs/"); ok {
+		i := strings.LastIndex(rest, "/")
+		repo, oid := rest[:i], rest[i+1:]
+		if r.Header.Get("X-Storage-Sig") != storageSig {
+			http.Error(w, "no signature", http.StatusForbidden)
+			return true
+		}
+		switch r.Method {
+		case http.MethodGet:
+			b, ok := f.lfsGet(repo, oid)
+			if !ok {
+				http.NotFound(w, r)
+				return true
+			}
+			_, _ = w.Write(b)
+		case http.MethodPut:
+			f.mu.Lock()
+			fail := f.lfsFailPut
+			f.mu.Unlock()
+			if fail {
+				http.Error(w, "storage is down", http.StatusInternalServerError)
+				return true
+			}
+			body, _ := io.ReadAll(r.Body)
+			if got := f.lfsPut(repo, body); got != oid {
+				http.Error(w, "wrong oid", http.StatusUnprocessableEntity)
+				return true
+			}
+			f.mu.Lock()
+			f.lfsPuts++
+			f.mu.Unlock()
+		}
+		return true
+	}
+	repo, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/"), ".git/info/lfs/objects/batch")
+	if !ok {
+		return false
+	}
+	var in struct {
+		Operation string `json:"operation"`
+		Objects   []struct {
+			OID  string `json:"oid"`
+			Size int64  `json:"size"`
+		} `json:"objects"`
+	}
+	if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return true
+	}
+	if token != f.write && (token != f.read || in.Operation != "download") && (!f.public || in.Operation != "download") {
+		w.Header().Set("LFS-Authenticate", `Basic realm="forge"`)
+		http.Error(w, `{"message":"no"}`, http.StatusUnauthorized)
+		return true
+	}
+	type object struct {
+		OID     string                    `json:"oid"`
+		Size    int64                     `json:"size"`
+		Actions map[string]map[string]any `json:"actions,omitempty"`
+		Error   map[string]any            `json:"error,omitempty"`
+	}
+	out := struct {
+		Transfer string   `json:"transfer"`
+		Objects  []object `json:"objects"`
+	}{Transfer: "basic"}
+	f.mu.Lock()
+	storage := f.storage
+	f.mu.Unlock()
+	link := map[string]any{"href": storage + "/_lfs/" + repo + "/", "header": map[string]string{"X-Storage-Sig": storageSig}}
+	f.mu.Lock()
+	uploadError := f.lfsUploadError
+	f.mu.Unlock()
+	for _, o := range in.Objects {
+		_, have := f.lfsGet(repo, o.OID)
+		if in.Operation == "upload" && uploadError != "" {
+			out.Objects = append(out.Objects, object{OID: o.OID, Size: o.Size, Error: map[string]any{"code": 422, "message": uploadError}})
+			continue
+		}
+		obj := object{OID: o.OID, Size: o.Size}
+		switch {
+		case in.Operation == "download" && !have:
+			obj.Error = map[string]any{"code": 404, "message": "object not found"}
+		case in.Operation == "download" || !have:
+			obj.Actions = map[string]map[string]any{in.Operation: {"href": link["href"].(string) + o.OID, "header": link["header"]}}
+		}
+		out.Objects = append(out.Objects, obj)
+	}
+	w.Header().Set("Content-Type", "application/vnd.git-lfs+json")
+	_ = json.NewEncoder(w).Encode(out)
+	return true
 }

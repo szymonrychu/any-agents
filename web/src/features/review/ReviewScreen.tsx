@@ -29,7 +29,7 @@ import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { isTypingTarget } from "@/app/Shell";
 import { Button, Checkbox, Dialog, IconButton, Isolate, useSnackbar } from "@/ui";
 import { DisplayOptions } from "./DisplayOptions";
-import { DiffView, fileAnchor, parsePatch, refKey } from "./diff";
+import { DiffView, fileAnchor, lfsWords, parsePatch, refKey } from "./diff";
 import type { DiffComment, DiffFile, LineRef } from "./diff";
 import { findChange } from "./diff/patch";
 import { ApproveBar, ChangeFacts } from "./ApproveBar";
@@ -569,7 +569,7 @@ export function ReviewScreen({ sessionId, initial, forge }: { sessionId: string 
         />
         {wide && (
           <aside className="review__side">
-            <FileTree files={ordered.map((f) => ({ path: f.path, viewed: viewed.has(f.path), comments: commentsByFile.get(f.path) ?? 0 }))} current={current} onSelect={scrollToFile} />
+            <FileTree files={ordered.map((f) => ({ path: f.path, viewed: viewed.has(f.path), comments: commentsByFile.get(f.path) ?? 0, note: lfsWords(f.status, f.lfs) ?? undefined }))} current={current} onSelect={scrollToFile} />
           </aside>
         )}
         <div ref={scrollRef} className="review__scroll" tabIndex={-1} onWheel={() => (lock.current = null)} onTouchStart={() => (lock.current = null)}>

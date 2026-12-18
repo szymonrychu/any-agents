@@ -34,6 +34,7 @@ type changeRow struct {
 	Version       int
 	ApprovalID    *int64
 	SessionID     string
+	Agent         string
 	RunID         *int64
 	Repository    string
 	RepoURL       string
@@ -67,7 +68,7 @@ func idText(id *int64) string {
 	return strconv.FormatInt(*id, 10)
 }
 
-const changeCols = `c.id, c.version, c.approval_id, c.session_id, c.run_id, c.repository, c.repo_url, c.ref, c.target_branch, c.base_sha, c.head_sha,
+const changeCols = `c.id, c.version, c.approval_id, c.session_id, c.agent, c.run_id, c.repository, c.repo_url, c.ref, c.target_branch, c.base_sha, c.head_sha,
 	c.upstream_sha, c.force, c.lost, c.state, c.title, c.commits, c.warnings, c.warning_totals, c.hidden, c.additions, c.deletions, c.created_at, c.pushed_at, c.push_error,
 	coalesce(c.thread_id, c.id) AS thread_id, c.content_gone, c.forge`
 
@@ -96,13 +97,14 @@ func load(ctx context.Context, db store.DB, viewer, where string, args ...any) (
 	var id int64
 	var f contract.ChangeFile
 	var status string
-	files, err := db.Query(ctx, `SELECT change_id, path, old_path, status, additions, deletions, "binary", generated, too_large
+	var lfs lfsSizes
+	files, err := db.Query(ctx, `SELECT change_id, path, old_path, status, additions, deletions, "binary", generated, too_large, lfs_old_size, lfs_new_size
 		FROM change_files WHERE change_id = ANY($1) ORDER BY change_id, position`, ids)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := pgx.ForEachRow(files, []any{&id, &f.Path, &f.OldPath, &status, &f.Additions, &f.Deletions, &f.Binary, &f.Generated, &f.TooLarge}, func() error {
-		f.Status = contract.FileStatus(status)
+	if _, err := pgx.ForEachRow(files, []any{&id, &f.Path, &f.OldPath, &status, &f.Additions, &f.Deletions, &f.Binary, &f.Generated, &f.TooLarge, &lfs.Old, &lfs.New}, func() error {
+		f.Status, f.LFS = contract.FileStatus(status), lfs.shown()
 		at[id].Files = append(at[id].Files, f)
 		return nil
 	}); err != nil {
@@ -251,7 +253,7 @@ func (g *Gate) file(ctx context.Context, dir string, c changeRow, match func(ent
 func (g *Gate) ChangeFileGet(ctx context.Context, in contract.ChangeFileIn) (contract.FileDiff, error) {
 	out := contract.FileDiff{Hunks: []contract.Hunk{}}
 	err := g.content(ctx, in.ID, func(ctx context.Context, dir string, c changeRow) error {
-		f, err := store.One[fileRow](ctx, g.o.Pool, `SELECT path, old_path, status, additions, deletions, "binary", generated, too_large
+		f, err := store.One[fileRow](ctx, g.o.Pool, `SELECT path, old_path, status, additions, deletions, "binary", generated, too_large, lfs_old_size, lfs_new_size
 			FROM change_files WHERE change_id = $1 AND path = $2`, c.ID, in.Path)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ops.NotFound("the change has no such file")
@@ -259,7 +261,7 @@ func (g *Gate) ChangeFileGet(ctx context.Context, in contract.ChangeFileIn) (con
 		if err != nil {
 			return err
 		}
-		out.File = contract.ChangeFile(f)
+		out.File = f.file()
 		if f.Binary || f.TooLarge {
 			return nil
 		}
@@ -282,14 +284,31 @@ func (g *Gate) ChangeFileGet(ctx context.Context, in contract.ChangeFileIn) (con
 }
 
 type fileRow struct {
-	Path      string
-	OldPath   string
-	Status    contract.FileStatus
-	Additions int
-	Deletions int
-	Binary    bool
-	Generated bool
-	TooLarge  bool
+	Path       string
+	OldPath    string
+	Status     contract.FileStatus
+	Additions  int
+	Deletions  int
+	Binary     bool
+	Generated  bool
+	TooLarge   bool
+	LFSOldSize int64
+	LFSNewSize int64
+}
+
+func (f fileRow) file() contract.ChangeFile {
+	return contract.ChangeFile{Path: f.Path, OldPath: f.OldPath, Status: f.Status, Additions: f.Additions, Deletions: f.Deletions, Binary: f.Binary,
+		Generated: f.Generated, TooLarge: f.TooLarge, LFS: lfsSizes{f.LFSOldSize, f.LFSNewSize}.shown()}
+}
+
+// lfsSizes are the sizes of the Git LFS objects on the two sides of a file, 0 for none.
+type lfsSizes struct{ Old, New int64 }
+
+func (s lfsSizes) shown() *contract.ChangeLFS {
+	if s.Old == 0 && s.New == 0 {
+		return nil
+	}
+	return &contract.ChangeLFS{OldSize: s.Old, NewSize: s.New}
 }
 
 // ChangeBlobGet implements contract.Changes, for the files of the change.
@@ -319,6 +338,11 @@ func (g *Gate) ChangeBlobGet(ctx context.Context, in contract.ChangeBlobIn) (con
 		text, truncated, err := g.limited(ctx, dir, maxBlob, "cat-file", "blob", sha)
 		if err != nil {
 			return err
+		}
+		if o, ok := parsePointer(text); ok && !truncated {
+			if text, err = g.lfsContent(ctx, c, o); err != nil {
+				return err
+			}
 		}
 		if out.Binary = isBinary(text); !out.Binary {
 			out.Text, out.Truncated = maskText(validText(text)), truncated

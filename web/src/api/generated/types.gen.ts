@@ -582,6 +582,10 @@ export type ChangeFile = {
      */
     generated: boolean;
     /**
+     * set when the file is a Git LFS object on either side: it has no hunks, and change_blob_get returns the object when it is small enough
+     */
+    lfs?: ChangeLfs;
+    /**
      * path before a rename
      */
     old_path?: string;
@@ -597,6 +601,17 @@ export type ChangeFile = {
      * the diff is too large to show: no hunks
      */
     too_large: boolean;
+};
+
+export type ChangeLfs = {
+    /**
+     * bytes of the object after the change, absent when the file is deleted or is no LFS object any more
+     */
+    new_size?: number;
+    /**
+     * bytes of the object before the change, absent when the file was not an LFS object
+     */
+    old_size?: number;
 };
 
 export type ChangeLost = {

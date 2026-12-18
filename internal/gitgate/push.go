@@ -29,6 +29,8 @@ const (
 	maxNoticeTries = 20
 )
 
+const sentText = " The Git LFS objects were sent to the forge before, and stay there."
+
 var errKilled = errors.New("killed")
 
 // toPush is what forward needs to know of a change.
@@ -153,8 +155,14 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return deref(out), err
 	}
 	if c.PushStarted {
-		return outcome{state: contract.ChangeFailed, reason: "the result of the earlier push is unknown: the gate stopped, or git lost the forge, while it ran, and the branch is not at the approved commit. " +
-			"Look at the forge, then approve again to push or reject"}, nil
+		reason := "the result of the earlier push is unknown: the gate stopped, or git lost the forge, while it ran, and the branch is not at the approved commit. " +
+			"Look at the forge, then approve again to push or reject"
+		if n, err := g.lfsCount(ctx, c.ID); err != nil {
+			return outcome{}, err
+		} else if n > 0 {
+			reason += "." + sentText
+		}
+		return outcome{state: contract.ChangeFailed, reason: reason}, nil
 	}
 	// The rules may have changed since the push was held, and so may the default branch.
 	branch, err := g.defaultBranch(ctx, r)
@@ -189,6 +197,10 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 		return outcome{}, err
 	}
 
+	out, sent, err := g.lfsForward(ctx, t, r, c, cred)
+	if err != nil || out != nil {
+		return deref(out), err
+	}
 	if err := g.crashAt("before push"); err != nil {
 		return outcome{}, err
 	}
@@ -225,8 +237,14 @@ func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
 			if e, ok := errors.AsType[*gitError](pushErr); ok {
 				why += "\n" + remoteLines(e.stderr)
 			}
+			if sent {
+				why += sentText
+			}
 			return outcome{state: contract.ChangeFailed, reason: cleanText(why, cred, maxErrorText)}, nil
 		}
+	}
+	if sent {
+		pushErr = fmt.Errorf("the Git LFS objects were sent to the forge, the branch push failed: %w", pushErr)
 	}
 	return outcome{}, pushErr
 }

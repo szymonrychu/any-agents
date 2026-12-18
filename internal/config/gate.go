@@ -18,6 +18,10 @@ type Gate struct {
 	InternalListen string `koanf:"internal_listen"`
 	Dir            string `koanf:"dir"`
 	CA             string `koanf:"ca"`
+
+	LFSObjectBytes int64 `koanf:"lfs_object_bytes"`
+	LFSPushBytes   int64 `koanf:"lfs_push_bytes"`
+	LFSRepoBytes   int64 `koanf:"lfs_repo_bytes"`
 }
 
 func (c *Config) validateGate() error {
@@ -28,6 +32,11 @@ func (c *Config) validateGate() error {
 	if g.URL != "" {
 		if u, err := url.Parse(g.URL); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" {
 			return fmt.Errorf("gate.url %q is not an http address", g.URL)
+		}
+	}
+	for name, n := range map[string]int64{"gate.lfs_object_bytes": g.LFSObjectBytes, "gate.lfs_push_bytes": g.LFSPushBytes, "gate.lfs_repo_bytes": g.LFSRepoBytes} {
+		if n < 0 {
+			return fmt.Errorf("%s must not be negative", name)
 		}
 	}
 	for name, addr := range map[string]string{"gate.listen": g.Listen, "gate.internal_listen": g.InternalListen} {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -168,6 +169,9 @@ func (g *Gate) store(ctx context.Context, p push, u refUpdate, upstream string, 
 		if err := storeFiles(ctx, tx, id, a.files); err != nil {
 			return err
 		}
+		if err := storeObjects(ctx, tx, id, filepath.Base(p.repo.dir), a.lfs); err != nil {
+			return err
+		}
 		if what != v1alpha1.GateAllow {
 			ap, err := approval.Create(ctx, tx, g.o.Clock, by, approval.Request{Kind: contract.ApprovalPush, SessionID: p.agent.SessionID,
 				Title: a.title, ChangeID: strconv.FormatInt(id, 10)})
@@ -210,13 +214,26 @@ func (g *Gate) waiting(ctx context.Context, tx pgx.Tx, url, ref string) ([]waiti
 
 func storeFiles(ctx context.Context, tx pgx.Tx, id int64, files []contract.ChangeFile) error {
 	_, err := tx.CopyFrom(ctx, pgx.Identifier{"change_files"},
-		[]string{"change_id", "position", "path", "old_path", "status", "additions", "deletions", "binary", "generated", "too_large"},
+		[]string{"change_id", "position", "path", "old_path", "status", "additions", "deletions", "binary", "generated", "too_large", "lfs_old_size", "lfs_new_size"},
 		pgx.CopyFromSlice(len(files), func(i int) ([]any, error) {
 			f := files[i]
-			return []any{id, i, f.Path, f.OldPath, string(f.Status), f.Additions, f.Deletions, f.Binary, f.Generated, f.TooLarge}, nil
+			sizes := lfsSizes{}
+			if f.LFS != nil {
+				sizes = lfsSizes{f.LFS.OldSize, f.LFS.NewSize}
+			}
+			return []any{id, i, f.Path, f.OldPath, string(f.Status), f.Additions, f.Deletions, f.Binary, f.Generated, f.TooLarge, sizes.Old, sizes.New}, nil
 		}))
 	if err != nil {
 		return fmt.Errorf("store files: %w", err)
+	}
+	return nil
+}
+
+func storeObjects(ctx context.Context, tx pgx.Tx, id int64, repo string, objects []lfsObject) error {
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"change_lfs"}, []string{"change_id", "repo", "oid", "size"},
+		pgx.CopyFromSlice(len(objects), func(i int) ([]any, error) { return []any{id, repo, objects[i].OID, objects[i].Size}, nil }))
+	if err != nil {
+		return fmt.Errorf("store LFS objects: %w", err)
 	}
 	return nil
 }

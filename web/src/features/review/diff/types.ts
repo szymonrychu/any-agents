@@ -14,6 +14,8 @@ export interface DiffFile {
   binary?: boolean;
   generated?: boolean;
   tooLarge?: boolean;
+  /** kept in Git LFS: sizes instead of a diff */
+  lfs?: { oldSize: number | null; newSize: number | null } | null;
   diff?: string | null;
   /** Changes when the content may have changed (the head commit). Part of every cache key. */
   rev?: string;

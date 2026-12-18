@@ -96,7 +96,7 @@ func (g *Gate) analyseForge(ctx context.Context, t *target, in ForgeChangeIn) (*
 	if err != nil || a.refuse != "" {
 		return a, err
 	}
-	if err := g.scan(ctx, dir, a, entries, blobs, messages); err != nil {
+	if err := g.scan(ctx, push{target: t, repo: r, forge: true}, a, entries, blobs, messages); err != nil {
 		return nil, err
 	}
 	return a, nil
