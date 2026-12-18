@@ -41,7 +41,7 @@ function ForgeOnly({ approval: a, top, now }: { approval: ForgeApproval; top: Re
         <Banner tone="info">The changes cannot be shown: the server holds none for this call.</Banner>
         <div className="forge__bar">
           <ApproveBar
-            target={forgeTarget(a)}
+            target={forgeTarget(a, false)}
             comments={0}
             busy={decide.isPending ? (decide.variables?.approve ? "approve" : "sendback") : null}
             offReason={offReason}

@@ -1,5 +1,5 @@
 import { approvalDecide, approvalGet, type Approval } from '../generated'
-import { ApiError, type ForgeApproval, type ForgeDecision, type ForgeOption } from '../types'
+import { ApiError, type ForgeApproval, type ForgeDecision } from '../types'
 import { ok } from './core'
 import { toActor } from './map'
 
@@ -8,15 +8,6 @@ export interface ForgeApi {
   getForgeApproval(id: string): Promise<ForgeApproval>
   /** approves or rejects; the agent repeats its call afterwards, so this never merges or opens anything */
   decideForge(id: string, input: ForgeDecision): Promise<ForgeApproval>
-}
-
-function optionsOf(f: object): ForgeOption[] {
-  const raw = (f as { options?: unknown }).options
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap((o: unknown) => {
-    const x = o as { name?: unknown; value?: unknown } | null
-    return x && typeof x.name === 'string' ? [{ name: x.name, value: typeof x.value === 'string' ? x.value : '' }] : []
-  })
 }
 
 export function toForgeApproval(a: Approval): ForgeApproval {
@@ -39,7 +30,7 @@ export function toForgeApproval(a: Approval): ForgeApproval {
     approvable: f.approvable,
     checks: f.checks,
     note: f.note ?? '',
-    options: optionsOf(f),
+    options: (f.options ?? []).map((o) => ({ name: o.name, value: o.value })),
     expiresAt: f.expires_at ?? null,
     usedAt: f.used_at ?? null,
     changeId: a.change_id || null,

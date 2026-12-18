@@ -51,7 +51,7 @@ export interface ChangesApi {
 }
 
 /** A held pull request or merge request is a change too, but it is never pushed: the push pages leave it out. */
-export const isForgeChange = (c: Change): boolean => c.ref.startsWith('forge/')
+export const isForgeChange = (c: Change): boolean => c.kind === 'forge'
 
 export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeSet {
   const places: HiddenPlace[] = (c.hidden?.places ?? []).map((p) => ({

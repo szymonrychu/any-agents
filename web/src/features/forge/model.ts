@@ -27,9 +27,9 @@ export function rejectLabel(comments: number, busy: boolean): string {
 }
 
 /** What approving lets happen, said before the buttons. */
-export function forgeTarget(a: ForgeApproval): string {
+export function forgeTarget(a: ForgeApproval, withLines = true): string {
   const what = isMerge(a) ? `merge${a.number ? ` #${a.number}` : ""} in ${a.repository}` : `open a pull request in ${a.repository}`;
-  return `Lets ${a.agent} ${what} once`;
+  return `Lets ${a.agent} ${what} once.${FORGE_LINE_COMMENTS && withLines ? " Comments on lines go to the agent with Reject." : ""}`;
 }
 
 export function checksWords(checks: string): string {
