@@ -4,9 +4,11 @@ import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
 import { PaneContext, PaneHeader, usePane } from "@/app/PaneHeader";
 import { LoadProblem } from "@/app/LoadProblem";
-import { Button, IconButton, List, ListItem, Select, Skeleton, TextField, Isolate } from "@/ui";
+import { Button, IconButton, List, ListItem, Select, TextField, Isolate } from "@/ui";
 import { SECRETS, knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
 import { CreateDialog } from "./CreateDialog";
+import { SlowLoading } from "./SlowLoading";
+import { listState } from "./listState";
 
 /** The objects of the chosen kind, with a back row on top. */
 export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: string | undefined }) {
@@ -45,6 +47,7 @@ function SecretsGroup() {
 
 function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefined }) {
   const q = useConfigObjects(kind.id);
+  const state = listState(q);
   const canWrite = useCan("resource_apply") && kind.writable;
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
@@ -53,15 +56,10 @@ function Group({ kind, selected }: { kind: ConfigKind; selected: string | undefi
   const namespaces = kind.namespaced ? knownNamespaces(q.data, agents.data) : [];
   return (
     <div className="objgroup" role="group" aria-label={kind.title}>
-      {q.isPending && (
-        <div aria-hidden className="objgroup__skeleton">
-          <Skeleton className="objgroup__sk" />
-          <Skeleton className="objgroup__sk" />
-        </div>
-      )}
-      {q.isError && <LoadProblem what={`The ${lowerTitle(kind.title)} did not load`} error={q.error} onRetry={() => void q.refetch()} works="The rest of Settings still works." />}
-      {q.data && q.data.length === 0 && <p className="type-body-medium objgroup__empty">No {lowerTitle(kind.title)} yet.{canWrite ? " Create one to see it here." : ""}</p>}
-      {q.data && q.data.length > 0 && (
+      {state === "loading" && <SlowLoading what={kind.title} />}
+      {state === "error" && <LoadProblem what={`The ${lowerTitle(kind.title)} did not load`} error={q.error ?? new Error("The request was dropped.")} onRetry={() => void q.refetch()} works="The rest of Settings still works." />}
+      {state === "empty" && <p className="type-body-medium objgroup__empty">No {lowerTitle(kind.title)} yet.{canWrite ? " Create one to see it here." : ""}</p>}
+      {state === "items" && q.data && (
         <List kind="actions" label={kind.title}>
           {q.data.map((o) => (
             <ListItem

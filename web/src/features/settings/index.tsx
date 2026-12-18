@@ -6,6 +6,8 @@ import { PaneHeader } from "@/app/PaneHeader";
 import { List, ListItem } from "@/ui";
 import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath, lowerTitle, singular, withArticle } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
+import { SlowLoading } from "./SlowLoading";
+import { listState } from "./listState";
 import "./settings.css";
 
 const PAGE_TITLES: Record<string, string> = { appearance: "Appearance", alerts: "Alerts", matrix: "Chats and requests" };
@@ -54,7 +56,8 @@ function KindsPane({ active }: { active: string | undefined }) {
   return (
     <div className="list-pane">
       <PaneHeader title="Settings" />
-      {kinds.isError && <LoadProblem what="The kinds of settings did not load" error={kinds.error} onRetry={() => void kinds.refetch()} works="The pages above still work." />}
+      {listState(kinds) === "loading" && <SlowLoading what="The kinds of settings" />}
+      {listState(kinds) === "error" && <LoadProblem what="The kinds of settings did not load" error={kinds.error ?? new Error("The request was dropped.")} onRetry={() => void kinds.refetch()} works="The pages above still work." />}
       <section aria-label="Pages">
         <h3 className="type-title-small objgroup__title">Every day</h3>
         <List kind="actions" label="Pages">
