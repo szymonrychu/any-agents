@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -57,6 +58,11 @@ func (e *env) lfsUpstream(files map[string][]byte) {
 // lfsCall is a request to the LFS endpoint of a repository, as an agent sends it.
 func (e *env) lfsCall(method, repo, path, agent string, body any) (int, string) {
 	e.t.Helper()
+	return e.lfsCallAs("s1", method, repo, path, agent, body)
+}
+
+func (e *env) lfsCallAs(session, method, repo, path, agent string, body any) (int, string) {
+	e.t.Helper()
 	var in io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -78,7 +84,7 @@ func (e *env) lfsCall(method, repo, path, agent string, body any) (int, string) 
 		e.t.Fatal(err)
 	}
 	req.Header.Set("X-Test-Agent", agent)
-	req.Header.Set("X-Test-Session", "s1")
+	req.Header.Set("X-Test-Session", session)
 	req.Header.Set("Accept", "application/vnd.git-lfs+json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -226,7 +232,9 @@ func TestLFS_AMissingObjectRefusesThePushAndAnObjectOfTheForgeDoesNot(t *testing
 	e.forge.lfsPut(app, there)
 	w.ok("checkout", "-q", "-B", "second", "origin/main")
 	w.commit("pointer", map[string]string{"model.bin": pointerOf(there)})
-	w.held("HEAD:" + branch)
+	if c := e.change(w.held("HEAD:" + branch)[0]); warned(c, contract.WarnNotScanned, "model.bin") == nil {
+		t.Errorf("no warning that the object of the forge is not checked: %+v", c.Warnings)
+	}
 }
 
 func TestLFS_WrongHashOrSizeIsRefusedAndNothingIsKept(t *testing.T) {
@@ -375,5 +383,81 @@ func TestLFS_ALinkOfTheForgeThatLeadsAnywhereButTheStorageIsNotFetched(t *testin
 				t.Errorf("status %d, the other host got %d requests", status, hits.Load())
 			}
 		})
+	}
+}
+
+func TestLFS_OneSessionCannotUseUpTheRoomOfOthers(t *testing.T) {
+	e := newEnv(t, func(o *gitgate.Options) { o.Limits.LFSPushBytes = 100 })
+	e.clone("implementor", "s0")
+	first, second := bytes.Repeat([]byte("a"), 100), bytes.Repeat([]byte("b"), 60)
+	big := bytes.Repeat([]byte("c"), 150)
+	_, objects, _ := e.batch(app, "upload", "implementor", object(big))
+	if len(objects) != 1 || objects[0].Error == nil || objects[0].Actions["upload"].Href != "" {
+		t.Errorf("an object above the limit of a push: %+v", objects)
+	}
+	conn := e.request("PUT", ".git/info/lfs/objects/"+oidOf(first)+"?size=100", "Content-Length: 100\r\n", "")
+	defer func() { _ = conn.Close() }()
+	time.Sleep(300 * time.Millisecond)
+	href := e.gateURL(app) + ".git/info/lfs/objects/" + oidOf(second) + "?size=60"
+	if status, _ := e.lfsCallAs("s1", "PUT", app, href, "implementor", second); status != http.StatusInsufficientStorage {
+		t.Errorf("the same session, which holds room that it does not use: %d", status)
+	}
+	if status, _ := e.lfsCallAs("s2", "PUT", app, href, "implementor", second); status != http.StatusOK {
+		t.Errorf("another session: %d", status)
+	}
+}
+
+func TestLFS_TheQuarantineAnswersTheSameForObjectsOfOtherSessions(t *testing.T) {
+	e := newEnv(t, nil)
+	e.clone("implementor", "s0")
+	content := []byte("kept for s1")
+	_, objects, _ := e.batch(app, "upload", "implementor", object(content))
+	if status, _ := e.lfsCall("PUT", app, objects[0].Actions["upload"].Href, "implementor", content); status != http.StatusOK {
+		t.Fatalf("upload: %d", status)
+	}
+	for name, probe := range map[string]map[string]any{"the same": object(content), "another size": {"oid": oidOf(content), "size": 7}, "unknown": object([]byte("nobody sent this"))} {
+		status, got, body := e.batch(app, "upload", "implementor", probe)
+		if status != http.StatusOK || len(got) != 1 || got[0].Actions["upload"].Href == "" || got[0].Error != nil {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	href := e.gateURL(app) + ".git/info/lfs/objects/" + oidOf(content) + "?size=7"
+	wrong, _ := e.lfsCallAs("s2", "PUT", app, href, "implementor", []byte("seven b"))
+	other := e.gateURL(app) + ".git/info/lfs/objects/" + oidOf([]byte("nobody sent this")) + "?size=7"
+	unknown, _ := e.lfsCallAs("s2", "PUT", app, other, "implementor", []byte("seven b"))
+	if wrong != unknown {
+		t.Errorf("a wrong upload of a kept object gets %d, of an unknown one %d", wrong, unknown)
+	}
+}
+
+func TestLFS_WhatTheForgeSaysAtApprovalIsCleanedOfCredentialsAndLinks(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.lfsClone("implementor", "s1")
+	w.commit("notes", map[string]string{".gitattributes": attributes, "notes.txt": "x\n"})
+	id := w.held("HEAD:" + branch)[0]
+	e.forge.set(func() {
+		e.forge.lfsUploadError = "refused, see https://storage.example.com/x?sig=SIGNEDSECRET with " + e.forge.write
+	})
+	defer e.run()()
+	e.approve(id)
+	c := e.wait(id, contract.ChangeFailed)
+	if strings.Contains(c.PushError, "SIGNEDSECRET") || strings.Contains(c.PushError, e.forge.write) || strings.Contains(c.PushError, "storage.example.com") || !strings.Contains(c.PushError, "refused") {
+		t.Errorf("the reason: %q", c.PushError)
+	}
+}
+
+func TestLFS_ABranchPushThatFailsSaysThatTheObjectsWereSent(t *testing.T) {
+	e := newEnv(t, nil)
+	w := e.lfsClone("implementor", "s1")
+	w.commit("notes", map[string]string{".gitattributes": attributes, "notes.txt": "x\n"})
+	id := w.held("HEAD:" + branch)[0]
+	e.forge.set(func() { e.forge.failPost = true })
+	defer e.run()()
+	e.approve(id)
+	e.until("the error is shown", func() bool { return e.change(id).PushError != "" })
+	e.clock.Advance(time.Hour)
+	c := e.wait(id, contract.ChangeFailed)
+	if !strings.Contains(c.PushError, "Git LFS objects were sent to the forge") {
+		t.Errorf("the reason: %q", c.PushError)
 	}
 }

@@ -74,8 +74,20 @@ func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 		}
 		warnings, _ := c["warnings"].([]any)
 		hidden := c["hidden"].(map[string]any)["places"].([]any)
-		if len(c["files"].([]any)) != 3 || len(warnings) == 0 || len(hidden) != 1 {
+		if len(c["files"].([]any)) != 5 || len(warnings) == 0 || len(hidden) != 1 {
 			t.Errorf("the held push = %v", c)
+		}
+		lfs, unchecked := false, false
+		for _, f := range c["files"].([]any) {
+			if l, ok := f.(map[string]any)["lfs"].(map[string]any); ok && l["old_size"] != nil && l["new_size"] != nil {
+				lfs = true
+			}
+		}
+		for _, w := range warnings {
+			unchecked = unchecked || w.(map[string]any)["code"] == "not_scanned" && w.(map[string]any)["path"] == "assets/shared.txt"
+		}
+		if !lfs || !unchecked {
+			t.Errorf("the held push shows no LFS file with both sizes (%v) or no unchecked object (%v): %v", lfs, unchecked, c)
 		}
 		if d := get("/changes/" + a["change_id"].(string) + "/file?path=queue/lease.go"); len(d["hunks"].([]any)) == 0 {
 			t.Errorf("the diff = %v", d)

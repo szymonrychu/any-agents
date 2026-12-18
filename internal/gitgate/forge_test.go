@@ -57,6 +57,8 @@ type forge struct {
 	// lfsFailPut makes the storage refuse uploads with 500, lfsPuts counts the ones it took.
 	lfsFailPut bool
 	lfsPuts    int
+	// lfsUploadError makes the batch API refuse every upload with this message.
+	lfsUploadError string
 }
 
 const storageSig = "storage-signature-" + "0123456789abcdef"
@@ -390,8 +392,15 @@ func (f *forge) serveLFS(w http.ResponseWriter, r *http.Request) bool {
 	storage := f.storage
 	f.mu.Unlock()
 	link := map[string]any{"href": storage + "/_lfs/" + repo + "/", "header": map[string]string{"X-Storage-Sig": storageSig}}
+	f.mu.Lock()
+	uploadError := f.lfsUploadError
+	f.mu.Unlock()
 	for _, o := range in.Objects {
 		_, have := f.lfsGet(repo, o.OID)
+		if in.Operation == "upload" && uploadError != "" {
+			out.Objects = append(out.Objects, object{OID: o.OID, Size: o.Size, Error: map[string]any{"code": 422, "message": uploadError}})
+			continue
+		}
 		obj := object{OID: o.OID, Size: o.Size}
 		switch {
 		case in.Operation == "download" && !have:

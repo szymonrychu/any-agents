@@ -233,6 +233,7 @@ type Gate struct {
 	repos    map[string]*repo
 	pushing  map[string]int     // running pushes by session
 	inFlight map[int64]bool     // changes that forward works on
+	flight   map[string]int64   // bytes of LFS transfers going, by session
 	crash    func(string) error // tests stop a push to the forge with it
 }
 
@@ -265,7 +266,7 @@ func New(o Options) (_ *Gate, err error) {
 		return nil, fmt.Errorf("gitgate: %w", err)
 	}
 	g := &Gate{Records: Records{o}, limits: o.Limits.withDefaults(), log: o.Log, hooks: filepath.Join(o.Dir, "hooks"), wakeup: make(chan struct{}, 1),
-		repos: map[string]*repo{}, pushing: map[string]int{}, inFlight: map[int64]bool{}}
+		repos: map[string]*repo{}, pushing: map[string]int{}, inFlight: map[int64]bool{}, flight: map[string]int64{}}
 	home := filepath.Join(o.Dir, "home")
 	for _, d := range []string{home, g.hooks, filepath.Join(o.Dir, "repos")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {

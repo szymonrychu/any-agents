@@ -36,6 +36,10 @@ const (
 	lfsTmpAge  = time.Hour
 	// maxMissing is how many missing objects a refusal names.
 	maxMissing = 5
+	// maxRepoObjects is how many objects the gate holds for one repository.
+	maxRepoObjects = 20000
+	// lfsIdle is how long a transfer may send nothing.
+	lfsIdle = 30 * time.Second
 )
 
 var oidRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -89,20 +93,44 @@ func (r *repo) holds(o lfsObject) (bool, error) {
 	return true, nil
 }
 
-// lfsBytes is what the gate keeps of LFS objects for the repository, also what is being written.
-func (r *repo) lfsBytes() (int64, error) {
-	return dirBytes(r.lfs())
+// lfsBytes is what the gate keeps of LFS objects for the repository, also what is being written, and how many objects.
+func (r *repo) lfsBytes() (size int64, objects int, err error) {
+	err = filepath.WalkDir(r.lfs(), func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return ignoreGone(err)
+		}
+		info, err := d.Info()
+		if err == nil {
+			size += info.Size()
+			if filepath.Base(filepath.Dir(path)) != "tmp" {
+				objects++
+			}
+		}
+		return ignoreGone(err)
+	})
+	return size, objects, err
 }
 
 // reserve makes room for size bytes, or says why there is none; done gives the room back.
 // kept says that the bytes stay as an object of the gate: they count to the limit of LFS objects too.
-func (g *Gate) reserve(r *repo, size int64, kept bool) (done func(), err error) {
+// Of what is in flight, a session may hold at most what a push may bring, so that one session
+// that sends nothing cannot take the room of all others.
+func (g *Gate) reserve(r *repo, session string, size int64, kept bool) (done func(), err error) {
 	r.lfsMu.Lock()
 	defer r.lfsMu.Unlock()
-	used, err := r.lfsBytes()
+	used, objects, err := r.lfsBytes()
 	if err != nil {
 		return nil, err
 	}
+	if kept && objects >= maxRepoObjects {
+		return nil, ops.LimitReached("the gate holds %d Git LFS objects of this repository and takes no more", objects)
+	}
+	g.mu.Lock()
+	if session != "" && g.flight[session]+size > g.limits.LFSPushBytes {
+		g.mu.Unlock()
+		return nil, ops.LimitReached("this session has transfers going that need %d MiB, at most %d MiB at the same time", g.flight[session]>>20, g.limits.LFSPushBytes>>20)
+	}
+	g.mu.Unlock()
 	if kept && used+r.lfsReserved+size > g.limits.LFSRepoBytes {
 		return nil, ops.LimitReached("the gate holds %d MiB of LFS objects of this repository and takes at most %d MiB: ask for the pending changes to be decided", used>>20, g.limits.LFSRepoBytes>>20)
 	}
@@ -114,10 +142,18 @@ func (g *Gate) reserve(r *repo, size int64, kept bool) (done func(), err error) 
 		return nil, ops.LimitReached("the gate holds too much data of this repository (%d MiB), try again later", disk>>20)
 	}
 	r.lfsReserved += size
+	g.mu.Lock()
+	g.flight[session] += size
+	g.mu.Unlock()
 	return func() {
 		r.lfsMu.Lock()
 		defer r.lfsMu.Unlock()
 		r.lfsReserved -= size
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if g.flight[session] -= size; g.flight[session] <= 0 {
+			delete(g.flight, session)
+		}
 	}, nil
 }
 
@@ -180,9 +216,9 @@ func (g *Gate) serveLFS(w http.ResponseWriter, r *http.Request) {
 	case tail == "objects/batch" && r.Method == http.MethodPost:
 		g.lfsBatch(ctx, w, r, t, rp, "/"+prefix+lfsMarker+"objects/")
 	case isObject && oidRE.MatchString(oid) && r.Method == http.MethodGet:
-		g.lfsDownload(ctx, w, r, t, rp, oid)
+		g.lfsDownload(ctx, w, r, t, rp, agent.SessionID, oid)
 	case isObject && oidRE.MatchString(oid) && r.Method == http.MethodPut:
-		g.lfsUpload(ctx, w, r, rp, oid)
+		g.lfsUpload(ctx, w, r, rp, agent.SessionID, oid)
 	default:
 		lfsMessage(w, http.StatusNotFound, "not found")
 	}
@@ -251,8 +287,8 @@ func (g *Gate) lfsBatch(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		switch {
 		case !oidRE.MatchString(o.OID) || o.Size <= 0:
 			results[i].fail(http.StatusUnprocessableEntity, "the oid must be a sha256 in lower case hex and the size above 0")
-		case o.Size > g.limits.LFSObjectBytes:
-			results[i].fail(http.StatusUnprocessableEntity, "this object is larger than the %d MiB that the gate takes", g.limits.LFSObjectBytes>>20)
+		case o.Size > g.objectLimit():
+			results[i].fail(http.StatusUnprocessableEntity, "this object is larger than the %d MiB that the gate takes", g.objectLimit()>>20)
 		default:
 			valid = append(valid, i)
 		}
@@ -333,31 +369,23 @@ func (g *Gate) planDownload(ctx context.Context, t *target, results []lfsResult,
 }
 
 // planUpload gives upload actions to the gate itself for what it does not hold yet.
+// Every object gets one, whether the gate holds it or not: what other sessions uploaded is not told.
 func (g *Gate) planUpload(rp *repo, results []lfsResult, valid []int, link func(lfsObject) string) error {
 	var fresh int64
-	var todo []int
 	for _, i := range valid {
-		o := &results[i]
-		have, err := rp.holds(o.lfsObject)
-		switch {
-		case err != nil:
-			o.fail(http.StatusUnprocessableEntity, "%s", err.Error())
-		case !have:
-			fresh += o.Size
-			todo = append(todo, i)
-		}
+		fresh += results[i].Size
 	}
 	if fresh > g.limits.LFSPushBytes {
 		return &lfsHTTPError{http.StatusRequestEntityTooLarge, fmt.Sprintf("this batch is %d MiB, a push may bring at most %d MiB of LFS objects", fresh>>20, g.limits.LFSPushBytes>>20)}
 	}
 	if fresh > 0 {
-		done, err := g.reserve(rp, fresh, true)
+		done, err := g.reserve(rp, "", fresh, true)
 		if err != nil {
 			return err
 		}
 		done()
 	}
-	for _, i := range todo {
+	for _, i := range valid {
 		results[i].action("upload", link(results[i].lfsObject))
 	}
 	return nil
@@ -373,12 +401,26 @@ func clampCode(code int) int {
 // lfsSize reads the size that the link of a batch answer carries.
 func (g *Gate) lfsSize(r *http.Request) (int64, bool) {
 	n, err := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
-	return n, err == nil && n > 0 && n <= g.limits.LFSObjectBytes
+	return n, err == nil && n > 0 && n <= g.objectLimit()
+}
+
+// objectLimit is the largest object: no more than a push may bring either.
+func (g *Gate) objectLimit() int64 { return min(g.limits.LFSObjectBytes, g.limits.LFSPushBytes) }
+
+// idleReader ends a transfer that sends nothing for lfsIdle.
+type idleReader struct {
+	io.Reader
+	rc *http.ResponseController
+}
+
+func (r idleReader) Read(p []byte) (int, error) {
+	_ = r.rc.SetReadDeadline(time.Now().Add(lfsIdle))
+	return r.Reader.Read(p)
 }
 
 // lfsUpload takes one object: size and sha256 are checked while it is written, and
 // it is kept only when both are right.
-func (g *Gate) lfsUpload(ctx context.Context, w http.ResponseWriter, r *http.Request, rp *repo, oid string) {
+func (g *Gate) lfsUpload(ctx context.Context, w http.ResponseWriter, r *http.Request, rp *repo, session, oid string) {
 	size, ok := g.lfsSize(r)
 	if !ok {
 		lfsMessage(w, http.StatusUnprocessableEntity, "the link carries no size that the gate takes, ask the batch API again")
@@ -389,14 +431,12 @@ func (g *Gate) lfsUpload(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 	o := lfsObject{OID: oid, Size: size}
-	if have, err := rp.holds(o); err != nil {
-		lfsMessage(w, http.StatusUnprocessableEntity, "%s", err.Error())
-		return
-	} else if have {
-		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, size))
+	body := idleReader{r.Body, http.NewResponseController(w)}
+	if have, _ := rp.holds(o); have {
+		_, _ = io.Copy(io.Discard, io.LimitReader(body, size))
 		return
 	}
-	done, err := g.reserve(rp, size, true)
+	done, err := g.reserve(rp, session, size, true)
 	if err != nil {
 		g.lfsFail(w, r, err)
 		return
@@ -413,7 +453,7 @@ func (g *Gate) lfsUpload(ctx context.Context, w http.ResponseWriter, r *http.Req
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	sum := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, sum), io.LimitReader(r.Body, size+1))
+	n, err := io.Copy(io.MultiWriter(tmp, sum), io.LimitReader(body, size+1))
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -439,7 +479,7 @@ func (g *Gate) lfsUpload(ctx context.Context, w http.ResponseWriter, r *http.Req
 // lfsDownload gives an object that the forge has: the gate fetches it with what the
 // forge's batch answer says, checks it, and sends it on. Objects that are only held
 // for a change are never given out.
-func (g *Gate) lfsDownload(ctx context.Context, w http.ResponseWriter, r *http.Request, t *target, rp *repo, oid string) {
+func (g *Gate) lfsDownload(ctx context.Context, w http.ResponseWriter, r *http.Request, t *target, rp *repo, session, oid string) {
 	size, ok := g.lfsSize(r)
 	if !ok {
 		lfsMessage(w, http.StatusUnprocessableEntity, "the link carries no size that the gate takes, ask the batch API again")
@@ -451,7 +491,7 @@ func (g *Gate) lfsDownload(ctx context.Context, w http.ResponseWriter, r *http.R
 		g.fail(w, r, err, ops.Unavailable("the gate cannot reach its credentials right now, try again"))
 		return
 	}
-	done, err := g.reserve(rp, size, false)
+	done, err := g.reserve(rp, session, size, false)
 	if err != nil {
 		g.lfsFail(w, r, err)
 		return
@@ -551,6 +591,12 @@ func (g *Gate) scanObjects(ctx context.Context, p push, s *scanner) error {
 			s.a.refuse = "this push needs Git LFS objects that neither the gate nor the forge has: " + strings.Join(missing, ", ") + more +
 				". Upload them first (git lfs push), then push again"
 			return nil
+		}
+	}
+	for _, ptr := range s.pointers {
+		if !slicesHas(held, ptr.OID) {
+			s.warn(contract.ChangeWarning{Code: contract.WarnNotScanned, Path: showPath(ptr.path), Commit: ptr.onlyIn(),
+				Message: "this Git LFS object is at the forge already, its content is not checked here"})
 		}
 	}
 	var total int64

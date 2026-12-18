@@ -183,6 +183,8 @@ func CheckGit(ctx context.Context, git string) error {
 	return nil
 }
 
+var linkRE = regexp.MustCompile(`https?://[^\s'"<>]+`)
+
 // cleanText makes a text of git or a forge safe to store and show: without the
 // token, without any other known secret, valid, and short.
 func cleanText(s string, c *credential, limit int) string {
@@ -190,6 +192,7 @@ func cleanText(s string, c *credential, limit int) string {
 		s = strings.ReplaceAll(s, c.token, "[REDACTED]")
 		s = strings.ReplaceAll(s, strings.TrimPrefix(c.header(), "Authorization: Basic "), "[REDACTED]")
 	}
+	s = linkRE.ReplaceAllString(s, "[link]")
 	s = transcript.Mask(validText(strings.TrimSpace(s)))
 	return cut(s, limit)
 }

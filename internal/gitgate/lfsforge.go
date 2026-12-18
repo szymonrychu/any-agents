@@ -281,47 +281,54 @@ func newLinkTLS(caFile string) (*tls.Config, error) {
 // lfsForward sends the objects that a change holds to the forge, with the write
 // credential, before its branch. It returns an outcome when the change cannot go on,
 // and an error when the forge may do better later.
-func (g *Gate) lfsForward(ctx context.Context, t *target, rp *repo, c toPush, cred *credential) (*outcome, error) {
+func (g *Gate) lfsForward(ctx context.Context, t *target, rp *repo, c toPush, cred *credential) (out *outcome, sent bool, err error) {
 	objects, err := store.Many[lfsObject](ctx, g.o.Pool, "SELECT oid, size FROM change_lfs WHERE change_id = $1 ORDER BY oid", c.ID)
 	if err != nil || len(objects) == 0 {
-		return nil, err
+		return nil, false, err
 	}
 	refuse := func(format string, args ...any) *outcome {
 		return &outcome{state: contract.ChangeFailed, reason: cleanText(fmt.Sprintf(format, args...), cred, maxErrorText)}
 	}
+	clean := func(err error) error { return errors.New(cleanText(err.Error(), cred, maxErrorText)) }
 	for _, o := range objects {
 		if have, err := rp.holds(o); err != nil || !have {
-			return refuse("the gate does not have the Git LFS object %.12s any more: push the branch again", o.OID), nil
+			return refuse("the gate does not have the Git LFS object %.12s any more: push the branch again", o.OID), false, nil
 		}
 	}
 	answers, err := g.lfsAsk(ctx, t, cred, "upload", objects)
 	if permanent(err) {
-		return refuse("the forge refused the Git LFS objects: %v", err), nil
+		return refuse("the forge refused the Git LFS objects: %v", err), false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, clean(err)
 	}
 	for _, o := range objects {
 		a := answers[o.OID]
 		if a.Error != nil {
 			if a.Error.Code >= 500 {
-				return nil, fmt.Errorf("the forge cannot take the Git LFS object %.12s: %s", o.OID, a.Error.Message)
+				return nil, sent, fmt.Errorf("the forge cannot take the Git LFS object %.12s: %s", o.OID, cleanText(a.Error.Message, cred, 200))
 			}
-			return refuse("the forge refused the Git LFS object %.12s: %s", o.OID, a.Error.Message), nil
+			return refuse("the forge refused the Git LFS object %.12s: %s", o.OID, cleanText(a.Error.Message, cred, 200)), sent, nil
 		}
 		up := a.Actions["upload"]
 		if up.Href == "" {
 			continue
 		}
+		sent = true
 		err := g.lfsSend(ctx, t, cred, up, a.Actions["verify"], rp, o)
 		if permanent(err) {
-			return refuse("the forge refused the Git LFS object %.12s: %v", o.OID, err), nil
+			return refuse("the forge refused the Git LFS object %.12s: %v", o.OID, err), sent, nil
 		}
 		if err != nil {
-			return nil, fmt.Errorf("send the Git LFS object %.12s: %w", o.OID, err)
+			return nil, sent, fmt.Errorf("send the Git LFS object %.12s: %w", o.OID, clean(err))
 		}
 	}
-	return nil, nil
+	return nil, true, nil
+}
+
+func (g *Gate) lfsCount(ctx context.Context, id int64) (n int, err error) {
+	err = g.o.Pool.QueryRow(ctx, "SELECT count(*) FROM change_lfs WHERE change_id = $1", id).Scan(&n)
+	return n, err
 }
 
 // lfsSend puts one object at the link of the forge and confirms it when the forge asks for that.
