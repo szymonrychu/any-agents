@@ -27,6 +27,10 @@ type fakeGate struct {
 	reason string
 	hidden int
 	pool   *pgxpool.Pool
+
+	base      string
+	forbidden bool
+	resolved  string
 }
 
 func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
@@ -35,7 +39,14 @@ func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.H
 	if h.down {
 		return gitgate.Head{}, ops.Unavailable("no answer")
 	}
-	return gitgate.Head{Found: true, SHA: h.sha, Title: "Fix the lease", Base: "main", Link: "https://forge.example.com/" + in.Repository}, nil
+	if h.forbidden {
+		return gitgate.Head{}, ops.NotFound("no Repository object lets this agent use %s", in.Repository)
+	}
+	base := h.base
+	if base == "" {
+		base = "main"
+	}
+	return gitgate.Head{Found: true, SHA: h.sha, Title: "Fix the lease", Base: base, Repository: h.resolved, Link: "https://forge.example.com/" + in.Repository}, nil
 }
 
 func (h *fakeGate) ForgeChange(ctx context.Context, in gitgate.ForgeChangeIn) (gitgate.ForgeChangeOut, error) {
@@ -79,9 +90,11 @@ func newWorld(t *testing.T) *world {
 	return &world{heads: h, svc: svc, pool: pool, approvals: approval.New(approval.Options{Pool: pool, Clock: clock, Deciders: map[contract.ApprovalKind]approval.Decider{contract.ApprovalForge: svc}})}
 }
 
-func merge(number int, extra string) forgecalls.Request {
+func merge(number int, extra string) forgecalls.Request { return mergeAt(number, "aaaa", extra) }
+
+func mergeAt(number int, sha, extra string) forgecalls.Request {
 	return forgecalls.Request{Agent: "agents/dev", Server: "github", Tool: "merge_pull_request",
-		Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","pullNumber":` + itoa(number) + extra + `}`)}
+		Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","pullNumber":` + itoa(number) + `,"expectedHeadSha":"` + sha + `"` + extra + `}`)}
 }
 
 func open(title string) forgecalls.Request {
@@ -175,21 +188,97 @@ func TestTwoCallsAtOnceGiveOneAllow(t *testing.T) {
 	}
 }
 
-func TestAMovedHeadVoidsTheApproval(t *testing.T) {
+func TestAMovedHeadVoidsTheApprovalAndARetargetedRequestToo(t *testing.T) {
 	w := newWorld(t)
 	held := w.check(t, merge(7, ""))
 	if err := w.decide(t, held.ID, contract.DecisionApprove, ""); err != nil {
 		t.Fatal(err)
 	}
 	w.heads.set("bbbb")
-	again := w.check(t, merge(7, ""))
-	if again.Result != "held" || again.ID == held.ID {
-		t.Fatalf("after the move = %+v", again)
+	if got := w.check(t, merge(7, "")); got.Result != "refused" || !strings.Contains(got.Text, "expectedHeadSha") || !strings.Contains(got.Text, "bbbb") {
+		t.Fatalf("after the move = %+v", got)
 	}
-	old, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: held.ID})
-	fresh, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: again.ID})
-	if old.State != contract.ApprovalSuperseded || fresh.Forge.HeadSHA != "bbbb" {
-		t.Fatalf("old %s, new head %s", old.State, fresh.Forge.HeadSHA)
+	fresh := w.check(t, mergeAt(7, "bbbb", ""))
+	if fresh.Result != "held" || fresh.ID == held.ID {
+		t.Fatalf("the new head = %+v", fresh)
+	}
+	if err := w.decide(t, fresh.ID, contract.DecisionApprove, ""); err != nil {
+		t.Fatal(err)
+	}
+	w.heads.base = "release"
+	again := w.check(t, mergeAt(7, "bbbb", ""))
+	if again.Result != "held" || again.ID == fresh.ID {
+		t.Fatalf("after the retarget = %+v", again)
+	}
+	if old, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: fresh.ID}); old.State != contract.ApprovalSuperseded {
+		t.Fatalf("old state %s", old.State)
+	}
+}
+
+func TestAnArgumentThatIsNotListedOrNotBoundIsRefused(t *testing.T) {
+	w := newWorld(t)
+	for name, r := range map[string]forgecalls.Request{
+		"an unknown key":           merge(7, `,"bogus":1`),
+		"no expected head":         {Agent: "agents/dev", Server: "github", Tool: "merge_pull_request", Arguments: json.RawMessage(`{"owner":"o","repo":"r","pullNumber":7}`)},
+		"another head":             mergeAt(7, "cccc", ""),
+		"another project":          {Agent: "agents/dev", Server: "gitlab", Tool: "create_merge_request", Arguments: json.RawMessage(`{"project_id":"g/p","target_project_id":"g/other","title":"t","source_branch":"a","target_branch":"main"}`)},
+		"a title that is too long": open(strings.Repeat("x", 301)),
+	} {
+		if got := w.check(t, r); got.Result != "refused" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if got := w.check(t, merge(7, "")); got.Result != "held" {
+		t.Fatalf("the right call = %+v", got)
+	}
+	if got := w.check(t, merge(8, `,"merge_method":"squash"`)); got.Result != "held" {
+		t.Fatalf("a listed option = %+v", got)
+	} else if a, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: got.ID}); len(a.Forge.Options) != 1 || a.Forge.Options[0].Name != "merge_method" || a.Forge.Options[0].Value != "squash" || a.Forge.Base != "main" {
+		t.Fatalf("shown = %+v", a.Forge)
+	}
+}
+
+func TestARepositoryTheAgentMayNotUseIsRefusedAndAnOpenCallWithoutAHeadCannotBeApproved(t *testing.T) {
+	w := newWorld(t)
+	w.heads.forbidden = true
+	if got := w.check(t, open("Fix")); got.Result != "refused" {
+		t.Fatalf("a repository that is not the agent's = %+v", got)
+	}
+	w.heads.forbidden, w.heads.down = false, true
+	held := w.check(t, open("Fix"))
+	if held.Result != "held" {
+		t.Fatalf("answer = %+v", held)
+	}
+	if err := w.decide(t, held.ID, contract.DecisionApprove, ""); err == nil {
+		t.Fatal("an opening without a known head was approved")
+	}
+}
+
+func TestANumericGitlabProjectIsShownAsItsPathThatTheGateResolved(t *testing.T) {
+	w := newWorld(t)
+	w.heads.resolved = "example-group/app-a"
+	got := w.check(t, forgecalls.Request{Agent: "agents/dev", Server: "gitlab", Tool: "create_merge_request",
+		Arguments: json.RawMessage(`{"project_id":"42","title":"t","source_branch":"a","target_branch":"main"}`)})
+	if got.Result != "held" {
+		t.Fatalf("answer = %+v", got)
+	}
+	if a, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: got.ID}); a.Forge.Repository != "example-group/app-a" {
+		t.Fatalf("repository = %q", a.Forge.Repository)
+	}
+}
+
+func TestACommentOfThePersonReachesTheAgentWithTheRefusal(t *testing.T) {
+	w := newWorld(t)
+	held := w.check(t, merge(7, ""))
+	a, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: held.ID})
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO change_comments (change_id, path, side, line, body, head_sha, author, created_at) VALUES ($1::bigint, 'a.go', 'new', 3, 'use the lease here', 'aaaa', '{}', now())`, a.ChangeID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.decide(t, held.ID, contract.DecisionReject, "not like this"); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.check(t, merge(7, "")); got.Result != "refused" || !strings.Contains(got.Text, "not like this") || !strings.Contains(got.Text, "a.go:3: use the lease here") {
+		t.Fatalf("refusal = %+v", got)
 	}
 }
 
@@ -254,6 +343,22 @@ func (r reviewer) Review(_ context.Context, token string) (string, error) {
 		return u, nil
 	}
 	return "", ops.Unauthenticated("no")
+}
+
+func TestAnErrorOfTheOperationNeverReadsAsAllow(t *testing.T) {
+	w := newWorld(t)
+	svc, _ := forgecalls.New(forgecalls.Options{Pool: w.pool, Gate: w.heads, Changes: gitgate.NewRecords(w.pool, &store.Clock{}), Reviewer: reviewer{"good": "system:serviceaccount:proxy:mcp-login"}, ServiceAccounts: []string{"proxy/mcp-login"}})
+	for _, body := range []string{`not json`, `{"agent":"a","server":"s","tool":"x"}`} {
+		r := httptest.NewRequest(http.MethodPost, "/forge/check", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer good")
+		rec := httptest.NewRecorder()
+		svc.Handler().ServeHTTP(rec, r)
+		var got struct{ Result string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code == 200 || got.Result != "refused" {
+			t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
 }
 
 func TestOnlyListedServiceAccountsReachTheOperationAndItIsOffWithoutAList(t *testing.T) {

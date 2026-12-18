@@ -34,6 +34,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ApprovalPush, ApprovalTool, ApprovalQuestion, ApprovalForge)
 	ops.EnumOf(r, ApprovalPending, ApprovalApproved, ApprovalRejected, ApprovalExpired, ApprovalSuperseded)
 	ops.EnumOf(r, DecisionApprove, DecisionReject)
+	ops.EnumOf(r, ChangeKindPush, ChangeKindForge)
 	ops.EnumOf(r, ChangePending, ChangeApproved, ChangePushing, ChangePushed, ChangeRejected, ChangeSuperseded,
 		ChangeStale, ChangeFailed)
 	ops.EnumOf(r, FileAdded, FileModified, FileDeleted, FileRenamed)

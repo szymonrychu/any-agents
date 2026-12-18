@@ -58,26 +58,33 @@ type Answer struct {
 	Values     []string `json:"values" jsonschema:"the chosen options or the free text"`
 }
 
+// ForgeOption is one more argument of a forge call that changes its result, as plain text.
+type ForgeOption struct {
+	Name  string `json:"name" jsonschema:"the argument"`
+	Value string `json:"value" jsonschema:"its value as text"`
+}
+
 // ForgeCall is a call that opens or merges a pull request or merge request and waits for a person. The agent
 // repeats the call after the approval; one approval lets exactly one identical call pass.
 type ForgeCall struct {
-	Agent      AgentRef   `json:"agent" jsonschema:"the agent that calls"`
-	Server     string     `json:"server" jsonschema:"the tool server the call goes to"`
-	Tool       string     `json:"tool" jsonschema:"the tool"`
-	Action     string     `json:"action" jsonschema:"open for a new pull request or merge request, merge for a merge"`
-	Repository string     `json:"repository" jsonschema:"owner/name on the forge"`
-	Number     string     `json:"number,omitempty" jsonschema:"number of the pull request or merge request, for a merge"`
-	Head       string     `json:"head,omitempty" jsonschema:"head branch, for a new one"`
-	Base       string     `json:"base,omitempty" jsonschema:"base branch, for a new one"`
-	Title      string     `json:"title,omitempty" jsonschema:"title of the pull request or merge request"`
-	Text       string     `json:"text,omitempty" jsonschema:"its description, or the commit message of the merge"`
-	Link       string     `json:"link,omitempty" jsonschema:"address of the pull request, merge request or branch on the forge, empty when the repository is not known"`
-	HeadSHA    string     `json:"head_sha,omitempty" jsonschema:"the head commit the gate read at the forge; empty when it is not known"`
-	Approvable bool       `json:"approvable" jsonschema:"false for a merge whose head commit is not known: deciding it answers conflict"`
-	Checks     string     `json:"checks" jsonschema:"the checks at the forge for that head commit: passed, failed, running or unknown"`
-	Note       string     `json:"note,omitempty" jsonschema:"what the person must know, for example that the head is not known"`
-	ExpiresAt  *time.Time `json:"expires_at,omitempty" jsonschema:"when the approval or the refusal stops counting"`
-	UsedAt     *time.Time `json:"used_at,omitempty" jsonschema:"when the approved call passed"`
+	Agent      AgentRef      `json:"agent" jsonschema:"the agent that calls"`
+	Server     string        `json:"server" jsonschema:"the tool server the call goes to"`
+	Tool       string        `json:"tool" jsonschema:"the tool"`
+	Action     string        `json:"action" jsonschema:"open for a new pull request or merge request, merge for a merge"`
+	Repository string        `json:"repository" jsonschema:"owner/name on the forge"`
+	Number     string        `json:"number,omitempty" jsonschema:"number of the pull request or merge request, for a merge"`
+	Head       string        `json:"head,omitempty" jsonschema:"head branch, for a new one"`
+	Base       string        `json:"base,omitempty" jsonschema:"base branch: the target of a new one, or the one a merge goes to now"`
+	Title      string        `json:"title,omitempty" jsonschema:"title of the pull request or merge request"`
+	Options    []ForgeOption `json:"options,omitempty" jsonschema:"the other arguments that change the result, for example the merge method; show them next to the title"`
+	Text       string        `json:"text,omitempty" jsonschema:"its description, or the commit message of the merge"`
+	Link       string        `json:"link,omitempty" jsonschema:"address of the pull request, merge request or branch on the forge, empty when the repository is not known"`
+	HeadSHA    string        `json:"head_sha,omitempty" jsonschema:"the head commit the gate read at the forge; empty when it is not known"`
+	Approvable bool          `json:"approvable" jsonschema:"false for a merge whose head commit is not known: deciding it answers conflict"`
+	Checks     string        `json:"checks" jsonschema:"the checks at the forge for that head commit: passed, failed, running or unknown"`
+	Note       string        `json:"note,omitempty" jsonschema:"what the person must know, for example that the head is not known"`
+	ExpiresAt  *time.Time    `json:"expires_at,omitempty" jsonschema:"when the approval or the refusal stops counting"`
+	UsedAt     *time.Time    `json:"used_at,omitempty" jsonschema:"when the approved call passed"`
 }
 
 // Approval is something that waits for a person.
