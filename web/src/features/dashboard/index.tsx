@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
-import { isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
+import { isApiError, isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle, useShellView } from "@/app/shellContext";
@@ -335,7 +335,7 @@ export default function Dashboard() {
   else if (q.isError) {
     body = (
       <div className="dash">
-        <Sentence>Cannot reach the server</Sentence>
+        <Sentence>{isApiError(q.error) && q.error.code === "unauthenticated" ? "You are not signed in" : "Cannot reach the server"}</Sentence>
         <LoadProblem what="The dashboard could not be loaded" error={q.error} onRetry={() => void q.refetch()} works="Nothing is lost." />
       </div>
     );

@@ -1,6 +1,6 @@
 import type { StreamHandlers, StreamTransport } from '../client'
 import type { ServerEvent, Actor } from '../types'
-import { errorFromResponse, type EventMappers } from './core'
+import { errorFromResponse, handleUnauthorized, markSignedIn, wasSignedIn, type EventMappers } from './core'
 
 export interface SseFrame {
   id: string | null
@@ -104,8 +104,10 @@ function open(url: string, after: string | null, handlers: StreamHandlers, mappe
       const headers: Record<string, string> = { Accept: 'text/event-stream' }
       if (after !== null) headers['Last-Event-ID'] = after
       const res = await fetch(url, { headers, credentials: 'same-origin', signal: abort.signal })
+      if (res.ok) markSignedIn()
       if (!res.ok || !res.body) {
         const err = await errorFromResponse(res)
+        if (res.status === 401 && (handleUnauthorized() || !wasSignedIn())) return
         fail(err.code === 'unauthenticated' ? 'unauthenticated' : err.code === 'unavailable' ? 'unavailable' : 'network', err.retryAfterMs)
         return
       }

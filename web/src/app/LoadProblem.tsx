@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { isApiError } from "@/api";
+import { goToLogin, isApiError, isSigningIn, signInFailed } from "@/api";
 import { Button, Skeleton } from "@/ui";
 import "./loadProblem.css";
 
@@ -30,8 +30,10 @@ export function retryDelay(attempt: number, retryAfterMs?: number | null): numbe
 /** The words for a failed request: what failed, why in a sentence, what still works, Try again with a growing wait. */
 export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblemProps) {
   const api = isApiError(error) ? error : null;
+  const signedOut = api?.code === "unauthenticated";
+  const failed = signedOut && signInFailed();
   const notConnected = Boolean(matrix && api?.code === "unavailable" && /not connected/i.test(api.detail ?? api.message ?? ""));
-  const unavailable = !notConnected && (api?.code === "unavailable" || api?.code === "offline");
+  const unavailable = !signedOut && !notConnected && (api?.code === "unavailable" || api?.code === "offline");
   const attempt = useRef(0);
   const [left, setLeft] = useState(() => retryDelay(0, api?.retryAfterMs));
   const retry = useRef(onRetry);
@@ -59,6 +61,21 @@ export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblem
 
     const sentence = notConnected ? MATRIX_SENTENCE : api?.code === "unavailable" ? "The server is not ready for this right now." : api?.code === "offline" ? "There is no connection to the server." : api ? api.message : "Something went wrong.";
   const technical = api ? [api.code, api.detail].filter(Boolean).join(": ") : error instanceof Error ? `${error.name}: ${error.message}` : "";
+  if (signedOut) {
+    return (
+      <div className="load-problem" role="alert" data-testid="load-problem">
+        <h2 className="type-title-medium">{isSigningIn() ? "Signing you in" : failed ? "Signing in did not work" : "You are not signed in"}</h2>
+        {failed && !isSigningIn() && <p className="type-body-large">The service still does not know you.</p>}
+        {!isSigningIn() && (
+          <div className="load-problem__row">
+            <Button variant="filled" onClick={() => goToLogin()}>
+              {failed ? "Try again" : "Sign in"}
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="load-problem" role="alert" data-testid="load-problem">
       <h2 className="type-title-medium">{notConnected ? "Matrix is not connected" : what}</h2>

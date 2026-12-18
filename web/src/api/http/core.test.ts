@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { client } from '../generated/client.gen'
 import { agentList } from '../generated'
 import type { ApiError } from '../types'
-import { allPages, loginUrl, onSignedOut } from './core'
+import { allPages, firstVisitLogin, loginUrl, markSignedIn, onSignedOut, signInFailed } from './core'
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers })))
@@ -44,6 +44,7 @@ describe('error mapping', () => {
   })
 
   it('401 tells the app the login is over', async () => {
+    markSignedIn()
     const out = vi.fn()
     const off = onSignedOut(out)
     answer(401, { error: { code: 'unauthenticated', message: 'sign in', retryable: false } })
@@ -68,5 +69,29 @@ describe('paging and login', () => {
 
   it('login returns to the full current path', () => {
     expect(loginUrl({ pathname: '/agents/s1', search: '?tab=review', hash: '#x' })).toBe('/auth/login?next=%2Fagents%2Fs1%3Ftab%3Dreview%23x')
+  })
+})
+
+describe('a 401 at first visit and after an ended sign-in', () => {
+  const here = { pathname: '/agents/s1/review', search: '?change=2', hash: '#x' }
+  it('sends a tab that was never signed in to the login, and keeps the banner for an ended one', () => {
+    expect(firstVisitLogin(false, here)).toBe('/auth/login?next=%2Fagents%2Fs1%2Freview%3Fchange%3D2%23x')
+    expect(firstVisitLogin(true, here)).toBeNull()
+  })
+  it('does not redirect again within five minutes of a try, or when the tab cannot remember one', () => {
+    const now = 1_000_000_000
+    expect(firstVisitLogin(false, here, now - 60_000, now)).toBeNull()
+    expect(firstVisitLogin(false, here, now - 6 * 60_000, now)).not.toBeNull()
+    expect(firstVisitLogin(false, here, 'unavailable', now)).toBeNull()
+  })
+  it('keeps the mark until the first good answer clears it', () => {
+    sessionStorage.setItem('any-agents.signin-tried', String(Date.now()))
+    expect(signInFailed()).toBe(true)
+    markSignedIn()
+    expect(signInFailed()).toBe(false)
+  })
+  it('passes only a local path as next', () => {
+    expect(loginUrl({ pathname: '//elsewhere.example', search: '', hash: '' })).toBe('/auth/login?next=%2F')
+    expect(loginUrl(here)).toContain('next=%2Fagents')
   })
 })
