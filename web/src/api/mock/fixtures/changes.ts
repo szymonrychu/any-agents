@@ -250,7 +250,7 @@ export const CHANGE_FILES: FileVersions[] = [
   { path: 'docs/runbooks/registry-robot-rotation.md', oldPath: null, oldText: '', newText: RUNBOOK_NEW },
 ]
 
-/** Large files kept in LFS: one grown, one new, one moved out of LFS (its diff is shown as usual). Added to a session's change by sim.addLfsFiles. */
+/** Large files kept in LFS: one grown, one new, one moved out of LFS. Added to a session's change by sim.addLfsFiles. */
 export const LFS_FILES: FileVersions[] = [
   { path: 'assets/registry-dashboard.psd', oldPath: 'assets/registry-dashboard.psd', oldText: 'old', newText: 'new', lfs: { oldSize: 10_000_000, newSize: 12_000_000 } },
   { path: 'assets/registry-backup.bin', oldPath: null, oldText: '', newText: 'x', lfs: { oldSize: null, newSize: 48_000_000 } },

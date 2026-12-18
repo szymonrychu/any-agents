@@ -354,7 +354,7 @@ export class MockApi implements ConsoleApi {
       const f = cs.files.find((x) => x.path === path)
       const v = this.filesOf(cs)?.get(path)
       if (!f || !v) throw new ApiError({ code: 'not_found', message: 'This file is not in the change set.' })
-      return { path, oldPath: f.oldPath, changeId, diff: f.binary || f.tooLarge || lfsHidesDiff(f.status, f.lfs) ? null : diffFor(v) }
+      return { path, oldPath: f.oldPath, changeId, diff: f.binary || f.tooLarge || lfsHidesDiff(f.lfs) ? null : diffFor(v) }
     })
   }
   getFileText(changeId: string, path: string, side: 'old' | 'new'): Promise<FileText> {

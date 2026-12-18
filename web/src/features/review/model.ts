@@ -149,6 +149,25 @@ export function hiddenPlaceText(p: { kind: string; path: string | null; line: nu
   return `${where}: ${what ?? "text that is not shown"}${what ? chars : ""}`;
 }
 
+const WARNING_WORDS: Record<string, string> = {
+  force_push: "force pushes",
+  ci: "changes to CI",
+  bidi: "hidden direction marks",
+  invisible: "invisible characters",
+  secret: "secrets",
+  only_in_commit: "texts only in a commit",
+  submodule: "submodules",
+  symlink: "symlinks",
+  executable: "executable files",
+  too_large: "files too large to check",
+  not_scanned: "files not checked",
+};
+
+/** A kind of warning as a plain noun phrase, "other warnings" when the code is not known. */
+export function warningWords(code: string): string {
+  return WARNING_WORDS[code] ?? "other warnings";
+}
+
 export function acknowledgeLabel(count: number): string {
   return `I know ${plural(count, "part")} ${count === 1 ? "is" : "are"} hidden`;
 }

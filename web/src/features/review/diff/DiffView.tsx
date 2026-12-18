@@ -81,7 +81,7 @@ function FileSection(props: SectionProps) {
   const mine0 = loaded?.key === key ? loaded : null;
   const text = file.diff !== undefined ? file.diff : mine0 && !mine0.error ? mine0.diff : undefined;
   const failed = mine0?.error ?? null;
-  const inLfs = lfsHidesDiff(file.status, file.lfs);
+  const inLfs = lfsHidesDiff(file.lfs);
   const lfsLine = lfsWords(file.status, file.lfs);
   const unreadable = !!file.binary || !!file.tooLarge || inLfs;
   const inlineDiff = file.diff !== undefined;
@@ -113,7 +113,7 @@ function FileSection(props: SectionProps) {
     if (unreadable) {
       body = inLfs ? (
         <p className="diff-note type-body-medium">
-          Large file kept in LFS: {lfsLine}. Its content cannot be shown here.
+          Large file kept in LFS{lfsLine ? `: ${lfsLine}` : ""}. Its changes cannot be shown as a diff here.
         </p>
       ) : (
         <p className="diff-note type-body-medium">{file.binary ? "This is a binary file. There is no text to show." : "This file is too large to show here."}</p>
