@@ -62,6 +62,8 @@ type anySink struct{}
 
 func (anySink) Store(context.Context, webhook.Delivery) error { return nil }
 
+func (anySink) Ignore(context.Context, webhook.Ignored) error { return nil }
+
 func deliver(t *testing.T, c *controllers.Controllers, secret ...string) *http.Response {
 	t.Helper()
 	h, err := webhook.NewHandler(webhook.Options{Hooks: c, Sink: anySink{}})

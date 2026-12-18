@@ -12,6 +12,9 @@
 // are one transaction: the delivery never exists without its runs, and a failure makes the
 // handler answer 503 so the forge sends it again. A delivery is a duplicate when its id or the
 // digest of its body was seen for that hook; a duplicate is dropped and answered like a new one.
+// A delivery that no rule takes, and a body seen under another delivery id, get a row with outcome
+// ignored and a reason, one insert and no event; such a row holds neither the delivery id nor a
+// body key, so the forge sending it again is judged anew, and a failed write answers 503.
 package hooks
 
 import (
