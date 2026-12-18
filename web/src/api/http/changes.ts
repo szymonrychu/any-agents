@@ -229,7 +229,10 @@ export const changesApi: ChangesApi = {
 export const changesEvents: EventMappers = {
   'change.updated': (d) => {
     const c = d as Change
-    const e: ServerEventInput[] = [{ type: 'changeset.update', changeSet: toChange(c) }, { type: 'review.update', review: toReview(c.session_id, c) }]
-    return e
+    const cs = toChange(c)
+    const review: ServerEventInput = { type: 'review.update', review: toReview(c.session_id, c) }
+    // a held pull request call is not a push: only its own page follows it
+    if (cs.forge) return [{ type: 'invalidate', key: ['change', cs.id] }, review]
+    return [{ type: 'changeset.update', changeSet: cs }, review]
   },
 }

@@ -64,6 +64,7 @@ export function forgeOffReason(a: ForgeApproval, headOfChange: string | null): s
   if (a.state !== "pending") return null;
   if (isMerge(a) && !a.changeId) return "The changes of this merge are not shown, so it cannot be approved here.";
   if (a.changeId && headOfChange !== null && a.headSha !== null && headOfChange !== a.headSha) return "The head of the pull request changed after this was prepared, so it cannot be approved. Reject it.";
+  if (a.changeId && a.headSha === null) return "The head of the pull request is not known, so this cannot be approved.";
   if (!a.approvable) return "Approving is off. The note above says why.";
   return null;
 }

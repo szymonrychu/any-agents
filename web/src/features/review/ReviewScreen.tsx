@@ -21,6 +21,7 @@ import {
   useSetFileViewed,
 } from "@/api";
 import type { ChangeSet, ForgeApproval, Review } from "@/api";
+import { forgeLabel } from "@/features/dashboard/model";
 import { FORGE_LINE_COMMENTS, approveLabel, forgeOffReason, forgeStateSentence, forgeTarget, rejectLabel } from "@/features/forge/model";
 import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -560,7 +561,7 @@ export function ReviewScreen({ sessionId, initial, forge }: { sessionId: string 
     <PaneContext value={paneInfo}>
       <div ref={rootRef} className="review" data-wide={wide ? "" : undefined} data-composing={compose && sheetMode ? "" : undefined}>
         <PaneHeader
-          title="Review changes"
+          title={call ? forgeLabel(call.action) : "Review changes"}
           subtitle={progressText(viewedCount, shown.files.length)}
           leading={<IconButton icon="arrow_back" label={backLabel} onClick={() => leave(navigate, sessionId)} />}
           actions={menu}

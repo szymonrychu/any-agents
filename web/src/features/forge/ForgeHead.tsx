@@ -60,6 +60,11 @@ export function ForgeHead({ approval: a, now }: { approval: ForgeApproval; now: 
         </dl>
       )}
       {a.text && <AgentText text={a.text} />}
+      {a.link && !link && (
+        <p className="type-body-medium">
+          The link is not shown, because it is not https: <Isolate>{a.link}</Isolate>
+        </p>
+      )}
       {link && (
         <p className="type-body-medium">
           <a href={link.href} target="_blank" rel="noopener noreferrer">

@@ -15,6 +15,7 @@ describe("approving a call", () => {
   it("is off when the server says it cannot be approved, and when the head is not the one of the call", () => {
     expect(forgeOffReason(call({ approvable: false }), "h1")).toMatch(/note above/);
     expect(forgeOffReason(call(), "h2")).toMatch(/head of the pull request changed/);
+    expect(forgeOffReason(call({ headSha: null }), "h1")).toMatch(/not known/);
     expect(forgeOffReason(call(), "h1")).toBeNull();
     expect(forgeOffReason(call({ action: "open", changeId: null }), null)).toBeNull();
   });

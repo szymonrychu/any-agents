@@ -137,5 +137,16 @@ export function ForgeApprovalPage({ id }: { id: string }) {
       </Page>
     );
   }
-  return <ForgeOnly approval={{ ...a, changeId: null }} top={top} now={now} />;
+  if (a.changeId) {
+    return (
+      <Page title="Approve a call">
+        {top}
+        <Banner tone="error">The changes of this call could not be loaded, so it cannot be approved now.</Banner>
+        <Button variant="tonal" onClick={() => void change.refetch()}>
+          Try again
+        </Button>
+      </Page>
+    );
+  }
+  return <ForgeOnly approval={a} top={top} now={now} />;
 }
