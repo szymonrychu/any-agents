@@ -232,7 +232,7 @@ export function useConfigSchema(kind: string | undefined) {
 
 export function useConfigObjects(kind: string | undefined) {
   const api = useApi()
-  return useQuery<ConfigObjectSummary[]>({ queryKey: keys.configObjects(kind ?? ''), queryFn: () => api.listConfigObjects(kind!), enabled: !!kind })
+  return useQuery<ConfigObjectSummary[]>({ queryKey: keys.configObjects(kind ?? ''), queryFn: () => api.listConfigObjects(kind!), enabled: !!kind, refetchOnMount: 'always' })
 }
 
 export function useConfigObject(kind: string | undefined, namespace: string | undefined, name: string | undefined) {
