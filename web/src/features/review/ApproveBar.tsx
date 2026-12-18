@@ -9,23 +9,27 @@ export interface ApproveBarProps {
   busy: "approve" | "sendback" | null;
   /** Why the buttons are off without a request running, in words. */
   offReason: string | null;
+  /** Why approving alone is off, while sending back still works. */
+  approveOffReason?: string | null;
   stale: { commits: number; onShow: () => void } | null;
-  decided: { sentence: string; onBack: () => void } | null;
+  decided: { sentence: string; onBack: () => void; backLabel?: string } | null;
   error: string | null;
   /** Parts the diff does not show: listed with the tick that must be given before approving. */
   hidden: { label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
   /** Commits a force push removes: its own tick, given per change. */
   lost: { label: string; acknowledged: boolean; onAcknowledge: (v: boolean) => void } | null;
+  /** Another decision than a push: its own words on the two buttons. */
+  labels?: { approve: string; approving: string; reject: (comments: number, busy: boolean) => string };
   onApprove: () => void;
   onSendBack: () => void;
 }
 
 /** The decision, docked at the bottom: the target in words, then the two buttons. */
-export function ApproveBar({ target, comments, busy, offReason, stale, decided, error, hidden, lost, onApprove, onSendBack }: ApproveBarProps) {
+export function ApproveBar({ target, comments, busy, offReason, approveOffReason = null, stale, decided, error, hidden, lost, labels, onApprove, onSendBack }: ApproveBarProps) {
   if (decided) {
     return (
       <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
-        <Banner tone="info" actions={<Button variant="outlined" onClick={decided.onBack}>Back to the session</Button>}>
+        <Banner tone="info" actions={<Button variant="outlined" onClick={decided.onBack}>{decided.backLabel ?? "Back to the session"}</Button>}>
           {decided.sentence}
         </Banner>
       </div>
@@ -43,7 +47,7 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
   const missing = [hidden, lost].filter((t) => t !== null && !t.acknowledged).length;
   const missingTick = missing > 0;
   const off = busy !== null || offReason !== null;
-  const approveOff = off || missingTick;
+  const approveOff = off || missingTick || approveOffReason !== null;
   const reasonId = "review-bar-reason";
   return (
     <div className="review-bar" data-snackbar-dock="" role="group" aria-label="Decision">
@@ -56,14 +60,14 @@ export function ApproveBar({ target, comments, busy, offReason, stale, decided, 
       )}
       <div className="review-bar__main">
         <p className="review-bar__target type-body-medium" id={reasonId}>
-          {offReason ?? (missingTick ? (missing > 1 ? "Tick the boxes above to approve." : "Tick the box above to approve.") : target)}
+          {offReason ?? approveOffReason ?? (missingTick ? (missing > 1 ? "Tick the boxes above to approve." : "Tick the box above to approve.") : target)}
         </p>
         <div className="review-bar__buttons">
           <Button variant="outlined" size="medium" disabled={off} onClick={onSendBack} aria-describedby={reasonId}>
-            {sendBackLabel(comments, busy === "sendback")}
+            {labels ? labels.reject(comments, busy === "sendback") : sendBackLabel(comments, busy === "sendback")}
           </Button>
           <Button variant="filled" size="medium" disabled={approveOff} onClick={onApprove} aria-describedby={reasonId}>
-            {busy === "approve" ? "Pushing" : "Approve and push"}
+            {busy === "approve" ? (labels?.approving ?? "Pushing") : (labels?.approve ?? "Approve and push")}
           </Button>
         </div>
       </div>

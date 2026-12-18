@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { isApiError, useApprovalTarget, useRunTarget } from "@/api";
 import type { Target } from "@/api";
 import { Page } from "@/app/Page";
+import { ForgeApprovalPage } from "@/features/forge";
 import { Button } from "@/ui";
 
 function Address({ title, query, to }: { title: string; query: { data?: Target; error: unknown; isError: boolean; refetch: () => unknown }; to: (t: Target) => { path: string; hash?: string } }) {
@@ -59,7 +60,9 @@ const runPlace = (t: Target) => (t.sessionId ? { path: session(t.sessionId), has
 
 export function ApprovalAddress() {
   const { id = "" } = useParams({ strict: false });
-  return <Address title="Opening" query={useApprovalTarget(id)} to={approvalPlace} />;
+  const query = useApprovalTarget(id);
+  if (query.data?.forge) return <ForgeApprovalPage id={id} />;
+  return <Address title="Opening" query={query} to={approvalPlace} />;
 }
 
 export function RunAddress() {

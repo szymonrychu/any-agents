@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   isApiError,
   keys,
@@ -13,12 +14,14 @@ import {
   useConnection,
   useConsole,
   useDashboard,
+  useDecideForge,
   useRemoveReviewComment,
   useReview,
   useSendBackChangeSet,
   useSetFileViewed,
 } from "@/api";
-import type { ChangeSet, Review } from "@/api";
+import type { ChangeSet, ForgeApproval, Review } from "@/api";
+import { FORGE_LINE_COMMENTS, approveLabel, forgeOffReason, forgeStateSentence, forgeTarget, rejectLabel } from "@/features/forge/model";
 import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
@@ -60,10 +63,11 @@ import "./review.css";
 /** The pane must be this wide before split view is offered. */
 const SPLIT_MIN_PANE = 840;
 
-function leave(navigate: ReturnType<typeof useNavigate>, sessionId: string) {
+function leave(navigate: ReturnType<typeof useNavigate>, sessionId: string | null) {
   const idx = (window.history.state as { __TSR_index?: number } | null)?.__TSR_index;
   if (typeof idx === "number" && idx > 0) window.history.back();
-  else void navigate({ to: "/agents/$sessionId", params: { sessionId } });
+  else if (sessionId) void navigate({ to: "/agents/$sessionId", params: { sessionId } });
+  else void navigate({ to: "/" });
 }
 
 function fileOfFocus(): string | null {
@@ -71,7 +75,13 @@ function fileOfFocus(): string | null {
   return el instanceof HTMLElement ? (el.closest<HTMLElement>("section.diff-file")?.dataset.path ?? null) : null;
 }
 
-export function ReviewScreen({ sessionId, initial }: { sessionId: string; initial: ChangeSet }) {
+/** The review of a held pull request call: the same screen, decided through the approval of the call, with its head above the files. */
+export interface ForgeReview {
+  approval: ForgeApproval;
+  top: ReactNode;
+}
+
+export function ReviewScreen({ sessionId, initial, forge }: { sessionId: string | null; initial: ChangeSet; forge?: ForgeReview }) {
   const { api, queryClient: qc } = useConsole();
   const navigate = useNavigate();
   const bp = useBreakpoint();
@@ -83,7 +93,9 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   // A change never moves: a new push is a new change and the shown one is superseded. What is shown stays until the person asks.
   const [shown, setShown] = useState<ChangeSet>(initial);
   const shownLive = useChange(shown.id).data ?? shown;
-  const pending = useSessionChanges(sessionId).data ?? [];
+  const pending = useSessionChanges(forge ? undefined : (sessionId ?? undefined)).data ?? [];
+  const call = forge?.approval ?? null;
+  const approveOffReason = call ? forgeOffReason(call, shown.headSha) : null;
   const me = useMe();
   const reviewQuery = useReview(shown.id);
   const review = reviewQuery.data;
@@ -121,18 +133,19 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const removeComment = useRemoveReviewComment(shown.id);
   const approve = useApproveChangeSet(shown.id);
   const sendBack = useSendBackChangeSet(shown.id);
+  const decideForge = useDecideForge(call?.id ?? "");
 
   // ----- state of the decision -----
   const canDecide = useCan("approval_decide");
-  const canComment = useCan("change_comment_add");
+  const canComment = useCan("change_comment_add") && (!call || FORGE_LINE_COMMENTS);
   const canUncomment = useCan("change_comment_delete");
   const canView = useCan("change_viewed_set");
-  const deciding = approve.isPending || sendBack.isPending;
+  const deciding = approve.isPending || sendBack.isPending || decideForge.isPending;
   // One session can wait with a change per branch: only the same repository and branch is a newer version
   const newer = pending.find((c) => c.id !== shown.id && sameRef(c, shown)) ?? null;
-  const stale = shownLive.state === "superseded" || newer !== null;
+  const stale = !call && (shownLive.state === "superseded" || newer !== null);
   const newCount = newer ? newCommits(shown, newer) : stale ? 1 : 0;
-  const decided = shownLive.state !== "pending" && !stale && !deciding;
+  const decided = (call ? call.state !== "pending" : shownLive.state !== "pending") && !stale && !deciding;
   const offline = connection.state !== "live";
   const [ackedChange, setAckedChange] = useState<string | null>(null);
   const [lostAckedChange, setLostAckedChange] = useState<string | null>(null);
@@ -336,20 +349,28 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   // ----- decisions -----
   const finish = useCallback(
     (message: string) => {
-      const next = nextDecision(dashboard.data?.attention ?? [], sessionId);
+      const next = nextDecision(dashboard.data?.attention ?? [], sessionId ?? "");
       snackbar.show({
         message,
         action: next ? { label: next.label, onClick: () => void navigate({ to: next.to, params: next.params as never }) } : undefined,
       });
-      leave(navigate, sessionId);
+      if (!call) leave(navigate, sessionId);
     },
-    [dashboard.data, navigate, sessionId, snackbar],
+    [dashboard.data, navigate, sessionId, snackbar, call],
   );
 
   const doApprove = useCallback(() => {
     setConfirmOpen(false);
-    if (stale || offline || deciding || !acknowledged) return;
+    if (stale || offline || deciding || !acknowledged || approveOffReason !== null) return;
     setBarError(null);
+    const failed = (e: unknown) => {
+      if (isApiError(e) && e.code === "conflict") return;
+      setBarError(isApiError(e) ? `Could not approve: ${e.message}` : "Could not approve. Try again.");
+    };
+    if (call) {
+      decideForge.mutate({ approve: true, ...(call.headSha ? { expectedHead: call.headSha } : {}), ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}) }, { onSuccess: () => finish("Approved"), onError: failed });
+      return;
+    }
     approve.mutate(
       { headSha: shown.headSha, version: shown.version, ...(hiddenCount > 0 ? { acknowledgeHidden: true } : {}), ...(needLost ? { acknowledgeLost: true } : {}) },
       {
@@ -360,7 +381,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       },
     );
-  }, [approve, shown, finish, stale, offline, deciding, acknowledged, hiddenCount, needLost]);
+  }, [approve, decideForge, call, shown, finish, stale, offline, deciding, acknowledged, hiddenCount, needLost, approveOffReason]);
 
   const onApprove = () => {
     if (unviewed > 0 || shown.force) setConfirmOpen(true);
@@ -373,6 +394,22 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   const doSendBack = useCallback(
     (note: string) => {
       setSendBackError(null);
+      if (call) {
+        decideForge.mutate(
+          { approve: false, ...(note ? { comment: note } : comments.length > 0 ? { comment: "Please look at the comments on the lines." } : {}) },
+          {
+            onSuccess: () => {
+              setSendBackOpen(false);
+              finish("Rejected");
+            },
+            onError: (e) => {
+              if (isApiError(e) && e.code === "conflict") return setSendBackOpen(false);
+              setSendBackError("Could not reject it. Your comments are kept. Try again.");
+            },
+          },
+        );
+        return;
+      }
       sendBack.mutate(
         { headSha: shown.headSha, version: shown.version, note: note || "Please look at the comments on the lines." },
         {
@@ -390,7 +427,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         },
       );
     },
-    [sendBack, shown, finish],
+    [sendBack, decideForge, call, comments.length, shown, finish],
   );
 
   const showNewVersion = useCallback(async () => {
@@ -484,9 +521,14 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
   }, []);
 
   // ----- pieces -----
-  const target = targetWords(shown);
-  const offReason = offline ? "No connection. Deciding is off until it is back." : !canDecide ? "You are not allowed to decide this change." : null;
-  const busy = approve.isPending ? "approve" : sendBack.isPending ? "sendback" : null;
+  const target = call ? forgeTarget(call) : targetWords(shown);
+  const offReason = offline
+    ? "No connection. Deciding is off until it is back."
+    : !canDecide
+      ? "You are not allowed to decide this change."
+      : null;
+  const busy = approve.isPending || (decideForge.isPending && decideForge.variables?.approve) ? "approve" : sendBack.isPending || decideForge.isPending ? "sendback" : null;
+  const backLabel = sessionId ? "Back to the session" : "Back to the dashboard";
   const readOnly = decided || stale;
   const sheetMode = !wide;
 
@@ -508,8 +550,8 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
     ) : null;
 
   const paneInfo = useMemo(
-    () => ({ role: "detail" as const, level: "h1" as const, active: true, first: false, scrolled, onBack: () => leave(navigate, sessionId), backLabel: "Back to the session" }),
-    [scrolled, navigate, sessionId],
+    () => ({ role: "detail" as const, level: "h1" as const, active: true, first: false, scrolled, onBack: () => leave(navigate, sessionId), backLabel }),
+    [scrolled, navigate, sessionId, backLabel],
   );
 
   const menu = <IconButton icon="tune" label="Display options" onClick={() => setDisplayOpen(true)} />;
@@ -520,7 +562,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         <PaneHeader
           title="Review changes"
           subtitle={progressText(viewedCount, shown.files.length)}
-          leading={<IconButton icon="arrow_back" label="Back to the session" onClick={() => leave(navigate, sessionId)} />}
+          leading={<IconButton icon="arrow_back" label={backLabel} onClick={() => leave(navigate, sessionId)} />}
           actions={menu}
           scrolled={scrolled}
         />
@@ -531,10 +573,16 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         )}
         <div ref={scrollRef} className="review__scroll" tabIndex={-1} onWheel={() => (lock.current = null)} onTouchStart={() => (lock.current = null)}>
           <div className="review__summary">
-            <p className="type-label-large review__where">
-              <Isolate>{shown.repository}</Isolate>, branch <Isolate>{shown.branch}</Isolate> into <Isolate>{shown.targetBranch}</Isolate>
-            </p>
-            <p className="type-title-medium review__title"><Isolate>{shown.title}</Isolate></p>
+            {forge ? (
+              forge.top
+            ) : (
+              <>
+                <p className="type-label-large review__where">
+                  <Isolate>{shown.repository}</Isolate>, branch <Isolate>{shown.branch}</Isolate> into <Isolate>{shown.targetBranch}</Isolate>
+                </p>
+                <p className="type-title-medium review__title"><Isolate>{shown.title}</Isolate></p>
+              </>
+            )}
             <p className="type-body-medium review__counts">
               {plural(shown.files.length, "file")}, <span className="review__add">+{shown.additions}</span> <span className="review__del">-{shown.deletions}</span>,{" "}
               <button type="button" className="review__commits-toggle" aria-expanded={commitsOpen} aria-controls="review-commits" onClick={() => setCommitsOpen((v) => !v)}>
@@ -581,10 +629,20 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             comments={comments.length}
             busy={busy}
             offReason={offReason}
+            approveOffReason={approveOffReason}
             stale={stale ? { commits: newCount, onShow: () => void showNewVersion() } : null}
-            decided={decided ? { sentence: decidedSentence(shownLive, now, me.data?.name), onBack: () => void navigate({ to: "/agents/$sessionId", params: { sessionId } }) } : null}
+            decided={
+              decided
+                ? {
+                    sentence: call ? (forgeStateSentence(call, now, me.data?.name) ?? "") : decidedSentence(shownLive, now, me.data?.name),
+                    onBack: () => (sessionId ? void navigate({ to: "/agents/$sessionId", params: { sessionId } }) : void navigate({ to: "/" })),
+                    backLabel,
+                  }
+                : null
+            }
             error={barError}
             hidden={hiddenCount > 0 ? { label: acknowledgeLabel(hiddenCount), acknowledged: ackedChange === shown.id, onAcknowledge: (v) => setAckedChange(v ? shown.id : null) } : null}
+            labels={call ? { approve: approveLabel(call), approving: "Approving", reject: rejectLabel } : undefined}
             lost={needLost ? { label: lostLabel(shown), acknowledged: lostAcknowledged, onAcknowledge: (v) => setLostAckedChange(v ? shown.id : null) } : null}
             onApprove={onApprove}
             onSendBack={() => {
@@ -616,6 +674,7 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
             busy={sendBack.isPending}
             error={sendBackError}
             onSend={doSendBack}
+            words={call ? { title: "Reject", busy: "Rejecting", noteOptional: true } : undefined}
             onCancel={() => setSendBackOpen(false)}
             onDelete={(id) => removeComment.mutate(id)}
             onEdit={(id, body) => {
@@ -628,14 +687,14 @@ export function ReviewScreen({ sessionId, initial }: { sessionId: string; initia
         <Dialog
           open={confirmOpen}
           onClose={() => setConfirmOpen(false)}
-          title={unviewed > 0 ? `${plural(unviewed, "file")} not viewed yet` : "This push overwrites the branch"}
+          title={unviewed > 0 ? `${plural(unviewed, "file")} not viewed yet` : call ? "Approve this call" : "This push overwrites the branch"}
           actions={
             <>
               <Button variant="text" onClick={() => setConfirmOpen(false)}>
                 Keep reviewing
               </Button>
-              <Button variant="filled" disabled={deciding || stale || offline || !acknowledged} onClick={doApprove}>
-                Approve and push
+              <Button variant="filled" disabled={deciding || stale || offline || !acknowledged || approveOffReason !== null} onClick={doApprove}>
+                {call ? approveLabel(call) : "Approve and push"}
               </Button>
             </>
           }

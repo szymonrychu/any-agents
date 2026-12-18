@@ -5,6 +5,7 @@ import type {
   ChangeSet,
   ConfigKind,
   ConfigObject,
+  ForgeApproval,
   HealthPart,
   Person,
   Review,
@@ -17,6 +18,7 @@ import type {
 import { CONFIG_SEEDS, KIND_META, seedToObject } from './fixtures/config'
 import { MATRIX_SEEDS } from './fixtures/matrix'
 import { rotateChangeSet, type FileVersions } from './fixtures/changes'
+import { buildForgeCalls } from './fixtures/forge'
 import { TITLE_WORDS_PL } from './fixtures/pools'
 import { generateTranscript, registryTranscript, shortTranscript, TranscriptBuilder } from './fixtures/transcripts'
 import { ALL_OPERATIONS } from './operations'
@@ -40,6 +42,8 @@ export interface World {
   /** changes that are not current any more: a new push made a new change and superseded them */
   changes: Map<string, ChangeSet>
   fileVersions: Map<string, Map<string, FileVersions>>
+  /** agents' calls to open or merge a pull request, by approval id; their content is a change with forge: true in `changes` */
+  forgeCalls: Map<string, ForgeApproval>
   /** the files of changes that are not current, by change id */
   changeFiles: Map<string, Map<string, FileVersions>>
   /** by change id */
@@ -265,6 +269,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
     attention,
     changeSets,
     changes,
+    forgeCalls: buildForgeCalls(nowMs, calm, changes, changeFiles, reviews),
     fileVersions,
     changeFiles,
     reviews,

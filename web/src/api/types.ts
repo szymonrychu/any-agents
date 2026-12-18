@@ -281,6 +281,7 @@ export interface AnswerInput {
 export type AttentionKind =
   | 'approve_push'
   | 'approve_tool'
+  | 'approve_forge'
   | 'answer_question'
   | 'failed_run'
   | 'failed_trigger'
@@ -310,6 +311,7 @@ export type AttentionItem =
       deletions: number
     })
   | (AttentionBase & { kind: 'approve_tool'; approvalId: string; tools: string[] })
+  | (AttentionBase & { kind: 'approve_forge'; approvalId: string; action: string; repository: string; number: string | null })
   | (AttentionBase & { kind: 'answer_question'; approvalId: string; question: string })
   | (AttentionBase & { kind: 'failed_run'; runId: string; reason: string })
   | (AttentionBase & { kind: 'failed_trigger'; triggerKind: 'webhook' | 'schedule'; triggerId: string; runId: string; message: string })
@@ -381,6 +383,46 @@ export interface Lost {
   commits: LostCommit[]
 }
 
+export interface ForgeOption {
+  name: string
+  value: string
+}
+
+/** An agent's call to open or merge a pull request, waiting for a person. One approval lets the agent repeat that call once. */
+export interface ForgeApproval {
+  id: string
+  sessionId: string | null
+  state: OpenString<'pending' | 'approved' | 'rejected' | 'expired' | 'superseded'>
+  agent: string
+  action: OpenString<'open' | 'merge'>
+  repository: string
+  number: string | null
+  head: string | null
+  base: string | null
+  title: string
+  text: string
+  link: string | null
+  headSha: string | null
+  approvable: boolean
+  checks: OpenString<'passed' | 'failed' | 'running' | 'unknown'>
+  note: string
+  options: ForgeOption[]
+  expiresAt: string | null
+  usedAt: string | null
+  changeId: string | null
+  decidedAt: string | null
+  decidedBy?: Actor
+  comment: string
+}
+
+export interface ForgeDecision {
+  approve: boolean
+  comment?: string
+  /** the head commit the person saw: required to approve a call that has a change */
+  expectedHead?: string
+  acknowledgeHidden?: boolean
+}
+
 export interface ChangeSet {
   id: string
   sessionId: string
@@ -402,6 +444,8 @@ export interface ChangeSet {
   deletions: number
   /** the server's state: pending, approved, pushing, pushed, rejected, superseded, stale or failed */
   state: OpenString<'pending' | 'approved' | 'pushing' | 'pushed' | 'rejected' | 'superseded' | 'stale' | 'failed'>
+  /** the content of an approval to open or merge a pull request: it is never pushed */
+  forge: boolean
   /** the push rewrites the ref */
   force: boolean
   /** what a force push removes from the branch; null when the server did not say */
