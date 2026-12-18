@@ -23,6 +23,8 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -53,6 +55,19 @@ type Options struct {
 // Service implements contract.Resources.
 type Service struct {
 	Options
+
+	mu   sync.Mutex
+	scan *usageScan
+}
+
+// usageTTL is how long a finished used-by scan answers reads.
+const usageTTL = 5 * time.Second
+
+type usageScan struct {
+	done chan struct{}
+	at   time.Time
+	out  map[string][]contract.ObjectRef
+	err  error
 }
 
 var _ contract.Resources = (*Service)(nil)
@@ -336,6 +351,7 @@ func (s *Service) ResourceApply(ctx context.Context, in contract.ResourceApplyIn
 		return contract.Resource{}, kube.Translate(err)
 	}
 	if !in.DryRun {
+		s.dropUsage()
 		s.record(ctx, t, in.Name, written.GetResourceVersion(), false)
 	}
 	return s.viewWithUsage(ctx, t.kind, written)
@@ -385,6 +401,7 @@ func (s *Service) ResourceDelete(ctx context.Context, in contract.ResourceDelete
 		}
 		return contract.Ack{}, kube.Translate(err)
 	}
+	s.dropUsage()
 	s.record(ctx, t, in.Name, "", true)
 	return contract.Ack{OK: true}, nil
 }
@@ -504,6 +521,43 @@ func refKey(kind, ns, name string) string { return kind + "|" + ns + "|" + name 
 // usedBy reads every object of the allow list in the served namespaces and inverts the
 // references: for each target, who refers to it. It lists nothing but the kinds of the list.
 func (s *Service) usedBy(ctx context.Context) (map[string][]contract.ObjectRef, error) {
+	s.mu.Lock()
+	sc := s.scan
+	if sc != nil {
+		select {
+		case <-sc.done:
+			if sc.err != nil || time.Since(sc.at) > usageTTL {
+				sc = nil
+			}
+		default:
+		}
+	}
+	if sc == nil {
+		sc = &usageScan{done: make(chan struct{})}
+		s.scan = sc
+		s.mu.Unlock()
+		sc.out, sc.err = s.scanUsage(context.WithoutCancel(ctx))
+		sc.at = time.Now()
+		close(sc.done)
+	} else {
+		s.mu.Unlock()
+		select {
+		case <-sc.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return sc.out, sc.err
+}
+
+// dropUsage makes the next read scan again.
+func (s *Service) dropUsage() {
+	s.mu.Lock()
+	s.scan = nil
+	s.mu.Unlock()
+}
+
+func (s *Service) scanUsage(ctx context.Context) (map[string][]contract.ObjectRef, error) {
 	out := map[string][]contract.ObjectRef{}
 	for _, k := range kube.Kinds {
 		srv, err := s.Access.Served(ctx, k)
