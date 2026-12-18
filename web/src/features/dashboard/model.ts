@@ -54,6 +54,8 @@ export function targetOf(item: AttentionItem): Target | null {
   switch (item.kind) {
     case "approve_push":
       return item.sessionId ? { path: `${sessionPath(item.sessionId)}/review` } : null;
+    case "approve_forge":
+      return { path: `/approvals/${encodeURIComponent(item.approvalId)}` };
     case "approve_tool":
     case "answer_question":
       return item.sessionId ? { path: sessionPath(item.sessionId), hash: "decision" } : null;
@@ -83,6 +85,11 @@ export function expiresIn(iso: string | null, now: number): string | null {
   return `expires in ${Math.max(1, Math.round(ms / 60_000))} min`;
 }
 
+/** What an approval of a call that opens or merges a pull request is called. */
+export const forgeLabel = (action: string): string => (action === "merge" ? "Approve a merge" : "Approve a pull request");
+
+const forgeSummary = (item: { repository: string; number: string | null }): string => (item.number ? `${item.repository}, #${item.number}` : item.repository);
+
 export function isFailure(item: AttentionItem): boolean {
   return item.kind === "failed_run" || item.kind === "failed_trigger" || item.kind === "stop_not_confirmed" || item.kind === "kagent_unavailable";
 }
@@ -94,6 +101,8 @@ export function decisionOf(item: AttentionItem, ageText: string, now: number): D
   switch (item.kind) {
     case "approve_push":
       return { ...base, kindLabel: "Approve push", summary: `${item.title}, ${plural(item.files, "file")}`, diff: { files: item.files, additions: item.additions, deletions: item.deletions }, action: "Review changes" };
+    case "approve_forge":
+      return { ...base, kindLabel: forgeLabel(item.action), summary: forgeSummary(item), action: "Review" };
     case "approve_tool":
       return { ...base, kindLabel: "Approve a tool call", summary: item.title, action: "Review" };
     case "answer_question":
@@ -118,6 +127,8 @@ export function nextPhrase(item: AttentionItem): string {
   switch (item.kind) {
     case "approve_push":
       return `approve push from ${item.agent}`;
+    case "approve_forge":
+      return `${forgeLabel(item.action).toLowerCase()} from ${item.agent}`;
     case "approve_tool":
       return `approve a tool call from ${item.agent}`;
     case "answer_question":
