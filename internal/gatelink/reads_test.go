@@ -34,6 +34,14 @@ func (reads) ChangePatchGet(context.Context, contract.ChangePatchIn) (contract.P
 	return contract.Patch{}, io.ErrUnexpectedEOF
 }
 
+func (reads) ForgeHeadGet(context.Context, gitgate.HeadIn) (gitgate.Head, error) {
+	return gitgate.Head{}, nil
+}
+
+func (reads) ForgeChange(context.Context, gitgate.ForgeChangeIn) (gitgate.ForgeChangeOut, error) {
+	return gitgate.ForgeChangeOut{}, nil
+}
+
 func TestTheGateAnswersOnlySignedReadsAndTheListWorksWithoutIt(t *testing.T) {
 	key, quiet := strings.Repeat("k", 32), slog.New(slog.DiscardHandler)
 	var sent *http.Request

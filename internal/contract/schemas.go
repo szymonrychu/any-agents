@@ -31,9 +31,10 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, ItemFromUser, ItemFromAgent, ItemFromSystem)
 	ops.EnumOf(r, ItemText, ItemThought, ItemToolCall, ItemToolResult, ItemStatus, ItemError)
 	ops.EnumOf(r, Delivered, AfterTurn, QueuedSend)
-	ops.EnumOf(r, ApprovalPush, ApprovalTool, ApprovalQuestion)
+	ops.EnumOf(r, ApprovalPush, ApprovalTool, ApprovalQuestion, ApprovalForge)
 	ops.EnumOf(r, ApprovalPending, ApprovalApproved, ApprovalRejected, ApprovalExpired, ApprovalSuperseded)
 	ops.EnumOf(r, DecisionApprove, DecisionReject)
+	ops.EnumOf(r, ChangeKindPush, ChangeKindForge)
 	ops.EnumOf(r, ChangePending, ChangeApproved, ChangePushing, ChangePushed, ChangeRejected, ChangeSuperseded,
 		ChangeStale, ChangeFailed)
 	ops.EnumOf(r, FileAdded, FileModified, FileDeleted, FileRenamed)
@@ -44,7 +45,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, DeliveryAccepted, DeliveryIgnored, DeliveryRejected, DeliveryFailed)
 	ops.EnumOf(r, ModuleRAG, ModuleSkills, ModuleSpecs)
 	ops.EnumOf(r, ModulePlaceholder, ModuleExternal, ModuleNative)
-	ops.EnumOf(r, AttentionApprovePush, AttentionApproveTool, AttentionAnswerQuestion, AttentionFailedRun,
+	ops.EnumOf(r, AttentionApprovePush, AttentionApproveTool, AttentionAnswerQuestion, AttentionApproveForge, AttentionFailedRun,
 		AttentionFailedTrigger, AttentionConnectorLogin, AttentionStopNotConfirmed, AttentionKagentUnavailable, AttentionAlertsBlocked)
 	ops.EnumOf(r, MatrixChatsNeedYou, MatrixChatsInvited, MatrixChatsAll)
 	ops.EnumOf(r, MatrixTriggerAll, MatrixTriggerMention)

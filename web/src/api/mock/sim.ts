@@ -194,6 +194,14 @@ export class Simulation {
     this.core.emit({ type: 'changeset.update', changeSet: structuredClone(cs) }, this.core.person())
   }
 
+  /** An agent's call to open or merge a pull request is waiting: it shows on the dashboard. */
+  announceForge(id: string): void {
+    const c = this.core
+    const call = c.world.forgeCalls.get(id)
+    if (!call) return
+    c.raiseAttention({ id: `at-${id}`, kind: 'approve_forge', sessionId: call.sessionId, title: call.title, agent: call.agent, since: c.iso(), expiresAt: call.expiresAt, approvalId: id, action: call.action, repository: call.repository, number: call.number }, c.actor('system', 'kagent'))
+  }
+
   /** A new push to the same branch: a new change (new id, version + 1); a pending one before it is superseded. */
   addCommit(sid: string, who: 'git' | 'agent', hiddenParts = 0, lost = 0): void {
     const c = this.core

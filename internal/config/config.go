@@ -47,6 +47,7 @@ type Config struct {
 	Matrix         Matrix  `koanf:"matrix"`
 	StartPaused    bool    `koanf:"start_paused"`
 	Gate           Gate    `koanf:"gate"`
+	Forge          Forge   `koanf:"forge"`
 }
 
 // Log configures logging.

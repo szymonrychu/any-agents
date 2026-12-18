@@ -34,7 +34,7 @@ export const REVIEW = `/agents/${SESSION}/review?clock=frozen`;
 
 /** The slice of the mock backend that tests drive. It is exposed on window by the mock itself. */
 export interface MockHandle {
-  sim: { addCommit(sessionId: string, who: "git" | "agent", hiddenParts?: number, lost?: number): void; addLfsFiles(sessionId: string): void };
+  sim: { addCommit(sessionId: string, who: "git" | "agent", hiddenParts?: number, lost?: number): void; addLfsFiles(sessionId: string): void; announceForge(id: string): void };
   core: {
     world: {
       changeSets: Map<string, Record<string, unknown> & { status: string; version: number }>;

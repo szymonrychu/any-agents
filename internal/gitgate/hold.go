@@ -248,6 +248,16 @@ func nonNil[T any](list []T) []T {
 // Decide implements approval.Decider: it records the decision. Run, or whoever
 // comes first, then carries it out from the record.
 func (g *Records) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in contract.ApprovalDecideIn) error {
+	return g.decide(ctx, tx, a, in, false)
+}
+
+// DecideForge records the decision on the content of a held pull request or merge request: the same
+// checks as for a push, and nothing is ever pushed.
+func (g *Records) DecideForge(ctx context.Context, tx pgx.Tx, a contract.Approval, in contract.ApprovalDecideIn) error {
+	return g.decide(ctx, tx, a, in, true)
+}
+
+func (g *Records) decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in contract.ApprovalDecideIn, forge bool) error {
 	actor, _ := ops.ActorFrom(ctx)
 	if actor.Kind != ops.ActorPerson && actor.Kind != ops.ActorHelper { // the approval service checked it; a push is worth a second look
 		return ops.Forbidden("only a person or their helper may decide a push")
@@ -293,10 +303,15 @@ func (g *Records) Decide(ctx context.Context, tx pgx.Tx, a contract.Approval, in
 		return ops.Conflict(fmt.Sprintf("this force push takes %d commits off the branch, %d of them did not come through the gate from the agent: "+
 			"look at lost.commits and the range diff, then approve with acknowledge_lost: true or reject", c.Lost.Count, c.Lost.Foreign), c)
 	}
-	if approve {
+	switch {
+	case forge && approve:
+		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'approved', updated_at = $2 WHERE id = $1::bigint`, c.ID, now)
+	case forge:
+		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'rejected', updated_at = $2 WHERE id = $1::bigint`, c.ID, now)
+	case approve:
 		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'approved', updated_at = $2, push_after = $2, push_attempts = 0, push_error = ''
 			WHERE id = $1::bigint`, c.ID, now)
-	} else {
+	default:
 		_, err = tx.Exec(ctx, `UPDATE changes SET state = 'rejected', updated_at = $2, notice = $3, notice_after = $2 WHERE id = $1::bigint`,
 			c.ID, now, rejection(c, in.Comment))
 	}

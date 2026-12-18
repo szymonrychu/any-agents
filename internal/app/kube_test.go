@@ -202,7 +202,7 @@ func TestWithoutTheClusterTheRestWorks(t *testing.T) {
 	if code := r.deliver(t, "1", hookSecret); code != http.StatusServiceUnavailable {
 		t.Errorf("a delivery nobody can check = %d", code)
 	}
-	if code := r.as(t, "", "GET", "/readyz", ""); code != 200 {
+	if code := r.as(t, "", "GET", "/readyz", ""); code != 503 {
 		t.Errorf("readyz = %d", code)
 	}
 	r.waitRun(t, createRun(t, r, "hello"), "succeeded")

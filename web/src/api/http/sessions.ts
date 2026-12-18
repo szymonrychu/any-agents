@@ -42,6 +42,8 @@ export interface Target {
   sessionId: string | null
   /** the approval is a push: the review screen is the place */
   changeId: string | null
+  /** the approval is an agent's call to open or merge a pull request: it has its own page */
+  forge: boolean
   /** it is decided or finished already: the place says so */
   settled: boolean
   /** a newer push replaced this approval: the address says so and offers the newer one */
@@ -328,14 +330,14 @@ export const sessionsApi: SessionsApi = {
 
   async getApprovalTarget(id) {
     const { data } = await approvalGet({ ...ok, path: { id } })
-    return { sessionId: data.session_id, changeId: data.kind === 'push' ? (data.change_id ?? null) : null, settled: data.state !== 'pending', superseded: data.state === 'superseded' }
+    return { sessionId: data.session_id, changeId: data.kind === 'push' ? (data.change_id ?? null) : null, forge: data.kind === 'forge', settled: data.state !== 'pending', superseded: data.state === 'superseded' }
   },
 
   async getRunTarget(id) {
     const { data } = await runGet({ ...ok, path: { id } })
     const r = data.run
     const settled = ['succeeded', 'failed', 'cancelled'].includes(r.state)
-    return { sessionId: r.session_id ?? RUN_PREFIX + r.id, changeId: null, settled, superseded: false }
+    return { sessionId: r.session_id ?? RUN_PREFIX + r.id, changeId: null, forge: false, settled, superseded: false }
   },
 }
 
@@ -361,6 +363,7 @@ export const sessionsEvents: EventMappers = {
 }
 
 function approvalEvent(a: Approval, type: 'transcript.append' | 'transcript.update'): ServerEventInput[] {
+  if (a.kind === 'forge') return [{ type: 'invalidate', key: ['forge', a.id] }]
   const item = approvalItem(a)
   return item ? [{ type, sessionId: a.session_id, item }] : []
 }

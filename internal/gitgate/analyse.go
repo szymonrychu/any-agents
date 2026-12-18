@@ -39,6 +39,16 @@ type analysis struct {
 	lfs       []lfsObject // Git LFS objects of the gate that the change needs at the forge
 	additions int
 	deletions int
+
+	// notIn replaces published when set: a pull request is compared with its base, not with every ref.
+	notIn []string
+}
+
+func (a *analysis) excluding() []string {
+	if a.notIn != nil {
+		return a.notIn
+	}
+	return published
 }
 
 // entry is one file of a raw diff.
@@ -147,7 +157,7 @@ func tree(commit string) string {
 // returns their whole messages.
 func (g *Gate) readCommits(ctx context.Context, dir, head string, a *analysis) ([]string, error) {
 	out, err := g.output(ctx, dir, append([]string{"log", "-z", "--topo-order", "--format=tformat:%H%x00%an%x00%cI%x00%s%x00%B",
-		"--max-count=" + strconv.Itoa(g.limits.Commits+1), head}, published...)...)
+		"--max-count=" + strconv.Itoa(g.limits.Commits+1), head}, a.excluding()...)...)
 	if err != nil || out == "" {
 		return nil, err
 	}

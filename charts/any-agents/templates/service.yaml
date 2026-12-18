@@ -10,6 +10,9 @@ spec:
     - {name: http, port: {{ .Values.server.ports.http }}, targetPort: http}
     - {name: agents, port: {{ .Values.server.ports.agents }}, targetPort: agents}
     - {name: webhook, port: {{ .Values.server.ports.webhook }}, targetPort: webhook}
+    {{- if .Values.forge.serviceAccounts }}
+    - {name: forge, port: {{ .Values.server.ports.forge }}, targetPort: forge}
+    {{- end }}
     - {name: metrics, port: {{ .Values.server.ports.metrics }}, targetPort: metrics}
   selector:
     {{- include "any-agents.selectorLabels" (dict "root" . "component" "server") | nindent 4 }}

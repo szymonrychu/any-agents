@@ -74,7 +74,7 @@ func TestTheGateCommandIsAloneAndEndsWithAnErrorWhenAnotherTakesOver(t *testing.
 		return resp.StatusCode, string(body)
 	}
 	for url, want := range map[string]int{git + "/forge.example.com/o/a/info/refs?service=git-upload-pack": 401, git + "/metrics": 404, internal + "/change_file_get": 401,
-		internal + "/metrics": 401, metrics + "/healthz": 200, metrics + "/readyz": 200} {
+		internal + "/metrics": 401, metrics + "/healthz": 200, metrics + "/readyz": 503} {
 		if code, _ := get(url); code != want {
 			t.Errorf("%s = %d, want %d", url, code, want)
 		}

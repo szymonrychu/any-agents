@@ -67,31 +67,39 @@ type Request struct {
 	ChangeID  string
 	Tools     []contract.ToolRequest
 	Questions []contract.Question
+	// Forge is the call of a forge approval.
+	Forge *contract.ForgeCall
 }
 
-const cols = `id, kind, state, session_id, run_id, title, created_at, decided_at, decided_by, comment, change_id, tools, questions`
+const cols = `id, kind, state, session_id, run_id, title, created_at, decided_at, decided_by, comment, change_id, tools, questions, forge, forge_until, forge_used_at`
 
 type row struct {
-	ID        int64
-	Kind      string
-	State     string
-	SessionID string
-	RunID     *int64
-	Title     string
-	CreatedAt time.Time
-	DecidedAt *time.Time
-	DecidedBy *contract.Actor
-	Comment   string
-	ChangeID  *int64
-	Tools     []contract.ToolRequest
-	Questions []contract.Question
+	ID         int64
+	Kind       string
+	State      string
+	SessionID  string
+	RunID      *int64
+	Title      string
+	CreatedAt  time.Time
+	DecidedAt  *time.Time
+	DecidedBy  *contract.Actor
+	Comment    string
+	ChangeID   *int64
+	Tools      []contract.ToolRequest
+	Questions  []contract.Question
+	Forge      *contract.ForgeCall
+	ForgeUntil *time.Time `db:"forge_until"`
+	ForgeUsed  *time.Time `db:"forge_used_at"`
 }
 
 func (r row) approval() contract.Approval {
+	if r.Forge != nil {
+		r.Forge.ExpiresAt, r.Forge.UsedAt = r.ForgeUntil, r.ForgeUsed
+	}
 	return contract.Approval{
 		ID: strconv.FormatInt(r.ID, 10), Kind: contract.ApprovalKind(r.Kind), State: contract.ApprovalState(r.State),
 		SessionID: r.SessionID, RunID: idText(r.RunID), Title: r.Title, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
-		DecidedBy: r.DecidedBy, Comment: r.Comment, ChangeID: idText(r.ChangeID), Tools: r.Tools, Questions: r.Questions,
+		DecidedBy: r.DecidedBy, Comment: r.Comment, ChangeID: idText(r.ChangeID), Tools: r.Tools, Questions: r.Questions, Forge: r.Forge,
 	}
 }
 
@@ -126,9 +134,15 @@ func Create(ctx context.Context, tx pgx.Tx, clock *store.Clock, by store.Actor, 
 	if err != nil {
 		return contract.Approval{}, err
 	}
-	created, err := store.One[row](ctx, tx, `INSERT INTO approvals (kind, state, session_id, run_id, title, created_at, change_id, tools, questions)
-		VALUES ($1, 'pending', $2, (SELECT id FROM runs WHERE session_id = $2 AND $2 <> '' ORDER BY id DESC LIMIT 1), $3, $4, NULLIF($5::bigint, 0), $6, $7)
-		RETURNING `+cols, string(r.Kind), r.SessionID, transcript.Mask(r.Title), now, parseID(r.ChangeID), tools, questions)
+	var forge []byte
+	if r.Forge != nil {
+		if forge, err = jsonOne(r.Forge); err != nil {
+			return contract.Approval{}, err
+		}
+	}
+	created, err := store.One[row](ctx, tx, `INSERT INTO approvals (kind, state, session_id, run_id, title, created_at, change_id, tools, questions, forge)
+		VALUES ($1, 'pending', $2, (SELECT id FROM runs WHERE session_id = $2 AND $2 <> '' ORDER BY id DESC LIMIT 1), $3, $4, NULLIF($5::bigint, 0), $6, $7, $8)
+		RETURNING `+cols, string(r.Kind), r.SessionID, transcript.Mask(r.Title), now, parseID(r.ChangeID), tools, questions, forge)
 	if err != nil {
 		return contract.Approval{}, fmt.Errorf("create approval: %w", err)
 	}
@@ -150,6 +164,18 @@ func jsonList[T any](list []T) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(maskAll(v))
+}
+
+func jsonOne(v any) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var any1 any
+	if err := json.Unmarshal(b, &any1); err != nil {
+		return nil, err
+	}
+	return json.Marshal(maskAll(any1))
 }
 
 func maskAll(v any) any {
@@ -186,6 +212,16 @@ func Close(ctx context.Context, tx pgx.Tx, clock *store.Clock, by store.Actor, i
 	}
 	return change(ctx, tx, "approval.decided", by, `UPDATE approvals SET state = $2, decided_at = $3
 		WHERE id = $1 AND state = 'pending' RETURNING `+cols, parseID(id), string(state), now)
+}
+
+// Void ends an approval that is pending or approved and not used, as superseded or expired.
+func Void(ctx context.Context, tx pgx.Tx, clock *store.Clock, by store.Actor, id string, state contract.ApprovalState) error {
+	now, err := clock.Now(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return change(ctx, tx, "approval.decided", by, `UPDATE approvals SET state = $2, decided_at = coalesce(decided_at, $3)
+		WHERE id = $1 AND state IN ('pending', 'approved') AND forge_used_at IS NULL RETURNING `+cols, parseID(id), string(state), now)
 }
 
 // Reopen makes an approved approval pending again, because what was approved

@@ -108,7 +108,7 @@ func (g *Gate) ask(ctx context.Context, cred *credential, endpoint string, into 
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("ask the forge about the branch: status %d", res.StatusCode)
+		return statusError{res.StatusCode}
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(into); err != nil {
 		return errors.New("ask the forge about the branch: the answer cannot be read")
