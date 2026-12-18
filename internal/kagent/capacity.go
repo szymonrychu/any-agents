@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	ateapi "go.ate.dev/substrate/api/ateapi/v1"
@@ -145,6 +147,13 @@ func ComputeCapacity(workers []*ateapi.Worker, templates []*ateapi.ActorTemplate
 	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].String() < refs[j].String() })
 
+	for _, ref := range agents {
+		if byTemplate[ref] == nil {
+			if t := newestRevision(templates, ref); t != nil {
+				byTemplate[ref] = t
+			}
+		}
+	}
 	var out Capacity
 	for _, a := range refs {
 		if byTemplate[agents[a]] == nil {
@@ -272,4 +281,23 @@ func slots(w *ateapi.Worker, used *ateapi.WorkerResources, lim *ateapi.Resources
 		n = min(n, max(capacity.GetMemoryBytes()-used.GetMemoryBytes(), 0)/booked)
 	}
 	return max(n, 0)
+}
+
+var revisionSuffix = regexp.MustCompile(`\A-[0-9a-f]{12}\z`)
+
+// newestRevision finds the actor template kagent made for ref: kagent names it <name>-<revision>
+// (12 hex digits) and keeps the older revisions, so the newest live one is the current one.
+func newestRevision(templates []*ateapi.ActorTemplate, ref TemplateRef) *ateapi.ActorTemplate {
+	var best *ateapi.ActorTemplate
+	for _, t := range templates {
+		m := t.GetMetadata()
+		rest, ok := strings.CutPrefix(m.GetName(), ref.Name)
+		if !ok || m.GetAtespace() != ref.Atespace || m.GetDeleteTime() != nil || !revisionSuffix.MatchString(rest) {
+			continue
+		}
+		if best == nil || m.GetCreateTime().AsTime().After(best.GetMetadata().GetCreateTime().AsTime()) {
+			best = t
+		}
+	}
+	return best
 }
