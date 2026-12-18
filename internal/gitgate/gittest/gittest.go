@@ -80,6 +80,9 @@ func (f *Forge) Create(name string, files map[string]string) {
 	w.OK("push", "-q", dir, "main")
 }
 
+// Dir is the bare repository on disk, for a working copy that pushes to it directly.
+func (f *Forge) Dir(name string) string { return filepath.Join(f.root, name) }
+
 func (f *Forge) Git(name string, args ...string) string {
 	f.t.Helper()
 	return (&Work{t: f.t, dir: filepath.Join(f.root, name), env: gitEnv(f.root)}).OK(args...)

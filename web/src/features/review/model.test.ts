@@ -5,7 +5,7 @@ import { sameRead, ago, decidedSentence, isFolded, newCommits, nextAfter, nextDe
 const cs = (over: Partial<ChangeSet> = {}): ChangeSet => ({
   id: "cs", sessionId: "s", version: 2, repository: "example-org/deploy", branch: "rotate-registry", targetBranch: "main", title: "t",
   commits: [{ sha: "a", message: "m", author: "x", at: "2026-12-16T11:00:00Z" }, { sha: "b", message: "m", author: "x", at: "2026-12-16T11:01:00Z" }],
-  headSha: "b", baseSha: "z", upstreamSha: "z", approvalId: "ap", files: [], additions: 1, deletions: 1, state: "pending", force: false, lost: null, pushError: null, checks: [], hidden: { count: 0, places: [] }, warnings: [], warningTotals: [], ...over,
+  headSha: "b", baseSha: "z", upstreamSha: "z", approvalId: "ap", files: [], additions: 1, deletions: 1, state: "pending", forge: false, force: false, lost: null, pushError: null, checks: [], hidden: { count: 0, places: [] }, warnings: [], warningTotals: [], ...over,
 });
 
 describe("words", () => {

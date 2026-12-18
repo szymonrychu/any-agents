@@ -34,12 +34,16 @@ const (
 	fileGet  = "/change_file_get"
 	blobGet  = "/change_blob_get"
 	patchGet = "/change_patch_get"
+	headGet  = "/forge_head_get"
+	forgeNew = "/forge_change_make"
 )
 
 type Reads interface {
 	ChangeFileGet(context.Context, contract.ChangeFileIn) (contract.FileDiff, error)
 	ChangeBlobGet(context.Context, contract.ChangeBlobIn) (contract.Blob, error)
 	ChangePatchGet(context.Context, contract.ChangePatchIn) (contract.Patch, error)
+	ForgeHeadGet(context.Context, gitgate.HeadIn) (gitgate.Head, error)
+	ForgeChange(context.Context, gitgate.ForgeChangeIn) (gitgate.ForgeChangeOut, error)
 }
 
 func Sign(r *http.Request, key string, body []byte, at time.Time) {
@@ -70,6 +74,8 @@ func Handler(key string, reads Reads, log *slog.Logger) http.Handler {
 	mux.Handle("POST "+fileGet, answer(reads.ChangeFileGet, log))
 	mux.Handle("POST "+blobGet, answer(reads.ChangeBlobGet, log))
 	mux.Handle("POST "+patchGet, answer(reads.ChangePatchGet, log))
+	mux.Handle("POST "+headGet, answer(reads.ForgeHeadGet, log))
+	mux.Handle("POST "+forgeNew, answer(reads.ForgeChange, log))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 		if err != nil || !signed(r, key, body) {
@@ -167,4 +173,14 @@ func (c Changes) ChangeBlobGet(ctx context.Context, in contract.ChangeBlobIn) (c
 
 func (c Changes) ChangePatchGet(ctx context.Context, in contract.ChangePatchIn) (contract.Patch, error) {
 	return call[contract.Patch](ctx, c.Gate, patchGet, in)
+}
+
+// ForgeHeadGet asks the gate, which holds the credentials, for a head at the forge.
+func (c *Client) ForgeHeadGet(ctx context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
+	return call[gitgate.Head](ctx, c, headGet, in)
+}
+
+// ForgeChange asks the gate to hold the content of a pull request or merge request for an approval.
+func (c *Client) ForgeChange(ctx context.Context, in gitgate.ForgeChangeIn) (gitgate.ForgeChangeOut, error) {
+	return call[gitgate.ForgeChangeOut](ctx, c, forgeNew, in)
 }

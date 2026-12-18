@@ -82,6 +82,7 @@ const (
 	AttentionApprovePush    AttentionKind = "approve_push"
 	AttentionApproveTool    AttentionKind = "approve_tool"
 	AttentionAnswerQuestion AttentionKind = "answer_question"
+	AttentionApproveForge   AttentionKind = "approve_forge"
 	AttentionFailedRun      AttentionKind = "failed_run"
 	AttentionFailedTrigger  AttentionKind = "failed_trigger"
 	AttentionConnectorLogin AttentionKind = "connector_login"

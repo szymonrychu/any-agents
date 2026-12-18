@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -38,6 +39,8 @@ type Options struct {
 	// LeaderRetry and LeaderCheck change the pace of the leader election, for tests.
 	LeaderRetry, LeaderCheck time.Duration
 	Kubernetes               *rest.Config
+	// ForgeGate wraps the gate that the forge operation reads from, for tests and the development service.
+	ForgeGate func(forgecalls.Gate) forgecalls.Gate
 }
 
 // App is the composed service.
@@ -61,6 +64,10 @@ type App struct {
 
 	Controllers *controllers.Controllers
 	Schedules   *schedules.Service
+
+	forge       net.Listener
+	forgeServer *http.Server
+	forgeCalls  *forgecalls.Service
 
 	webhooks      net.Listener
 	webhookServer *http.Server
@@ -171,6 +178,7 @@ func (a *App) Start(ctx context.Context) {
 		wg.Go(func() { a.Hub.Run(ctx) })
 		wg.Go(func() { a.runCluster(ctx) })
 		wg.Go(func() { a.runWebhooks(ctx) })
+		wg.Go(func() { a.runForge(ctx) })
 		_ = a.Leader.Run(ctx)
 		wg.Wait()
 	}()

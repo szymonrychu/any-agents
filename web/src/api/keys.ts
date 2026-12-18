@@ -15,6 +15,8 @@ export const keys = {
   change: (changeId: string) => ['change', changeId] as const,
   filePatch: (changeId: string, path: string) => ['filepatch', changeId, path] as const,
   fileText: (changeId: string, side: string, path: string) => ['filetext', changeId, side, path] as const,
+  /** an approval of a pull request call */
+  forge: (approvalId: string) => ['forge', approvalId] as const,
   review: (changeId: string) => ['review', changeId] as const,
   configKinds: ['config', 'kinds'] as const,
   configSchema: (kind: string) => ['config', 'schema', kind] as const,

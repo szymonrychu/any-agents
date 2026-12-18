@@ -29,7 +29,8 @@ func (g *Gate) clean(ctx context.Context) error {
 	}
 	if _, err := g.o.Pool.Exec(ctx, `UPDATE changes SET content_gone = true
 		WHERE NOT content_gone AND updated_at < $1 AND state IN ('pushed', 'rejected', 'superseded', 'stale')
-		OR (NOT content_gone AND updated_at < $1 AND state = 'failed' AND approval_id IS NULL)`, limit); err != nil {
+		OR (NOT content_gone AND updated_at < $1 AND state = 'failed' AND approval_id IS NULL)
+		OR (NOT content_gone AND updated_at < $1 AND forge AND state = 'approved')`, limit); err != nil {
 		return err
 	}
 	dirs, err := os.ReadDir(filepath.Join(g.o.Dir, "repos"))

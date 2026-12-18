@@ -16,6 +16,8 @@ import {
   type AgentOption,
   type ApproveInput,
   type ChangeSet,
+  type ForgeApproval,
+  type ForgeDecision,
   type ConfigKind,
   type ConfigObject,
   type ConfigSchema,
@@ -509,6 +511,25 @@ export function useSendBackChangeSet(changeId: string) {
     mutationFn: (v) => api.sendBackChangeSet(changeId, v),
     onSuccess: (cs) => decided(qc, cs),
     onError: (e) => keepChange(qc, e),
+  })
+}
+
+export function useForgeApproval(id: string) {
+  const api = useApi()
+  return useQuery<ForgeApproval>({ queryKey: keys.forge(id), queryFn: () => api.getForgeApproval(id), retry: false, staleTime: 0 })
+}
+
+/** Approves or rejects an agent's call to open or merge a pull request. The agent repeats the call afterwards. */
+export function useDecideForge(id: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<ForgeApproval, Error, ForgeDecision>({
+    mutationFn: (v) => api.decideForge(id, v),
+    onSuccess: (a) => {
+      qc.setQueryData(keys.forge(id), a)
+      void qc.invalidateQueries({ queryKey: keys.dashboard })
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: keys.forge(id) }),
   })
 }
 

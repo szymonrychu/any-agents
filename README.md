@@ -72,6 +72,10 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `GATE_KEY` | 32 random characters or more, the same for `serve` and `gate`: signs the reads between them |  |
 | `GATE_URL` | `serve`: the internal address of the gate; without it the content of changes answers `unavailable` |  |
 | `GATE_LISTEN`, `GATE_INTERNAL_LISTEN` | `gate`: git for the agents, and the signed reads | 127.0.0.1:8082, 127.0.0.1:8084 |
+| `FORGE_SERVICE_ACCOUNTS` | the ServiceAccounts (namespace/name) of the tool proxy that may ask `POST /forge/check` before it forwards the opening or the merge of a pull request or merge request; their tokens have the audience `any-agents-forge`. Empty switches the operation off. Needs `GATE_URL` |  |
+| `FORGE_LISTEN` | the listener of that operation; never the public one or the agents one | 127.0.0.1:8086 |
+| `FORGE_TOOLS` | the tools that are held for approval; others answer allow | create_pull_request, merge_pull_request, create_merge_request, merge_merge_request |
+| `FORGE_EXPIRE` | how long an approval that nobody used, and a refusal, counts | 24h |
 | `GATE_DIR`, `GATE_CA` | `gate`: the data directory, required; a CA bundle for the forges |  |
 | `LIMITS_AGENT`, `LIMITS_QUOTA` | JSON: agent to a number of runs at once, and to `{max, window}` |  |
 | `RETENTION_EVENTS`, `RETENTION_AUDIT`, `RETENTION_KEYS`, `RETENTION_VISITS`, `RETENTION_QUOTAS`, `RETENTION_TRANSCRIPTS`, `RETENTION_DELIVERIES` | how long rows are kept; the turns of a session this service did not start are fetched from kagent once, when it is first read or run | 720h, 8760h, 24h, 2160h, 168h, 720h, 720h |
@@ -81,6 +85,13 @@ needs them answers `unavailable` until they are back. `gate` needs `DATABASE_URL
 access to Kubernetes; it serves `/metrics`, `/healthz` and `/readyz` on `METRICS_LISTEN` and ends with exit code 1 when
 another gate has taken over. Agents show it the token of their session with the audience `any-agents-git`. `queue_pause` without an agent stops every start; deliveries
 and schedules are still recorded and wait.
+
+Forge calls: the tool proxy that holds the forge credentials asks `POST /forge/check` (own listener, `Authorization: Bearer` with a
+ServiceAccount token of audience `any-agents-forge`, checked with TokenReview) before it forwards `create_pull_request`,
+`merge_pull_request`, `create_merge_request` or `merge_merge_request`: `{"agent": "namespace/name", "server": "github", "tool": "...", "arguments": {...}}`,
+answer `{"result": "allow"}`, `{"result": "held", "id": "42", "text": "..."}` or `{"result": "refused", "text": "..."}`. A held call is an approval of kind
+`forge` with the content of the pull request (commits, files, warnings, hidden parts, as for a push); after a person approved it the agent repeats exactly
+the call and one call passes. A merge must carry the head commit it merges (`expectedHeadSha` at GitHub, `sha` at GitLab); a moved head commit or a retargeted request at the forge voids the approval. Arguments outside the list of each tool are refused. Call the tool only on HTTP 200 with `result` `allow`: every other answer, also every error (which carries `result` `refused`), means do not call.
 
 ## Run the tests
 
