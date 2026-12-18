@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { AnswerInput, AttentionItem, ChangeSet, Session } from "@/api";
 import { isApiError, useAnswerQuestion, useAnswering, useDashboard, useDecideTool, useSendBackChangeSet } from "@/api";
-import { nextDecision, nextPhrase, targetOf } from "@/features/dashboard/model";
+import { forgeLabel, nextDecision, nextPhrase, targetOf } from "@/features/dashboard/model";
 import { Button, Dialog, FilterChip, TextArea, TextField, useSnackbar } from "@/ui";
 import { CodeBlock } from "./CodeBlock";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { inputText } from "./lib/transcript";
-import type { ApprovalItem, Pending, QuestionItem } from "./lib/transcript";
+import type { ApprovalItem, ForgeAttention, Pending, QuestionItem } from "./lib/transcript";
 import { plural } from "./lib/format";
 
 /**
@@ -247,12 +247,33 @@ function ApprovalBlock({ session, item, autoFocus, onDone }: BlockProps & { item
 }
 
 /** The decision that blocks the agent, above the message field. */
+function ForgeBlock({ session, item, autoFocus }: BlockProps & { item: ForgeAttention }) {
+  const navigate = useNavigate();
+  const first = useRef<HTMLElement>(null);
+  useFocusFirst(first, autoFocus);
+  const what = item.action === "merge" ? `merge${item.number ? ` #${item.number}` : ""}` : "open a pull request";
+  return (
+    <Shell title={forgeLabel(item.action)} offline={false}>
+      <p className="type-body-large">
+        {session.agent} wants to {what} in {item.repository}.
+      </p>
+      <div className="decision-block__actions">
+        <Button ref={first} variant="filled" onClick={() => void navigate({ to: "/approvals/$id", params: { id: item.approvalId } })}>
+          Review
+        </Button>
+      </div>
+    </Shell>
+  );
+}
+
 export function DecisionBlock({ pending, session, autoFocus, onDone }: { pending: Pending } & BlockProps) {
   switch (pending.kind) {
     case "push":
       return <PushBlock session={session} changeSet={pending.changeSet} autoFocus={autoFocus} onDone={onDone} />;
     case "question":
       return <QuestionBlock key={pending.item.id} session={session} item={pending.item} autoFocus={autoFocus} onDone={onDone} />;
+    case "forge":
+      return <ForgeBlock key={pending.item.id} session={session} item={pending.item} autoFocus={autoFocus} onDone={onDone} />;
     case "approval":
       return <ApprovalBlock key={pending.item.id} session={session} item={pending.item} autoFocus={autoFocus} onDone={onDone} />;
   }

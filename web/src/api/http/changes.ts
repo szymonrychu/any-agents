@@ -50,6 +50,9 @@ export interface ChangesApi {
   sendBackChangeSet(changeId: string, input: SendBackInput): Promise<ChangeSet>
 }
 
+/** A held pull request or merge request is a change too, but it is never pushed: the push pages leave it out. */
+export const isForgeChange = (c: Change): boolean => c.ref.startsWith('forge/')
+
 export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeSet {
   const places: HiddenPlace[] = (c.hidden?.places ?? []).map((p) => ({
     kind: p.kind,
@@ -86,6 +89,7 @@ export function toChange(c: Change, decidedBy?: ChangeSet['decidedBy']): ChangeS
     additions: c.additions,
     deletions: c.deletions,
     state: c.state,
+    forge: isForgeChange(c),
     force: c.force,
     lost: c.lost && typeof c.lost.count === 'number' ? { count: c.lost.count, foreign: c.lost.foreign ?? 0, commits: (c.lost.commits ?? []).map((x) => ({ sha: x.sha, subject: x.subject, author: x.author, at: x.at, foreign: x.foreign })) } : null,
     pushError: c.push_error ?? null,
@@ -107,7 +111,8 @@ export function toReview(sessionId: string, c: Change): Review {
 
 async function load(sessionId: string): Promise<Change> {
   const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: sessionId, cursor, limit: 200 } }).then((r) => r.data))
-  const pick = list.find((c) => c.state === 'pending') ?? [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+  const pushes = list.filter((c) => !isForgeChange(c as Change))
+  const pick = pushes.find((c) => c.state === 'pending') ?? [...pushes].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   if (!pick) throw new ApiError({ code: 'not_found', message: 'This session has no changes.', status: 404 })
   return pick as Change
 }
@@ -163,7 +168,7 @@ export const changesApi: ChangesApi = {
 
   async listPending(sessionId) {
     const list = await allPages((cursor) => changeList({ ...ok, query: { session_id: sessionId, state: 'pending', cursor, limit: 200 } }).then((r) => r.data))
-    return list.map((c) => toChange(c as Change))
+    return list.filter((c) => !isForgeChange(c as Change)).map((c) => toChange(c as Change))
   },
 
   async getPendingChange(of) {

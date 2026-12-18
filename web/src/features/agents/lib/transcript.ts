@@ -1,4 +1,4 @@
-import type { ChangeSet, Session, TranscriptItem } from "@/api";
+import type { AttentionItem, ChangeSet, Session, TranscriptItem } from "@/api";
 import { duration, plural } from "./format";
 
 export type ToolCallItem = Extract<TranscriptItem, { kind: "tool_call" }>;
@@ -173,16 +173,21 @@ export function inputText(input: Record<string, unknown>): string {
 export type Pending =
   | { kind: "push"; changeSet: ChangeSet }
   | { kind: "question"; item: QuestionItem }
-  | { kind: "approval"; item: ApprovalItem };
+  | { kind: "approval"; item: ApprovalItem }
+  | { kind: "forge"; item: ForgeAttention };
+
+/** The attention item of an agent's call to open or merge a pull request. */
+export type ForgeAttention = Extract<AttentionItem, { kind: "approve_forge" }>;
 
 /** The decision that blocks the agent now, or null. The one the session says it waits for comes first. */
-export function pendingDecision(session: Pick<Session, "state" | "waitingFor">, items: readonly TranscriptItem[], changeSet: ChangeSet | null | undefined): Pending | null {
+export function pendingDecision(session: Pick<Session, "state" | "waitingFor">, items: readonly TranscriptItem[], changeSet: ChangeSet | null | undefined, forge: ForgeAttention | null = null): Pending | null {
   const all: Pending[] = [];
   const question = [...items].reverse().find((i): i is QuestionItem => i.kind === "question" && !i.answered);
   if (question) all.push({ kind: "question", item: question });
   const approval = [...items].reverse().find((i): i is ApprovalItem => i.kind === "approval_request" && i.decision === null);
   if (approval) all.push({ kind: "approval", item: approval });
   if (changeSet && changeSet.state === "pending" && session.state === "needs_you" && session.waitingFor === "approve_push") all.push({ kind: "push", changeSet });
+  if (forge) all.push({ kind: "forge", item: forge });
   if (all.length === 0) return null;
   const want = { approve_push: "push", answer_question: "question", approve_tool: "approval" }[String(session.waitingFor)];
   return all.find((p) => p.kind === want) ?? all[0]!;

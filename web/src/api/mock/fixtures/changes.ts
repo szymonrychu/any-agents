@@ -298,6 +298,7 @@ export function rotateChangeSet(sessionId: string, nowMs: number): { changeSet: 
     state: 'pending',
     approvalId: `ap-${sessionId}-push`,
     upstreamSha: '5555555555555555555555555555555555555555',
+    forge: false,
     force: false,
     lost: null,
     pushError: null,

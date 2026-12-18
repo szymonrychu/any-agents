@@ -13,6 +13,8 @@ import {
   type Dashboard,
   type FieldError,
   type FilePatch,
+  type ForgeApproval,
+  type ForgeDecision,
   type FileText,
   type NewReviewComment,
   type Person,
@@ -208,21 +210,50 @@ export class MockApi implements ConsoleApi {
   }
   getApprovalTarget(id: string): Promise<Target> {
     return this.call('sessions', () => {
+      const call = this.w.forgeCalls.get(id)
+      if (call) return { sessionId: call.sessionId, changeId: null, forge: true, settled: call.state !== 'pending', superseded: call.state === 'superseded' }
       const a = this.w.attention.find((x) => 'approvalId' in x && x.approvalId === id)
-      if (a && a.sessionId) return { sessionId: a.sessionId, changeId: a.kind === 'approve_push' ? a.changeSetId : null, settled: false, superseded: false }
+      if (a && a.sessionId) return { sessionId: a.sessionId, changeId: a.kind === 'approve_push' ? a.changeSetId : null, forge: false, settled: false, superseded: false }
       for (const [sessionId, items] of this.w.transcripts) {
         const it = items.find((i) => (i.kind === 'question' || i.kind === 'approval_request') && i.approvalId === id)
-        if (it) return { sessionId, changeId: null, settled: true, superseded: false }
+        if (it) return { sessionId, changeId: null, forge: false, settled: true, superseded: false }
       }
-      for (const cs of [...this.w.changeSets.values(), ...this.w.changes.values()]) if (cs.approvalId === id) return { sessionId: cs.sessionId, changeId: cs.id, settled: cs.state !== 'pending', superseded: cs.state === 'superseded' }
+      for (const cs of [...this.w.changeSets.values(), ...this.w.changes.values()]) if (cs.approvalId === id) return { sessionId: cs.sessionId, changeId: cs.id, forge: false, settled: cs.state !== 'pending', superseded: cs.state === 'superseded' }
       throw new ApiError({ code: 'not_found', message: 'This approval does not exist.' })
+    })
+  }
+  getForgeApproval(id: string): Promise<ForgeApproval> {
+    return this.call('changes', () => clone(this.forgeCall(id)))
+  }
+  private forgeCall(id: string): ForgeApproval {
+    const call = this.w.forgeCalls.get(id)
+    if (!call) throw new ApiError({ code: 'not_found', message: 'This approval does not exist.' })
+    return call
+  }
+  decideForge(id: string, input: ForgeDecision): Promise<ForgeApproval> {
+    return this.call('changes', () => {
+      const call = this.forgeCall(id)
+      if (call.state !== 'pending') throw conflict('This approval was already decided.', clone(call))
+      const change = call.changeId ? this.change(call.changeId) : null
+      if (input.approve) {
+        if (!call.approvable || (call.action === 'merge' && !change)) throw conflict('This call cannot be approved: ' + (call.note || 'its head is not known'), clone(call))
+        if (change && input.expectedHead !== change.headSha) throw conflict('The change has another head than the one you reviewed', clone(call))
+        if (change && change.hidden.count > 0 && !input.acknowledgeHidden) throw conflict('Parts of this change are hidden. Say you know.', clone(call))
+      }
+      const actor = this.core.person()
+      const done: ForgeApproval = { ...call, state: input.approve ? 'approved' : 'rejected', decidedAt: this.core.iso(), decidedBy: actor, comment: input.comment ?? '' }
+      this.w.forgeCalls.set(id, done)
+      if (change) this.store({ ...change, state: input.approve ? 'approved' : 'rejected', decidedBy: actor })
+      this.core.resolveAttention((a) => a.kind === 'approve_forge' && a.approvalId === id, actor)
+      this.core.emit({ type: 'invalidate', key: ['forge', id] }, actor)
+      return clone(done)
     })
   }
   getRunTarget(id: string): Promise<Target> {
     return this.call('sessions', () => {
       const s = this.w.sessions.find((x) => x.id === id || `r-${x.id}` === id)
       if (!s) throw new ApiError({ code: 'not_found', message: 'This run does not exist.' })
-      return { sessionId: s.id, changeId: null, settled: ['done', 'failed', 'stopped'].includes(s.state), superseded: false }
+      return { sessionId: s.id, changeId: null, forge: false, settled: ['done', 'failed', 'stopped'].includes(s.state), superseded: false }
     })
   }
   markVisit(): Promise<void> {
@@ -336,7 +367,7 @@ export class MockApi implements ConsoleApi {
   }
   listPending(sessionId: string): Promise<ChangeSet[]> {
     return this.call('changes', () => {
-      const all = [this.w.changeSets.get(sessionId), ...this.w.changes.values()].filter((c): c is ChangeSet => !!c && c.sessionId === sessionId && c.state === 'pending')
+      const all = [this.w.changeSets.get(sessionId), ...this.w.changes.values()].filter((c): c is ChangeSet => !!c && !c.forge && c.sessionId === sessionId && c.state === 'pending')
       return clone(all)
     })
   }

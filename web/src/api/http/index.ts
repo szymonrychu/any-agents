@@ -4,6 +4,7 @@ import { alertsApi, alertsEvents } from './alerts'
 import { changesApi, changesEvents } from './changes'
 import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
+import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
 import { queueApi, queueEvents } from './queue'
 import { schedulesApi, schedulesEvents } from './schedules'
@@ -17,6 +18,7 @@ const api: ConsoleApi = {
   ...dashboardApi,
   ...sessionsApi,
   ...changesApi,
+  ...forgeApi,
   ...settingsApi,
   ...webhooksApi,
   ...schedulesApi,
