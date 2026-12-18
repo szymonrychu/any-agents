@@ -44,3 +44,30 @@ func TestForgeChange_ShowsAPullRequestLikeAPushAndIsNeverPushed(t *testing.T) {
 		t.Fatalf("a head that is gone = %+v, %v", missing, err)
 	}
 }
+
+func TestForgeChange_AnLFSPointerIsNotScannedAndNotRefused(t *testing.T) {
+	e := newEnv(t, nil)
+	e.upstream.commit("one", map[string]string{"a.txt": "a\n"})
+	head := e.upstream.commit("two", map[string]string{"model.bin": pointerOf([]byte("at the forge"))})
+	e.upstream.ok("push", "-q", "origin", "HEAD:refs/pull/8/head")
+	e.upstream.ok("reset", "-q", "--hard", "HEAD~1")
+	e.upstream.ok("push", "-q", "origin", "HEAD:refs/heads/main")
+
+	var ap contract.Approval
+	err := store.InTx(t.Context(), e.pool, func(tx pgx.Tx) (err error) {
+		ap, err = approval.Create(t.Context(), tx, e.clock, store.System, approval.Request{Kind: contract.ApprovalForge, Title: "Merge",
+			Forge: &contract.ForgeCall{Action: "merge", Repository: app, Number: "8"}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.gate.ForgeChange(t.Context(), gitgate.ForgeChangeIn{Agent: "agents/dev", Provider: "github", Repository: app, ApprovalID: ap.ID, HeadSHA: head, Base: "main"})
+	if err != nil || out.ChangeID == "" || out.Reason != "" {
+		t.Fatalf("out = %+v, %v", out, err)
+	}
+	c, err := e.gate.ChangeGet(t.Context(), contract.ChangeIDIn{ID: out.ChangeID})
+	if err != nil || warned(c, contract.WarnNotScanned, "model.bin") == nil {
+		t.Fatalf("warnings = %+v, %v", c.Warnings, err)
+	}
+}

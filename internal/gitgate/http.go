@@ -206,6 +206,7 @@ type push struct {
 	target *target
 	repo   *repo
 	agent  Agent
+	forge  bool // a pull request: its objects are at the forge, the gate holds none for it
 }
 
 // receiveConfig makes git hand every ref to the hook and update none itself.
