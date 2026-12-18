@@ -37,7 +37,14 @@ func (a *App) serve() error {
 	if err != nil {
 		return err
 	}
-	o := server.Options{Registry: a.Registry, Events: a.Events, Web: web, Ready: func(ctx context.Context) error { return store.Ready(ctx, a.Pool) }}
+	o := server.Options{Registry: a.Registry, Events: a.Events, Web: web, Ready: func(ctx context.Context) error {
+		if a.Controllers != nil {
+			if err := a.Controllers.Ready(); err != nil {
+				return err
+			}
+		}
+		return store.Ready(ctx, a.Pool)
+	}}
 	if a.Config.OIDC() {
 		ctx, cancel := context.WithCancel(context.Background())
 		a.OnClose(cancel)

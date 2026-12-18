@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -14,6 +14,7 @@ import { TranscriptView } from "./TranscriptView";
 import { age, ago, plural, shapeState, startedByText, stateWord } from "./lib/format";
 import { useNow } from "./lib/now";
 import { buildRows, pendingDecision } from "./lib/transcript";
+import type { ForgeAttention } from "./lib/transcript";
 import { useDelayed } from "./lib/useDelayed";
 import { useElementWidth, useKeyboardInset } from "./lib/useViewport";
 import { DetailsPanel } from "./SessionDetails";
@@ -77,7 +78,9 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
   const cs = changes.data ?? null;
-  const pending = pendingDecision(session, transcript.items, cs);
+  const attention = useDashboard().data?.attention;
+  const forge = attention?.find((a): a is ForgeAttention => a.kind === "approve_forge" && a.sessionId === id) ?? null;
+  const pending = pendingDecision(session, transcript.items, cs, forge);
   const lastError = [...rows].reverse().find((r) => r.kind === "error");
   const focusRowId = hash === "error" && lastError ? lastError.id : null;
   const changeCount = cs?.files.length ?? 0;

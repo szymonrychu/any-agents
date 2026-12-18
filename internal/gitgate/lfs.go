@@ -556,6 +556,9 @@ func (g *Gate) scanObjects(ctx context.Context, p push, s *scanner) error {
 	var held []lfsPointer
 	var away []lfsObject
 	for _, ptr := range first {
+		if p.forge {
+			continue
+		}
 		have, err := p.repo.holds(ptr.lfsObject)
 		switch {
 		case err != nil:

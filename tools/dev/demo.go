@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 )
@@ -86,6 +87,7 @@ type demo struct {
 	base, hooks, ns string
 	kube            *rest.Config
 	gate            *gate
+	forge           *forgecalls.Service
 }
 
 func (d demo) fill(ctx context.Context) error {
@@ -127,6 +129,9 @@ func (d demo) fill(ctx context.Context) error {
 	}
 	session, _ := done["run"].(map[string]any)["session_id"].(string)
 	if err := d.gate.push(session); err != nil {
+		return err
+	}
+	if err := d.forgeCalls(ctx); err != nil {
 		return err
 	}
 	if err := d.gate.pushForced(session); err != nil {
@@ -259,6 +264,26 @@ func (d demo) deliveries(ctx context.Context) error {
 			return last/100 == 2
 		}); err != nil {
 			return fmt.Errorf("%w (last answer %d)", err, last)
+		}
+	}
+	return nil
+}
+
+// forgeCalls is what the tool proxy asks when an agent merges a pull request and opens a new one: both are held.
+func (d demo) forgeCalls(ctx context.Context) error {
+	for _, r := range []forgecalls.Request{
+		{Agent: "agents/chat", Server: "github", Tool: "merge_pull_request", Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","pullNumber":7,"expectedHeadSha":"` + d.gate.forge.Git(repository, "rev-parse", "refs/pull/7/head") + `"}`)},
+		{Agent: "agents/chat", Server: "github", Tool: "create_pull_request", Arguments: json.RawMessage(`{"owner":"example-owner","repo":"app-a","title":"Add metrics to the queue","head":"agent/add-metrics","base":"main","body":"Counts the runs of each state."}`)},
+	} {
+		if err := d.until(ctx, "the held call "+r.Tool, func() bool {
+			a, err := d.forge.Check(ctx, r)
+			if err != nil || a.Result != "held" {
+				return false
+			}
+			got, err := d.call(ctx, "GET", "/approvals/"+a.ID, nil)
+			return err == nil && got["change_id"] != nil && got["change_id"] != ""
+		}); err != nil {
+			return err
 		}
 	}
 	return nil

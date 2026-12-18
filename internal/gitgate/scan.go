@@ -222,7 +222,7 @@ func (b blob) onlyIn() string {
 
 // newBlobs lists them, each with one path it has.
 func (g *Gate) newBlobs(ctx context.Context, dir, head string, a *analysis) ([]blob, error) {
-	objects, err := g.output(ctx, dir, append([]string{"rev-list", "--objects", head}, published...)...)
+	objects, err := g.output(ctx, dir, append([]string{"rev-list", "--objects", head}, a.excluding()...)...)
 	if err != nil {
 		return nil, err
 	}

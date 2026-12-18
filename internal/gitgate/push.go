@@ -78,7 +78,7 @@ func (g *Gate) forwardClaimed(ctx context.Context, id int64, tell bool) (contrac
 	var c toPush
 	err := store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) (err error) {
 		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, force, push_attempts, push_started_at IS NOT NULL AS push_started
-			FROM changes WHERE id = $1 AND state IN ('approved', 'pushing') FOR UPDATE`, id)
+			FROM changes WHERE id = $1 AND NOT forge AND state IN ('approved', 'pushing') FOR UPDATE`, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("change %d is not approved", id)
 		}
@@ -451,7 +451,7 @@ func (g *Gate) forwardDue(ctx context.Context, work *sync.WaitGroup, slots chan 
 	if err != nil {
 		return err
 	}
-	rows, err := g.o.Pool.Query(ctx, `SELECT id FROM changes WHERE state IN ('approved', 'pushing') AND coalesce(push_after, $1) <= $1 ORDER BY push_after, id LIMIT 100`, now)
+	rows, err := g.o.Pool.Query(ctx, `SELECT id FROM changes WHERE NOT forge AND state IN ('approved', 'pushing') AND coalesce(push_after, $1) <= $1 ORDER BY push_after, id LIMIT 100`, now)
 	if err != nil {
 		return err
 	}

@@ -44,6 +44,16 @@ spec:
                   name: {{ . }}
                   key: {{ $.Values.auth.sessionKey.existingSecret.key }}
             {{- end }}
+            {{- if .Values.forge.serviceAccounts }}
+            - name: ANY_AGENTS_FORGE_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.forge | quote }}
+            - name: ANY_AGENTS_FORGE_SERVICE_ACCOUNTS
+              value: {{ join "," .Values.forge.serviceAccounts | quote }}
+            - name: ANY_AGENTS_FORGE_TOOLS
+              value: {{ join "," .Values.forge.tools | quote }}
+            - name: ANY_AGENTS_FORGE_EXPIRE
+              value: {{ .Values.forge.expire | quote }}
+            {{- end }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
             {{- if .Values.gateKey.existingSecret.name }}
@@ -58,6 +68,9 @@ spec:
             - {name: http, containerPort: {{ .Values.server.ports.http }}}
             - {name: agents, containerPort: {{ .Values.server.ports.agents }}}
             - {name: webhook, containerPort: {{ .Values.server.ports.webhook }}}
+            {{- if .Values.forge.serviceAccounts }}
+            - {name: forge, containerPort: {{ .Values.server.ports.forge }}}
+            {{- end }}
             - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
           livenessProbe:
             httpGet: {path: {{ .Values.server.probes.liveness.path }}, port: http}

@@ -104,6 +104,7 @@ export interface NextDecision {
 /** The first open decision that is not this session's, in the dashboard order. */
 export function nextDecision(items: readonly AttentionItem[], sessionId: string): NextDecision | null {
   const it = orderDecisions(items).find((a) => a.sessionId !== sessionId && a.kind !== "unknown");
+  if (it?.kind === "approve_forge") return { label: `Next: approve for ${it.agent}`, to: "/approvals/$id", params: { id: it.approvalId } };
   if (!it || !it.sessionId) return null;
   const params = { sessionId: it.sessionId };
   switch (it.kind) {

@@ -57,7 +57,14 @@ func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 	kinds, forced := map[any]int{}, 0
 	for _, v := range get("/approvals?state=pending")["items"].([]any) {
 		a := v.(map[string]any)
-		if kinds[a["kind"]]++; a["kind"] != "push" {
+		if kinds[a["kind"]]++; a["kind"] == "forge" {
+			c := get("/changes/" + a["change_id"].(string))
+			if len(c["commits"].([]any)) != 2 || len(c["files"].([]any)) != 2 {
+				t.Errorf("the held forge call = %v", c)
+			}
+			continue
+		}
+		if a["kind"] != "push" {
 			continue
 		}
 		c := get("/changes/" + a["change_id"].(string))
@@ -93,7 +100,7 @@ func TestTheDevelopmentServiceHasSomethingInEachArea(t *testing.T) {
 			t.Errorf("the diff = %v", d)
 		}
 	}
-	if kinds["push"] != 2 || kinds["tool"] != 1 || forced != 1 {
+	if kinds["push"] != 2 || kinds["tool"] != 1 || forced != 1 || kinds["forge"] != 2 {
 		t.Errorf("approvals = %v", kinds)
 	}
 	old := get("/approvals?state=superseded")["items"].([]any)

@@ -15,6 +15,7 @@ import {
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
 import { allPages, ok, type EventMappers } from './core'
 import { known } from '../time'
+import { toForgeApproval } from './forge'
 import { RUN_PREFIX, fromRun, toSession } from './map'
 
 export interface DashboardApi {
@@ -72,6 +73,11 @@ async function toAttention(a: Attention): Promise<AttentionItem> {
     case 'approve_tool': {
       const { data: x } = await approvalGet({ ...ok, path: { id: a.approval_id ?? '' } })
       return { ...base, kind: 'approve_tool', approvalId: x.id, tools: (x.tools ?? []).map((t) => t.name) }
+    }
+    case 'approve_forge': {
+      const { data: x } = await approvalGet({ ...ok, path: { id: a.approval_id ?? '' } })
+      const f = toForgeApproval(x)
+      return { ...base, kind: 'approve_forge', approvalId: f.id, action: f.action, repository: f.repository, number: f.number }
     }
     case 'answer_question': {
       const { data: x } = await approvalGet({ ...ok, path: { id: a.approval_id ?? '' } })

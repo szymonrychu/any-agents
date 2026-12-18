@@ -2,6 +2,7 @@ import type { AccountApi } from './http/account'
 import type { AlertsApi } from './http/alerts'
 import type { ChangesApi } from './http/changes'
 import type { DashboardApi } from './http/dashboard'
+import type { ForgeApi } from './http/forge'
 import type { MatrixApi } from './http/matrix'
 import type { QueueApi } from './http/queue'
 import type { SchedulesApi } from './http/schedules'
@@ -21,6 +22,7 @@ export type ConsoleApi = AccountApi &
   DashboardApi &
   SessionsApi &
   ChangesApi &
+  ForgeApi &
   SettingsApi &
   WebhooksApi &
   SchedulesApi &
