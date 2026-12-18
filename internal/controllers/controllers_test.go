@@ -421,7 +421,7 @@ func TestNotReadyWhileTheAPICannotBeReachedAndReadyAfterTheFirstSync(t *testing.
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
+	done := make(chan struct{})
 	go func() { _ = down.Run(ctx); close(done) }()
 	time.Sleep(time.Second)
 	if err := down.Ready(); err == nil || !strings.Contains(err.Error(), "webhooks") {
