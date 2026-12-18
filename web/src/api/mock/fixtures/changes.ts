@@ -278,7 +278,7 @@ export function buildChanges(files: FileVersions[]): BuiltChanges {
     additions += d.additions
     deletions += d.deletions
     const status = f.oldText === '' ? 'added' : f.newText === '' ? 'deleted' : f.oldPath !== f.path ? 'renamed' : 'modified'
-    return { path: f.path, oldPath: status === 'added' ? null : f.oldPath, status, additions: d.additions, deletions: d.deletions, binary: false, generated: f.generated === true, tooLarge: false, lfs: f.lfs ?? null }
+    return { path: f.path, oldPath: status === 'added' ? null : f.oldPath, status, additions: d.additions, deletions: d.deletions, binary: f.lfs !== undefined, generated: f.generated === true, tooLarge: false, lfs: f.lfs ?? null }
   })
   return { files: out, versions, additions, deletions }
 }

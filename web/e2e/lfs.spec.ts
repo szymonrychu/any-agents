@@ -26,6 +26,7 @@ test.describe("large files kept in LFS", () => {
     await expect(grown.getByText(/Large file kept in LFS: 12 MB, was 10 MB. Its changes cannot be shown as a diff here./)).toBeVisible();
     await expect(grown.locator("table.diff")).toHaveCount(0);
     await expect(file(page, "assets/registry-backup.bin").getByText("new, 48 MB")).toBeVisible();
+    await expect(file(page, "assets/registry-backup.bin").getByText("Binary file")).toHaveCount(0);
     const out = file(page, "docs/logo.svg");
     await expect(out.getByText("moved out of LFS, was 12 MB")).toBeVisible();
     await out.getByRole("button", { name: "Changes in logo.svg" }).click();
