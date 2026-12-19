@@ -5,7 +5,7 @@ import { Banner, Button, Checkbox, Dialog, Isolate, TextField } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
 import { importInput, importRows, importedEntries } from "./model";
 
-export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ImportDialog({ open, onClose, canTemplate }: { open: boolean; onClose: () => void; canTemplate: boolean }) {
   const [source, setSource] = useState<RepoScanInput>({ repo: "", version: "main", folder: "" });
   const [category, setCategory] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -36,9 +36,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
               Close
             </Button>
             {done ? (
-              <Button variant="filled" disabled={entries.length === 0} onClick={() => setPlacing(true)}>
-                Add imported to template
-              </Button>
+              canTemplate && (
+                <Button variant="filled" disabled={entries.length === 0} onClick={() => setPlacing(true)}>
+                  Add imported to template
+                </Button>
+              )
             ) : (
               <Button variant="filled" disabled={!found || chosen.size === 0 || run.isPending} onClick={() => found && run.mutate(importInput(found, chosen, category))}>
                 Import

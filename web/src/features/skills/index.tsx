@@ -86,7 +86,7 @@ export default function Skills() {
           </div>
         }
       />
-      <ImportDialog open={importing} onClose={() => setImporting(false)} />
+      <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
       <AddToTemplate entries={batch} open={placing} onClose={() => setPlacing(false)} />
     </>
   );
