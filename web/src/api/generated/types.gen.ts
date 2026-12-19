@@ -7729,6 +7729,22 @@ export type UsageGetResponses = {
              */
             buckets: Array<{
                 /**
+                 * input tokens that were read from the cache
+                 */
+                cached_input_tokens: number;
+                /**
+                 * estimated cost of the priced models from the configured price table; an estimate, not a bill
+                 */
+                cost: number;
+                /**
+                 * input tokens the agents reported, cached ones included
+                 */
+                input_tokens: number;
+                /**
+                 * output tokens the agents reported, reasoning ones included
+                 */
+                output_tokens: number;
+                /**
                  * seconds the run attempts took
                  */
                 run_seconds: number;
@@ -7751,6 +7767,10 @@ export type UsageGetResponses = {
             }>;
         }>;
         /**
+         * agents that did something in the range and reported no tokens, by name
+         */
+        agents_without_usage: Array<string>;
+        /**
          * the range asked for
          */
         range: string;
@@ -7762,6 +7782,22 @@ export type UsageGetResponses = {
          * the buckets of all agents, oldest first
          */
         total: Array<{
+            /**
+             * input tokens that were read from the cache
+             */
+            cached_input_tokens: number;
+            /**
+             * estimated cost of the priced models from the configured price table; an estimate, not a bill
+             */
+            cost: number;
+            /**
+             * input tokens the agents reported, cached ones included
+             */
+            input_tokens: number;
+            /**
+             * output tokens the agents reported, reasoning ones included
+             */
+            output_tokens: number;
             /**
              * seconds the run attempts took
              */
@@ -7783,6 +7819,10 @@ export type UsageGetResponses = {
              */
             start: string;
         }>;
+        /**
+         * models whose tokens are counted but have no price, so no cost, by name
+         */
+        unpriced_models: Array<string>;
     };
 };
 

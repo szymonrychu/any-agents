@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -21,17 +22,24 @@ var usageSteps = map[contract.UsageRange]struct {
 
 const usageSQL = `
 WITH ev AS (
-	SELECT agent, created_at AS at, 1 AS sessions, 0 AS ok, 0 AS bad, 0::float8 AS secs FROM sessions
+	SELECT agent, created_at AS at, '' AS model, 1 AS sessions, 0 AS ok, 0 AS bad, 0::float8 AS secs, 0::bigint AS tin, 0::bigint AS tout, 0::bigint AS tcached FROM sessions
 	UNION ALL
-	SELECT agent, finished_at, 0, (state = 'succeeded')::int, (state = 'failed')::int, 0 FROM runs
+	SELECT agent, finished_at, '', 0, (state = 'succeeded')::int, (state = 'failed')::int, 0, 0, 0, 0 FROM runs
 		WHERE state IN ('succeeded', 'failed') AND finished_at IS NOT NULL
 	UNION ALL
-	SELECT r.agent, a.ended_at, 0, 0, 0, extract(epoch FROM a.ended_at - a.started_at)
+	SELECT r.agent, a.ended_at, '', 0, 0, 0, extract(epoch FROM a.ended_at - a.started_at), 0, 0, 0
 		FROM run_attempts a JOIN runs r ON r.id = a.run_id WHERE a.started_at IS NOT NULL AND a.ended_at IS NOT NULL
+	UNION ALL
+	SELECT agent, at, model, 0, 0, 0, 0, input_tokens, output_tokens + reasoning_tokens, cached_input_tokens FROM turn_usage
 )
-SELECT agent, floor(extract(epoch FROM at - $1::timestamptz) / $2::float8)::int AS idx,
-	sum(sessions)::int AS sessions, sum(ok)::int AS ok, sum(bad)::int AS bad, round(sum(secs))::int AS secs
-FROM ev WHERE at >= $1::timestamptz AND at < $3::timestamptz GROUP BY agent, idx`
+SELECT agent, model, floor(extract(epoch FROM at - $1::timestamptz) / $2::float8)::int AS idx,
+	sum(sessions)::int AS sessions, sum(ok)::int AS ok, sum(bad)::int AS bad, round(sum(secs))::int AS secs,
+	sum(tin)::bigint AS tin, sum(tout)::bigint AS tout, sum(tcached)::bigint AS tcached
+FROM ev WHERE at >= $1::timestamptz AND at < $3::timestamptz GROUP BY agent, model, idx`
+
+func cost(p config.Price, in, out, cached int64) float64 {
+	return (float64(in-cached)*p.Input + float64(cached)*p.CacheRead + float64(out)*p.Output) / 1e6
+}
 
 // UsageGet implements contract.System.
 func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contract.Usage, error) {
@@ -46,11 +54,15 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 	first := now.UTC().Truncate(r.step).Add(-time.Duration(r.buckets-1) * r.step)
 	rows, err := store.Many[struct {
 		Agent    string `db:"agent"`
+		Model    string `db:"model"`
 		Idx      int    `db:"idx"`
 		Sessions int    `db:"sessions"`
 		OK       int    `db:"ok"`
 		Bad      int    `db:"bad"`
 		Secs     int    `db:"secs"`
+		In       int64  `db:"tin"`
+		Out      int64  `db:"tout"`
+		Cached   int64  `db:"tcached"`
 	}](ctx, s.o.Pool, usageSQL, first, r.step.Seconds(), first.Add(time.Duration(r.buckets)*r.step))
 	if err != nil {
 		return contract.Usage{}, err
@@ -64,7 +76,14 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 	}
 	out := contract.Usage{Range: in.Range, StepSeconds: int(r.step.Seconds()), Total: empty(), Agents: []contract.AgentUsage{}}
 	byAgent := map[string][]contract.UsageBucket{}
+	tokens := map[string]int64{}
+	unpriced := map[string]bool{}
 	for _, row := range rows {
+		price, priced := s.o.Prices[row.Model]
+		tokens[row.Agent] += row.In + row.Out
+		if row.Model != "" && row.In+row.Out > 0 && !priced {
+			unpriced[row.Model] = true
+		}
 		b, ok := byAgent[row.Agent]
 		if !ok {
 			b = empty()
@@ -75,8 +94,25 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 			at.RunsSucceeded += row.OK
 			at.RunsFailed += row.Bad
 			at.RunSeconds += row.Secs
+			at.InputTokens += row.In
+			at.OutputTokens += row.Out
+			at.CachedTokens += row.Cached
+			if priced {
+				at.Cost += cost(price, row.In, row.Out, row.Cached)
+			}
 		}
 	}
+	out.AgentsWithoutUsage, out.UnpricedModels = []string{}, []string{}
+	for agent, n := range tokens {
+		if n == 0 {
+			out.AgentsWithoutUsage = append(out.AgentsWithoutUsage, agent)
+		}
+	}
+	for model := range unpriced {
+		out.UnpricedModels = append(out.UnpricedModels, model)
+	}
+	sort.Strings(out.AgentsWithoutUsage)
+	sort.Strings(out.UnpricedModels)
 	for agent, b := range byAgent {
 		out.Agents = append(out.Agents, contract.AgentUsage{Agent: agent, Buckets: b})
 	}

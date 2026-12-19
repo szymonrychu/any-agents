@@ -82,3 +82,17 @@ func TestTheNamesOfTheChartReachTheSettings(t *testing.T) {
 		t.Fatal("the session key shows")
 	}
 }
+
+func TestUsagePricesAreParsedAndANegativeOneIsRefused(t *testing.T) {
+	c, err := config.Load([]string{brand.EnvPrefix + `USAGE_PRICES={"m":{"input":3,"output":15,"cacheRead":0.3}}`}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prices, err := c.PriceMap()
+	if err != nil || prices["m"] != (config.Price{Input: 3, Output: 15, CacheRead: 0.3}) {
+		t.Fatalf("prices = %+v, %v", prices, err)
+	}
+	if _, err := config.Load([]string{brand.EnvPrefix + `USAGE_PRICES={"m":{"input":-1}}`}, nil); err == nil || !strings.Contains(err.Error(), "usage.prices") {
+		t.Fatalf("err = %v, want mention of usage.prices", err)
+	}
+}

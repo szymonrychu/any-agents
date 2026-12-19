@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
@@ -48,6 +49,7 @@ type Options struct {
 	Clock      *store.Clock
 	Alerts     bool
 	Upstreams  func(context.Context) []contract.Health
+	Prices     map[string]config.Price
 }
 
 // Service implements contract.System.

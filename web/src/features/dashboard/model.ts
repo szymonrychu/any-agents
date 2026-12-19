@@ -208,6 +208,10 @@ export function liveChips(agents: readonly AgentOption[], working: readonly { ag
   return chips;
 }
 
+export function tokensOf(buckets: readonly UsageBucket[]): { input: number; output: number; cost: number } {
+  return buckets.reduce((n, b) => ({ input: n.input + b.inputTokens, output: n.output + b.outputTokens, cost: n.cost + b.cost }), { input: 0, output: 0, cost: 0 });
+}
+
 export function seriesOf(usage: Usage, agent?: string): UsageBucket[] {
   return agent === undefined ? usage.total : (usage.agents.find((a) => a.agent === agent)?.buckets ?? []);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentOption, AttentionItem, HealthPart, Usage, UsageBucket } from "@/api";
-import { decisionOf, expiresIn, headline, hrefOf, laneOf, liveChips, nextDecision, nextPhrase, pageTitle, queueLine, seriesOf, summariseHealth, targetOf } from "./model";
+import { decisionOf, expiresIn, headline, hrefOf, laneOf, liveChips, nextDecision, nextPhrase, pageTitle, queueLine, seriesOf, summariseHealth, tokensOf, targetOf } from "./model";
 
 const base = { sessionId: "s1", title: "Rotate token", agent: "infra-coder", since: "2026-12-16T11:00:00Z", expiresAt: null };
 const push: AttentionItem = { ...base, id: "a1", kind: "approve_push", changeSetId: "c", approvalId: "ap", headSha: "x", repository: "r", branch: "b", files: 4, additions: 42, deletions: 7 };
@@ -96,7 +96,7 @@ describe("live agents", () => {
 });
 
 describe("seriesOf", () => {
-  const bucket = (sessions: number): UsageBucket => ({ start: "2026-12-16T11:00:00Z", sessions, runsSucceeded: 0, runsFailed: 0, runSeconds: 0 });
+  const bucket = (sessions: number): UsageBucket => ({ start: "2026-12-16T11:00:00Z", sessions, runsSucceeded: 0, runsFailed: 0, runSeconds: 0, inputTokens: sessions * 10, outputTokens: sessions, cachedTokens: 0, cost: sessions / 2 });
   const usage: Usage = {
     range: "24h",
     stepSeconds: 3600,
@@ -105,11 +105,17 @@ describe("seriesOf", () => {
       { agent: "ns/a", buckets: [bucket(2)] },
       { agent: "ns/b", buckets: [bucket(1)] },
     ],
+    agentsWithoutUsage: [],
+    unpricedModels: [],
   };
 
   it("gives the total, or the buckets of one agent", () => {
     expect(seriesOf(usage)[0]!.sessions).toBe(3);
     expect(seriesOf(usage, "ns/b")[0]!.sessions).toBe(1);
     expect(seriesOf(usage, "ns/none")).toEqual([]);
+  });
+
+  it("adds the tokens and the cost of the buckets", () => {
+    expect(tokensOf([bucket(2), bucket(1)])).toEqual({ input: 30, output: 3, cost: 1.5 });
   });
 });

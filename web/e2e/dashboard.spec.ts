@@ -54,6 +54,12 @@ test("usage switches range and draws a bar for each bucket", async ({ page }) =>
   await expect(page.getByTestId("usage-summary")).toContainText("started");
 });
 
+test("usage shows tokens and labels the cost as an estimate", async ({ page }) => {
+  await page.goto("/?clock=frozen");
+  await expect(page.getByTestId("usage-tokens")).toContainText("(estimate)");
+  await expect(page.getByTestId("usage-missing")).toContainText("claude-code");
+});
+
 test("each decision opens the exact place @main", async ({ page }) => {
   const cases: [RegExp, RegExp][] = [
     [/Approve push/, /\/agents\/s-registry\/review$/],

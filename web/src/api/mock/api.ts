@@ -62,6 +62,10 @@ function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
 }
 
+const MOCK_INPUT = 12000
+const MOCK_OUTPUT = 3000
+const MOCK_COST = 0.08
+
 const USAGE_STEPS: Record<UsageRange, { step: number; count: number }> = {
   '24h': { step: 3600_000, count: 24 },
   '7d': { step: 86_400_000, count: 7 },
@@ -168,7 +172,7 @@ export class MockApi implements ConsoleApi {
     return this.call('dashboard', () => {
       const { step, count } = USAGE_STEPS[range]
       const first = Math.floor(this.core.now() / step) * step - (count - 1) * step
-      const empty = (): UsageBucket[] => Array.from({ length: count }, (_, i) => ({ start: this.core.iso(first + i * step), sessions: 0, runsSucceeded: 0, runsFailed: 0, runSeconds: 0 }))
+      const empty = (): UsageBucket[] => Array.from({ length: count }, (_, i) => ({ start: this.core.iso(first + i * step), sessions: 0, runsSucceeded: 0, runsFailed: 0, runSeconds: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, cost: 0 }))
       const total = empty()
       const byAgent = new Map<string, UsageBucket[]>()
       const add = (agent: string, at: string, change: (b: UsageBucket) => void) => {
@@ -179,7 +183,14 @@ export class MockApi implements ConsoleApi {
         change(byAgent.get(agent)![i]!)
       }
       for (const s of this.w.sessions) {
-        add(s.agent, s.createdAt, (b) => b.sessions++)
+        add(s.agent, s.createdAt, (b) => {
+          b.sessions++
+          if (!s.agent.endsWith('claude-code')) {
+            b.inputTokens += MOCK_INPUT
+            b.outputTokens += MOCK_OUTPUT
+            b.cost += MOCK_COST
+          }
+        })
         if (s.state === 'done' || s.state === 'failed') {
           const seconds = Math.round((Date.parse(s.updatedAt) - Date.parse(s.createdAt)) / 1000)
           add(s.agent, s.updatedAt, (b) => {
@@ -188,7 +199,9 @@ export class MockApi implements ConsoleApi {
           })
         }
       }
-      return { range, stepSeconds: step / 1000, total, agents: [...byAgent].sort(([a], [b]) => a.localeCompare(b)).map(([agent, buckets]) => ({ agent, buckets })) }
+      const agents = [...byAgent].sort(([a], [b]) => a.localeCompare(b)).map(([agent, buckets]) => ({ agent, buckets }))
+      const agentsWithoutUsage = agents.filter((a) => a.buckets.every((b) => b.inputTokens + b.outputTokens === 0)).map((a) => a.agent)
+      return { range, stepSeconds: step / 1000, total, agents, agentsWithoutUsage, unpricedModels: [] }
     })
   }
 

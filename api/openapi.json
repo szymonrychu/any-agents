@@ -14285,6 +14285,22 @@
                             "description": "one bucket per step, oldest first, empty ones included",
                             "items": {
                               "properties": {
+                                "cached_input_tokens": {
+                                  "description": "input tokens that were read from the cache",
+                                  "type": "integer"
+                                },
+                                "cost": {
+                                  "description": "estimated cost of the priced models from the configured price table; an estimate, not a bill",
+                                  "type": "number"
+                                },
+                                "input_tokens": {
+                                  "description": "input tokens the agents reported, cached ones included",
+                                  "type": "integer"
+                                },
+                                "output_tokens": {
+                                  "description": "output tokens the agents reported, reasoning ones included",
+                                  "type": "integer"
+                                },
                                 "run_seconds": {
                                   "description": "seconds the run attempts took",
                                   "type": "integer"
@@ -14312,7 +14328,11 @@
                                 "sessions",
                                 "runs_succeeded",
                                 "runs_failed",
-                                "run_seconds"
+                                "run_seconds",
+                                "input_tokens",
+                                "output_tokens",
+                                "cached_input_tokens",
+                                "cost"
                               ],
                               "type": "object"
                             },
@@ -14324,6 +14344,13 @@
                           "buckets"
                         ],
                         "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "agents_without_usage": {
+                      "description": "agents that did something in the range and reported no tokens, by name",
+                      "items": {
+                        "type": "string"
                       },
                       "type": "array"
                     },
@@ -14344,6 +14371,22 @@
                       "description": "the buckets of all agents, oldest first",
                       "items": {
                         "properties": {
+                          "cached_input_tokens": {
+                            "description": "input tokens that were read from the cache",
+                            "type": "integer"
+                          },
+                          "cost": {
+                            "description": "estimated cost of the priced models from the configured price table; an estimate, not a bill",
+                            "type": "number"
+                          },
+                          "input_tokens": {
+                            "description": "input tokens the agents reported, cached ones included",
+                            "type": "integer"
+                          },
+                          "output_tokens": {
+                            "description": "output tokens the agents reported, reasoning ones included",
+                            "type": "integer"
+                          },
                           "run_seconds": {
                             "description": "seconds the run attempts took",
                             "type": "integer"
@@ -14371,9 +14414,20 @@
                           "sessions",
                           "runs_succeeded",
                           "runs_failed",
-                          "run_seconds"
+                          "run_seconds",
+                          "input_tokens",
+                          "output_tokens",
+                          "cached_input_tokens",
+                          "cost"
                         ],
                         "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unpriced_models": {
+                      "description": "models whose tokens are counted but have no price, so no cost, by name",
+                      "items": {
+                        "type": "string"
                       },
                       "type": "array"
                     }
@@ -14382,7 +14436,9 @@
                     "range",
                     "step_seconds",
                     "total",
-                    "agents"
+                    "agents",
+                    "agents_without_usage",
+                    "unpriced_models"
                   ],
                   "type": "object"
                 }

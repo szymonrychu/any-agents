@@ -24,6 +24,10 @@ type UsageBucket struct {
 	RunsSucceeded int       `json:"runs_succeeded" jsonschema:"runs that succeeded"`
 	RunsFailed    int       `json:"runs_failed" jsonschema:"runs that failed"`
 	RunSeconds    int       `json:"run_seconds" jsonschema:"seconds the run attempts took"`
+	InputTokens   int64     `json:"input_tokens" jsonschema:"input tokens the agents reported, cached ones included"`
+	OutputTokens  int64     `json:"output_tokens" jsonschema:"output tokens the agents reported, reasoning ones included"`
+	CachedTokens  int64     `json:"cached_input_tokens" jsonschema:"input tokens that were read from the cache"`
+	Cost          float64   `json:"cost" jsonschema:"estimated cost of the priced models from the configured price table; an estimate, not a bill"`
 }
 
 // AgentUsage is the buckets of one agent.
@@ -38,4 +42,7 @@ type Usage struct {
 	StepSeconds int           `json:"step_seconds" jsonschema:"length of one bucket"`
 	Total       []UsageBucket `json:"total" jsonschema:"the buckets of all agents, oldest first"`
 	Agents      []AgentUsage  `json:"agents" jsonschema:"the agents that did anything in the range, by name"`
+
+	AgentsWithoutUsage []string `json:"agents_without_usage" jsonschema:"agents that did something in the range and reported no tokens, by name"`
+	UnpricedModels     []string `json:"unpriced_models" jsonschema:"models whose tokens are counted but have no price, so no cost, by name"`
 }

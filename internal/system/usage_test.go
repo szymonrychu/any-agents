@@ -2,9 +2,11 @@ package system
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
@@ -91,5 +93,45 @@ func TestUsageGetRefusesUnknownRange(t *testing.T) {
 	s := &Service{o: Options{Clock: &store.Clock{}}}
 	if _, err := s.UsageGet(context.Background(), contract.UsageGetIn{Range: "1y"}); err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+func TestUsageGetCountsTokensPricesThemAndNamesAgentsWithoutUsage(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.New(t)
+	s := &Service{o: Options{Pool: pool, Clock: &store.Clock{}, Prices: map[string]config.Price{"m": {Input: 3, Output: 15, CacheRead: 0.3}}}}
+	now, err := s.o.Clock.Now(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := now.UTC().Truncate(time.Hour)
+	for _, agent := range []string{"ns/a", "ns/b"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO sessions (id, agent, state, root_session_id, created_at, last_activity_at) VALUES ($1, $2, 'idle', $1, $3, $3)`, agent, agent, end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage := func(model string, in, out, reasoning, cached int64) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO turn_usage (session_id, turn_id, model, agent, input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, at)
+			VALUES ('ns/a', 't-' || $1::text, $1, 'ns/a', $2, $3, $4, $5, $6)`, model, in, out, reasoning, cached, end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage("m", 1_000_000, 500_000, 100_000, 400_000)
+	usage("x", 1000, 10, 0, 0)
+
+	u, err := s.UsageGet(ctx, contract.UsageGetIn{Range: contract.Usage24h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := u.Total[23]
+	if b.InputTokens != 1_001_000 || b.OutputTokens != 600_010 || b.CachedTokens != 400_000 || math.Abs(b.Cost-10.92) > 1e-9 {
+		t.Fatalf("bucket = %+v, want 1001000 in, 600010 out, 400000 cached, cost 10.92", b)
+	}
+	if len(u.UnpricedModels) != 1 || u.UnpricedModels[0] != "x" {
+		t.Fatalf("unpriced models = %v", u.UnpricedModels)
+	}
+	if len(u.AgentsWithoutUsage) != 1 || u.AgentsWithoutUsage[0] != "ns/b" {
+		t.Fatalf("agents without usage = %v", u.AgentsWithoutUsage)
 	}
 }

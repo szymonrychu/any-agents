@@ -210,7 +210,11 @@ func (c *Config) validateWiring() error {
 	if err := c.validateGate(); err != nil {
 		return err
 	}
-	return c.validateForge()
+	if err := c.validateForge(); err != nil {
+		return err
+	}
+	_, err := c.PriceMap()
+	return err
 }
 
 // Require refuses a configuration that cannot run the service, and names every missing setting.

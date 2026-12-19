@@ -4,7 +4,7 @@ import { useUsage } from "@/api";
 import { LoadProblem } from "@/app/LoadProblem";
 import { plural } from "@/features/agents/lib/format";
 import { BarChart, FilterChip, FilterChipSet } from "@/ui";
-import { seriesOf } from "./model";
+import { seriesOf, tokensOf } from "./model";
 
 const RANGES: { id: UsageRange; label: string }[] = [
   { id: "24h", label: "24 hours" },
@@ -12,11 +12,15 @@ const RANGES: { id: UsageRange; label: string }[] = [
   { id: "30d", label: "30 days" },
 ];
 
+const compact = new Intl.NumberFormat([], { notation: "compact", maximumFractionDigits: 1 });
+const money = new Intl.NumberFormat([], { style: "currency", currency: "USD" });
+
 export function UsageBlock() {
   const [range, setRange] = useState<UsageRange>("24h");
   const [agent, setAgent] = useState<string>();
   const q = useUsage(range);
   const buckets = q.data ? seriesOf(q.data, agent) : [];
+  const tokens = tokensOf(buckets);
   const total = (key: "sessions" | "runsSucceeded" | "runsFailed") => buckets.reduce((n, b) => n + b[key], 0);
   const format = new Intl.DateTimeFormat([], range === "24h" ? { weekday: "short", hour: "numeric" } : { month: "short", day: "numeric" });
   return (
@@ -62,6 +66,25 @@ export function UsageBlock() {
             ]}
             buckets={buckets.map((b) => ({ label: format.format(new Date(b.start)), values: [b.sessions, b.runsSucceeded, b.runsFailed] }))}
           />
+          <p className="type-body-medium" data-testid="usage-tokens">
+            {compact.format(tokens.input)} input and {compact.format(tokens.output)} output tokens. Cost {money.format(tokens.cost)} (estimate).
+          </p>
+          <BarChart
+            label={`Tokens over ${RANGES.find((r) => r.id === range)!.label}`}
+            series={[
+              { name: "Input tokens", tone: "primary" },
+              { name: "Output tokens", tone: "success" },
+            ]}
+            buckets={buckets.map((b) => ({ label: format.format(new Date(b.start)), values: [b.inputTokens, b.outputTokens] }))}
+          />
+          {q.data.agentsWithoutUsage.length > 0 ? (
+            <p className="type-body-small" data-testid="usage-missing">
+              No token data from {q.data.agentsWithoutUsage.join(", ")}: their harness reports no usage.
+            </p>
+          ) : null}
+          {q.data.unpricedModels.length > 0 ? (
+            <p className="type-body-small">No price configured for {q.data.unpricedModels.join(", ")}: tokens counted, no cost.</p>
+          ) : null}
         </>
       ) : null}
     </section>

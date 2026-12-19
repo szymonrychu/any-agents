@@ -586,6 +586,10 @@ export interface UsageBucket {
   runsSucceeded: number
   runsFailed: number
   runSeconds: number
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  cost: number
 }
 
 export interface Usage {
@@ -593,6 +597,8 @@ export interface Usage {
   stepSeconds: number
   total: UsageBucket[]
   agents: { agent: string; buckets: UsageBucket[] }[]
+  agentsWithoutUsage: string[]
+  unpricedModels: string[]
 }
 
 export interface Dashboard {

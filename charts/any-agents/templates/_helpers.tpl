@@ -112,6 +112,9 @@ app.kubernetes.io/component: {{ .component }}
 {{- if $v.agentReads }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_READS" (toJson $v.agentReads) }}
 {{- end }}
+{{- if $v.usage.prices }}
+{{- $_ := set $opt "ANY_AGENTS_USAGE_PRICES" (toJson $v.usage.prices) }}
+{{- end }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS_DEPTH" (toString $v.agentStartsDepth) }}
 {{- if $v.limits.agent }}
 {{- $_ := set $opt "ANY_AGENTS_LIMITS_AGENT" (toJson $v.limits.agent) }}
