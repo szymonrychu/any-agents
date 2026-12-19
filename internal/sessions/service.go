@@ -533,7 +533,7 @@ func (s *Service) send(ctx context.Context, r row, text, key, title string) (con
 // SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
 // and the slots hold for it; "delivered" is never the answer.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
-	r, err := getRow(ctx, s.o.Pool, in.ID)
+	r, err := s.readable(ctx, in.ID)
 	if err != nil {
 		return contract.SessionSendOut{}, err
 	}

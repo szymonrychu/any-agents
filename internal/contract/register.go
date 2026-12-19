@@ -112,7 +112,7 @@ func registerSessions(r *ops.Registry, s Sessions) {
 	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. The turns kagent has of a session this service did not start are stored on the first read; a transcript removed by the retention is not fetched again. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
 		Method: get, Path: "/sessions/{id}/items", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionItems)
 	ops.Add(r, ops.Op{Name: "session_send", Summary: "Send a message to a session", Description: "Delivered now, after the current turn, or queued as a new run; the answer says which.",
-		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, Tag: tag}, s.SessionSend)
+		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.SessionSend)
 	ops.Add(r, ops.Op{Name: "session_interrupt", Summary: "Interrupt a session", Description: "Cancels the active turn and answers the sessions that were stopped. kagent has no pause: stop plus a new message continues the session.",
 		Method: post, Path: "/sessions/{id}/interrupt", Kind: destr, Role: oper, Tag: tag}, s.SessionInterrupt)
 	ops.Add(r, ops.Op{Name: "session_archive", Summary: "Archive or restore a session", Description: "Hides it from the default lists; deletes nothing.",
