@@ -5,9 +5,8 @@ import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
 import { Icon, Isolate, List, ListItem } from "@/ui";
+import { addressOf } from "./address";
 import "./rag.css";
-
-export const addressOf = (r: RagRef): string => `/rag/${encodeURIComponent(r.collection)}/${r.path.split("/").map(encodeURIComponent).join("/")}`;
 
 export const rowOf = (r: RagRelated): { other: RagRef; relation: string } => ({
   other: { collection: r.collection, path: r.path },

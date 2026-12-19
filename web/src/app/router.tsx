@@ -30,6 +30,7 @@ const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: 
 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const ragIndex = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "/", component: () => null });
+const ragGraph = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "graph", component: () => null });
 const ragDocument = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "$collection/$", component: lazyRouteComponent(() => import("@/features/rag/document")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
 const skillsIndex = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "/", component: () => null });
@@ -61,7 +62,7 @@ const routeTree = root.addChildren([
   run,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
-  rag.addChildren([ragIndex, ragDocument]),
+  rag.addChildren([ragIndex, ragGraph, ragDocument]),
   skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
   specifications.addChildren([specificationsIndex, specification]),

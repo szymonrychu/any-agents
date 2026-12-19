@@ -13,7 +13,17 @@ async function importLayout(layout: Layout) {
   return (await (layout === "fcose" ? import("cytoscape-fcose") : import("cytoscape-dagre"))).default;
 }
 
+const SHEET_ID = "__________cytoscape_stylesheet";
+
+function claimStylesheet() {
+  if (document.getElementById(SHEET_ID)) return;
+  const stub = document.createElement("meta");
+  stub.id = SHEET_ID;
+  document.head.append(stub);
+}
+
 export function loadGraph(layout: Layout): Promise<Loaded> {
+  claimStylesheet();
   let p = loaded.get(layout);
   if (!p) {
     p = (async () => {
