@@ -43,6 +43,8 @@ export const ROUTES = [
   "/schedules/weekly-rotation",
   "/rag",
   "/skills",
+  "/plugins",
+  "/plugins/pl-1",
   "/specifications",
   "/settings",
   "/settings/modelconfigs",
@@ -50,9 +52,10 @@ export const ROUTES = [
   "/settings/alerts",
   "/settings/matrix",
   "/queue",
-  "/activity",
+  "/settings/queue",
+  "/settings/activity",
   "/settings/appearance",
 ];
 
-export const ENTRIES = ["Dashboard", "Agents", "Webhooks", "Schedules", "RAG", "Skills", "Specifications", "Settings"] as const;
-export const BAR_ENTRIES = ["Dashboard", "Agents", "Webhooks", "Schedules"];
+export const ENTRIES = ["Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"] as const;
+export const BAR_ENTRIES = ["Dashboard", "Agents", "Queue", "Webhooks"];

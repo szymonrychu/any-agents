@@ -34,6 +34,8 @@ func (Unimplemented) DashboardGet(context.Context, None) (Dashboard, error) {
 	return notBuilt[Dashboard]()
 }
 
+func (Unimplemented) UsageGet(context.Context, UsageGetIn) (Usage, error) { return notBuilt[Usage]() }
+
 func (Unimplemented) AuditList(context.Context, AuditListIn) (ops.List[AuditRecord], error) {
 	return notBuilt[ops.List[AuditRecord]]()
 }
@@ -349,4 +351,28 @@ func (MatrixOff) AlertSettingsGet(context.Context, None) (AlertSettings, error) 
 
 func (MatrixOff) AlertSettingsPut(context.Context, AlertSettingsPutIn) (AlertSettings, error) {
 	return notConnected[AlertSettings]()
+}
+
+func (Unimplemented) PluginScan(context.Context, PluginScanIn) (PluginScanned, error) {
+	return notBuilt[PluginScanned]()
+}
+
+func (Unimplemented) PluginAdd(context.Context, PluginAddIn) (Plugin, error) {
+	return notBuilt[Plugin]()
+}
+
+func (Unimplemented) PluginList(context.Context, PluginListIn) (ops.List[Plugin], error) {
+	return notBuilt[ops.List[Plugin]]()
+}
+
+func (Unimplemented) PluginGet(context.Context, PluginIDIn) (Plugin, error) {
+	return notBuilt[Plugin]()
+}
+
+func (Unimplemented) PluginDelete(context.Context, PluginDeleteIn) (Ack, error) {
+	return notBuilt[Ack]()
+}
+
+func (Unimplemented) PluginUsage(context.Context, PluginIDIn) (PluginUsage, error) {
+	return notBuilt[PluginUsage]()
 }

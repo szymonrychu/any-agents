@@ -1,6 +1,7 @@
 import { Validator } from "@cfworker/json-schema";
 import { patternWords } from "./pattern";
 import type { JsonSchema } from "@/api";
+import { artifactProblems } from "./artifact";
 import { parseProblems, parseText, spanAt } from "./doc";
 import type { ParseProblem } from "./doc";
 import { parsePathText, pathText } from "./path";
@@ -161,7 +162,9 @@ export function validateText(text: string, schema: JsonSchema): ValidationResult
   if (js === null || typeof js !== "object" || Array.isArray(js)) {
     return { syntax: [], problems: [{ path: [], message: "The document must be one object", from: 0, to: Math.max(1, text.length), line: 1, source: "schema" }] };
   }
-  const found = makeValidator(schema)(js);
+  const schemaFound = makeValidator(schema)(js);
+  const known = new Set(schemaFound.map((f) => pathText(f.path)));
+  const found = [...schemaFound, ...artifactProblems(js).filter((f) => !known.has(pathText(f.path)))];
   return { syntax: [], problems: found.map((f) => toProblem(text, doc, f.path, f.message, "schema")) };
 }
 

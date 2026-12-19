@@ -33,7 +33,7 @@ function activityLine(a: Activity | undefined): string | null {
 }
 
 /** The calm state of a session, the sentence under it, and what it waits for. */
-function shape(s: WireSession): Pick<Session, 'state' | 'liveLine' | 'waitingFor' | 'failure'> {
+export function shape(s: WireSession): Pick<Session, 'state' | 'liveLine' | 'waitingFor' | 'failure'> {
   const none = { waitingFor: null, failure: null }
   switch (s.state) {
     case 'working':

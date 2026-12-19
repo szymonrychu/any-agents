@@ -103,3 +103,10 @@
     margin-block-end: var(--app-space-2);
   }
 }
+
+@media (max-width: 599.98px) {
+  .matrix__section {
+    gap: var(--app-space-1);
+    padding-block: var(--app-space-2);
+  }
+}

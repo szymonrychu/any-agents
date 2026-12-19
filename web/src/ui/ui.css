@@ -255,3 +255,54 @@ textarea {
     transform: translate(-50%, -50%);
   }
 }
+
+@media (max-width: 599.98px) {
+  .ui-choice,
+  .ui-banner {
+    gap: var(--app-space-2);
+  }
+}
+
+.bar-chart {
+  margin: 0;
+}
+
+.bar-chart__plot {
+  display: block;
+  width: 100%;
+  height: 8rem;
+}
+
+.bar-chart__bar--primary {
+  fill: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
+}
+
+.bar-chart__bar--success {
+  fill: var(--md-sys-color-tertiary);
+  background: var(--md-sys-color-tertiary);
+}
+
+.bar-chart__bar--error {
+  fill: var(--md-sys-color-error);
+  background: var(--md-sys-color-error);
+}
+
+.bar-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2) var(--app-space-4);
+  margin-top: var(--app-space-2);
+}
+
+.bar-chart__key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.bar-chart__swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}

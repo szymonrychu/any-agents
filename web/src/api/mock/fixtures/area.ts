@@ -122,7 +122,7 @@ export function requestSeed(now: number): MatrixRequest[] {
   ]
 }
 
-export function queueSeed(now: number): { queue: QueueState; active: RunLine[] } {
+export function queueSeed(now: number): { queue: QueueState; active: RunLine[]; failed: RunLine[] } {
   const a = (name: string) => ({ namespace: 'kagent', name })
   const since = iso(now - 9 * min)
   const queue: QueueState = {
@@ -138,7 +138,12 @@ export function queueSeed(now: number): { queue: QueueState; active: RunLine[] }
     slots: [{ name: 'claude-code', namespace: 'kagent', slotsTotal: 3, slotsUsed: 3 }],
   }
   const run = (id: string, title: string, agent: string, ago: number): RunLine => ({ id, title, agent: a(agent), state: 'running', priority: 0, startedAt: iso(now - ago * min) })
-  return { queue, active: [run('run-a1', 'S-18 task 3: history-service paging', 'implementor', 95), run('run-a2', 'Write cursor tests for the history endpoint', 'claude-code', 20), run('run-a3', 'Summarise overnight spend', 'report-researcher', 6)] }
+  const failed = (id: string, title: string, agent: string, state: string, ago: number): RunLine => ({ id, title, agent: a(agent), state, priority: 0, startedAt: iso(now - ago * min) })
+  return {
+    queue,
+    failed: [failed('run-f1', 'Nightly index rebuild', 'researcher', 'failed', 130), failed('run-f2', 'Refresh the chart catalogue', 'implementor', 'cancelled', 200)],
+    active: [run('run-a1', 'S-18 task 3: history-service paging', 'implementor', 95), run('run-a2', 'Write cursor tests for the history endpoint', 'claude-code', 20), run('run-a3', 'Summarise overnight spend', 'report-researcher', 6)],
+  }
 }
 
 /** Opaque like the server's: base64url of the agent, a newline and the group, built here so no encoded text sits in the source. */

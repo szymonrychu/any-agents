@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
@@ -47,7 +48,9 @@ type Options struct {
 	BeatMaxAge time.Duration
 	Clock      *store.Clock
 	Alerts     bool
+	Configured config.Upstreams
 	Upstreams  func(context.Context) []contract.Health
+	Prices     map[string]config.Price
 }
 
 // Service implements contract.System.
@@ -71,11 +74,7 @@ func New(o Options) *Service {
 func (s *Service) SystemGet(ctx context.Context, _ contract.None) (contract.SystemInfo, error) {
 	info := contract.SystemInfo{Name: brand.Name, Version: brand.Version,
 		Features: map[string]bool{"runs": true, "queue": true, "sessions": true, "events": true, "matrix": s.o.Alerts, "alerts": s.o.Alerts},
-		Modules: []contract.Module{
-			{ID: contract.ModuleRAG, Title: "RAG", Status: contract.ModulePlaceholder},
-			{ID: contract.ModuleSkills, Title: "Skills", Status: contract.ModulePlaceholder},
-			{ID: contract.ModuleSpecs, Title: "Specs", Status: contract.ModulePlaceholder},
-		}}
+		Modules:  modules(s.o.Configured)}
 	if v, err := s.o.Kagent.Version(ctx); err == nil {
 		down, err := reach.DownSince(ctx, s.o.Pool)
 		if err != nil {
@@ -84,6 +83,22 @@ func (s *Service) SystemGet(ctx context.Context, _ contract.None) (contract.Syst
 		info.Kagent = contract.KagentInfo{Version: v.Version, Reachable: down == nil}
 	}
 	return info, nil
+}
+
+func modules(u config.Upstreams) []contract.Module {
+	return []contract.Module{
+		{ID: contract.ModuleRAG, Title: "RAG", Status: nativeWhen(u.RAG)},
+		{ID: contract.ModuleSkills, Title: "Skills", Status: nativeWhen(u.Skills)},
+		{ID: contract.ModulePlugins, Title: "Plugins", Status: contract.ModuleNative},
+		{ID: contract.ModuleSpecs, Title: "Specs", Status: nativeWhen(u.SDD)},
+	}
+}
+
+func nativeWhen(upstream string) contract.ModuleStatus {
+	if upstream == "" {
+		return contract.ModulePlaceholder
+	}
+	return contract.ModuleNative
 }
 
 func actorOf(ctx context.Context) (ops.Actor, error) {

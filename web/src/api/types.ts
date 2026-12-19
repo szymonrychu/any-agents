@@ -191,6 +191,9 @@ export interface AgentOption {
   namespace: string
   description: string
   ready: boolean
+  reason: string
+  warnings: string[]
+  live: { queued: number; running: number; sessions: number }
 }
 
 export interface StopResult {
@@ -575,6 +578,29 @@ export interface Last24h {
   deliveriesIgnored: number
 }
 
+export type UsageRange = '24h' | '7d' | '30d'
+
+export interface UsageBucket {
+  start: string
+  sessions: number
+  runsSucceeded: number
+  runsFailed: number
+  runSeconds: number
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  cost: number
+}
+
+export interface Usage {
+  range: UsageRange
+  stepSeconds: number
+  total: UsageBucket[]
+  agents: { agent: string; buckets: UsageBucket[] }[]
+  agentsWithoutUsage: string[]
+  unpricedModels: string[]
+}
+
 export interface Dashboard {
   generatedAt: string
   counts: Record<string, number>
@@ -788,6 +814,127 @@ export type SaveConfigResult =
   /** the server did not accept it: the errors say where */
   | { ok: false; fieldErrors: FieldError[]; object: null }
 
+
+export interface PluginScan {
+  name: string
+  description: string
+  repo: string
+  ref: string
+  commit: string
+  path: string
+  skills: string[]
+}
+
+export interface Plugin extends PluginScan {
+  id: string
+  addedBy: string
+  addedAt: string
+}
+
+export interface PluginSource {
+  repo: string
+  ref: string
+  path: string
+}
+
+export interface PluginUsage {
+  templates: UsedBy[]
+  agents: UsedBy[]
+}
+
+export interface SkillProvenance {
+  repo: string
+  path: string
+  version: string
+  sha: string
+  modified: boolean
+  url: string
+}
+
+export interface SkillSummary {
+  name: string
+  description: string
+  category: string
+  version: number
+  manualOnly: boolean
+  source: SkillProvenance | null
+}
+
+export interface SkillFile {
+  path: string
+  size: number
+}
+
+export interface SkillDetail extends SkillSummary {
+  markdown: string
+  files: SkillFile[]
+}
+
+export interface SkillVersion {
+  version: number
+  note: string
+  by: string
+  at: string
+  source: SkillProvenance | null
+}
+
+export interface SkillCategory {
+  name: string
+  skills: number
+}
+
+export interface SkillsFilter {
+  category?: string
+  q?: string
+}
+
+export interface RepoScanInput {
+  repo: string
+  version: string
+  folder: string
+}
+
+export type RepoSkillStatus = 'new' | 'unchanged' | 'update' | 'edited' | 'taken' | 'blocked'
+
+export interface RepoSkill {
+  path: string
+  name: string
+  description: string
+  category: string
+  status: RepoSkillStatus
+  skill: string
+  problems: string[]
+}
+
+export interface RepoScan {
+  repo: string
+  version: string
+  sha: string
+  folder: string
+  skills: RepoSkill[]
+  problems: string[]
+}
+
+export interface RepoImportInput {
+  repo: string
+  version: string
+  sha: string
+  category: string
+  skills: { path: string; name: string; category: string; overwrite: boolean }[]
+}
+
+export interface RepoImportResult {
+  path: string
+  skill: string
+  result: 'imported' | 'updated' | 'unchanged' | 'refused'
+  reason: string
+}
+
+export interface RepoImport {
+  sha: string
+  results: RepoImportResult[]
+}
+
 // ---------- event stream ----------
 
 export interface EventBase {
@@ -830,3 +977,87 @@ export type ConnectionState =
   | { state: 'reconnecting'; offlineSince: string; nextTryAt: string; attempt: number }
   | { state: 'signed_out'; since: string }
   | { state: 'forbidden'; since: string }
+
+export interface RagCollection {
+  name: string
+}
+
+export interface RagRef {
+  collection: string
+  path: string
+}
+
+export interface RagChunk {
+  id: string
+  heading: string
+  text: string
+  startLine: number
+  endLine: number
+}
+
+export interface RagHit extends RagRef {
+  score: number
+  snippet: string
+  chunk: RagChunk
+}
+
+export interface RagSearchInput {
+  query: string
+  collections?: string[]
+  limit: number
+}
+
+export interface RagDocument extends RagRef {
+  version: number
+  updatedAt: string
+  meta: Record<string, string>
+  content: string
+}
+
+export interface RagLink {
+  from: RagRef
+  to: RagRef
+  relation: string
+}
+
+export type SpecStatus = 'draft' | 'review' | 'approved' | 'in_progress' | 'done' | 'archived'
+export type SpecTaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'dropped'
+export type SpecDocKind = 'plan' | 'impl_plan' | 'retro'
+
+export interface SpecProgress {
+  done: number
+  total: number
+  percent: number
+}
+
+export interface SpecSummary {
+  name: string
+  title: string
+  status: SpecStatus
+  labels: string[]
+  progress: SpecProgress
+  blocked: boolean
+}
+
+export interface SpecsFilter {
+  status?: SpecStatus
+  label?: string
+}
+
+export interface SpecTask {
+  id: number
+  title: string
+  status: SpecTaskStatus
+  assignee: string
+  blocked: boolean
+}
+
+export interface SpecDecision {
+  id: number
+  question: string
+  options: string[]
+  recommended: number
+  chosen: number
+  note: string
+  state: 'open' | 'decided' | 'retired'
+}

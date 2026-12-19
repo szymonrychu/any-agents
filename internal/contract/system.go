@@ -11,9 +11,10 @@ type ModuleID string
 
 // The modules.
 const (
-	ModuleRAG    ModuleID = "rag"
-	ModuleSkills ModuleID = "skills"
-	ModuleSpecs  ModuleID = "specs"
+	ModuleRAG     ModuleID = "rag"
+	ModulePlugins ModuleID = "plugins"
+	ModuleSkills  ModuleID = "skills"
+	ModuleSpecs   ModuleID = "specs"
 )
 
 // ModuleStatus says how far a module is built.

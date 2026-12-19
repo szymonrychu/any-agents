@@ -14,6 +14,8 @@ import {
   isApiError,
   normalizeState,
   type AgentOption,
+  type Usage,
+  type UsageRange,
   type ApproveInput,
   type ChangeSet,
   type ForgeApproval,
@@ -88,6 +90,15 @@ export function useRunTarget(id: string) {
 export function useDashboard() {
   const api = useApi()
   return useQuery<Dashboard>({ queryKey: keys.dashboard, queryFn: () => api.getDashboard() })
+}
+
+export function useUsage(range: UsageRange) {
+  const api = useApi()
+  return useQuery<Usage>({
+    queryKey: keys.usage(range),
+    queryFn: () => api.getUsage(range),
+    staleTime: 60_000,
+  })
 }
 
 export function useAgents() {
@@ -368,7 +379,10 @@ export function useRetryRun() {
   const qc = useQueryClient()
   return useMutation<Session, Error, string>({
     mutationFn: (runId) => api.retryRun(runId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.sessions }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.sessions })
+      void qc.invalidateQueries({ queryKey: ['queue'] })
+    },
   })
 }
 

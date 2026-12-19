@@ -164,3 +164,12 @@ export function quotaWords(q: Quota): string {
   const per = windowWords(q.window);
   return !q.unlimited ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
 }
+
+export type RunAction = "cancel" | "retry" | "release";
+
+export function actionsFor(run: { state: string; waitReason?: { code: string } }): RunAction[] {
+  if (run.waitReason?.code === "stop_not_confirmed") return ["release"];
+  if (run.state === "queued" || run.state === "running" || run.state === "starting") return ["cancel"];
+  if (run.state === "failed" || run.state === "cancelled") return ["retry"];
+  return [];
+}

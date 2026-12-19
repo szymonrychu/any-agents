@@ -18,7 +18,7 @@ export default function Activity() {
   const filter: AuditFilter = { ...(actor.trim() ? { actor: actor.trim() } : {}), ...(operation ? { operation } : {}) };
   const key = JSON.stringify(filter);
   return (
-    <Page title="Activity" back={{ to: "/settings", label: "Back to settings" }} subtitle="Who did what, newest first">
+    <Page title="Activity" subtitle="Who did what, newest first">
       {!can ? (
         <p className="type-body-medium" role="note">
           You may not read the activity log. <Link to="/settings">Back to settings</Link>

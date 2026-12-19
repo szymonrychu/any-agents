@@ -546,6 +546,9 @@ func (w *Watcher) settled(ctx context.Context, run queue.Run, f *follower, turn 
 	if err := w.flush(ctx, run.SessionID, f, ts, quiet(turn), false); err != nil {
 		return false, err
 	}
+	if err := w.recordUsage(ctx, run.SessionID, turn.ID, turn.At, turn.Task); err != nil {
+		return false, err
+	}
 	actor := watcherActor
 	end := func(to queue.State, o *queue.Outcome, session contract.SessionState, cause contract.Cause) (bool, error) {
 		_, terr := w.s.o.Queue.Transition(ctx, actor, run.ID, run.Attempt, to, o, w.sessionAs(run.SessionID, session, cause))

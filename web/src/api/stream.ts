@@ -110,12 +110,14 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       return
     case 'queue.update':
       qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, queue: ev.queue } : d))
+      void qc.invalidateQueries({ queryKey: keys.agents })
       return
     case 'health.part':
       qc.setQueryData<Dashboard>(keys.dashboard, (d) => (d ? { ...d, health: upsertBy(d.health, ev.part, (h) => h.name === ev.part.name) } : d))
       return
     case 'refresh':
       void qc.invalidateQueries({ queryKey: keys.dashboard })
+      void qc.invalidateQueries({ queryKey: keys.agents })
       return
     case 'transcript.tool_result':
       patchTranscript(qc, ev.sessionId, (items) =>

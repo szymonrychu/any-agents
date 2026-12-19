@@ -333,3 +333,66 @@
 }
 
 /* Shared by the empty and error states of this feature and of the agents list */
+
+@media (max-width: 599.98px) {
+  .dash-grid {
+    gap: var(--app-space-5);
+  }
+
+  .dash-block {
+    padding: var(--app-space-3) var(--app-space-4);
+  }
+
+  .decision__link,
+  .decision:not(:has(a)) {
+    gap: var(--app-space-3);
+    min-height: 3.5rem;
+    padding: var(--app-space-3) var(--app-space-4);
+  }
+
+  .decision[data-first] .decision__link,
+  .decision[data-first]:not(:has(a)) {
+    min-height: 4.5rem;
+    padding-block: var(--app-space-4);
+  }
+}
+
+.live-lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--app-space-4);
+}
+
+.live-lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+
+.live-lane ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: 2.5rem;
+  padding: var(--app-space-1) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.live-chip__reason {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-on-surface-variant);
+}

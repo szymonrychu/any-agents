@@ -91,8 +91,16 @@ test.describe("Queue", () => {
     await expect(waiting.getByText("Rotate the Registry robot token")).toHaveCount(0);
   });
 
-  test("resets an exhausted quota after asking", async ({ page }) => {
+  test("retries a failed run and it waits again", async ({ page }) => {
     await page.goto(`/queue${Q}`);
+    const failed = page.getByRole("region", { name: "Recently failed" });
+    await expect(failed).toContainText("Nightly index rebuild");
+    await failed.getByRole("button", { name: "Retry" }).first().click();
+    await expect(page.getByRole("region", { name: "Waiting" })).toContainText("Nightly index rebuild");
+  });
+
+  test("resets an exhausted quota after asking", async ({ page }) => {
+    await page.goto(`/settings/queue${Q}`);
     const limits = page.getByRole("region", { name: "Limits" });
     await expect(limits).toContainText("20 of 20 started per day");
     await limits.getByRole("button", { name: "Reset" }).first().click();
@@ -103,7 +111,7 @@ test.describe("Queue", () => {
 
 test.describe("Activity", () => {
   test("lists who did what and filters by operation", async ({ page }) => {
-    await page.goto(`/activity${Q}`);
+    await page.goto(`/settings/activity${Q}`);
     const log = page.getByRole("list", { name: "Activity" });
     await expect(log.locator("li").first()).toContainText("changed");
     await page.getByRole("combobox", { name: "What was done" }).click();

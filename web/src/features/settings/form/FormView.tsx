@@ -7,7 +7,8 @@ import { rootSchema } from "../model/schema";
 import { pathText } from "../model/path";
 import type { Path } from "../model/path";
 import type { ParseProblem } from "../model/doc";
-import { FormCtx, byImportance, isPresent } from "./context";
+import { FormCtx, byImportance, isPresent, useForm } from "./context";
+import { shownByDefault } from "../model/placement";
 import { ReadView } from "./ReadView";
 import type { FormOps } from "./context";
 import { FieldView, MoreFields } from "./FieldGroup";
@@ -55,7 +56,7 @@ export function FormView({ crd, js, ops, problems, readOnly, refNames, syntax, o
   const scalars = fields.filter((f) => SCALAR.has(f.kind));
   const containers = fields.filter((f) => !SCALAR.has(f.kind));
   return (
-    <FormCtx value={{ js, ops, problems, readOnly, refNames, showInYaml: onShowInYaml }}>
+    <FormCtx value={{ kind: crd.kind, js, ops, problems, readOnly, refNames, showInYaml: onShowInYaml }}>
       <FullScreenTextHost>
         {readOnly ? <ReadView js={js} scalars={byImportance(scalars)} containers={containers} meta={meta} /> : <TopLevel js={js} scalars={scalars} containers={containers} meta={meta} />}
         {notInForm.length > 0 && (
@@ -84,11 +85,12 @@ export function FormView({ crd, js, ops, problems, readOnly, refNames, syntax, o
 
 /** The top level groups by the top level keys of spec. What is set or required comes first, the rest is behind "More fields". */
 function TopLevel({ js, scalars, containers, meta }: { js: unknown; scalars: FieldDesc[]; containers: FieldDesc[]; meta: FieldDesc[] }) {
-  const shown = (f: FieldDesc) => f.required || isPresent(js, f.path);
+  const { kind } = useForm();
+  const shown = (f: FieldDesc) => shownByDefault(kind, f.path, f.required || isPresent(js, f.path));
   const [split] = useState(() => ({
     general: scalars.filter(shown).map((f) => f.key),
     sections: containers.filter(shown).map((f) => f.key),
-    meta: meta.filter((f) => isPresent(js, f.path)).map((f) => f.key),
+    meta: meta.filter((f) => shownByDefault(kind, f.path, isPresent(js, f.path))).map((f) => f.key),
   }));
   const general = byImportance(scalars.filter((f) => split.general.includes(f.key)));
   const sections = containers.filter((f) => split.sections.includes(f.key));

@@ -23,7 +23,7 @@ describe('scenarios', () => {
   it('busy is the default shape of a busy homelab', async () => {
     const b = mk()
     const sessions = await b.api.listSessions()
-    expect(sessions).toHaveLength(14)
+    expect(sessions).toHaveLength(10)
     expect(sessions.filter((s) => s.parentId).length).toBeGreaterThanOrEqual(3)
     const d = await b.api.getDashboard()
     expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_run', 'failed_trigger'])
@@ -79,7 +79,7 @@ describe('scenarios', () => {
     expect(errors).toEqual(['open', 'network'])
     c.close()
     b.setOffline(false)
-    expect(await b.api.listSessions()).toHaveLength(14)
+    expect(await b.api.listSessions()).toHaveLength(10)
   })
 
   it('the offline scenario starts the loss after 2 seconds', async () => {

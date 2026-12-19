@@ -90,6 +90,10 @@ upstreams:
   sdd: ""
   skills: ""
 
+# Price per million tokens by model: {input, output, cacheRead}. A model without a price counts tokens and no cost.
+usage:
+  prices: {}
+
 # Pause everything on the very first start of an empty database.
 startPaused: false
 

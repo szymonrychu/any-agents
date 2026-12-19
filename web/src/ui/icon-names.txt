@@ -4,8 +4,10 @@ dashboard
 smart_toy
 webhook
 schedule
+queue
 menu_book
 psychology
+extension
 description
 settings
 menu

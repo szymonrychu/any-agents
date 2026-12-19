@@ -3,6 +3,9 @@ import type { ConsoleApi } from '../client'
 import {
   ApiError,
   type AgentOption,
+  type Usage,
+  type UsageBucket,
+  type UsageRange,
   type AnswerInput,
   type ApproveInput,
   type ChangeSet,
@@ -17,6 +20,30 @@ import {
   type ForgeDecision,
   type FileText,
   type NewReviewComment,
+  type Plugin,
+  type PluginScan,
+  type PluginSource,
+  type PluginUsage,
+  type RepoImport,
+  type RepoImportInput,
+  type RepoScan,
+  type RepoScanInput,
+  type RagChunk,
+  type RagCollection,
+  type RagDocument,
+  type RagHit,
+  type RagLink,
+  type RagSearchInput,
+  type SkillCategory,
+  type SpecDecision,
+  type SpecDocKind,
+  type SpecSummary,
+  type SpecsFilter,
+  type SpecTask,
+  type SkillDetail,
+  type SkillsFilter,
+  type SkillSummary,
+  type SkillVersion,
   type Person,
   type Review,
   type ReviewComment,
@@ -42,6 +69,10 @@ import { sameRef } from '../changeRef'
 import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
+import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
+import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
+import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
+import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -54,6 +85,16 @@ function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
 }
 
+const MOCK_INPUT = 12000
+const MOCK_OUTPUT = 3000
+const MOCK_COST = 0.08
+
+const USAGE_STEPS: Record<UsageRange, { step: number; count: number }> = {
+  '24h': { step: 3600_000, count: 24 },
+  '7d': { step: 86_400_000, count: 7 },
+  '30d': { step: 86_400_000, count: 30 },
+}
+
 export class MockApi implements ConsoleApi {
   private idem = new Map<string, SendMessageResult>()
   private seq = 0
@@ -63,6 +104,12 @@ export class MockApi implements ConsoleApi {
   constructor(private readonly core: Core, private readonly sim: Simulation) {
     this.area = new AreaMock(core)
     this.triggers = new MockTriggers(core, sim)
+    this.plugins = SCANNABLE.slice(0, PLUGIN_SEED_COUNT).map((p, i) => ({
+      ...p,
+      id: `pl-${i + 1}`,
+      addedBy: core.world.me.name,
+      addedAt: core.iso(core.now() - (i + 1) * 3_600_000),
+    }))
   }
 
   // ----- Matrix, alerts, queue and activity: see area.ts -----
@@ -80,6 +127,9 @@ export class MockApi implements ConsoleApi {
   resumeQueue: ConsoleApi['resumeQueue'] = (i) => this.area.resumeQueue(i)
   moveRun: ConsoleApi['moveRun'] = (id, p) => this.area.moveRun(id, p)
   releaseRun: ConsoleApi['releaseRun'] = (id) => this.area.releaseRun(id)
+  listFailedRuns = () => this.area.listFailedRuns()
+  cancelRun: ConsoleApi['cancelRun'] = (id) => this.area.cancelRun(id)
+  retryQueueRun: ConsoleApi['retryQueueRun'] = (id) => this.area.retryQueueRun(id)
   listQuotas = () => this.area.listQuotas()
   resetQuota: ConsoleApi['resetQuota'] = (k) => this.area.resetQuota(k)
   listAudit: ConsoleApi['listAudit'] = (f, c) => this.area.listAudit(f, c)
@@ -102,9 +152,9 @@ export class MockApi implements ConsoleApi {
       kagent: { version: '0.0.0', reachable: this.w.scenario !== 'offline' },
       features: { schedules: true, webhooks: true, matrix: true, alerts: true },
       modules: [
-        { id: 'rag', title: 'RAG', status: 'external', url: 'https://rag.example.com' },
-        { id: 'skills', title: 'Skills', status: 'placeholder' },
-        { id: 'specs', title: 'Specifications', status: 'external', url: 'https://specs.example.com' },
+        { id: 'rag', title: 'RAG', status: 'native' },
+        { id: 'skills', title: 'Skills', status: 'native' },
+        { id: 'specs', title: 'Specifications', status: 'native' },
       ],
     }))
   }
@@ -141,12 +191,66 @@ export class MockApi implements ConsoleApi {
     })
   }
 
+  getUsage(range: UsageRange): Promise<Usage> {
+    return this.call('dashboard', () => {
+      const { step, count } = USAGE_STEPS[range]
+      const first = Math.floor(this.core.now() / step) * step - (count - 1) * step
+      const empty = (): UsageBucket[] => Array.from({ length: count }, (_, i) => ({ start: this.core.iso(first + i * step), sessions: 0, runsSucceeded: 0, runsFailed: 0, runSeconds: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, cost: 0 }))
+      const total = empty()
+      const byAgent = new Map<string, UsageBucket[]>()
+      const add = (agent: string, at: string, change: (b: UsageBucket) => void) => {
+        const i = Math.floor((Date.parse(at) - first) / step)
+        if (i < 0 || i >= count) return
+        if (!byAgent.has(agent)) byAgent.set(agent, empty())
+        change(total[i]!)
+        change(byAgent.get(agent)![i]!)
+      }
+      for (const s of this.w.sessions) {
+        add(s.agent, s.createdAt, (b) => {
+          b.sessions++
+          if (!s.agent.endsWith('claude-code')) {
+            b.inputTokens += MOCK_INPUT
+            b.outputTokens += MOCK_OUTPUT
+            b.cost += MOCK_COST
+          }
+        })
+        if (s.state === 'done' || s.state === 'failed') {
+          const seconds = Math.round((Date.parse(s.updatedAt) - Date.parse(s.createdAt)) / 1000)
+          add(s.agent, s.updatedAt, (b) => {
+            b[s.state === 'done' ? 'runsSucceeded' : 'runsFailed']++
+            b.runSeconds += seconds
+          })
+        }
+      }
+      const agents = [...byAgent].sort(([a], [b]) => a.localeCompare(b)).map(([agent, buckets]) => ({ agent, buckets }))
+      const agentsWithoutUsage = agents.filter((a) => a.buckets.every((b) => b.inputTokens + b.outputTokens === 0)).map((a) => a.agent)
+      return { range, stepSeconds: step / 1000, total, agents, agentsWithoutUsage, unpricedModels: [] }
+    })
+  }
+
   // ----- sessions -----
   listAgents(): Promise<AgentOption[]> {
-    return this.call('sessions', () => clone(this.w.agents))
+    return this.call('sessions', () =>
+      this.w.agents.map((a) => {
+        const own = this.w.sessions.filter((s) => s.agent === a.name && !s.archived)
+        const count = (state: string) => own.filter((s) => s.state === state).length
+        return {
+          ...a,
+          live: { queued: count('queued'), running: count('working'), sessions: own.filter((s) => s.state !== 'done' && s.state !== 'stopped').length },
+        }
+      }),
+    )
   }
   listSessions(): Promise<Session[]> {
-    return this.call('sessions', () => clone(this.w.sessions))
+    return this.call('sessions', () => {
+      const root = (s: Session): Session => {
+        const parent = s.parentId ? this.w.sessions.find((p) => p.id === s.parentId) : undefined
+        return parent && parent !== s ? root(parent) : s
+      }
+      const idle = (state: string) => state === 'done' || state === 'stopped'
+      const live = new Set(this.w.sessions.filter((s) => !idle(s.state)).map((s) => root(s).id))
+      return clone(this.w.sessions.filter((s) => live.has(root(s).id)))
+    })
   }
   getSession(id: string): Promise<Session> {
     return this.call('sessions', () => clone(this.core.session(id)))
@@ -623,4 +727,142 @@ export class MockApi implements ConsoleApi {
   setSchedulePaused(name: string, paused: boolean) { return this.triggers.setSchedulePaused(name, paused) }
   runScheduleNow(name: string) { return this.triggers.runScheduleNow(name) }
   previewSchedule(cron: string, timeZone: string, count: number) { return this.triggers.previewSchedule(cron, timeZone, count) }
+
+  private plugins: Plugin[]
+  private scan(source: PluginSource): PluginScan {
+    const found = SCANNABLE.find((p) => p.repo === source.repo && p.path === source.path)
+    if (!found) throw new ApiError({ code: 'not_found', message: 'No plugin was found at that repository, ref and path.' })
+    return { ...found, ref: source.ref }
+  }
+  private plugin(id: string): Plugin {
+    const p = this.plugins.find((x) => x.id === id)
+    if (!p) throw new ApiError({ code: 'not_found', message: `Plugin ${id} does not exist.` })
+    return p
+  }
+  private usageOf(p: Plugin): PluginUsage {
+    const uses = (spec: unknown): boolean => {
+      const list = (spec as { plugins?: { source?: { git?: { url?: string; commit?: string } } }[] } | undefined)?.plugins
+      return !!list?.some((b) => b.source?.git?.url === p.repo && b.source.git.commit === p.commit)
+    }
+    const refs = (kind: string, id: string, pick: (spec: Record<string, unknown>) => unknown) =>
+      (this.w.config.get(kind) ?? []).filter((o) => uses(pick((o.object.spec ?? {}) as Record<string, unknown>))).map((o) => ({ kind: id, name: o.name, namespace: o.namespace }))
+    return {
+      templates: refs('AgentTemplate', 'agenttemplates', (spec) => spec),
+      agents: refs('Agent', 'agents', (spec) => (spec.template as { inline?: unknown } | undefined)?.inline),
+    }
+  }
+  listPlugins(): Promise<Plugin[]> { return this.call(null, () => clone(this.plugins)) }
+  getPlugin(id: string): Promise<Plugin> { return this.call(null, () => clone(this.plugin(id))) }
+  scanPlugin(source: PluginSource): Promise<PluginScan> { return this.call(null, () => this.scan(source)) }
+  addPlugin(source: PluginSource): Promise<Plugin> {
+    return this.call(null, () => {
+      const scanned = this.scan(source)
+      const dup = this.plugins.find((p) => p.repo === scanned.repo && p.commit === scanned.commit && p.path === scanned.path)
+      if (dup) throw conflict('This plugin is already in the catalogue.', clone(dup))
+      const added: Plugin = { ...scanned, id: this.id('pl'), addedBy: this.w.me.name, addedAt: this.core.iso() }
+      this.plugins.push(added)
+      return clone(added)
+    })
+  }
+  deletePlugin(id: string): Promise<void> {
+    return this.call(null, () => {
+      const p = this.plugin(id)
+      const u = this.usageOf(p)
+      const users = [...u.templates, ...u.agents]
+      if (users.length > 0) throw new ApiError({ code: 'precondition_failed', message: `Used by ${users.map((r) => r.name).join(', ')}. Remove it from them first.` })
+      this.plugins = this.plugins.filter((x) => x !== p)
+    })
+  }
+  getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
+  private skillRows: SkillDetail[] = clone(SKILL_SEED)
+  private skillOf(name: string): SkillDetail {
+    const s = this.skillRows.find((x) => x.name === name)
+    if (!s) throw new ApiError({ code: 'not_found', message: `Skill ${name} does not exist.` })
+    return s
+  }
+  listSkillCategories(): Promise<SkillCategory[]> {
+    return this.call(null, () => [...new Set(this.skillRows.map((s) => s.category))].sort().map((name) => ({ name, skills: this.skillRows.filter((s) => s.category === name).length })))
+  }
+  listSkills(filter: SkillsFilter = {}): Promise<SkillSummary[]> {
+    const q = filter.q?.toLowerCase()
+    return this.call(null, () =>
+      this.skillRows
+        .filter((s) => (q ? `${s.name} ${s.description}`.toLowerCase().includes(q) : !filter.category || s.category === filter.category))
+        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, source: clone(s.source) })),
+    )
+  }
+  getSkill(name: string): Promise<SkillDetail> { return this.call(null, () => clone(this.skillOf(name))) }
+  listSkillVersions(name: string): Promise<SkillVersion[]> { return this.call(null, () => SKILL_VERSIONS(this.skillOf(name).source)) }
+  scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
+    return this.call(null, () => {
+      if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
+      return clone({ ...SCANNABLE_REPO, version: input.version || SCANNABLE_REPO.version })
+    })
+  }
+  importSkills(input: RepoImportInput): Promise<RepoImport> {
+    return this.call(null, () => {
+      const results = input.skills.map((pick) => {
+        const found = SCANNABLE_REPO.skills.find((x) => x.path === pick.path)
+        if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
+        const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
+        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
+        const at = this.skillRows.findIndex((x) => x.name === found.name)
+        if (at >= 0) this.skillRows[at] = row
+        else this.skillRows.push(row)
+        return { path: pick.path, skill: found.name, result: at >= 0 ? ('updated' as const) : ('imported' as const), reason: '' }
+      })
+      return { sha: input.sha, results }
+    })
+  }
+  listCollections(): Promise<RagCollection[]> { return this.call(null, () => RAG_COLLECTIONS.map((name) => ({ name }))) }
+  private ragDoc(collection: string, path: string): RagDocument {
+    const d = RAG_DOCUMENTS.find((x) => x.collection === collection && x.path === path)
+    if (!d) throw new ApiError({ code: 'not_found', message: `Document ${collection}/${path} does not exist.` })
+    return d
+  }
+  searchRag(input: RagSearchInput): Promise<RagHit[]> {
+    const q = input.query.toLowerCase()
+    return this.call(null, () =>
+      RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
+        const paras = d.content.split('\n\n')
+        const at = paras.findIndex((p) => p.toLowerCase().includes(q))
+        if (at < 0) return []
+        const chunk: RagChunk = { id: `${d.collection}/${d.path}#${at}`, heading: paras[0]!.replace(/^#+\s*/, ''), text: paras[at]!, startLine: at + 1, endLine: at + 1 }
+        return [{ collection: d.collection, path: d.path, score: 1, snippet: paras[at]!, chunk }]
+      }).slice(0, input.limit),
+    )
+  }
+  getRagDocument(collection: string, path: string): Promise<RagDocument> { return this.call(null, () => clone(this.ragDoc(collection, path))) }
+  listRagLinks(collection: string, path: string): Promise<RagLink[]> {
+    return this.call(null, () => {
+      this.ragDoc(collection, path)
+      return clone(RAG_LINKS.filter((l) => [l.from, l.to].some((r) => r.collection === collection && r.path === path)))
+    })
+  }
+  getRagChunk(id: string): Promise<RagChunk> {
+    return this.call(null, () => {
+      const [ref, n] = id.split('#')
+      const d = RAG_DOCUMENTS.find((x) => `${x.collection}/${x.path}` === ref)
+      const text = d?.content.split('\n\n')[Number(n)]
+      if (!d || text === undefined) throw new ApiError({ code: 'not_found', message: `Chunk ${id} does not exist.` })
+      return { id, heading: '', text, startLine: Number(n) + 1, endLine: Number(n) + 1 }
+    })
+  }
+  private specRow(name: string): SpecSummary {
+    const s = SPECS.find((x) => x.name === name)
+    if (!s) throw new ApiError({ code: 'not_found', message: `Spec ${name} does not exist.` })
+    return s
+  }
+  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> {
+    return this.call(null, () => clone(SPECS.filter((s) => (!filter.status || s.status === filter.status) && (!filter.label || s.labels.includes(filter.label)))))
+  }
+  getSpec(name: string): Promise<SpecSummary> { return this.call(null, () => clone(this.specRow(name))) }
+  getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null> {
+    return this.call(null, () => {
+      this.specRow(name)
+      return SPEC_DOCS[`${name}/${kind}`] ?? null
+    })
+  }
+  listSpecTasks(name: string): Promise<SpecTask[]> { return this.call(null, () => clone(SPEC_TASKS[name] ?? [])) }
+  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => clone(SPEC_DECISIONS[name] ?? [])) }
 }

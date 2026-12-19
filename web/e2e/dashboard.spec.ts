@@ -35,6 +35,31 @@ test("from the sentence to the decision and back, with the item gone @main", asy
   await expect(page).toHaveTitle(/3 things need you - Dashboard/);
 });
 
+test("a live agent chip opens that agent on the Agents page", async ({ page }) => {
+  await page.goto("/?clock=frozen");
+  const chip = page.locator(".live-chip").first();
+  await expect(chip).toBeVisible();
+  const name = (await chip.textContent())!.trim();
+  await chip.click();
+  await expect(page).toHaveURL(new RegExp(`/agents\\?agent=agents(%2F|/)${name}$`));
+});
+
+test("usage switches range and draws a bar for each bucket", async ({ page }) => {
+  await page.goto("/?clock=frozen");
+  const chart = page.getByRole("img", { name: /last 24 hours/ });
+  await expect(chart).toBeVisible();
+  await expect(chart.locator("g")).toHaveCount(24);
+  await page.getByRole("button", { name: "7 days" }).click();
+  await expect(page.getByRole("img", { name: /last 7 days/ }).locator("g")).toHaveCount(7);
+  await expect(page.getByTestId("usage-summary")).toContainText("started");
+});
+
+test("usage shows tokens and labels the cost as an estimate", async ({ page }) => {
+  await page.goto("/?clock=frozen");
+  await expect(page.getByTestId("usage-tokens")).toContainText("(estimate)");
+  await expect(page.getByTestId("usage-missing")).toContainText("claude-code");
+});
+
 test("each decision opens the exact place @main", async ({ page }) => {
   const cases: [RegExp, RegExp][] = [
     [/Approve push/, /\/agents\/s-registry\/review$/],

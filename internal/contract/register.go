@@ -38,6 +38,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerResources(reg, svc)
 	registerMatrix(reg, svc)
 	registerAlerts(reg, svc)
+	registerPlugins(reg, svc)
 	return reg.Err()
 }
 
@@ -53,6 +54,8 @@ func registerSystem(r *ops.Registry, s System) {
 		Method: get, Path: "/attention", Kind: read, Role: viewer, Tag: tag}, s.AttentionList)
 	ops.Add(r, ops.Op{Name: "dashboard_get", Summary: "Get the dashboard", Description: "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
 		Method: get, Path: "/dashboard", Kind: read, Role: viewer, Tag: tag}, s.DashboardGet)
+	ops.Add(r, ops.Op{Name: "usage_get", Summary: "Get usage over time", Description: "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
+		Method: get, Path: "/usage", Kind: read, Role: viewer, Tag: tag}, s.UsageGet)
 	ops.Add(r, ops.Op{Name: "audit_list", Summary: "List the audit trail", Description: "Every write and destructive call, refused ones included, newest first.",
 		Method: get, Path: "/audit", Kind: read, Role: oper, Tag: tag}, s.AuditList)
 	ops.Add(r, ops.Op{Name: "event_list", Summary: "Read the event log", Description: "The same data as the /events stream, as a page; with wait it long polls up to 30s for news.",
@@ -216,4 +219,18 @@ func registerAlerts(r *ops.Registry, s Alerts) {
 		Method: get, Path: "/alerts/settings", Kind: read, Role: viewer, Tag: tag}, s.AlertSettingsGet)
 	ops.Add(r, ops.Op{Name: "alert_settings_put", Summary: "Change the alert settings", Description: "Replaces the alert settings. A message that the connector refused for the owner room is tried again after this.",
 		Method: put, Path: "/alerts/settings", Kind: write, Role: admin, Tag: tag}, s.AlertSettingsPut)
+}
+
+func registerPlugins(r *ops.Registry, s Plugins) {
+	const tag = "plugins"
+	ops.Add(r, ops.Op{Name: "plugin_scan", Summary: "Scan a plugin repository", Description: "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
+		Method: post, Path: "/plugins/scan", Kind: read, Role: oper, Tag: tag}, s.PluginScan)
+	ops.Add(r, ops.Op{Name: "plugin_add", Summary: "Add a plugin to the catalogue", Description: "Scans the repository at the ref and stores the plugin pinned to the resolved commit. The same repository, commit and path twice is a conflict.",
+		Method: post, Path: "/plugins", Kind: write, Role: admin, Tag: tag}, s.PluginAdd)
+	ops.Add(r, ops.Op{Name: "plugin_list", Summary: "List the catalogued plugins", Description: "Newest first.",
+		Method: get, Path: "/plugins", Kind: read, Role: viewer, Tag: tag}, s.PluginList)
+	ops.Add(r, ops.Op{Name: "plugin_get", Summary: "Get a catalogued plugin", Method: get, Path: "/plugins/{id}", Kind: read, Role: viewer, Tag: tag}, s.PluginGet)
+	ops.Add(r, ops.Op{Name: "plugin_usage", Summary: "List what uses a plugin", Description: "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
+		Method: get, Path: "/plugins/{id}/usage", Kind: read, Role: viewer, Tag: tag}, s.PluginUsage)
+	ops.Add(r, ops.Op{Name: "plugin_delete", Summary: "Remove a plugin from the catalogue", Description: "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.", Method: del, Path: "/plugins/{id}", Kind: destr, Role: admin, Tag: tag}, s.PluginDelete)
 }

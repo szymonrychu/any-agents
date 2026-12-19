@@ -6,11 +6,16 @@ import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
 import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
+import { pluginsApi } from './plugins'
+import { ragApi } from './rag'
+import { skillsApi } from './skills'
+import { specsApi } from './specs'
 import { queueApi, queueEvents } from './queue'
 import { schedulesApi, schedulesEvents } from './schedules'
 import { sessionStreamEvents, sessionsApi, sessionsEvents } from './sessions'
 import { settingsApi, settingsEvents } from './settings'
 import { createHttpTransport } from './stream'
+import { usageApi } from './usage'
 import { webhooksApi, webhooksEvents } from './webhooks'
 
 const api: ConsoleApi = {
@@ -25,6 +30,11 @@ const api: ConsoleApi = {
   ...matrixApi,
   ...alertsApi,
   ...queueApi,
+  ...usageApi,
+  ...pluginsApi,
+  ...skillsApi,
+  ...ragApi,
+  ...specsApi,
 }
 
 const events: EventMappers = mergeMappers(

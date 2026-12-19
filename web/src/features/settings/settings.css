@@ -900,3 +900,9 @@
 .field__legend {
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 599.98px) {
+  .conditions__row {
+    padding: var(--app-space-1) var(--app-space-2);
+  }
+}

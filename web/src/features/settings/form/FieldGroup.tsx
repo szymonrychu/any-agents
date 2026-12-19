@@ -1,6 +1,8 @@
-import { useId, useState } from "react";
+import { createElement, useId, useState } from "react";
 import { Button } from "@/ui";
+import { fieldWidgetFor } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
+import { shownByDefault } from "../model/placement";
 import { pathText } from "../model/path";
 import type { Path } from "../model/path";
 import { byImportance, getAt, isPresent, useForm } from "./context";
@@ -27,6 +29,8 @@ const longValue = (desc: FieldDesc, v: unknown): boolean => typeof v === "string
 export function FieldView({ desc, path, bare = false }: { desc: FieldDesc; path: Path; bare?: boolean }) {
   const full = useFullScreen();
   const f = useForm();
+  const custom = fieldWidgetFor(f.kind, path);
+  if (custom) return createElement(custom, { desc, path });
   switch (desc.kind) {
     case "string":
       return longValue(desc, getAt(f.js, path)) ? <LongTextWidget desc={desc} path={path} onFullScreen={full} /> : <TextWidget desc={desc} path={path} />;
@@ -75,7 +79,7 @@ export function ObjectWidget({ desc, path, bare }: { desc: FieldDesc; path: Path
 export function FieldGroup({ fields, base }: { fields: FieldDesc[]; base: Path }) {
   const f = useForm();
   const [split] = useState(() => {
-    const basic = fields.filter((c) => c.required || isPresent(f.js, [...base, c.key]));
+    const basic = fields.filter((c) => shownByDefault(f.kind, [...base, c.key], c.required || isPresent(f.js, [...base, c.key])));
     return { basic: new Set(basic.map((c) => c.key)) };
   });
   const basic = byImportance(fields.filter((c) => split.basic.has(c.key)));

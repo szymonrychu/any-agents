@@ -49,6 +49,7 @@ type Config struct {
 	StartPaused    bool      `koanf:"start_paused"`
 	Gate           Gate      `koanf:"gate"`
 	Forge          Forge     `koanf:"forge"`
+	Usage          Usage     `koanf:"usage"`
 }
 
 // Log configures logging.

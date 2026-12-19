@@ -1799,6 +1799,7 @@
             "x-extensible-enum": [
               "rag",
               "skills",
+              "plugins",
               "specs"
             ]
           },
@@ -8800,6 +8801,570 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/plugins": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "plugin_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "added_at": {
+                            "description": "when the plugin was added",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "added_by": {
+                            "description": "who added the plugin",
+                            "type": "string"
+                          },
+                          "commit": {
+                            "description": "the full commit the ref resolved to",
+                            "type": "string"
+                          },
+                          "description": {
+                            "description": "description from .claude-plugin/plugin.json",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "plugin id",
+                            "type": "string"
+                          },
+                          "name": {
+                            "description": "name from .claude-plugin/plugin.json",
+                            "type": "string"
+                          },
+                          "path": {
+                            "description": "directory of the plugin inside the repository; empty for its root",
+                            "type": "string"
+                          },
+                          "ref": {
+                            "description": "the ref that was read",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "description": "the repository as a canonical https URL",
+                            "type": "string"
+                          },
+                          "skills": {
+                            "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "repo",
+                          "ref",
+                          "commit",
+                          "path",
+                          "name",
+                          "description",
+                          "skills",
+                          "added_by",
+                          "added_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the catalogued plugins",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_list",
+        "x-role": "viewer"
+      },
+      "post": {
+        "description": "Scans the repository at the ref and stores the plugin pinned to the resolved commit. The same repository, commit and path twice is a conflict.",
+        "operationId": "plugin_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "description": "directory of the plugin inside the repository; empty for its root",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "ref": {
+                    "description": "branch, tag or commit to read",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "the https URL of a public GitHub repository, e.g. https://github.com/owner/name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added_at": {
+                      "description": "when the plugin was added",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "added_by": {
+                      "description": "who added the plugin",
+                      "type": "string"
+                    },
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "plugin id",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills",
+                    "added_by",
+                    "added_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Add a plugin to the catalogue",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "write",
+        "x-mcp-tool": "plugin_add",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/plugins/scan": {
+      "post": {
+        "description": "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
+        "operationId": "plugin_scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "description": "directory of the plugin inside the repository; empty for its root",
+                    "type": "string"
+                  },
+                  "ref": {
+                    "description": "branch, tag or commit to read",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "the https URL of a public GitHub repository, e.g. https://github.com/owner/name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Scan a plugin repository",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_scan",
+        "x-role": "operator"
+      }
+    },
+    "/api/v1/plugins/{id}": {
+      "delete": {
+        "description": "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.",
+        "operationId": "plugin_delete",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "why, free text kept in the audit trail",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "description": "why, free text kept in the audit trail",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "description": "true when the call was done",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Remove a plugin from the catalogue",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "destructive",
+        "x-mcp-tool": "plugin_delete",
+        "x-role": "admin"
+      },
+      "get": {
+        "operationId": "plugin_get",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added_at": {
+                      "description": "when the plugin was added",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "added_by": {
+                      "description": "who added the plugin",
+                      "type": "string"
+                    },
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "plugin id",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills",
+                    "added_by",
+                    "added_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get a catalogued plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_get",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/plugins/{id}/usage": {
+      "get": {
+        "description": "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
+        "operationId": "plugin_usage",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agents": {
+                      "description": "Agents whose inline template pins this repository and commit",
+                      "items": {
+                        "$ref": "#/components/schemas/ObjectRef"
+                      },
+                      "type": "array"
+                    },
+                    "templates": {
+                      "description": "AgentTemplates whose spec.plugins pin this repository and commit",
+                      "items": {
+                        "$ref": "#/components/schemas/ObjectRef"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "templates",
+                    "agents"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List what uses a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_usage",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/queue": {
       "get": {
         "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
@@ -13681,6 +14246,220 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/usage": {
+      "get": {
+        "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
+        "operationId": "usage_get",
+        "parameters": [
+          {
+            "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
+            "in": "query",
+            "name": "range",
+            "required": true,
+            "schema": {
+              "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
+              "type": "string",
+              "x-extensible-enum": [
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agents": {
+                      "description": "the agents that did anything in the range, by name",
+                      "items": {
+                        "properties": {
+                          "agent": {
+                            "description": "the agent as namespace/name",
+                            "type": "string"
+                          },
+                          "buckets": {
+                            "description": "one bucket per step, oldest first, empty ones included",
+                            "items": {
+                              "properties": {
+                                "cached_input_tokens": {
+                                  "description": "input tokens that were read from the cache",
+                                  "type": "integer"
+                                },
+                                "cost": {
+                                  "description": "estimated cost of the priced models from the configured price table; an estimate, not a bill",
+                                  "type": "number"
+                                },
+                                "input_tokens": {
+                                  "description": "input tokens the agents reported, cached ones included",
+                                  "type": "integer"
+                                },
+                                "output_tokens": {
+                                  "description": "output tokens the agents reported, reasoning ones included",
+                                  "type": "integer"
+                                },
+                                "run_seconds": {
+                                  "description": "seconds the run attempts took",
+                                  "type": "integer"
+                                },
+                                "runs_failed": {
+                                  "description": "runs that failed",
+                                  "type": "integer"
+                                },
+                                "runs_succeeded": {
+                                  "description": "runs that succeeded",
+                                  "type": "integer"
+                                },
+                                "sessions": {
+                                  "description": "sessions started",
+                                  "type": "integer"
+                                },
+                                "start": {
+                                  "description": "start of the bucket, UTC",
+                                  "format": "date-time",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "start",
+                                "sessions",
+                                "runs_succeeded",
+                                "runs_failed",
+                                "run_seconds",
+                                "input_tokens",
+                                "output_tokens",
+                                "cached_input_tokens",
+                                "cost"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "buckets"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "agents_without_usage": {
+                      "description": "agents that did something in the range and reported no tokens, by name",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "range": {
+                      "description": "the range asked for",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "step_seconds": {
+                      "description": "length of one bucket",
+                      "type": "integer"
+                    },
+                    "total": {
+                      "description": "the buckets of all agents, oldest first",
+                      "items": {
+                        "properties": {
+                          "cached_input_tokens": {
+                            "description": "input tokens that were read from the cache",
+                            "type": "integer"
+                          },
+                          "cost": {
+                            "description": "estimated cost of the priced models from the configured price table; an estimate, not a bill",
+                            "type": "number"
+                          },
+                          "input_tokens": {
+                            "description": "input tokens the agents reported, cached ones included",
+                            "type": "integer"
+                          },
+                          "output_tokens": {
+                            "description": "output tokens the agents reported, reasoning ones included",
+                            "type": "integer"
+                          },
+                          "run_seconds": {
+                            "description": "seconds the run attempts took",
+                            "type": "integer"
+                          },
+                          "runs_failed": {
+                            "description": "runs that failed",
+                            "type": "integer"
+                          },
+                          "runs_succeeded": {
+                            "description": "runs that succeeded",
+                            "type": "integer"
+                          },
+                          "sessions": {
+                            "description": "sessions started",
+                            "type": "integer"
+                          },
+                          "start": {
+                            "description": "start of the bucket, UTC",
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "sessions",
+                          "runs_succeeded",
+                          "runs_failed",
+                          "run_seconds",
+                          "input_tokens",
+                          "output_tokens",
+                          "cached_input_tokens",
+                          "cost"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unpriced_models": {
+                      "description": "models whose tokens are counted but have no price, so no cost, by name",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "range",
+                    "step_seconds",
+                    "total",
+                    "agents",
+                    "agents_without_usage",
+                    "unpriced_models"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get usage over time",
+        "tags": [
+          "system"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "usage_get",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/webhooks": {
       "get": {
         "operationId": "webhook_list",
@@ -14193,6 +14972,9 @@
     },
     {
       "name": "alerts"
+    },
+    {
+      "name": "plugins"
     },
     {
       "name": "events"

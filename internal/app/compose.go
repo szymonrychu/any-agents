@@ -108,6 +108,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	prices, err := a.Config.PriceMap()
+	if err != nil {
+		return err
+	}
 	known := map[string]bool{}
 	for ref := range setups {
 		known[ref.Namespace+"/"+ref.Name] = true
@@ -141,8 +145,8 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}
 
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
-		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
-		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth})
+		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Configured: a.Config.Upstreams, Operations: func() []*ops.Operation { return a.Registry.Operations() },
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices})
 
 	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}
 	if g := a.Config.Gate; g.URL != "" {

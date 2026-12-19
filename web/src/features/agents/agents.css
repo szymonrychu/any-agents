@@ -145,8 +145,8 @@
   grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--app-space-3);
-  min-height: 4rem;
-  padding: var(--app-space-3) var(--app-space-3) var(--app-space-3) calc(var(--app-space-1) + var(--agent-depth, 0) * var(--app-space-6));
+  min-height: var(--app-list-row);
+  padding: var(--app-space-2) var(--app-space-3) var(--app-space-2) calc(var(--app-space-1) + var(--agent-depth, 0) * var(--app-space-6));
   border-radius: var(--md-sys-shape-corner-large);
   cursor: pointer;
 }
@@ -192,7 +192,7 @@
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
 }
 
@@ -239,4 +239,10 @@
   z-index: 20;
   right: calc(var(--app-margin) + var(--app-safe-right));
   bottom: calc(var(--app-nav-bar-height) + var(--app-safe-bottom) + var(--app-space-4));
+}
+
+@media (max-width: 599.98px) {
+  .agent-row {
+    gap: var(--app-space-2);
+  }
 }

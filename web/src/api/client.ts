@@ -4,10 +4,15 @@ import type { ChangesApi } from './http/changes'
 import type { DashboardApi } from './http/dashboard'
 import type { ForgeApi } from './http/forge'
 import type { MatrixApi } from './http/matrix'
+import type { PluginsApi } from './http/plugins'
+import type { RagApi } from './http/rag'
+import type { SkillsApi } from './http/skills'
+import type { SpecsApi } from './http/specs'
 import type { QueueApi } from './http/queue'
 import type { SchedulesApi } from './http/schedules'
 import type { SessionsApi } from './http/sessions'
 import type { SettingsApi } from './http/settings'
+import type { UsageApi } from './http/usage'
 import type { WebhooksApi } from './http/webhooks'
 import type { ServerEvent } from './types'
 
@@ -28,7 +33,12 @@ export type ConsoleApi = AccountApi &
   SchedulesApi &
   MatrixApi &
   AlertsApi &
-  QueueApi
+  QueueApi &
+  UsageApi &
+  PluginsApi &
+  SkillsApi &
+  RagApi &
+  SpecsApi
 
 export interface StreamHandlers {
   onOpen(): void

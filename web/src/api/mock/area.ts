@@ -29,6 +29,7 @@ export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
   private alerts: AlertSettings = alertDefaults()
   private queue: QueueState
   private active: RunLine[]
+  private failed: RunLine[]
   private quotas: Quota[]
   private audit: AuditRecord[]
   private seq = 100
@@ -40,6 +41,7 @@ export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
     const q = queueSeed(now)
     this.queue = q.queue
     this.active = q.active
+    this.failed = q.failed
     this.quotas = quotaSeed(now)
     this.audit = auditSeed(now)
   }
@@ -197,6 +199,31 @@ export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
       const w = this.queue.waiting.find((x) => x.runId === id)
       if (!w || w.waitReason?.code !== 'stop_not_confirmed') throw new ApiError({ code: 'conflict', message: 'No stop of this run failed, so there is nothing to release.', status: 409 })
       this.queue.waiting = this.queue.waiting.filter((x) => x.runId !== id)
+      this.resort()
+      this.changed()
+    })
+  }
+  listFailedRuns(): Promise<RunLine[]> {
+    return this.core.call('queue', () => clone(this.failed))
+  }
+  cancelRun(id: string): Promise<void> {
+    return this.core.call('queue', () => {
+      const w = this.queue.waiting.find((x) => x.runId === id)
+      const r = this.active.find((x) => x.id === id)
+      if (!w && !r) throw new ApiError({ code: 'conflict', message: 'This run is not waiting or running any more.', status: 409 })
+      const line: RunLine = w ? { id, title: w.title, agent: w.agent, state: 'cancelled', priority: w.priority } : { ...r!, state: 'cancelled' }
+      this.queue.waiting = this.queue.waiting.filter((x) => x.runId !== id)
+      this.active = this.active.filter((x) => x.id !== id)
+      this.failed.unshift(line)
+      this.resort()
+      this.changed()
+    })
+  }
+  retryQueueRun(id: string): Promise<void> {
+    return this.core.call('queue', () => {
+      const r = this.failed.find((x) => x.id === id)
+      if (!r) throw new ApiError({ code: 'conflict', message: 'This run did not fail or was already retried.', status: 409 })
+      this.queue.waiting.push({ position: 0, runId: `${id}-retry-${this.core.now()}`, title: r.title, agent: r.agent, priority: r.priority, queuedAt: new Date(this.core.now()).toISOString() })
       this.resort()
       this.changed()
     })

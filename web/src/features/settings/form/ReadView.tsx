@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { stringify } from "yaml";
 import { Button } from "@/ui";
+import { byPlacement } from "../model/placement";
 import { matchesBranch } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
 import type { Path } from "../model/path";
@@ -133,7 +134,7 @@ function ReadField({ desc, path }: { desc: FieldDesc; path: Path }): ReactNode {
 /** Properties first (one list), then the groups. */
 function ReadFields({ fields, base }: { fields: readonly FieldDesc[]; base?: Path }) {
   const f = useForm();
-  const here = byImportance(fields.filter((c) => set(getAt(f.js, pathOf(base, c)))));
+  const here = byPlacement(f.kind, byImportance(fields.filter((c) => set(getAt(f.js, pathOf(base, c))))));
   const simple0 = here.filter((c) => SCALAR.has(c.kind) || c.kind === "secretRef" || c.kind === "yaml");
   // apiKeySecret and apiKeySecretKey are one secret reference: show them as one value.
   const keyOfSecret = (c: FieldDesc) => simple0.find((k) => k.key === `${c.key}Key`);

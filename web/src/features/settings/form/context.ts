@@ -12,6 +12,7 @@ export interface FormOps {
 }
 
 export interface FormCtxValue {
+  kind?: string;
   /** the current document as plain values */
   js: unknown;
   ops: FormOps;

@@ -17,7 +17,7 @@ import (
 
 // operationNames is the list of the contract brief, in full.
 var operationNames = []string{
-	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "audit_list", "event_list",
+	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "usage_get", "audit_list", "event_list",
 	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_release", "run_move",
 	"queue_get", "queue_pause", "queue_resume", "quota_list", "quota_reset",
 	"agent_list", "session_list", "session_search", "session_tree", "session_get", "session_items", "session_send",
@@ -33,6 +33,7 @@ var operationNames = []string{
 	"matrix_chat_list", "matrix_chat_get", "matrix_chat_allow", "matrix_chat_block",
 	"matrix_request_list", "matrix_request_get", "matrix_request_approve", "matrix_request_reject",
 	"alert_settings_get", "alert_settings_put",
+	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_usage", "plugin_delete",
 }
 
 func registry(t *testing.T) *ops.Registry {

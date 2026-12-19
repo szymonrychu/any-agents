@@ -128,3 +128,9 @@
     justify-content: flex-start;
   }
 }
+
+@media (max-width: 599.98px) {
+  .queue {
+    gap: var(--app-space-3);
+  }
+}

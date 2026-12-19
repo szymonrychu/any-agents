@@ -1,5 +1,6 @@
 import { parse } from 'yaml'
 import type { Condition, ConfigObject, ManagedBy, Readiness } from '../../types'
+import { REVIEW_PLUGIN_COMMIT } from './plugins'
 
 export interface ConfigSeed {
   yaml: string
@@ -163,6 +164,13 @@ spec:
   description: Implements an approved spec as a PR and answers review comments
   modelConfig:
     name: claude-opus-5-5
+  plugins:
+    - source:
+        git:
+          url: https://github.com/example-org/review-plugins
+          commit: ${REVIEW_PLUGIN_COMMIT}
+      skills:
+        - review-diff
   systemPrompt: |
     You implement an approved spec.
     1. Take the spec by name from sdd. Work on a spec whose status is approved

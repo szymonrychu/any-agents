@@ -15,7 +15,7 @@ function s(id: string, state: string, i: number): Session {
 describe("useFrozenLayout", () => {
   it("keeps the list as it was while in use and shows new rows on release", () => {
     const before = layoutOf([s("a", "working", 1)]);
-    const after = layoutOf([s("a", "done", 1), s("b", "working", 2)]);
+    const after = layoutOf([s("a", "queued", 1), s("b", "working", 2)]);
     const { result, rerender } = renderHook(({ live, inUse }) => useFrozenLayout(live, inUse), { initialProps: { live: before, inUse: false } });
     expect(result.current.waiting).toEqual([]);
 

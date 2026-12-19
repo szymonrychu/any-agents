@@ -1,8 +1,9 @@
-// Reads and actions of Matrix, alerts, queue and activity.
+// Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
+import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -106,6 +107,31 @@ export function useReleaseRun() {
   return useMutation<void, Error, string>({ mutationFn: (id) => api.releaseRun(id), onSettled: refresh })
 }
 
+export function useFailedRuns() {
+  const api = useApi()
+  return useQuery<RunLine[]>({ queryKey: keys.failedRuns, queryFn: () => api.listFailedRuns() })
+}
+
+function useRefreshRuns() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['queue'] })
+    void qc.invalidateQueries({ queryKey: keys.sessions })
+  }
+}
+
+export function useCancelRun() {
+  const api = useApi()
+  const refresh = useRefreshRuns()
+  return useMutation<void, Error, string>({ mutationFn: (id) => api.cancelRun(id), onSettled: refresh })
+}
+
+export function useRetryQueueRun() {
+  const api = useApi()
+  const refresh = useRefreshRuns()
+  return useMutation<void, Error, string>({ mutationFn: (id) => api.retryQueueRun(id), onSettled: refresh })
+}
+
 export function useResetQuota() {
   const api = useApi()
   const refresh = useRefreshQueue()
@@ -129,4 +155,139 @@ export function useObjectNames(kindIds: readonly string[]): Record<string, strin
     })),
   })
   return Object.fromEntries(kindIds.map((id, i) => [id, results[i]?.data?.map((o) => o.name) ?? []]))
+}
+
+export function usePlugins() {
+  const api = useApi()
+  return useQuery<Plugin[]>({ queryKey: keys.plugins, queryFn: () => api.listPlugins() })
+}
+
+export function usePlugin(id: string | undefined) {
+  const api = useApi()
+  return useQuery<Plugin>({ queryKey: keys.plugin(id ?? ''), queryFn: () => api.getPlugin(id!), enabled: !!id })
+}
+
+export function usePluginUsage(id: string | undefined) {
+  const api = useApi()
+  return useQuery<PluginUsage>({ queryKey: keys.pluginUsage(id ?? ''), queryFn: () => api.getPluginUsage(id!), enabled: !!id })
+}
+
+export function useScanPlugin() {
+  const api = useApi()
+  return useMutation<PluginScan, Error, PluginSource>({ mutationFn: (v) => api.scanPlugin(v) })
+}
+
+export function useAddPlugin() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Plugin, Error, PluginSource>({
+    mutationFn: (v) => api.addPlugin(v),
+    onSuccess: (p) => {
+      qc.setQueryData(keys.plugin(p.id), p)
+      qc.setQueryData<Plugin[]>(keys.plugins, (l) => (l ? [...l.filter((x) => x.id !== p.id), p] : l))
+    },
+  })
+}
+
+export function useDeletePlugin(id: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({
+    mutationFn: () => api.deletePlugin(id),
+    onSuccess: () => {
+      qc.setQueryData<Plugin[]>(keys.plugins, (l) => l?.filter((p) => p.id !== id))
+      qc.removeQueries({ queryKey: keys.plugin(id) })
+      qc.removeQueries({ queryKey: keys.pluginUsage(id) })
+    },
+  })
+}
+
+export function useSkillCategories() {
+  const api = useApi()
+  return useQuery<SkillCategory[]>({ queryKey: keys.skillCategories, queryFn: () => api.listSkillCategories() })
+}
+
+export function useSkills(filter: SkillsFilter = {}) {
+  const api = useApi()
+  return useQuery<SkillSummary[]>({ queryKey: keys.skills(filter.category ?? '', filter.q ?? ''), queryFn: () => api.listSkills(filter) })
+}
+
+export function useSkill(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillDetail>({ queryKey: keys.skill(name ?? ''), queryFn: () => api.getSkill(name!), enabled: !!name })
+}
+
+export function useSkillVersions(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillVersion[]>({ queryKey: keys.skillVersions(name ?? ''), queryFn: () => api.listSkillVersions(name!), enabled: !!name })
+}
+
+export function useScanSkillRepo() {
+  const api = useApi()
+  return useMutation<RepoScan, Error, RepoScanInput>({ mutationFn: (v) => api.scanSkillRepo(v) })
+}
+
+export function useImportSkills() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<RepoImport, Error, RepoImportInput>({
+    mutationFn: (v) => api.importSkills(v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.skillCategories })
+      void qc.invalidateQueries({ queryKey: ['skills'] })
+      void qc.invalidateQueries({ queryKey: ['skill'] })
+      void qc.invalidateQueries({ queryKey: ['skill-versions'] })
+    },
+  })
+}
+
+export function useRagCollections() {
+  const api = useApi()
+  return useQuery<RagCollection[]>({ queryKey: keys.ragCollections, queryFn: () => api.listCollections() })
+}
+
+export function useRagSearch(input: RagSearchInput) {
+  const api = useApi()
+  const query = input.query.trim()
+  return useQuery<RagHit[]>({ queryKey: keys.ragSearch(query, input.collections ?? []), queryFn: () => api.searchRag({ ...input, query }), enabled: query !== '' })
+}
+
+export function useRagDocument(collection: string | undefined, path: string | undefined) {
+  const api = useApi()
+  return useQuery<RagDocument>({ queryKey: keys.ragDocument(collection ?? '', path ?? ''), queryFn: () => api.getRagDocument(collection!, path!), enabled: !!collection && !!path })
+}
+
+export function useRagLinks(collection: string | undefined, path: string | undefined) {
+  const api = useApi()
+  return useQuery<RagLink[]>({ queryKey: keys.ragLinks(collection ?? '', path ?? ''), queryFn: () => api.listRagLinks(collection!, path!), enabled: !!collection && !!path })
+}
+
+export function useRagChunk(id: string | undefined) {
+  const api = useApi()
+  return useQuery<RagChunk>({ queryKey: keys.ragChunk(id ?? ''), queryFn: () => api.getRagChunk(id!), enabled: !!id })
+}
+
+export function useSpecs(filter: SpecsFilter = {}) {
+  const api = useApi()
+  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? ''), queryFn: () => api.listSpecs(filter) })
+}
+
+export function useSpec(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecSummary>({ queryKey: keys.spec(name ?? ''), queryFn: () => api.getSpec(name!), enabled: !!name })
+}
+
+export function useSpecDoc(name: string | undefined, kind: SpecDocKind) {
+  const api = useApi()
+  return useQuery<string | null>({ queryKey: keys.specDoc(name ?? '', kind), queryFn: () => api.getSpecDoc(name!, kind), enabled: !!name })
+}
+
+export function useSpecTasks(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecTask[]>({ queryKey: keys.specTasks(name ?? ''), queryFn: () => api.listSpecTasks(name!), enabled: !!name })
+}
+
+export function useSpecDecisions(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
 }

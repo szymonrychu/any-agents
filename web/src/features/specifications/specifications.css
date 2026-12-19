@@ -1,0 +1,45 @@
+.spc-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: 0 var(--app-margin) var(--app-space-3);
+}
+
+.spc-pad {
+  padding: 0 var(--app-margin);
+}
+
+.spc-muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.spc-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  max-width: var(--app-measure);
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-8);
+}
+
+.spc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.spc-group h2 {
+  margin: 0 0 var(--app-space-2);
+}
+
+.spc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding-inline-start: var(--app-space-5);
+  overflow-wrap: anywhere;
+}
+
+.spc-decision p {
+  margin: 0;
+}

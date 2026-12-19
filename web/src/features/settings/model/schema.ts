@@ -1,6 +1,9 @@
+import type { ComponentType } from "react";
 import type { JsonSchema } from "@/api";
 import { capitalize } from "@/ui";
-import { isServerField, lastKey, plainTitle } from "./path";
+import { PluginsWidget } from "../form/PluginsWidget";
+import { SkillsWidget } from "../form/SkillsWidget";
+import { isServerField, lastKey, pathText, plainTitle } from "./path";
 import type { Path } from "./path";
 
 /** Container levels (objects and lists) below spec that the form builds widgets for. Deeper values are a small YAML block. */
@@ -164,6 +167,21 @@ function branchLabel(s: JsonSchema, i: number): string {
 export interface DescribeOptions {
   depth?: number;
 }
+
+export type FieldWidget = ComponentType<{ desc: FieldDesc; path: Path }>;
+
+const FIELD_WIDGETS = new Map<string, FieldWidget>();
+
+export function registerFieldWidget(kind: string, path: string, widget: FieldWidget): void {
+  FIELD_WIDGETS.set(`${kind}:${path}`, widget);
+}
+
+export const fieldWidgetFor = (kind: string | undefined, path: Path): FieldWidget | undefined => (kind ? FIELD_WIDGETS.get(`${kind}:${pathText(path)}`) : undefined);
+
+registerFieldWidget("AgentTemplate", "spec.skills", SkillsWidget);
+registerFieldWidget("Agent", "spec.template.inline.skills", SkillsWidget);
+registerFieldWidget("AgentTemplate", "spec.plugins", PluginsWidget);
+registerFieldWidget("Agent", "spec.template.inline.plugins", PluginsWidget);
 
 /** Makes the form description of one schema node. */
 export function describeField(key: string, schema: JsonSchema, path: Path, required: boolean, depth = 0): FieldDesc {
