@@ -271,6 +271,71 @@ h1[data-page-heading]:focus-visible {
   text-align: center;
 }
 
+/* Nested rails */
+.rail-stack {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--app-pane-gap);
+  height: 100%;
+  min-height: 0;
+}
+
+.rail-stack[data-panes="two"] {
+  padding-inline-end: var(--app-margin);
+}
+
+.rail-stack__list,
+.rail-stack__detail,
+.rail-stack__body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.rail-stack__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: 0;
+  min-width: 0;
+}
+
+.rail-stack__rail[data-expanded] {
+  align-items: stretch;
+}
+
+.rail-stack__rail-title {
+  writing-mode: vertical-rl;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.rail-stack__body {
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-stack [hidden] {
+  display: none;
+}
+
+.rail-stack[data-panes="two"] .rail-stack__detail {
+  --pane-color: var(--md-sys-color-surface-container-low);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--pane-color);
+}
+
+.rail-stack__placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 12rem;
+  padding: var(--app-space-8);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
 /* Expanded rail items fill the rail, as in the Material spec. */
 .shell[data-rail="expanded"] .shell__rail m3e-nav-item,
 .shell__modal-rail m3e-nav-item {
