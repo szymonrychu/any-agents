@@ -103,7 +103,9 @@ export default function Specifications() {
             value={`area-${section.value}`}
             onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
           />
-          {section.page()}
+          <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
+            {section.page()}
+          </div>
         </div>
       ),
     },
