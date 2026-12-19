@@ -2,14 +2,17 @@ import type { Session } from "@/api";
 import { normalizeState } from "@/api";
 import { mostUrgent, plural, stateWord } from "./format";
 
-export type GroupId = "needs-you" | "working" | "queued";
+export type GroupId = "needs-you" | "working" | "queued" | "recent";
 
-export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued"];
+export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "recent"];
+
+const RECENT_MS = 24 * 3_600_000;
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   "needs-you": "Needs you",
   working: "Working",
   queued: "Waiting in queue",
+  recent: "Recent",
 };
 
 // ---------- layout: structure and order only, so it can be frozen while the list is in use ----------
@@ -39,6 +42,19 @@ export function groupOf(states: readonly string[]): GroupId | null {
   return null;
 }
 
+/** Idle-like states: a finished or stopped session. A failed one is not idle. */
+const IDLE_STATES = ["done", "stopped"];
+
+/** Newest activity in a subtree, in ms. */
+function lastActivity(node: LayoutNode, byId: ReadonlyMap<string, Session>): number {
+  const own = Date.parse(byId.get(node.id)?.updatedAt ?? "");
+  return Math.max(Number.isNaN(own) ? 0 : own, ...node.children.map((c) => lastActivity(c, byId)));
+}
+
+function isRecent(node: LayoutNode, byId: ReadonlyMap<string, Session>, now: number): boolean {
+  return subtreeStates(node, byId).every((s) => IDLE_STATES.includes(normalizeState(s))) && now - lastActivity(node, byId) <= RECENT_MS;
+}
+
 function toNodes(sessions: readonly Session[]): LayoutNode[] {
   const nodes = new Map<string, LayoutNode>();
   for (const s of sessions) nodes.set(s.id, { id: s.id, children: [] });
@@ -56,17 +72,18 @@ function toNodes(sessions: readonly Session[]): LayoutNode[] {
  * Sessions into groups. Order inside a group does not depend on anything that changes while a session runs
  * (no "updated at" for working rows), so rows do not shuffle by themselves.
  */
-export function layoutOf(sessions: readonly Session[]): Layout {
+export function layoutOf(sessions: readonly Session[], now: number): Layout {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const buckets = new Map<GroupId, LayoutNode[]>(GROUPS.map((g) => [g, []]));
   for (const root of toNodes(sessions)) {
-    const group = groupOf(subtreeStates(root, byId));
+    const group = groupOf(subtreeStates(root, byId)) ?? (isRecent(root, byId, now) ? "recent" : null);
     if (group) buckets.get(group)!.push(root);
   }
   const at = (n: LayoutNode, f: (s: Session) => string) => f(byId.get(n.id)!);
   buckets.get("needs-you")!.sort((a, b) => at(a, (s) => s.updatedAt).localeCompare(at(b, (s) => s.updatedAt)));
   buckets.get("working")!.sort((a, b) => at(b, (s) => s.createdAt).localeCompare(at(a, (s) => s.createdAt)));
   buckets.get("queued")!.sort((a, b) => (byId.get(a.id)!.queuePosition ?? 1e9) - (byId.get(b.id)!.queuePosition ?? 1e9) || at(a, (s) => s.createdAt).localeCompare(at(b, (s) => s.createdAt)));
+  buckets.get("recent")!.sort((a, b) => lastActivity(b, byId) - lastActivity(a, byId));
   return { groups: GROUPS.map((group) => ({ group, roots: buckets.get(group)! })).filter((g) => g.roots.length > 0) };
 }
 
@@ -193,12 +210,13 @@ export function belowText(below: { count: number; urgent: string; urgentCount: n
 
 // ---------- filters ----------
 
-export type StateFilter = "needs_you" | "working" | "waiting";
+export type StateFilter = "needs_you" | "working" | "waiting" | "recent";
 
 export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }[] = [
   { id: "needs_you", label: "Needs you", states: ["needs_you"] },
   { id: "working", label: "Working", states: ["working"] },
   { id: "waiting", label: "Waiting", states: ["queued"] },
+  { id: "recent", label: "Recent", states: IDLE_STATES },
 ];
 
 export interface ListFilters {
@@ -218,7 +236,7 @@ export function isFiltering(f: ListFilters): boolean {
   return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
-function activeTrees(list: readonly Session[]): Session[] {
+function activeTrees(list: readonly Session[], now: number): Session[] {
   const byId = new Map(list.map((s) => [s.id, s]));
   const rootOf = (s: Session): string => {
     let cur = s;
@@ -230,13 +248,15 @@ function activeTrees(list: readonly Session[]): Session[] {
     return cur.id;
   };
   const live = new Set(list.filter((s) => groupOf([s.state])).map(rootOf));
+  const nodes = toNodes(list);
+  for (const root of nodes) if (!live.has(root.id) && isRecent(root, byId, now)) live.add(root.id);
   return list.filter((s) => live.has(rootOf(s)));
 }
 
-export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {
+export function applyFilters(list: readonly Session[], f: ListFilters, now: number): Session[] {
   const states = f.states.flatMap((id) => STATE_FILTERS.find((x) => x.id === id)?.states ?? []);
   const q = f.search.trim().toLowerCase();
-  return activeTrees(list).filter(
+  return activeTrees(list, now).filter(
     (s) =>
       !s.archived &&
       (states.length === 0 || states.includes(normalizeState(s.state))) &&
