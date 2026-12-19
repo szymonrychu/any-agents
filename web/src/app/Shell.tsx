@@ -9,6 +9,8 @@ import { ShellProvider, documentTitle, useShellState } from "./shellContext";
 import type { ShellView } from "./shellContext";
 import "./shell.css";
 
+const RAIL_ID = "main-rail";
+
 /** True while typing: shortcuts must not fire. */
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -72,12 +74,10 @@ export function Shell() {
   const compact = bp === "compact";
   const medium = bp === "medium";
   const wide = atLeast(bp, "expanded");
-  const railVisible = medium || (wide && railMode !== "hidden");
-  const railExpanded = wide && railMode === "expanded";
+  const railVisible = medium || wide;
+  const railExpanded = railVisible && railMode === "expanded";
   const barMode = compact || medium;
-  const railHidden = wide && railMode === "hidden";
   const showBar = compact && !barHidden;
-
 
   useEffect(() => {
     document.title = documentTitle(title, dest?.label ?? null);
@@ -102,41 +102,39 @@ export function Shell() {
 
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
-  const openNavigation = useCallback(() => {
-    if (compact) setModalOpen(true);
-    else setRailMode("expanded");
-  }, [compact, setModalOpen, setRailMode]);
-
-  // "[" cycles the rail on wide windows and opens or closes the modal rail on phones.
+  // "[" toggles the rail on medium and wide windows and opens or closes the modal rail on phones.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "[" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       if (compact) setModalOpen((o) => !o);
-      else if (wide) setRailMode(nextRailMode(railMode));
+      else if (railVisible) setRailMode(nextRailMode(railMode));
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [compact, wide, railMode, setRailMode, setModalOpen]);
+  }, [compact, railVisible, railMode, setRailMode, setModalOpen]);
 
-  const railHeader = wide ? (
-    <IconButton
-      key="toggle"
-      icon={railExpanded ? "menu_open" : "menu"}
-      label={railExpanded ? "Collapse navigation" : "Expand navigation"}
-      aria-keyshortcuts="["
-      className="shell__rail-toggle"
-      onClick={() => setRailMode(railExpanded ? "collapsed" : "expanded")}
-    />
+  const railHeader = railVisible ? (
+    <Tooltip key="toggle" text="Navigation" position="after">
+      <IconButton
+        icon={railExpanded ? "menu_open" : "menu"}
+        label="Navigation"
+        aria-expanded={railExpanded}
+        aria-controls={RAIL_ID}
+        aria-keyshortcuts="["
+        className="shell__rail-toggle"
+        onClick={() => setRailMode(nextRailMode(railMode))}
+      />
+    </Tooltip>
   ) : null;
 
   const menuButton = (
     <Tooltip text="Navigation" position="below">
-      <IconButton icon="menu" label="Open navigation" aria-keyshortcuts="[" onClick={openNavigation} />
+      <IconButton icon="menu" label="Open navigation" aria-keyshortcuts="[" onClick={() => setModalOpen(true)} />
     </Tooltip>
   );
-  const view: ShellView = { barMode, leadEl, titleEl, trailEl, inlineMenu: railHidden ? menuButton : null };
+  const view: ShellView = { barMode, leadEl, titleEl, trailEl };
 
   return (
     <ShellProvider api={api} view={view}>
@@ -160,7 +158,7 @@ export function Shell() {
         )}
 
         {railVisible && (
-          <div className="shell__rail">
+          <div id={RAIL_ID} className="shell__rail">
             <NavigationRail
               label="Main"
               items={DESTINATIONS}
@@ -169,16 +167,6 @@ export function Shell() {
               expanded={railExpanded}
               header={railHeader}
             />
-            {wide && (
-              <div className="shell__rail-foot">
-                <IconButton
-                  icon="left_panel_close"
-                  label="Hide navigation"
-                  aria-keyshortcuts="["
-                  onClick={() => setRailMode("hidden")}
-                />
-              </div>
-            )}
           </div>
         )}
 

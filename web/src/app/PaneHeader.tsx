@@ -96,7 +96,7 @@ export function PaneHeader({ title, subtitle, leading, actions, scrolled, level 
 
   return (
     <header className="pane-header" data-scrolled={(scrolled ?? pane.scrolled) ? "" : undefined}>
-      {leading ?? (pane.first ? view.inlineMenu : null)}
+      {leading}
       {heading}
       {actions && <div className="pane-header__actions">{actions}</div>}
     </header>

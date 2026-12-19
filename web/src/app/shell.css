@@ -44,12 +44,6 @@
   overflow-y: auto;
 }
 
-.shell__rail-foot {
-  display: flex;
-  justify-content: center;
-  padding: var(--app-space-2) 0 calc(var(--app-space-4) + var(--app-safe-bottom));
-}
-
 .shell__main {
   grid-area: main;
   min-height: 0;
@@ -179,14 +173,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 }
 
 .shell[data-rail="collapsed"] m3e-nav-rail {
-  --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-medium-font-size);
-  --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-medium-line-height);
-  --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-medium-font-weight);
-  --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-medium-tracking);
-  --m3e-nav-item-spacing: 0.25rem;
-}
-
-.shell[data-bp="medium"] m3e-nav-rail {
   --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-medium-font-size);
   --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-medium-line-height);
   --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-medium-font-weight);
@@ -349,11 +335,6 @@ h1[data-page-heading]:focus-visible {
 
 .shell__top[data-leading] m3e-app-bar {
   --m3e-app-bar-padding-left: calc(var(--app-margin) - 0.75rem);
-}
-
-.shell__rail-foot {
-  justify-content: flex-start;
-  padding-left: 1.5rem;
 }
 
 /* Four destinations share the bar width; m3e's 112 px minimum would push them off a 360 px phone. */
