@@ -1,0 +1,69 @@
+/* Colour e-paper display mode (BOOX Note Air, Kaleido 3): black on white, no motion, no shadow, no transparency. Colours come from src/theme/palette.ts. */
+:root[data-contrast="epaper"] {
+  color-scheme: only light !important;
+  --m3e-ripple-opacity: 0;
+  --m3e-state-layer-hover-opacity: 0;
+  --m3e-state-layer-focus-opacity: 0;
+  --m3e-state-layer-pressed-opacity: 0;
+  --m3e-elevation-level: 0;
+  --m3e-elevation-hover-level: 0;
+  --m3e-elevation-focus-level: 0;
+  --m3e-elevation-pressed-level: 0;
+  --md-sys-state-hover-state-layer-opacity: 0;
+  --md-sys-state-focus-state-layer-opacity: 0;
+  --md-sys-state-pressed-state-layer-opacity: 0;
+  --md-sys-state-dragged-state-layer-opacity: 0;
+  --md-sys-state-disabled-opacity: 1;
+  --md-sys-elevation-level1: none;
+  --md-sys-elevation-level2: none;
+  --md-sys-elevation-level3: none;
+  --md-sys-elevation-level4: none;
+  --md-sys-elevation-level5: none;
+  --md-sys-motion-duration-short-1: 0ms;
+  --md-sys-motion-duration-short-2: 0ms;
+  --md-sys-motion-duration-short-3: 0ms;
+  --md-sys-motion-duration-short-4: 0ms;
+  --md-sys-motion-duration-medium-1: 0ms;
+  --md-sys-motion-duration-medium-2: 0ms;
+  --md-sys-motion-duration-medium-3: 0ms;
+  --md-sys-motion-duration-medium-4: 0ms;
+  --md-sys-motion-duration-long-1: 0ms;
+  --md-sys-motion-duration-long-2: 0ms;
+  --md-sys-motion-duration-long-3: 0ms;
+  --md-sys-motion-duration-long-4: 0ms;
+  --md-sys-motion-duration-extra-long-1: 0ms;
+  --md-sys-motion-duration-extra-long-2: 0ms;
+  --md-sys-motion-duration-extra-long-3: 0ms;
+  --md-sys-motion-duration-extra-long-4: 0ms;
+  --md-sys-motion-spring-fast-spatial: 0ms linear;
+  --md-sys-motion-spring-default-spatial: 0ms linear;
+  --md-sys-motion-spring-slow-spatial: 0ms linear;
+  --md-sys-motion-spring-fast-effects: 0ms linear;
+  --md-sys-motion-spring-default-effects: 0ms linear;
+  --md-sys-motion-spring-slow-effects: 0ms linear;
+  --app-focus-ring-width: 3px;
+  --app-focus-ring-offset: 2px;
+}
+
+:root[data-contrast="epaper"] *,
+:root[data-contrast="epaper"] *::before,
+:root[data-contrast="epaper"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  border-color: var(--md-sys-color-outline);
+  border-width: 2px;
+}
+
+:root[data-contrast="epaper"] :focus-visible {
+  outline: 3px solid var(--md-sys-color-on-surface);
+  outline-offset: 2px;
+}
+
+:root[data-contrast="epaper"] a {
+  color: var(--md-sys-color-on-surface);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}

@@ -103,7 +103,7 @@ export default function Appearance() {
         </fieldset>
       </Section>
 
-      <Section title="Contrast" hint="High contrast makes text and borders stronger. System follows your device.">
+      <Section title="Contrast" hint="E-paper is for colour e-ink screens such as the BOOX Note Air: black text, no motion, light only. System follows your device.">
         <Choice label="Contrast" options={CONTRASTS} value={prefs.contrast} onChange={(contrast) => setPrefs({ contrast })} />
       </Section>
 
