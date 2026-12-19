@@ -5,11 +5,14 @@ import type {
   SpecApproval,
   SpecBoardColumn,
   SpecCard,
+  SpecCreateInput,
   SpecDecision,
   SpecDocGroup,
+  SpecDocInput,
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
+  SpecEditInput,
   SpecEvent,
   SpecGraphEdge,
   SpecGraphNode,
@@ -409,4 +412,35 @@ export const SDD_GRAPH_STYLE: GraphStyle = {
     { selector: 'node:selected', style: { 'border-color': 'primary', 'border-width': 3, 'border-style': 'solid' } },
     { selector: '.faded', style: { opacity: 0.15 } },
   ],
+}
+
+const record = (s: SddState, sp: SddSpec, entity: string, kind: string, detail: Record<string, string> = {}) =>
+  s.events.push({ seq: s.events.length + 1, spec: sp.name, entity, kind, actor: 'you', at: new Date().toISOString(), detail })
+
+export const sddCreateSpec = (s: SddState, input: SpecCreateInput): SpecSummary => {
+  if (s.specs.some((x) => x.name === input.name)) throw new ApiError({ code: 'conflict', message: 'already exists', status: 409 })
+  const sp = spec(Math.max(0, ...s.specs.map((x) => x.id)) + 1, input.name, input.title, 'draft', input.labels, input.externalRef, {})
+  s.specs.push(sp)
+  record(s, sp, `S-${sp.id}`, 'spec_created')
+  return summary(s, sp)
+}
+
+export const sddUpdateSpec = (s: SddState, name: string, patch: SpecEditInput): SpecSummary => {
+  const sp = byName(s, name)
+  if (patch.status && patch.status !== sp.status) {
+    if (!MANUAL[sp.status]!.includes(patch.status)) throw new ApiError({ code: 'validation', message: `A specification in ${sp.status} cannot move to ${patch.status}.`, status: 400 })
+    record(s, sp, `S-${sp.id}`, 'spec_status', { from: sp.status, to: patch.status })
+    sp.status = patch.status
+  }
+  if (patch.title !== undefined) sp.title = patch.title
+  if (patch.labels !== undefined) sp.labels = [...patch.labels]
+  return summary(s, sp)
+}
+
+export const sddPutDoc = (s: SddState, name: string, input: SpecDocInput): SpecDocVersion => {
+  const sp = byName(s, name)
+  const list = (sp.versions[input.kind] ??= [])
+  list.push({ topic: input.topic || undefined, note: input.note, body: input.body })
+  record(s, sp, `S-${sp.id}`, 'doc_put', { kind: input.kind })
+  return docMeta(sp, input.kind, list.length)
 }

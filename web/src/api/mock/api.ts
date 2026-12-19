@@ -54,6 +54,10 @@ import {
   type SpecApprovalInput,
   type SpecBoardColumn,
   type SpecCard,
+  type SpecCreateInput,
+  type SpecDocInput,
+  type SpecDocVersion,
+  type SpecEditInput,
   type SpecDecideInput,
   type SpecDecision,
   type SpecDocKind,
@@ -102,7 +106,7 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
-import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
@@ -1160,5 +1164,8 @@ export class MockApi implements ConsoleApi {
       this.ragLinks = this.ragLinks.filter((l) => !(l.from.collection === collection && l.from.path === path) && !(l.to.collection === collection && l.to.path === path))
     })
   }
+  createSpec(input: SpecCreateInput): Promise<SpecSummary> { return this.call(null, () => sddCreateSpec(this.sdd, input)) }
+  updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary> { return this.call(null, () => sddUpdateSpec(this.sdd, name, patch)) }
+  putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion> { return this.call(null, () => sddPutDoc(this.sdd, name, input)) }
   listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

@@ -1430,3 +1430,23 @@ export interface SpecDecision {
   note: string
   state: 'open' | 'decided' | 'retired'
 }
+
+export interface SpecCreateInput {
+  name: string
+  title: string
+  labels: string[]
+  externalRef: string
+}
+
+export interface SpecEditInput {
+  title?: string
+  labels?: string[]
+  status?: SpecStatus
+}
+
+export interface SpecDocInput {
+  kind: SpecDocKind
+  topic: string
+  body: string
+  note: string
+}

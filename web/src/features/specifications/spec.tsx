@@ -1,15 +1,16 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSpecDecisions, useSpecPage, useSpecTasks } from "@/api";
+import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Anchor } from "@/features/rag/Related";
-import { Isolate, Progress, Tabs } from "@/ui";
+import { Button, Isolate, Progress, Tabs, useSnackbar } from "@/ui";
 import { specHref } from "./board";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
+import { SpecFormDialog } from "./specform";
 import { taskHref } from "./tasks";
 import "./specifications.css";
 
@@ -90,6 +91,9 @@ function SpecBody({ page }: { page: SpecPage }) {
 function Overview({ page }: { page: SpecPage }) {
   const { spec, approval } = page;
   const href = specHref(spec.name);
+  const snackbar = useSnackbar();
+  const update = useUpdateSpec();
+  const [editing, setEditing] = useState(false);
   return (
     <div className="spc-overview" data-testid="spec-overview">
       <ol className="spc-steps type-label-large" aria-label="Lifecycle">
@@ -104,7 +108,26 @@ function Overview({ page }: { page: SpecPage }) {
           Next step
         </h2>
         {spec.status === "review" && <Anchor to={`${href}/approvals`}>Review and approve</Anchor>}
-        <p className="type-body-medium">{page.actions.length === 0 ? `No further moves from ${STATUS_LABEL[spec.status]}.` : `Moves: ${page.actions.map((a) => a.label).join(", ")}`}</p>
+        {page.actions.length === 0 ? (
+          <p className="type-body-medium">{`No further moves from ${STATUS_LABEL[spec.status]}.`}</p>
+        ) : (
+          <div className="spc-actions" role="group" aria-label="Lifecycle actions">
+            {page.actions.map((a) => (
+              <Button
+                key={a.status}
+                variant={a.class === "primary" ? "filled" : "outlined"}
+                disabled={update.isPending}
+                onClick={() => update.mutate({ name: spec.name, patch: { status: a.status } }, { onError: (e) => snackbar.show({ message: e.message }) })}
+              >
+                {a.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        <Button variant="text" icon="edit" onClick={() => setEditing(true)}>
+          Edit specification
+        </Button>
+        <SpecFormDialog open={editing} onClose={() => setEditing(false)} spec={spec} />
         {page.openDecisions > 0 && (
           <p className="type-body-medium">
             <Anchor to={`${href}/approvals`}>{`${page.openDecisions} open decisions`}</Anchor>
