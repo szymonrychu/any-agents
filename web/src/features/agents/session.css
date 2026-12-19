@@ -585,3 +585,15 @@
   padding: 0;
   list-style: none;
 }
+
+/* Diagram from a mermaid fence */
+figure.mermaid {
+  margin: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+
+figure.mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
