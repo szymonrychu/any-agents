@@ -10,7 +10,7 @@ export function RouteError({ error, reset }: { error: unknown; reset?: () => voi
     <div className="page" role="alert">
       <PageHeading size="headline-small">Something went wrong on this page</PageHeading>
       <div className="page__body">
-        <p className="type-body-large">The rest of the app still works. You can try this page again.</p>
+        <p className="type-body-medium">The rest of the app still works. You can try this page again.</p>
         <details className="page__details">
           <summary className="type-label-large">Technical details</summary>
           <pre className="type-body-small">{text}</pre>
@@ -40,7 +40,7 @@ export function NotFound() {
     <div className="page">
       <PageHeading size="headline-small">This page does not exist</PageHeading>
       <div className="page__body">
-        <p className="type-body-large">The address may be old. Use the navigation to find what you need.</p>
+        <p className="type-body-medium">The address may be old. Use the navigation to find what you need.</p>
         <div className="page__actions">
           <Button variant="tonal" onClick={() => void navigate({ to: "/" })}>
             Go to the dashboard

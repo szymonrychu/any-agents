@@ -119,7 +119,7 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 /* Pages */
 .page {
   max-width: 60rem;
-  padding: var(--app-space-1) var(--app-margin) var(--app-space-6);
+  padding: var(--app-space-1) var(--app-margin) var(--app-space-4);
 }
 
 .page--sentence {
@@ -277,8 +277,7 @@ h1[data-page-heading]:focus-visible {
   display: grid;
   place-items: center;
   height: 100%;
-  min-height: 12rem;
-  padding: var(--app-space-8);
+  padding: var(--app-space-4);
   color: var(--md-sys-color-on-surface-variant);
   text-align: center;
 }
