@@ -1,4 +1,4 @@
-import type { AttentionItem, HealthPart } from "@/api";
+import type { AgentOption, AttentionItem, HealthPart } from "@/api";
 import { plural } from "@/features/agents/lib/format";
 import { orderDecisions } from "@/features/decisions/order";
 
@@ -168,4 +168,42 @@ export function summariseHealth(parts: readonly HealthPart[]): SystemSummary {
 /** Only what waits; the places in use are said once, by the pools. */
 export function queueLine(q: { waiting: number }): string {
   return q.waiting === 0 ? "Nothing waits." : `${q.waiting} waiting.`;
+}
+
+export type Lane = "doing" | "waiting" | "blocked";
+
+export const LANES: readonly { lane: Lane; title: string }[] = [
+  { lane: "doing", title: "Doing" },
+  { lane: "waiting", title: "Waiting" },
+  { lane: "blocked", title: "Blocked" },
+];
+
+export function laneOf(agent: AgentOption, working: number, needsYou: number): Lane | null {
+  if (needsYou > 0 || !agent.ready) return "blocked";
+  if (working > 0 || agent.live.running > 0) return "doing";
+  return agent.live.queued > 0 ? "waiting" : null;
+}
+
+export interface LiveChip {
+  key: string;
+  name: string;
+  lane: Lane;
+  state: "working" | "queued" | "needs-you" | "stopped";
+  stateLabel?: string;
+  href: string;
+}
+
+export function liveChips(agents: readonly AgentOption[], working: readonly { agent: string }[], attention: readonly AttentionItem[]): LiveChip[] {
+  const count = (names: readonly string[], name: string) => names.filter((n) => n === name).length;
+  const workingNames = working.map((s) => s.agent);
+  const needYouNames = attention.map((a) => a.agent);
+  const chips: LiveChip[] = [];
+  for (const a of agents) {
+    const needsYou = count(needYouNames, a.name);
+    const lane = laneOf(a, count(workingNames, a.name), needsYou);
+    if (!lane) continue;
+    const state = lane === "doing" ? "working" : lane === "waiting" ? "queued" : needsYou > 0 ? "needs-you" : "stopped";
+    chips.push({ key: `${a.namespace}/${a.name}`, name: a.name, lane, state, stateLabel: state === "stopped" ? "Not ready" : undefined, href: `/agents?agent=${encodeURIComponent(`${a.namespace}/${a.name}`)}` });
+  }
+  return chips;
 }
