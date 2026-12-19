@@ -20,13 +20,19 @@ import (
 // rules is one rule with the object it comes from, for the messages.
 type rules struct {
 	from        string
+	namespace   string
 	clusterRole bool
 	rules       []rbacv1.PolicyRule
 }
 
+const releaseNamespace = "any-agents"
+
+var discoveryNamespaces = []string{releaseNamespace, "kagent"}
+
 func load() ([]rules, error) {
-	cmd := exec.Command("helm", "template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml",
-		"--set", "server.readableSecrets={github-webhook}", "--set", "gate.readableSecrets={forge-token}")
+	cmd := exec.Command("helm", "template", "any-agents", ".", "--namespace", releaseNamespace, "--show-only", "templates/rbac.yaml",
+		"--set", "server.readableSecrets={github-webhook}", "--set", "gate.readableSecrets={forge-token}",
+		"--set", "secretDiscovery.namespaces={"+strings.Join(discoveryNamespaces, ",")+"}")
 	cmd.Env = append(os.Environ(), "HELM_PLUGINS=/nonexistent")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -44,7 +50,8 @@ func parse(file string, raw []byte) ([]rules, error) {
 		var head struct {
 			Kind     string `json:"kind"`
 			Metadata struct {
-				Name string `json:"name"`
+				Name      string `json:"name"`
+				Namespace string `json:"namespace"`
 			} `json:"metadata"`
 			Rules []rbacv1.PolicyRule `json:"rules"`
 		}
@@ -56,7 +63,11 @@ func parse(file string, raw []byte) ([]rules, error) {
 		}
 		switch head.Kind {
 		case "Role", "ClusterRole":
-			out = append(out, rules{from: file + " " + head.Kind + "/" + head.Metadata.Name, clusterRole: head.Kind == "ClusterRole", rules: head.Rules})
+			ns := head.Metadata.Namespace
+			if ns == "" {
+				ns = releaseNamespace
+			}
+			out = append(out, rules{from: file + " " + head.Kind + "/" + head.Metadata.Name, namespace: ns, clusterRole: head.Kind == "ClusterRole", rules: head.Rules})
 		case "", "ServiceAccount", "RoleBinding", "ClusterRoleBinding":
 		default:
 			return nil, fmt.Errorf("%s: %s is not RBAC: templates/rbac.yaml holds nothing else", file, head.Kind)
@@ -69,9 +80,9 @@ var (
 	writeVerbs     = []string{"create", "update", "patch", "delete"}
 )
 
-// check returns what a set of rules does that it must not: a wildcard, list or watch of Secrets,
-// a kind that is not on the allow list, a verb that no feature needs.
-func check(all []rules) []string {
+// check returns what a set of rules does that it must not: a wildcard, a list or watch of Secrets
+// other than a list-only Role in one of the discovery namespaces, a kind that is not on the allow list, a verb that no feature needs.
+func check(all []rules, discovery []string) []string {
 	var bad []string
 	crdNames := map[string]bool{}
 	for _, k := range kube.Kinds {
@@ -94,7 +105,7 @@ func check(all []rules) []string {
 						bad = append(bad, at+": a wildcard in apiGroups or resources")
 						continue
 					}
-					bad = append(bad, checkResource(at, r.clusterRole, g, res, rule, crdNames)...)
+					bad = append(bad, checkResource(at, r, discovery, g, res, rule, crdNames)...)
 				}
 			}
 			if len(rule.APIGroups) == 0 || len(rule.Resources) == 0 {
@@ -105,7 +116,8 @@ func check(all []rules) []string {
 	return bad
 }
 
-func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.PolicyRule, crdNames map[string]bool) []string {
+func checkResource(at string, r rules, discovery []string, group, res string, rule rbacv1.PolicyRule, crdNames map[string]bool) []string {
+	clusterRole := r.clusterRole
 	var bad []string
 	has := func(vs ...string) bool {
 		for _, v := range rule.Verbs {
@@ -116,6 +128,10 @@ func checkResource(at string, clusterRole bool, group, res string, rule rbacv1.P
 		return false
 	}
 	switch {
+	case group == "" && res == kube.SecretsID && !clusterRole && len(rule.ResourceNames) == 0:
+		if !slices.Equal(rule.Verbs, []string{"list"}) || !slices.Contains(discovery, r.namespace) {
+			bad = append(bad, at+": Secrets without resourceNames may only be listed, with list alone, in a discovery namespace")
+		}
 	case group == "" && res == kube.SecretsID:
 		if clusterRole || len(rule.ResourceNames) == 0 {
 			bad = append(bad, at+": a Secret is readable by name in a Role only, never through a ClusterRole or without resourceNames")
@@ -173,8 +189,15 @@ func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *tes
 	if len(all) == 0 {
 		t.Fatal("no Role or ClusterRole in templates/rbac.yaml")
 	}
-	if bad := check(all); len(bad) > 0 {
+	if bad := check(all, discoveryNamespaces); len(bad) > 0 {
 		t.Fatalf("the manifests are too wide:\n%s", strings.Join(bad, "\n"))
+	}
+	for _, ns := range discoveryNamespaces {
+		if !slices.ContainsFunc(all, func(r rules) bool {
+			return r.namespace == ns && !r.clusterRole && len(r.rules) == 1 && hasResource(r, "", "secrets") && slices.Equal(r.rules[0].Verbs, []string{"list"})
+		}) {
+			t.Errorf("no list-only Role for Secrets in discovery namespace %s", ns)
+		}
 	}
 }
 
@@ -191,7 +214,7 @@ func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeCallIsOn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bad := check(all); len(bad) > 0 {
+		if bad := check(all, nil); len(bad) > 0 {
 			t.Fatalf("too wide: %v", bad)
 		}
 		return slices.ContainsFunc(all, func(r rules) bool { return hasResource(r, "authentication.k8s.io", "tokenreviews") })
@@ -279,20 +302,37 @@ func TestTheCheckerRefusesWhatItMustRefuse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if len(check(all)) == 0 {
+		if len(check(all, discoveryNamespaces)) == 0 {
+			t.Errorf("%s: the checker let it pass", name)
+		}
+	}
+	const rolePrefix = "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: x, namespace: %s}\nrules:\n"
+	roleCases := map[string][2]string{
+		"list with watch":                 {"kagent", "- {apiGroups: [''], resources: [secrets], verbs: [list, watch]}\n"},
+		"list with a write verb":          {"kagent", "- {apiGroups: [''], resources: [secrets], verbs: [list, update]}\n"},
+		"list with get":                   {"kagent", "- {apiGroups: [''], resources: [secrets], verbs: [list, get]}\n"},
+		"list in a namespace off the set": {"elsewhere", "- {apiGroups: [''], resources: [secrets], verbs: [list]}\n"},
+	}
+	for name, c := range roleCases {
+		all, err := parse("case.yaml", []byte(fmt.Sprintf(rolePrefix, c[0])+c[1]))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(check(all, discoveryNamespaces)) == 0 {
 			t.Errorf("%s: the checker let it pass", name)
 		}
 	}
 	// And a cluster-scoped kind cannot sit in a Role.
 	all, err := parse("case.yaml", []byte("apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: x}\nrules:\n- {apiGroups: [ate.dev], resources: [sandboxconfigs], verbs: [get]}\n"))
-	if err != nil || len(check(all)) == 0 {
+	if err != nil || len(check(all, discoveryNamespaces)) == 0 {
 		t.Errorf("a cluster-scoped kind in a Role passed: %v", err)
 	}
 	// What the service needs passes.
 	good := "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: s}\nrules:\n- {apiGroups: [''], resources: [secrets], verbs: [get], resourceNames: [x]}\n---\n" + prefix + "- {apiGroups: [api.kagent.dev], resources: [agents], verbs: [get, list, create, update, delete]}\n- {apiGroups: [console.szymonrychu.github.io], resources: [webhooks, webhooks/status], verbs: [get, list, watch, update]}\n"
+	good += "---\n" + fmt.Sprintf(rolePrefix, "kagent") + "- {apiGroups: [''], resources: [secrets], verbs: [list]}\n"
 	all, err = parse("good.yaml", []byte(good))
-	if err != nil || len(check(all)) != 0 {
-		t.Errorf("good rules were refused: %v %v", err, check(all))
+	if err != nil || len(check(all, discoveryNamespaces)) != 0 {
+		t.Errorf("good rules were refused: %v %v", err, check(all, discoveryNamespaces))
 	}
 	if _, err := parse("pod.yaml", []byte("kind: Pod\nmetadata: {name: x}\n")); err == nil {
 		t.Error("a Pod in the RBAC directory was not refused")

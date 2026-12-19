@@ -1,6 +1,7 @@
 # What the service does with the kinds it may touch. rbac_test.go renders this file and holds it to
 # the allow list in internal/kube/kinds.go. Secrets: get by name in the release namespace only
-# (server.readableSecrets, gate.readableSecrets), never list or watch, none in the kagent namespace.
+# (server.readableSecrets, gate.readableSecrets), and a Role with list alone, never get or watch,
+# in each namespace of secretDiscovery.namespaces; otherwise none.
 {{- $name := include "any-agents.fullname" . }}
 {{- $labels := include "any-agents.labels" (dict "root" . "component" "server") }}
 {{- $gateLabels := include "any-agents.labels" (dict "root" . "component" "gate") }}
@@ -167,4 +168,28 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}-{{ $c.who }}}
 subjects: [{kind: ServiceAccount, name: {{ $c.sa }}, namespace: {{ $.Release.Namespace }}}]
 {{- end }}
+{{- end }}
+{{- range $ns := uniq .Values.secretDiscovery.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-secret-discovery
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-secret-discovery
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}-secret-discovery}
+subjects: [{kind: ServiceAccount, name: {{ $sa }}, namespace: {{ $.Release.Namespace }}}]
 {{- end }}
