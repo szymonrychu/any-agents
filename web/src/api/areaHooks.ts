@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -260,7 +260,7 @@ export function useSkillsGraphStyle() {
 export function useSkillsRoles() {
   const api = useApi()
   const roles = useQuery<string[]>({ queryKey: keys.skillsRoles, queryFn: () => api.getSkillsRoles() }).data ?? []
-  return { write: roles.includes('writer') }
+  return { write: roles.includes('writer'), admin: roles.includes('admin') }
 }
 
 export function useSkillsHistory(before = 0) {
@@ -287,6 +287,121 @@ export function useImportSkills() {
       void qc.invalidateQueries({ queryKey: serviceRoot('skills') })
     },
   })
+}
+
+export function useSkillDraft(name: string, enabled = true) {
+  const api = useApi()
+  return useQuery<SkillDraft>({ queryKey: keys.skillDraft(name), queryFn: () => api.getSkillDraft(name), enabled })
+}
+
+export function useSkillChanges(name: string, enabled = true) {
+  const api = useApi()
+  return useQuery<SkillChanges>({ queryKey: keys.skillChanges(name), queryFn: () => api.getSkillChanges(name), enabled })
+}
+
+function useSkillsWrite<V, R = void>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation<R, Error, V>({
+    mutationFn: fn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('skills') })
+    },
+  })
+}
+
+export function useCreateSkill() {
+  const api = useApi()
+  return useSkillsWrite<SkillCreateInput>((v) => api.createSkill(v))
+}
+
+export function useAddSkillCard(name: string) {
+  const api = useApi()
+  return useSkillsWrite<SkillCardInput>((v) => api.addSkillCard(name, v))
+}
+
+export function useUpdateSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; patch: SkillCardPatch }>((v) => api.updateSkillCard(v.id, v.patch))
+}
+
+export function useDeleteSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; rev: number }>((v) => api.deleteSkillCard(v.id, v.rev))
+}
+
+export function useMoveSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; place: SkillCardPlace }>((v) => api.moveSkillCard(v.id, v.place))
+}
+
+export function useSplitSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; rev: number; offset: number; title: string }>((v) => api.splitSkillCard(v.id, v.rev, v.offset, v.title))
+}
+
+export function useJoinSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; rev: number }>((v) => api.joinSkillCard(v.id, v.rev))
+}
+
+export function useExplodeSkillCard() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; rev: number }>((v) => api.explodeSkillCard(v.id, v.rev))
+}
+
+export function useUpdateSkill(name: string) {
+  const api = useApi()
+  return useSkillsWrite<SkillSettingsInput>((v) => api.updateSkill(name, v))
+}
+
+export function useImportSkillOutline(name: string) {
+  const api = useApi()
+  return useSkillsWrite<{ markdown: string; draftRev: number }>((v) => api.importSkillOutline(name, v.markdown, v.draftRev))
+}
+
+export function usePutSkillFile(name: string) {
+  const api = useApi()
+  return useSkillsWrite<SkillFileInput>((v) => api.putSkillFile(name, v))
+}
+
+export function useDeleteSkillFile(name: string) {
+  const api = useApi()
+  return useSkillsWrite<{ path: string; draftRev: number }>((v) => api.deleteSkillFile(name, v.path, v.draftRev))
+}
+
+export function usePublishSkill(name: string) {
+  const api = useApi()
+  return useSkillsWrite<SkillPublishInput>((v) => api.publishSkill(name, v))
+}
+
+export function useRestoreSkillVersion(name: string) {
+  const api = useApi()
+  return useSkillsWrite<{ version: number; draftRev: number }>((v) => api.restoreSkillVersion(name, v.version, v.draftRev))
+}
+
+export function useDeleteSkill() {
+  const api = useApi()
+  return useSkillsWrite<{ name: string; rev: number }>((v) => api.deleteSkill(v.name, v.rev))
+}
+
+export function useUndeleteSkill() {
+  const api = useApi()
+  return useSkillsWrite<{ id: number; name: string; category: string }>((v) => api.undeleteSkill(v.id, v.name, v.category))
+}
+
+export function useCreateSkillCategory() {
+  const api = useApi()
+  return useSkillsWrite<string>((name) => api.createSkillCategory(name))
+}
+
+export function useRenameSkillCategory() {
+  const api = useApi()
+  return useSkillsWrite<{ name: string; to: string; rev: number }>((v) => api.renameSkillCategory(v.name, v.to, v.rev))
+}
+
+export function useDeleteSkillCategory() {
+  const api = useApi()
+  return useSkillsWrite<{ name: string; rev: number }>((v) => api.deleteSkillCategory(v.name, v.rev))
 }
 
 export function useRagCollections() {

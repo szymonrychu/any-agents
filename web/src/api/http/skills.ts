@@ -6,8 +6,18 @@ import type {
   RepoImportInput,
   RepoScan,
   RepoScanInput,
+  SkillCard,
+  SkillCardInput,
+  SkillCardPatch,
+  SkillCardPlace,
   SkillCategory,
+  SkillChanges,
+  SkillCreateInput,
   SkillDetail,
+  SkillDraft,
+  SkillFileInput,
+  SkillPublishInput,
+  SkillSettingsInput,
   SkillEvent,
   SkillGraph,
   SkillProvenance,
@@ -33,9 +43,37 @@ export interface SkillsApi {
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan>
   importSkills(input: RepoImportInput): Promise<RepoImport>
   listSkillsTenants(): Promise<TenantList>
+  createSkill(input: SkillCreateInput): Promise<void>
+  getSkillDraft(name: string): Promise<SkillDraft>
+  addSkillCard(name: string, input: SkillCardInput): Promise<void>
+  addSkillCardTree(name: string, parent: number, nodes: SkillCardNode[]): Promise<void>
+  updateSkillCard(id: number, patch: SkillCardPatch): Promise<void>
+  deleteSkillCard(id: number, rev: number): Promise<void>
+  moveSkillCard(id: number, place: SkillCardPlace): Promise<void>
+  splitSkillCard(id: number, rev: number, offset: number, title: string): Promise<void>
+  joinSkillCard(id: number, rev: number): Promise<void>
+  explodeSkillCard(id: number, rev: number): Promise<void>
+  updateSkill(name: string, patch: SkillSettingsInput): Promise<void>
+  importSkillOutline(name: string, markdown: string, draftRev: number): Promise<void>
+  putSkillFile(name: string, input: SkillFileInput): Promise<void>
+  deleteSkillFile(name: string, path: string, draftRev: number): Promise<void>
+  getSkillChanges(name: string): Promise<SkillChanges>
+  publishSkill(name: string, input: SkillPublishInput): Promise<void>
+  restoreSkillVersion(name: string, version: number, draftRev: number): Promise<void>
+  deleteSkill(name: string, rev: number): Promise<void>
+  undeleteSkill(id: number, name: string, category: string): Promise<void>
+  createSkillCategory(name: string): Promise<void>
+  renameSkillCategory(name: string, to: string, rev: number): Promise<void>
+  deleteSkillCategory(name: string, rev: number): Promise<void>
 }
 
-const { call, text, post } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Skills-Tenant')
+export interface SkillCardNode {
+  title: string
+  body: string
+  children: SkillCardNode[]
+}
+
+const { call, text, post, patch, put, del } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Skills-Tenant')
 const views = upstreamCall('/api/skills/views', 'skills', 'X-Any-Skills-Tenant')
 
 export const SKILLS_HISTORY_PAGE = 20
@@ -138,6 +176,23 @@ const v1EventOf = (e: WireV1Event): SkillEvent => ({
   detail: Object.entries(e.data ?? {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => `${k} ${v}`).join(', '),
 })
 
+interface WireCard {
+  id: number
+  parent: number
+  rev: number
+  title: string
+  body: string
+}
+
+const cardTree = (flat: WireCard[]): SkillCard[] => {
+  const nodes = new Map(flat.map((c) => [c.id, { id: c.id, rev: c.rev, title: c.title, body: c.body, children: [] as SkillCard[] }]))
+  const roots: SkillCard[] = []
+  for (const c of flat) (nodes.get(c.parent)?.children ?? roots).push(nodes.get(c.id)!)
+  return roots
+}
+
+const seg = encodeURIComponent
+
 export const mountable = (s: SkillSummary): boolean => !!(s.source?.repo && s.source.sha && s.source.path)
 
 export interface SkillEntry {
@@ -174,7 +229,7 @@ export const skillsApi: SkillsApi = {
     const qs = q.toString()
     const h = await views.call<{ groups: { category: SkillCategory; skills: WireSummary[] }[]; found: WireSummary[]; latest: WireSummary[]; deleted?: number }>(`/home${qs ? `?${qs}` : ''}`)
     return {
-      groups: h.groups.map((g) => ({ category: { name: g.category.name, skills: g.category.skills }, skills: g.skills.map(summaryOf) })),
+      groups: h.groups.map((g) => ({ category: { name: g.category.name, skills: g.category.skills, rev: g.category.rev }, skills: g.skills.map(summaryOf) })),
       found: h.found.map(summaryOf),
       latest: h.latest.map(summaryOf),
       deleted: h.deleted ?? null,
@@ -207,4 +262,69 @@ export const skillsApi: SkillsApi = {
   scanSkillRepo: (input) => post<RepoScan>('/repos/scan', input),
   importSkills: (input) => post<RepoImport>('/repos/import', { ...input, publish: true }),
   listSkillsTenants: () => call<TenantList>('/tenants'),
+  async createSkill(input) {
+    await post('/skills', input)
+  },
+  async getSkillDraft(name) {
+    const d = await call<{ rev: number; draft_rev: number; cards: WireCard[]; files: SkillDraft['files'] }>(`/skills/${seg(name)}/draft`)
+    return { rev: d.rev, draftRev: d.draft_rev, cards: cardTree(d.cards), files: d.files.map((f) => ({ path: f.path, size: f.size, executable: f.executable })) }
+  },
+  async addSkillCard(name, input) {
+    await post(`/skills/${seg(name)}/cards`, input)
+  },
+  async addSkillCardTree(name, parent, nodes) {
+    await post(`/skills/${seg(name)}/cards/tree`, { parent, nodes })
+  },
+  async updateSkillCard(id, p) {
+    await patch(`/cards/${id}`, p)
+  },
+  async deleteSkillCard(id, rev) {
+    await del(`/cards/${id}?rev=${rev}`)
+  },
+  async moveSkillCard(id, place) {
+    await post(`/cards/${id}/move`, place)
+  },
+  async splitSkillCard(id, rev, offset, title) {
+    await post(`/cards/${id}/split`, { rev, offset, title })
+  },
+  async joinSkillCard(id, rev) {
+    await post(`/cards/${id}/join`, { rev })
+  },
+  async explodeSkillCard(id, rev) {
+    await post(`/cards/${id}/explode`, { rev })
+  },
+  async updateSkill(name, p) {
+    await patch(`/skills/${seg(name)}`, p)
+  },
+  async importSkillOutline(name, markdown, draftRev) {
+    await put(`/skills/${seg(name)}/draft/outline`, { file_name: 'SKILL.md', markdown, draft_rev: draftRev })
+  },
+  async putSkillFile(name, input) {
+    await put(`/skills/${seg(name)}/draft/files/${encoded(input.path)}?draft_rev=${input.draftRev}&executable=${input.executable}`, { raw: input.file, type: 'application/octet-stream' })
+  },
+  async deleteSkillFile(name, path, draftRev) {
+    await del(`/skills/${seg(name)}/draft/files/${encoded(path)}?draft_rev=${draftRev}`)
+  },
+  getSkillChanges: (name) => call<SkillChanges>(`/skills/${seg(name)}/draft/changes`),
+  async publishSkill(name, input) {
+    await post(`/skills/${seg(name)}/publish`, { draft_rev: input.draftRev, note: input.note, override: input.override })
+  },
+  async restoreSkillVersion(name, version, draftRev) {
+    await post(`/skills/${seg(name)}/restore`, { version, draft_rev: draftRev })
+  },
+  async deleteSkill(name, rev) {
+    await del(`/skills/${seg(name)}?rev=${rev}`)
+  },
+  async undeleteSkill(id, name, category) {
+    await post(`/deleted/${id}/restore`, { name, category })
+  },
+  async createSkillCategory(name) {
+    await post('/categories', { name })
+  },
+  async renameSkillCategory(name, to, rev) {
+    await patch(`/categories/${seg(name)}`, { name: to, rev })
+  },
+  async deleteSkillCategory(name, rev) {
+    await del(`/categories/${seg(name)}?rev=${rev}`)
+  },
 }

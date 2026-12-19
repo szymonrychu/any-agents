@@ -1,31 +1,126 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { mountable, skillEntry, useCan, useSkillCategories, useSkillsHome } from "@/api";
+import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
+import type { SkillCategory } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
-import { Button, Icon, Isolate, List, ListItem, SearchField, Select, Tabs } from "@/ui";
+import { ConfirmDelete } from "@/features/rag/collections";
+import { Button, Dialog, Icon, IconButton, Isolate, List, ListItem, SearchField, Select, Tabs, TextField, useSnackbar } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { AddToTemplate } from "./AddToTemplate";
 import { DeletedPage } from "./deleted";
 import { GraphPage } from "./graph";
 import { HistoryPage } from "./history";
 import { ImportDialog } from "./ImportDialog";
+import { NewSkillDialog } from "./newskill";
 import "./skills.css";
 
 const BASE = "/skills";
 const ALL = "";
 
+function CategoriesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const snackbar = useSnackbar();
+  const categories = useSkillCategories().data ?? [];
+  const create = useCreateSkillCategory();
+  const rename = useRenameSkillCategory();
+  const remove = useDeleteSkillCategory();
+  const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState<SkillCategory | null>(null);
+  const [to, setTo] = useState("");
+  const [asking, setAsking] = useState<SkillCategory | null>(null);
+  const fail = (e: Error) => snackbar.show({ message: e.message });
+  return (
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Categories"
+        actions={
+          <Button variant="text" onClick={onClose}>
+            Close
+          </Button>
+        }
+      >
+        <div className="skl-form">
+          <ul className="skl-rows type-body-medium" aria-label="Categories">
+            {categories.map((c) => (
+              <li key={c.name}>
+                <Isolate>{c.name}</Isolate> <span className="skl-muted">{`${c.skills} skills`}</span>
+                <IconButton
+                  icon="edit"
+                  label={`Rename ${c.name}`}
+                  onClick={() => {
+                    setRenaming(c);
+                    setTo(c.name);
+                  }}
+                />
+                <IconButton icon="delete" label={`Delete ${c.name}`} onClick={() => setAsking(c)} />
+              </li>
+            ))}
+          </ul>
+          {renaming && (
+            <>
+              <TextField label="New name" value={to} onChange={(e) => setTo(e.target.value)} autoComplete="off" spellCheck={false} />
+              <div className="skl-actions">
+                <Button
+                  variant="filled"
+                  disabled={rename.isPending || to.trim() === "" || to.trim() === renaming.name}
+                  onClick={() => rename.mutate({ name: renaming.name, to: to.trim(), rev: renaming.rev }, { onSuccess: () => setRenaming(null), onError: fail })}
+                >
+                  Rename category
+                </Button>
+                <Button variant="text" onClick={() => setRenaming(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </>
+          )}
+          <TextField label="New category" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
+          <div>
+            <Button variant="tonal" icon="add" disabled={create.isPending || name.trim() === ""} onClick={() => create.mutate(name.trim(), { onSuccess: () => setName(""), onError: fail })}>
+              Add category
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+      <ConfirmDelete
+        open={asking !== null}
+        title={`Delete ${asking?.name ?? ""}?`}
+        pending={remove.isPending}
+        onClose={() => setAsking(null)}
+        onConfirm={() =>
+          asking &&
+          remove.mutate(
+            { name: asking.name, rev: asking.rev },
+            {
+              onSuccess: () => setAsking(null),
+              onError: (e) => {
+                setAsking(null);
+                fail(e);
+              },
+            },
+          )
+        }
+      >
+        <p>Only a category without skills can be deleted.</p>
+      </ConfirmDelete>
+    </>
+  );
+}
+
 function HomePage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const canTemplate = useCan("resource_apply");
+  const { write } = useSkillsRoles();
   const [category, setCategory] = useState(ALL);
   const [q, setQ] = useState("");
   const [placing, setPlacing] = useState(false);
+  const [managing, setManaging] = useState(false);
   const categories = useSkillCategories().data ?? [];
   const query = useSkillsHome({ category: category || undefined, q: q.trim() || undefined });
   const latest = query.data?.latest ?? [];
@@ -37,6 +132,13 @@ function HomePage() {
       <div className="skl-filters">
         <SearchField label="Search skills" value={q} onChange={setQ} />
         <Select label="Category" value={category} onChange={setCategory} options={[{ value: ALL, label: "All categories" }, ...categories.map((c) => ({ value: c.name, label: `${c.name} (${c.skills})` }))]} />
+        {write && (
+          <div>
+            <Button variant="text" icon="edit" onClick={() => setManaging(true)}>
+              Manage categories
+            </Button>
+          </div>
+        )}
         {canTemplate && category && !q.trim() && (
           <div>
             <Button variant="text" icon="add" disabled={batch.length === 0} onClick={() => setPlacing(true)}>
@@ -88,6 +190,7 @@ function HomePage() {
         }
       </QueryGate>
       <AddToTemplate entries={batch} open={placing} onClose={() => setPlacing(false)} />
+      <CategoriesDialog open={managing} onClose={() => setManaging(false)} />
     </>
   );
 }
@@ -113,7 +216,9 @@ export default function Skills() {
   const navigate = useNavigate();
   const canTemplate = useCan("resource_apply");
   const deleted = useSkillsHome().data?.deleted ?? null;
+  const { write } = useSkillsRoles();
   const [importing, setImporting] = useState(false);
+  const [creating, setCreating] = useState(false);
   const roomy = atLeast(useBreakpoint(), "expanded");
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "skills" && s.value === rest[0]);
@@ -136,11 +241,18 @@ export default function Skills() {
           <PaneHeader
             title="Skills"
             actions={
-              canTemplate && (
-                <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                  Import
-                </Button>
-              )
+              <>
+                {write && (
+                  <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
+                    New skill
+                  </Button>
+                )}
+                {canTemplate && (
+                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+                    Import
+                  </Button>
+                )}
+              </>
             }
           />
           <div className="skl-tenant">
@@ -154,6 +266,7 @@ export default function Skills() {
           />
           {!inWide && panel}
           <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
+          <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
         </div>
       ),
     },

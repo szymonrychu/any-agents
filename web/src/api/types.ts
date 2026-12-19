@@ -943,6 +943,86 @@ export interface DeletedSkill {
 export interface SkillCategory {
   name: string
   skills: number
+  rev: number
+}
+
+export interface SkillCard {
+  id: number
+  rev: number
+  title: string
+  body: string
+  children: SkillCard[]
+}
+
+export interface SkillDraftFile {
+  path: string
+  size: number
+  executable: boolean
+}
+
+export interface SkillDraft {
+  rev: number
+  draftRev: number
+  cards: SkillCard[]
+  files: SkillDraftFile[]
+}
+
+export interface SkillChanges {
+  version: number
+  diff: string
+  added: string[]
+  removed: string[]
+  edited: string[]
+  fields: { field: string; from: string; to: string }[]
+  findings: { file: string; line: number; kind: string }[]
+  unpublished: string[]
+}
+
+export interface SkillCreateInput {
+  name: string
+  description: string
+  trigger: string
+  category: string
+  markdown: string
+}
+
+export interface SkillSettingsInput {
+  rev: number
+  description: string
+  trigger: string
+  category: string
+}
+
+export interface SkillCardInput {
+  parent: number
+  position?: number
+  title: string
+  body: string
+}
+
+export interface SkillCardPatch {
+  rev: number
+  title: string
+  body: string
+}
+
+export interface SkillCardPlace {
+  rev: number
+  parent: number
+  position: number
+}
+
+export interface SkillFileInput {
+  path: string
+  file: Blob
+  executable: boolean
+  draftRev: number
+}
+
+export interface SkillPublishInput {
+  draftRev: number
+  note: string
+  override: boolean
 }
 
 export interface TenantList {

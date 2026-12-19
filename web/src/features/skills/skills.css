@@ -104,3 +104,29 @@
 .skl-tenant:empty {
   display: none;
 }
+
+.skl-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.skl-cardtree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  margin: 0;
+  padding: 0 0 0 var(--app-space-4);
+  list-style: none;
+}
+
+.skl-cardtree h3 {
+  margin: 0;
+}
+
+.skl-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+}

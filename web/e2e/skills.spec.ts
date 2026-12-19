@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { frozen } from "./webhooks.helpers";
+import { alert, frozen } from "./webhooks.helpers";
 
 test.describe("skills", () => {
   test("scan a repository, import two skills, add one to a template @main", async ({ page }) => {
@@ -82,5 +82,70 @@ test.describe("skills", () => {
     await page.goto(frozen("/skills"));
     await page.getByRole("link", { name: "review-diff" }).click();
     await expect(page.getByTestId("skill-markdown").locator("figure.mermaid svg")).toBeVisible();
+  });
+  test("create, edit a card and save settings", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    await page.getByRole("button", { name: "New skill" }).click();
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("write-postmortem");
+    await page.getByRole("textbox", { name: "Description", exact: true }).fill("Write a postmortem after an incident.");
+    await page.getByRole("combobox", { name: "Category" }).last().click();
+    await page.getByRole("option", { name: "ops" }).click();
+    await page.getByRole("button", { name: "Create skill" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "write-postmortem" }).first()).toBeVisible();
+    await page.getByRole("tab", { name: "Cards" }).click();
+    await page.getByRole("button", { name: "Add root card" }).click();
+    await page.getByRole("textbox", { name: "Card title", exact: true }).fill("Timeline");
+    await page.getByRole("textbox", { name: "Card body", exact: true }).fill("List what happened.");
+    await page.getByRole("button", { name: "Save card" }).click();
+    const cards = page.getByTestId("skill-cards");
+    await expect(cards).toContainText("List what happened.");
+    await page.getByRole("button", { name: "Actions for Timeline" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await page.getByRole("textbox", { name: "Card title", exact: true }).fill("Timeline of events");
+    await page.getByRole("button", { name: "Save card" }).click();
+    await expect(cards).toContainText("Timeline of events");
+    await page.getByRole("tab", { name: "Settings" }).click();
+    await page.getByRole("tabpanel", { name: "Settings" }).getByRole("combobox", { name: "Category" }).click();
+    await page.getByRole("option", { name: "review" }).click();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("tab", { name: "SKILL.md" }).click();
+    await expect(page.locator(".skl-facts")).toContainText("review");
+    await page.goto(frozen("/skills"));
+    await page.getByRole("combobox", { name: "Tenant" }).click();
+    await page.getByRole("option", { name: "live-test" }).click();
+    await expect(page.getByRole("link", { name: "live-probe" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New skill" })).toHaveCount(0);
+    await page.getByRole("link", { name: "live-probe" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "live-probe" }).first()).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Cards" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0);
+  });
+
+  test("upload a file and publish", async ({ page }) => {
+    await page.goto(frozen("/skills/bump-chart"));
+    await page.getByRole("tab", { name: "Files" }).click();
+    await page.getByRole("textbox", { name: "File path" }).fill("scripts/bump.sh");
+    await page.getByLabel("Upload file").setInputFiles({ name: "bump.sh", mimeType: "text/x-shellscript", buffer: Buffer.from("#!/bin/sh\necho bump\n") });
+    await expect(page.getByRole("list", { name: "Draft files" })).toContainText("scripts/bump.sh");
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await expect(page.getByTestId("skill-changes")).toContainText("scripts/bump.sh");
+    await page.getByRole("textbox", { name: "Version note" }).fill("add the bump script");
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByRole("tab", { name: "Versions" }).click();
+    await expect(page.getByRole("list", { name: "Versions" })).toContainText("v2: add the bump script");
+  });
+
+  test("delete and undelete", async ({ page }) => {
+    await page.goto(frozen("/skills/triage-alert"));
+    await page.getByRole("tab", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Delete skill" }).click();
+    await alert(page, "Delete triage-alert?").getByRole("button", { name: "Delete" }).click();
+    await expect(page).toHaveURL(/\/skills\/?(\?|$)/);
+    await expect(page.getByRole("link", { name: "triage-alert" })).toHaveCount(0);
+    await page.getByRole("tab", { name: /^Deleted/ }).click();
+    await page.getByRole("button", { name: "Restore triage-alert" }).click();
+    await page.getByRole("button", { name: "Restore skill" }).click();
+    await page.getByRole("tab", { name: "Skills", exact: true }).click();
+    await expect(page.getByRole("link", { name: "triage-alert" })).toBeVisible();
   });
 });

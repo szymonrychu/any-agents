@@ -57,6 +57,8 @@ export const keys = {
   skillsRoles: svc('skills', 'roles'),
   skillsHistory: (before: number) => svc('skills', 'history', before),
   skillsDeleted: svc('skills', 'deleted'),
+  skillDraft: (name: string) => svc('skills', 'draft', name),
+  skillChanges: (name: string) => svc('skills', 'changes', name),
   tenants: (service: ServiceRoot) => ['tenants', service] as const,
   ragCollections: svc('rag', 'collections'),
   ragSearch: (query: string, collections: string[], methods: string[]) => svc('rag', 'search', query, collections, methods),

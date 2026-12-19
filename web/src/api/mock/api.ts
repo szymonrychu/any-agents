@@ -90,6 +90,17 @@ import {
   type SkillGraph,
   type SkillView,
   type DeletedSkill,
+  type SkillCard,
+  type SkillCardInput,
+  type SkillCardPatch,
+  type SkillCardPlace,
+  type SkillChanges,
+  type SkillCreateInput,
+  type SkillDraft,
+  type SkillFileInput,
+  type SkillPublishInput,
+  type SkillSettingsInput,
+  type SkillVersion,
   type Person,
   type Review,
   type ReviewComment,
@@ -124,6 +135,7 @@ import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
 import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
 import { SKILLS_HISTORY_PAGE } from '../http/skills'
+import type { SkillCardNode } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -153,6 +165,26 @@ const USAGE_STEPS: Record<UsageRange, { step: number; count: number }> = {
   '7d': { step: 86_400_000, count: 7 },
   '30d': { step: 86_400_000, count: 30 },
 }
+
+interface MockDraft {
+  rev: number
+  draftRev: number
+  cards: SkillCard[]
+  files: Record<string, { text: string; executable: boolean }>
+}
+
+function locate(cards: SkillCard[], id: number): { list: SkillCard[]; index: number } | null {
+  const index = cards.findIndex((c) => c.id === id)
+  if (index >= 0) return { list: cards, index }
+  for (const c of cards) {
+    const found = locate(c.children, id)
+    if (found) return found
+  }
+  return null
+}
+
+const renderCards = (cards: SkillCard[], depth = 1): string =>
+  cards.map((c) => `${'#'.repeat(depth)} ${c.title}\n\n${c.body ? `${c.body}\n\n` : ''}${renderCards(c.children, depth + 1)}`).join('')
 
 export class MockApi implements ConsoleApi {
   private idem = new Map<string, SendMessageResult>()
@@ -842,13 +874,255 @@ export class MockApi implements ConsoleApi {
   private sdd = seedSdd()
   private skillsByTenant: Record<string, SkillDetail[]> = { default: clone(SKILL_SEED), 'live-test': clone(LIVE_TEST_SEED) }
   private get skillRows(): SkillDetail[] { return this.skillsByTenant[getTenant('skills') || 'default'] ?? [] }
+  private skillChanged = new Set(SKILL_WRITER_DRAFTS)
+  private extraCategories = new Set<string>()
+  private deletedSkills: DeletedSkill[] = clone(DELETED_SKILLS)
+  private graveyard = new Map<number, SkillDetail>()
+  private drafts = new Map<string, MockDraft>()
+  private published = new Map<string, Record<string, string>>()
+  private versions = new Map<string, SkillVersion[]>()
+  private cardSeq = 100
+  private skillKey(name: string): string { return `${getTenant('skills') || 'default'}/${name}` }
+  private pubFiles(name: string): Record<string, string> {
+    const k = this.skillKey(name)
+    if (!this.published.has(k)) this.published.set(k, { ...(SKILL_FILES[name] ?? {}) })
+    return this.published.get(k)!
+  }
+  private versionsOf(s: SkillDetail): SkillVersion[] {
+    const k = this.skillKey(s.name)
+    if (!this.versions.has(k)) this.versions.set(k, s.version > 0 ? SKILL_VERSIONS(s.source) : [])
+    return this.versions.get(k)!
+  }
+  private draftOf(name: string): MockDraft {
+    const s = this.skillOf(name)
+    const k = this.skillKey(name)
+    if (!this.drafts.has(k)) {
+      const files = Object.fromEntries(Object.entries(this.pubFiles(name)).map(([path, text]) => [path, { text, executable: false }]))
+      this.drafts.set(k, { rev: 1, draftRev: 1, cards: [{ id: ++this.cardSeq, rev: 1, title: s.name, body: s.description, children: [] }], files })
+    }
+    return this.drafts.get(k)!
+  }
+  private cardAt(id: number): { draft: MockDraft; name: string; list: SkillCard[]; index: number } {
+    const prefix = `${getTenant('skills') || 'default'}/`
+    for (const [k, draft] of this.drafts) {
+      if (!k.startsWith(prefix)) continue
+      const found = locate(draft.cards, id)
+      if (found) return { draft, name: k.slice(prefix.length), ...found }
+    }
+    throw new ApiError({ code: 'not_found', message: `Card ${id} does not exist.` })
+  }
+  private touch(name: string, draft: MockDraft): void {
+    draft.draftRev++
+    this.skillChanged.add(name)
+  }
+  private childrenOf(draft: MockDraft, parent: number): SkillCard[] {
+    if (parent === 0) return draft.cards
+    const found = locate(draft.cards, parent)
+    if (!found) throw new ApiError({ code: 'not_found', message: `Card ${parent} does not exist.` })
+    return found.list[found.index]!.children
+  }
+  private newCard(title: string, body: string): SkillCard { return { id: ++this.cardSeq, rev: 1, title, body, children: [] } }
+  createSkill(input: SkillCreateInput): Promise<void> {
+    return this.call(null, () => {
+      if (this.skillRows.some((x) => x.name === input.name)) throw new ApiError({ code: 'conflict', message: `A skill named ${input.name} already exists.`, status: 409 })
+      this.skillRows.push({ name: input.name, description: input.description, category: input.category, version: 0, manualOnly: false, publishedAt: '', publishedBy: '', source: null, markdown: '', files: [] })
+      const draft = this.draftOf(input.name)
+      draft.cards = input.markdown.trim() ? [this.newCard(input.name, input.markdown)] : []
+      this.skillChanged.add(input.name)
+    })
+  }
+  getSkillDraft(name: string): Promise<SkillDraft> {
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      return clone({ rev: d.rev, draftRev: d.draftRev, cards: d.cards, files: Object.entries(d.files).map(([path, f]) => ({ path, size: f.text.length, executable: f.executable })) })
+    })
+  }
+  addSkillCard(name: string, input: SkillCardInput): Promise<void> {
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      const list = this.childrenOf(d, input.parent)
+      list.splice(input.position ?? list.length, 0, this.newCard(input.title, input.body))
+      this.touch(name, d)
+    })
+  }
+  addSkillCardTree(name: string, parent: number, nodes: SkillCardNode[]): Promise<void> {
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      const build = (n: SkillCardNode): SkillCard => ({ ...this.newCard(n.title, n.body), children: n.children.map(build) })
+      this.childrenOf(d, parent).push(...nodes.map(build))
+      this.touch(name, d)
+    })
+  }
+  updateSkillCard(id: number, patch: SkillCardPatch): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      list[index] = { ...list[index]!, title: patch.title, body: patch.body, rev: patch.rev + 1 }
+      this.touch(name, draft)
+    })
+  }
+  deleteSkillCard(id: number): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      list.splice(index, 1)
+      this.touch(name, draft)
+    })
+  }
+  moveSkillCard(id: number, place: SkillCardPlace): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      const [card] = list.splice(index, 1)
+      this.childrenOf(draft, place.parent).splice(place.position, 0, card!)
+      this.touch(name, draft)
+    })
+  }
+  splitSkillCard(id: number, _rev: number, offset: number, title: string): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      const card = list[index]!
+      list.splice(index + 1, 0, this.newCard(title, card.body.slice(offset)))
+      card.body = card.body.slice(0, offset)
+      this.touch(name, draft)
+    })
+  }
+  joinSkillCard(id: number): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      const prev = list[index - 1]
+      if (!prev) throw new ApiError({ code: 'validation', message: 'The first card has nothing to join.', status: 400 })
+      const [card] = list.splice(index, 1)
+      prev.body = [prev.body, card!.body].filter(Boolean).join('\n')
+      prev.children.push(...card!.children)
+      this.touch(name, draft)
+    })
+  }
+  explodeSkillCard(id: number): Promise<void> {
+    return this.call(null, () => {
+      const { draft, name, list, index } = this.cardAt(id)
+      const card = list[index]!
+      const parts = card.body.split(/^#+ /m)
+      card.body = parts.shift()!.trim()
+      card.children.push(...parts.map((p) => this.newCard(p.split('\n')[0]!.trim(), p.split('\n').slice(1).join('\n').trim())))
+      this.touch(name, draft)
+    })
+  }
+  updateSkill(name: string, patch: SkillSettingsInput): Promise<void> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      Object.assign(s, { description: patch.description, category: patch.category })
+      this.draftOf(name).rev++
+    })
+  }
+  importSkillOutline(name: string, markdown: string): Promise<void> {
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      d.cards = [this.newCard(name, markdown)]
+      this.touch(name, d)
+    })
+  }
+  async putSkillFile(name: string, input: SkillFileInput): Promise<void> {
+    const text = await input.file.text()
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      d.files[input.path] = { text, executable: input.executable }
+      this.touch(name, d)
+    })
+  }
+  deleteSkillFile(name: string, path: string): Promise<void> {
+    return this.call(null, () => {
+      const d = this.draftOf(name)
+      delete d.files[path]
+      this.touch(name, d)
+    })
+  }
+  getSkillChanges(name: string): Promise<SkillChanges> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      const d = this.draftOf(name)
+      const pub = this.pubFiles(name)
+      const paths = Object.keys(d.files)
+      const was = s.markdown.split('\n')
+      const now = renderCards(d.cards).split('\n')
+      return {
+        version: s.version,
+        diff: was.join('\n') === now.join('\n') ? '' : [...was.map((l) => `-${l}`), ...now.map((l) => `+${l}`)].join('\n'),
+        added: paths.filter((p) => !(p in pub)),
+        removed: Object.keys(pub).filter((p) => !(p in d.files)),
+        edited: paths.filter((p) => p in pub && pub[p] !== d.files[p]!.text),
+        fields: [],
+        findings: [],
+        unpublished: [],
+      }
+    })
+  }
+  publishSkill(name: string, input: SkillPublishInput): Promise<void> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      const d = this.draftOf(name)
+      const history = this.versionsOf(s)
+      s.version++
+      s.publishedAt = this.core.iso()
+      s.publishedBy = 'ada'
+      s.markdown = renderCards(d.cards)
+      s.files = Object.entries(d.files).map(([path, f]) => ({ path, size: f.text.length }))
+      this.published.set(this.skillKey(name), Object.fromEntries(Object.entries(d.files).map(([path, f]) => [path, f.text])))
+      history.push({ version: s.version, note: input.note, by: 'ada', at: s.publishedAt, override: input.override })
+      this.skillChanged.delete(name)
+    })
+  }
+  restoreSkillVersion(name: string): Promise<void> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      this.drafts.delete(this.skillKey(name))
+      const d = this.draftOf(name)
+      d.cards = s.markdown ? [this.newCard(name, s.markdown)] : []
+      this.skillChanged.delete(name)
+    })
+  }
+  deleteSkill(name: string): Promise<void> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      const id = this.deletedSkills.reduce((n, d) => Math.max(n, d.id), 0) + 1
+      this.skillsByTenant[getTenant('skills') || 'default'] = this.skillRows.filter((x) => x !== s)
+      this.graveyard.set(id, s)
+      this.deletedSkills.push({ id, name, category: s.category, version: s.version, deletedAt: this.core.iso(), by: 'ada' })
+    })
+  }
+  undeleteSkill(id: number, name: string, category: string): Promise<void> {
+    return this.call(null, () => {
+      const gone = this.deletedSkills.find((d) => d.id === id)
+      if (!gone) throw new ApiError({ code: 'not_found', message: 'That skill is not in the deleted list.' })
+      if (this.skillRows.some((x) => x.name === name)) throw new ApiError({ code: 'conflict', message: `A skill named ${name} already exists.`, status: 409 })
+      const row = this.graveyard.get(id) ?? { name, description: '', category, version: gone.version, manualOnly: false, publishedAt: gone.deletedAt, publishedBy: gone.by, source: null, markdown: `# ${name}\n`, files: [] }
+      this.skillRows.push({ ...row, name, category })
+      this.deletedSkills = this.deletedSkills.filter((d) => d.id !== id)
+    })
+  }
+  createSkillCategory(name: string): Promise<void> {
+    return this.call(null, () => {
+      if (this.extraCategories.has(name) || this.skillRows.some((s) => s.category === name)) throw new ApiError({ code: 'conflict', message: `The category ${name} already exists.`, status: 409 })
+      this.extraCategories.add(name)
+    })
+  }
+  renameSkillCategory(name: string, to: string): Promise<void> {
+    return this.call(null, () => {
+      for (const s of this.skillRows) if (s.category === name) s.category = to
+      this.extraCategories.delete(name)
+      this.extraCategories.add(to)
+    })
+  }
+  deleteSkillCategory(name: string): Promise<void> {
+    return this.call(null, () => {
+      if (this.skillRows.some((s) => s.category === name)) throw new ApiError({ code: 'conflict', message: `The category ${name} still has skills.`, status: 409 })
+      this.extraCategories.delete(name)
+    })
+  }
   private skillOf(name: string): SkillDetail {
     const s = this.skillRows.find((x) => x.name === name)
     if (!s) throw new ApiError({ code: 'not_found', message: `Skill ${name} does not exist.` })
     return s
   }
   listSkillCategories(): Promise<SkillCategory[]> {
-    return this.call(null, () => [...new Set(this.skillRows.map((s) => s.category))].sort().map((name) => ({ name, skills: this.skillRows.filter((s) => s.category === name).length })))
+    return this.call(null, () => [...new Set([...this.skillRows.map((s) => s.category), ...this.extraCategories])].sort().map((name) => ({ name, rev: 1, skills: this.skillRows.filter((s) => s.category === name).length })))
   }
   listSkills(filter: SkillsFilter = {}): Promise<SkillSummary[]> {
     const q = filter.q?.toLowerCase()
@@ -867,24 +1141,24 @@ export class MockApi implements ConsoleApi {
       return {
         groups: q ? [] : names.filter((n) => !only || n === only).map((name) => {
           const skills = this.skillRows.filter((s) => s.category === name).map(sum)
-          return { category: { name, skills: skills.length }, skills }
+          return { category: { name, rev: 1, skills: skills.length }, skills }
         }),
         found: q ? this.skillRows.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)).map(sum) : [],
         latest: only ? [] : [...this.skillRows].filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10).map(sum),
-        deleted: DELETED_SKILLS.length,
+        deleted: this.deletedSkills.length,
       }
     })
   }
   getSkill(name: string, version?: number): Promise<SkillDetail> {
     return this.call(null, () => {
       const s = this.skillOf(name)
-      if (version && version > s.version) throw new ApiError({ code: 'not_found', message: `Skill ${name} has no version ${version}.` })
+      if (s.version === 0 || (version && version > s.version)) throw new ApiError({ code: 'not_found', message: `Skill ${name} has no version ${version || 'published'}.` })
       return clone(s)
     })
   }
   getSkillFile(name: string, path: string): Promise<string> {
     return this.call(null, () => {
-      const text = SKILL_FILES[this.skillOf(name).name]?.[path]
+      const text = this.pubFiles(this.skillOf(name).name)[path]
       if (text === undefined) throw new ApiError({ code: 'not_found', message: `File ${path} does not exist.` })
       return text
     })
@@ -899,10 +1173,10 @@ export class MockApi implements ConsoleApi {
         description: s.description,
         trigger: s.description,
         version: s.version,
-        changed: SKILL_WRITER_DRAFTS.includes(s.name),
+        changed: this.skillChanged.has(s.name),
         mentionsOut: edges.filter((e) => e.source === name).map((e) => e.target).sort(),
         mentionsIn: edges.filter((e) => e.target === name).map((e) => e.source).sort(),
-        versions: SKILL_VERSIONS(s.source),
+        versions: clone(this.versionsOf(s)),
         history: clone(SKILL_EVENTS.filter((e) => e.skill === name)),
       }
     })
@@ -924,8 +1198,8 @@ export class MockApi implements ConsoleApi {
           category: s.category,
           description: s.description,
           links: edges.filter((e) => e.source === s.name || e.target === s.name).length,
-          published: !drafts || !SKILL_WRITER_DRAFTS.includes(s.name),
-          changed: drafts && SKILL_WRITER_DRAFTS.includes(s.name),
+          published: !drafts || !this.skillChanged.has(s.name),
+          changed: drafts && this.skillChanged.has(s.name),
           slot: slots[s.category]!,
         })),
         edges,
@@ -933,11 +1207,11 @@ export class MockApi implements ConsoleApi {
     })
   }
   getSkillsGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SKILLS_GRAPH_STYLE)) }
-  getSkillsRoles(): Promise<string[]> { return this.call(null, () => [...SKILL_ROLES]) }
+  getSkillsRoles(): Promise<string[]> { return this.call(null, () => (getTenant('skills') === 'live-test' ? ['reader'] : [...SKILL_ROLES])) }
   listSkillsHistory(before?: number): Promise<SkillEvent[]> {
     return this.call(null, () => clone(SKILL_EVENTS.filter((e) => !before || e.seq < before).slice(0, SKILLS_HISTORY_PAGE)))
   }
-  listDeletedSkills(): Promise<DeletedSkill[]> { return this.call(null, () => clone(DELETED_SKILLS)) }
+  listDeletedSkills(): Promise<DeletedSkill[]> { return this.call(null, () => clone(this.deletedSkills)) }
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
     return this.call(null, () => {
       if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })

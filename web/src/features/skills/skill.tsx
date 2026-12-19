@@ -1,32 +1,52 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { skillEntry, useCan, useSkillFile, useSkillText, useSkillView } from "@/api";
-import type { SkillDetail, SkillView } from "@/api";
+import { skillEntry, useCan, useDeleteSkill, useRestoreSkillVersion, useSkillCategories, useSkillDraft, useSkillFile, useSkillsRoles, useSkillText, useSkillView, useUpdateSkill } from "@/api";
+import type { SkillDetail, SkillDraft, SkillView } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
 import { Anchor } from "@/features/rag/Related";
-import { Button, Isolate, Tabs } from "@/ui";
+import { ConfirmDelete } from "@/features/rag/collections";
+import { Button, Isolate, Select, Tabs, TextField, useSnackbar } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
+import { CardsTab } from "./cards";
+import { ChangesTab } from "./changes";
+import { DraftFiles } from "./files";
 import { EventList } from "./history";
 import "./skills.css";
 
-const TABS = [
+const READ_TABS = [
   { value: "skill", label: "SKILL.md" },
   { value: "files", label: "Files" },
   { value: "versions", label: "Versions" },
   { value: "history", label: "History" },
+];
+
+const WRITE_TABS = [
   { value: "cards", label: "Cards" },
   { value: "changes", label: "Changes" },
   { value: "settings", label: "Settings" },
 ];
+
+const unpublishedOf = (v: SkillView): SkillDetail => ({ name: v.name, description: v.description, category: v.category, version: 0, manualOnly: false, publishedAt: "", publishedBy: "", source: null, markdown: "", files: [] });
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name}-SKILL.md`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const skillHref = (name: string) => `/skills/${encodeURIComponent(name)}`;
 
 export default function SkillPage() {
   const { name } = useParams({ strict: false });
   const q = useSkillText(name);
+  const view = useSkillView(name);
   if (q.data) return <SkillBody key={q.data.name} s={q.data} />;
+  if (view.data?.version === 0) return <SkillBody key={view.data.name} s={unpublishedOf(view.data)} />;
   return (
     <>
       <PaneHeader title="Skill" />
@@ -39,6 +59,7 @@ export default function SkillPage() {
 
 function SkillBody({ s }: { s: SkillDetail }) {
   const canTemplate = useCan("resource_apply");
+  const { write } = useSkillsRoles();
   const view = useSkillView(s.name);
   const [tab, setTab] = useState("skill");
   const [placing, setPlacing] = useState(false);
@@ -57,19 +78,27 @@ function SkillBody({ s }: { s: SkillDetail }) {
         }
       />
       <div className="skl-detail">
-        <Tabs label="Skill sections" tabs={TABS} value={tab} onChange={setTab} />
+        <Tabs label="Skill sections" tabs={write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS} value={tab} onChange={setTab} />
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="skl-panel">
           {tab === "skill" ? (
             <Overview s={s} view={view.data} />
           ) : tab === "files" ? (
-            <Files s={s} />
+            <Files s={s} write={write} />
           ) : tab === "versions" ? (
             <QueryGate query={view} what="The versions did not load">
-              {(v) => <Versions name={s.name} view={v} />}
+              {(v) => <Versions name={s.name} view={v} write={write} />}
             </QueryGate>
           ) : tab === "history" ? (
             <QueryGate query={view} what="The history did not load">
               {(v) => <EventList events={v.history} />}
+            </QueryGate>
+          ) : !write ? null : tab === "cards" ? (
+            <CardsTab name={s.name} />
+          ) : tab === "changes" ? (
+            <ChangesTab name={s.name} />
+          ) : tab === "settings" ? (
+            <QueryGate query={view} what="The settings did not load">
+              {(v) => <Settings name={s.name} view={v} />}
             </QueryGate>
           ) : null}
         </div>
@@ -107,7 +136,7 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
         <dt>Category</dt>
         <dd>{s.category}</dd>
         <dt>Version</dt>
-        <dd>{s.version}</dd>
+        <dd>{s.version > 0 ? s.version : "Not published yet"}</dd>
         {view?.changed && (
           <>
             <dt>Draft</dt>
@@ -144,6 +173,13 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
           </>
         )}
       </dl>
+      {s.version > 0 && (
+        <div>
+          <Button variant="text" icon="download" onClick={() => download(s.name, s.markdown)}>
+            Download SKILL.md
+          </Button>
+        </div>
+      )}
       <div data-testid="skill-markdown">
         <Markdown text={s.markdown} />
       </div>
@@ -151,12 +187,12 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
   );
 }
 
-function Files({ s }: { s: SkillDetail }) {
+function Files({ s, write }: { s: SkillDetail; write: boolean }) {
   const [path, setPath] = useState<string | null>(null);
   const file = useSkillFile(s.name, path);
-  if (s.files.length === 0) return <p className="type-body-large skl-muted">This skill has no files.</p>;
   return (
     <>
+      {s.files.length === 0 && <p className="type-body-large skl-muted">This skill has no files.</p>}
       <ul className="skl-rows type-body-medium" aria-label="Files">
         {s.files.map((f) => (
           <li key={f.path}>
@@ -176,13 +212,17 @@ function Files({ s }: { s: SkillDetail }) {
           )}
         </QueryGate>
       )}
+      {write && <DraftFiles name={s.name} />}
     </>
   );
 }
 
-function Versions({ name, view }: { name: string; view: SkillView }) {
+function Versions({ name, view, write }: { name: string; view: SkillView; write: boolean }) {
+  const snackbar = useSnackbar();
   const [version, setVersion] = useState(0);
   const text = useSkillText(version ? name : undefined, version);
+  const draft = useSkillDraft(name, write);
+  const restore = useRestoreSkillVersion(name);
   return (
     <>
       <ul className="skl-rows type-body-medium" aria-label="Versions">
@@ -192,6 +232,15 @@ function Versions({ name, view }: { name: string; view: SkillView }) {
             <Button variant="text" onClick={() => setVersion(v.version)}>
               {`Open version ${v.version}`}
             </Button>
+            {write && (
+              <Button
+                variant="text"
+                disabled={!draft.data || restore.isPending}
+                onClick={() => draft.data && restore.mutate({ version: v.version, draftRev: draft.data.draftRev }, { onSuccess: () => snackbar.show({ message: `Version ${v.version} is the draft now` }), onError: (e) => snackbar.show({ message: e.message }) })}
+              >
+                {`Restore version ${v.version}`}
+              </Button>
+            )}
           </li>
         ))}
       </ul>
@@ -205,5 +254,66 @@ function Versions({ name, view }: { name: string; view: SkillView }) {
         </QueryGate>
       )}
     </>
+  );
+}
+
+function Settings({ name, view }: { name: string; view: SkillView }) {
+  const draft = useSkillDraft(name);
+  return (
+    <QueryGate query={draft} what="The settings did not load">
+      {(d) => <SettingsForm name={name} view={view} draft={d} />}
+    </QueryGate>
+  );
+}
+
+function SettingsForm({ name, view, draft }: { name: string; view: SkillView; draft: SkillDraft }) {
+  const snackbar = useSnackbar();
+  const navigate = useNavigate();
+  const update = useUpdateSkill(name);
+  const remove = useDeleteSkill();
+  const categories = useSkillCategories().data ?? [];
+  const [description, setDescription] = useState(view.description);
+  const [trigger, setTrigger] = useState(view.trigger);
+  const [category, setCategory] = useState(view.category);
+  const [asking, setAsking] = useState(false);
+  const names = categories.some((c) => c.name === category) ? categories.map((c) => c.name) : [category, ...categories.map((c) => c.name)];
+  return (
+    <div className="skl-form">
+      <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <TextField label="Trigger" helper="When an agent should load the skill. Leave empty to use the start of the description." value={trigger} onChange={(e) => setTrigger(e.target.value)} />
+      <Select label="Category" value={category} onChange={setCategory} options={names.map((n) => ({ value: n, label: n }))} />
+      <div className="skl-actions">
+        <Button
+          variant="filled"
+          disabled={update.isPending || description.trim() === ""}
+          onClick={() => update.mutate({ rev: draft.rev, description: description.trim(), trigger: trigger.trim(), category }, { onSuccess: () => snackbar.show({ message: "Settings saved" }), onError: (e) => snackbar.show({ message: e.message }) })}
+        >
+          Save settings
+        </Button>
+        <Button variant="outlined" icon="delete" onClick={() => setAsking(true)}>
+          Delete skill
+        </Button>
+      </div>
+      <ConfirmDelete
+        open={asking}
+        title={`Delete ${name}?`}
+        pending={remove.isPending}
+        onClose={() => setAsking(false)}
+        onConfirm={() =>
+          remove.mutate(
+            { name, rev: draft.rev },
+            {
+              onSuccess: () => void navigate({ to: "/skills" }),
+              onError: (e) => {
+                setAsking(false);
+                snackbar.show({ message: e.message });
+              },
+            },
+          )
+        }
+      >
+        <p>The skill leaves the list. An admin can bring it back from Deleted.</p>
+      </ConfirmDelete>
+    </div>
   );
 }
