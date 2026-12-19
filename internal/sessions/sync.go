@@ -77,14 +77,15 @@ func (s *Service) SyncKagent(ctx context.Context) error {
 	for _, ks := range seen {
 		s.agents[ks.Agent] = true
 	}
-	return s.followChats(ctx)
+	return s.followChats(ctx, true)
 }
 
 // followChats takes over the state and the time of the newest turn of the sessions that go on
 // elsewhere. kagent's own update time of a session is for its runtime, so the turns of each agent
 // are asked for, only those that changed since the last look. A session the console does not know
-// yet is adopted.
-func (s *Service) followChats(ctx context.Context) error {
+// yet is adopted. A full look (wide) goes back over a window, so that a final status that landed
+// behind a newer one is not missed.
+func (s *Service) followChats(ctx context.Context, wide bool) error {
 	if s.since == nil {
 		s.since = map[kagent.AgentRef]time.Time{}
 	}
@@ -93,19 +94,27 @@ func (s *Service) followChats(ctx context.Context) error {
 		after := s.since[agent]
 		if !after.IsZero() {
 			after = after.Add(-time.Second)
+			if wide {
+				after = s.since[agent].Add(-lookBack)
+			}
 		}
 		changed, err := s.o.Kagent.ChangedSessions(ctx, agent, after)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		newest := s.since[agent]
+		prev := s.since[agent]
+		newest := prev
+		var failed time.Time
 		for id, ch := range changed {
 			if err := s.adoptKnown(ctx, id); err != nil {
 				if ctx.Err() != nil || errors.Is(err, store.ErrFenced) {
 					return err
 				}
 				errs = append(errs, err)
+				if failed.IsZero() || ch.At.Before(failed) {
+					failed = ch.At
+				}
 				continue
 			}
 			if err := s.moveActivity(ctx, id, ch); err != nil {
@@ -115,10 +124,19 @@ func (s *Service) followChats(ctx context.Context) error {
 				newest = ch.At
 			}
 		}
+		if !failed.IsZero() && failed.Before(newest) {
+			newest = failed
+			if newest.Before(prev) {
+				newest = prev
+			}
+		}
 		s.since[agent] = newest
 	}
 	return errors.Join(errs...)
 }
+
+// lookBack is how far a full look goes back.
+const lookBack = 2 * time.Minute
 
 // adoptKnown adopts the session of the id when the console has no row of it yet.
 func (s *Service) adoptKnown(ctx context.Context, id string) error {
@@ -141,8 +159,10 @@ func sessionStateOfTurn(st kagent.State) (contract.SessionState, bool) {
 		return contract.SessionWorking, true
 	case kagent.StateInputRequired, kagent.StateAuthRequired:
 		return contract.SessionWaitingInput, true
-	case kagent.StateCompleted, kagent.StateCanceled, kagent.StateFailed, kagent.StateRejected:
+	case kagent.StateCompleted, kagent.StateCanceled:
 		return contract.SessionIdle, true
+	case kagent.StateFailed, kagent.StateRejected:
+		return contract.SessionFailed, true
 	}
 	return "", false
 }
@@ -150,8 +170,8 @@ func sessionStateOfTurn(st kagent.State) (contract.SessionState, bool) {
 func (s *Service) moveActivity(ctx context.Context, id string, ch kagent.Change) error {
 	state, known := sessionStateOfTurn(ch.State)
 	return store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE sessions SET state = CASE WHEN $3 THEN $4 ELSE state END, last_activity_at = greatest(last_activity_at, $2), updated_at = now()
-			WHERE id = $1 AND origin = 'unknown' AND state <> 'deleted' AND (last_activity_at < $2 OR ($3 AND state <> $4))
+		tag, err := tx.Exec(ctx, `UPDATE sessions SET state = CASE WHEN $3 THEN $4 ELSE state END, cause = CASE WHEN $3 THEN '' ELSE cause END, last_activity_at = greatest(last_activity_at, $2), updated_at = now()
+			WHERE id = $1 AND origin = 'unknown' AND state <> 'deleted' AND (last_activity_at < $2 OR ($3 AND state <> $4 AND (last_activity_at = created_at OR last_activity_at = $2)))
 			AND NOT EXISTS (SELECT 1 FROM runs WHERE session_id = $1 AND state IN `+activeRun+`)`, id, ch.At, known, string(state))
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
@@ -182,7 +202,7 @@ func (s *Service) adopt(ctx context.Context, ks kagent.Session) error {
 	return store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin)
 			VALUES ($1, $2, $3, 'idle', $1, $4, $5, $6, 'unknown') ON CONFLICT (id) DO NOTHING`,
-			ks.ID, s.o.Mask(ks.Name), ks.Agent.String(), creatorJSON(creator), ks.CreatedAt, ks.UpdatedAt)
+			ks.ID, s.o.Mask(ks.Name), ks.Agent.String(), creatorJSON(creator), ks.CreatedAt, ks.CreatedAt)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

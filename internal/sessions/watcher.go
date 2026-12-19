@@ -106,7 +106,7 @@ func (w *Watcher) round(ctx context.Context, round int, wg *sync.WaitGroup) erro
 		}
 		return nil
 	}
-	return w.s.followChats(ctx)
+	return w.s.followChats(ctx, false)
 }
 
 func pause(ctx context.Context, d time.Duration) bool {
