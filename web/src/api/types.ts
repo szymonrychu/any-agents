@@ -738,6 +738,13 @@ export interface ConfigKind {
   writable: boolean
 }
 
+/** A Secret marked for discovery: its name and the names of its keys, never a value */
+export interface ExposedSecret {
+  name: string
+  namespace: string
+  keys: string[]
+}
+
 /** OpenAPI v3 schema of spec and status, from the CRD */
 export interface ConfigSchema {
   spec: JsonSchema

@@ -64,6 +64,7 @@ export const ALL_OPERATIONS: string[] = [
   'resource_get',
   'resource_apply',
   'resource_delete',
+  'exposed_secret_list',
   'matrix_chat_list',
   'matrix_chat_get',
   'matrix_chat_allow',
