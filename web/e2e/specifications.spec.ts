@@ -65,6 +65,10 @@ test.describe("specifications", () => {
     await expect(page.getByTestId("spec-doc")).toContainText("Draft: limit the runs of a pool.");
     await page.getByRole("tab", { name: "Research: prior-art" }).click();
     await expect(page.getByTestId("spec-outline")).toContainText("Token buckets");
+    await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
+    await page.getByRole("combobox", { name: "Version" }).click();
+    await page.getByRole("option", { name: "Version 1" }).click();
+    await expect(page.getByTestId("spec-doc")).not.toContainText("Leaky buckets");
     await page.getByRole("tab", { name: "Graph" }).click();
     await expect(page.getByRole("img", { name: "Specification graph" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" })).toBeVisible();

@@ -1317,10 +1317,17 @@ export interface SpecNodeRow {
   blockedBy: string[]
 }
 
+export interface SpecDocGroup {
+  kind: SpecDocKind
+  topic: string
+  versions: SpecDocVersion[]
+}
+
 export interface SpecPage {
   spec: SpecSummary
   byStatus: Record<string, number>
   docs: SpecDocRow[]
+  documents: SpecDocGroup[]
   blockedBy: string[]
   approval: SpecApproval | null
   steps: SpecStep[]

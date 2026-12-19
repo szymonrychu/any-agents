@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -414,11 +414,6 @@ export function useSpecGraphStyle() {
 export function useSpecDoc(name: string | undefined, kind: SpecDocKind, version = 0) {
   const api = useApi()
   return useQuery<SpecDocument | null>({ queryKey: keys.specDoc(name ?? '', kind, version), queryFn: () => api.getSpecDoc(name!, kind, version || undefined), enabled: !!name })
-}
-
-export function useSpecDocVersions(name: string | undefined, kind: SpecDocKind) {
-  const api = useApi()
-  return useQuery<SpecDocVersion[]>({ queryKey: keys.specDocVersions(name ?? '', kind), queryFn: () => api.listSpecDocVersions(name!, kind), enabled: !!name })
 }
 
 export function useSpecOutline(name: string | undefined, kind: SpecDocKind, topic = '') {

@@ -59,6 +59,10 @@ describe('spec views', () => {
         { kind: 'plan', topic: '', meta: { spec: 'alpha', kind: 'plan', version: 2, note: 'second', created_by: 'me', created_at: '2026-12-02T00:00:00Z' } },
         { kind: 'research', topic: 'prior-art', meta: null },
       ],
+      documents: [
+        { kind: 'plan', topic: '', versions: [{ spec: 'alpha', kind: 'plan', version: 2, note: 'second', created_by: 'me', created_at: '2026-12-02T00:00:00Z' }] },
+        { kind: 'research', topic: 'prior-art', versions: [{ spec: 'alpha', kind: 'research', topic: 'prior-art', version: 3, note: 'survey', created_by: 'me', created_at: '2026-12-02T00:00:00Z' }] },
+      ],
       steps: [{ status: 'draft', class: 'past' }, { status: 'review', class: 'now' }],
       actions: [{ status: 'draft', label: 'Back to draft', class: '' }],
       open_decisions: 2,
@@ -80,6 +84,7 @@ describe('spec views', () => {
       { kind: 'plan', topic: '', version: 2, note: 'second' },
       { kind: 'research', topic: 'prior-art', version: 0, note: '' },
     ])
+    expect(page.documents.map((g) => `${g.kind}:${g.topic}:${g.versions.map((v) => v.version)}`)).toEqual(['plan::2', 'research:prior-art:3'])
     expect(page.approval).toMatchObject({ verdict: 'reject', by: 'sam', versions: { plan: 2 } })
     expect(page.openDecisions).toBe(2)
     expect(page.graph.nodes[1]).toMatchObject({ id: 'T-2', slot: 'blocker', classes: ['todo', 'blocked', 'blocker'], blockedBy: ['S-9'], external: false })

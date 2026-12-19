@@ -6,6 +6,7 @@ import type {
   SpecBoardColumn,
   SpecCard,
   SpecDecision,
+  SpecDocGroup,
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
@@ -24,6 +25,7 @@ import type {
 } from '../../types'
 
 interface Version {
+  topic?: string
   note: string
   body: string
 }
@@ -110,6 +112,7 @@ const seed = (): SddState => ({
     spec(1, 'queue-limits', 'Queue limits per pool', 'in_progress', ['queue'], '', {
       plan: [{ note: 'first draft', body: '# Queue limits\n\nDraft: limit the runs of a pool.\n' }, { note: 'agreed', body: QUEUE_PLAN_V2 }],
       impl_plan: [{ note: 'steps', body: '# Implementation\n\n1. Add the limit to the pool.\n2. Enforce it in the queue.\n' }],
+      research: [{ topic: 'prior-art', note: 'survey', body: '# Prior art\n\nToken buckets smooth bursts.\n' }, { topic: 'prior-art', note: 'adds leaky buckets', body: '# Prior art\n\nToken buckets smooth bursts. Leaky buckets cap the rate.\n' }],
     }, [
       { kind: 'plan', topic: '', cards: [card(1, 'Queue limits', 'Cap how many runs a pool takes at once.', [card(2, 'Problem', 'One template can starve the rest.'), card(3, 'Approach', 'A limit per pool.', [card(4, 'Per pool', 'Each pool carries its own limit.')])])] },
       { kind: 'impl_plan', topic: '', cards: [card(5, 'Implementation', 'Two steps.', [card(6, 'Add the limit', 'A field on the pool.'), card(7, 'Enforce it', 'The queue checks the limit.')])] },
@@ -244,6 +247,19 @@ const docRows = (sp: SddSpec): SpecDocRow[] => {
   return rows
 }
 
+const docGroups = (sp: SddSpec): SpecDocGroup[] => {
+  const groups: SpecDocGroup[] = []
+  for (const kind of Object.keys(sp.versions)) {
+    sp.versions[kind]!.forEach((_, i) => {
+      const v = docMeta(sp, kind, i + 1)
+      const g = groups.find((x) => x.kind === kind && x.topic === v.topic)
+      if (g) g.versions.unshift(v)
+      else groups.push({ kind, topic: v.topic, versions: [v] })
+    })
+  }
+  return groups
+}
+
 const slotOf = (t: SddTask) => (t.kind === 'blocker' ? 'blocker' : t.status)
 
 const graphOf = (s: SddState, sp: SddSpec): { nodes: SpecGraphNode[]; edges: SpecGraphEdge[]; rows: SpecNodeRow[] } => {
@@ -288,6 +304,7 @@ export const sddPage = (s: SddState, name: string): SpecPage => {
     spec: summary(s, sp),
     byStatus,
     docs: docRows(sp),
+    documents: docGroups(sp),
     blockedBy: [],
     approval: latest(s, sp.name),
     steps: lifecycle.map((status, i) => ({ status, class: i < now ? 'past' : i === now ? 'now' : '' })),
@@ -298,7 +315,7 @@ export const sddPage = (s: SddState, name: string): SpecPage => {
   }
 }
 
-const docMeta = (sp: SddSpec, kind: string, v: number): SpecDocVersion => ({ kind, topic: '', version: v, note: sp.versions[kind]![v - 1]!.note, by: 'agent', at: `2026-12-0${v}T09:00:00Z` })
+const docMeta = (sp: SddSpec, kind: string, v: number): SpecDocVersion => ({ kind, topic: sp.versions[kind]![v - 1]!.topic ?? '', version: v, note: sp.versions[kind]![v - 1]!.note, by: 'agent', at: `2026-12-0${v}T09:00:00Z` })
 
 export const sddDoc = (s: SddState, name: string, kind: string, version?: number): SpecDocument | null => {
   const sp = byName(s, name)
@@ -306,11 +323,6 @@ export const sddDoc = (s: SddState, name: string, kind: string, version?: number
   const v = version ?? list?.length ?? 0
   if (!list || !list[v - 1]) return null
   return { ...docMeta(sp, kind, v), body: list[v - 1]!.body }
-}
-
-export const sddDocVersions = (s: SddState, name: string, kind: string): SpecDocVersion[] => {
-  const sp = byName(s, name)
-  return (sp.versions[kind] ?? []).map((_, i) => docMeta(sp, kind, i + 1)).reverse()
 }
 
 export const sddOutline = (s: SddState, name: string, kind: string, topic = ''): SpecCard[] => byName(s, name).trees.find((t) => t.kind === kind && t.topic === topic)?.cards ?? []

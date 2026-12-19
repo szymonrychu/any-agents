@@ -1,6 +1,6 @@
 import { useLocation, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSpecDoc, useSpecDocVersions, useSpecOutline } from "@/api";
+import { useSpecDoc, useSpecOutline, useSpecPage } from "@/api";
 import type { SpecCard, SpecDocKind } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -26,11 +26,11 @@ function Cards({ cards }: { cards: SpecCard[] }) {
   );
 }
 
-function Document({ name, kind }: { name: string; kind: SpecDocKind }) {
-  const versions = useSpecDocVersions(name, kind);
+function Document({ name, kind, topic }: { name: string; kind: SpecDocKind; topic: string }) {
+  const page = useSpecPage(name);
   const [picked, setPicked] = useState(0);
   const doc = useSpecDoc(name, kind, picked);
-  const list = versions.data ?? [];
+  const list = page.data?.documents.find((g) => g.kind === kind && g.topic === topic)?.versions ?? [];
   const current = picked || list[0]?.version || 0;
   return (
     <section aria-label="Document" className="spc-doc">
@@ -56,7 +56,7 @@ export function OutlineDoc({ name, kind, topic = "" }: { name: string; kind: Spe
       <QueryGate query={outline} what="The outline did not load">
         {(cards) => (cards.length === 0 ? <p className="type-body-large spc-muted">No cards yet.</p> : <div data-testid="spec-outline"><Cards cards={cards} /></div>)}
       </QueryGate>
-      {topic === "" && <Document name={name} kind={kind} />}
+      <Document name={name} kind={kind} topic={topic} />
     </div>
   );
 }

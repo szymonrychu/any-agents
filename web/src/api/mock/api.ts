@@ -58,7 +58,6 @@ import {
   type SpecDecision,
   type SpecDocKind,
   type SpecDocument,
-  type SpecDocVersion,
   type SpecEvent,
   type SpecHistoryInput,
   type SpecPage,
@@ -102,7 +101,7 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
-import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddDocVersions, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
@@ -1075,7 +1074,6 @@ export class MockApi implements ConsoleApi {
   getSpecPage(name: string): Promise<SpecPage> { return this.call(null, () => sddPage(this.sdd, name)) }
   getSpecGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SDD_GRAPH_STYLE)) }
   getSpecDoc(name: string, kind: SpecDocKind, version?: number): Promise<SpecDocument | null> { return this.call(null, () => sddDoc(this.sdd, name, kind, version)) }
-  listSpecDocVersions(name: string, kind: SpecDocKind): Promise<SpecDocVersion[]> { return this.call(null, () => sddDocVersions(this.sdd, name, kind)) }
   getSpecOutline(name: string, kind: SpecDocKind, topic?: string): Promise<SpecCard[]> { return this.call(null, () => clone(sddOutline(this.sdd, name, kind, topic))) }
   listSpecApprovals(name: string): Promise<SpecApproval[]> { return this.call(null, () => clone(sddApprovals(this.sdd, name))) }
   approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval> { return this.call(null, () => clone(sddApprove(this.sdd, name, input.verdict, input.note))) }

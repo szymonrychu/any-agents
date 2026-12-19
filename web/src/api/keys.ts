@@ -70,7 +70,6 @@ export const keys = {
   specPage: (name: string) => svc('sdd', 'spec', name),
   specGraphStyle: svc('sdd', 'graph-style'),
   specDoc: (name: string, kind: string, version: number) => svc('sdd', 'doc', name, kind, version),
-  specDocVersions: (name: string, kind: string) => svc('sdd', 'doc-versions', name, kind),
   specOutline: (name: string, kind: string, topic: string) => svc('sdd', 'outline', name, kind, topic),
   specApprovals: (name: string) => svc('sdd', 'approvals', name),
   specDecisions: (name: string) => svc('sdd', 'decisions', name),
