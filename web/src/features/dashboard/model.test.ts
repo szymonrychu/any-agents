@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AgentOption, AttentionItem, HealthPart } from "@/api";
-import { decisionOf, expiresIn, bucketsOf, headline, hrefOf, laneOf, nextDecision, nextPhrase, pageTitle, queueLine, summariseHealth, targetOf } from "./model";
+import type { AgentOption, AttentionItem, HealthPart, Usage, UsageBucket } from "@/api";
+import { decisionOf, expiresIn, headline, hrefOf, laneOf, nextDecision, nextPhrase, pageTitle, queueLine, seriesOf, summariseHealth, targetOf } from "./model";
 
 const base = { sessionId: "s1", title: "Rotate token", agent: "infra-coder", since: "2026-12-16T11:00:00Z", expiresAt: null };
 const push: AttentionItem = { ...base, id: "a1", kind: "approve_push", changeSetId: "c", approvalId: "ap", headSha: "x", repository: "r", branch: "b", files: 4, additions: 42, deletions: 7 };
@@ -90,24 +90,21 @@ describe("live agents", () => {
   });
 });
 
-describe("usage buckets", () => {
-  const now = Date.parse("2026-12-16T12:00:00Z");
-  const at = (msAgo: number) => new Date(now - msAgo).toISOString();
-  const hour = 3600_000;
-  const day = 24 * hour;
+describe("seriesOf", () => {
+  const bucket = (sessions: number): UsageBucket => ({ start: "2026-12-16T11:00:00Z", sessions, runsSucceeded: 0, runsFailed: 0, runSeconds: 0 });
+  const usage: Usage = {
+    range: "24h",
+    stepSeconds: 3600,
+    total: [bucket(3)],
+    agents: [
+      { agent: "ns/a", buckets: [bucket(2)] },
+      { agent: "ns/b", buckets: [bucket(1)] },
+    ],
+  };
 
-  it("count per hour for a day, empty hours included", () => {
-    const b = bucketsOf([{ at: at(30 * 60_000), succeeded: true }, { at: at(90 * 60_000), succeeded: false }, { at: at(25 * hour), succeeded: true }], [at(10 * 60_000), at(20 * 60_000)], "24h", now);
-    expect(b).toHaveLength(24);
-    expect(b[23]).toMatchObject({ sessions: 2, succeeded: 1, failed: 0 });
-    expect(b[22]).toMatchObject({ sessions: 0, succeeded: 0, failed: 1 });
-    expect(b[0]).toMatchObject({ sessions: 0, succeeded: 0, failed: 0 });
-  });
-
-  it("count per day for a week and a month", () => {
-    const runs = [{ at: at(2 * day + hour), succeeded: true }];
-    expect(bucketsOf(runs, [], "7d", now)).toHaveLength(7);
-    expect(bucketsOf(runs, [], "7d", now)[4]!.succeeded).toBe(1);
-    expect(bucketsOf(runs, [], "30d", now)).toHaveLength(30);
+  it("gives the total, or the buckets of one agent", () => {
+    expect(seriesOf(usage)[0]!.sessions).toBe(3);
+    expect(seriesOf(usage, "ns/b")[0]!.sessions).toBe(1);
+    expect(seriesOf(usage, "ns/none")).toEqual([]);
   });
 });

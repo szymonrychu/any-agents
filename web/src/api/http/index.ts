@@ -11,6 +11,7 @@ import { schedulesApi, schedulesEvents } from './schedules'
 import { sessionStreamEvents, sessionsApi, sessionsEvents } from './sessions'
 import { settingsApi, settingsEvents } from './settings'
 import { createHttpTransport } from './stream'
+import { usageApi } from './usage'
 import { webhooksApi, webhooksEvents } from './webhooks'
 
 const api: ConsoleApi = {
@@ -25,6 +26,7 @@ const api: ConsoleApi = {
   ...matrixApi,
   ...alertsApi,
   ...queueApi,
+  ...usageApi,
 }
 
 const events: EventMappers = mergeMappers(

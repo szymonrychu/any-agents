@@ -7212,6 +7212,104 @@ export type SystemGetResponses = {
 
 export type SystemGetResponse = SystemGetResponses[keyof SystemGetResponses];
 
+export type UsageGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * how far back: 24h (hourly buckets), 7d or 30d (daily buckets)
+         */
+        range: string;
+    };
+    url: '/api/v1/usage';
+};
+
+export type UsageGetErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type UsageGetError = UsageGetErrors[keyof UsageGetErrors];
+
+export type UsageGetResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the agents that did anything in the range, by name
+         */
+        agents: Array<{
+            /**
+             * the agent as namespace/name
+             */
+            agent: string;
+            /**
+             * one bucket per step, oldest first, empty ones included
+             */
+            buckets: Array<{
+                /**
+                 * seconds the run attempts took
+                 */
+                run_seconds: number;
+                /**
+                 * runs that failed
+                 */
+                runs_failed: number;
+                /**
+                 * runs that succeeded
+                 */
+                runs_succeeded: number;
+                /**
+                 * sessions started
+                 */
+                sessions: number;
+                /**
+                 * start of the bucket, UTC
+                 */
+                start: string;
+            }>;
+        }>;
+        /**
+         * the range asked for
+         */
+        range: string;
+        /**
+         * length of one bucket
+         */
+        step_seconds: number;
+        /**
+         * the buckets of all agents, oldest first
+         */
+        total: Array<{
+            /**
+             * seconds the run attempts took
+             */
+            run_seconds: number;
+            /**
+             * runs that failed
+             */
+            runs_failed: number;
+            /**
+             * runs that succeeded
+             */
+            runs_succeeded: number;
+            /**
+             * sessions started
+             */
+            sessions: number;
+            /**
+             * start of the bucket, UTC
+             */
+            start: string;
+        }>;
+    };
+};
+
+export type UsageGetResponse = UsageGetResponses[keyof UsageGetResponses];
+
 export type WebhookListData = {
     body?: never;
     path?: never;

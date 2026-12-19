@@ -3,9 +3,9 @@ import type { ConsoleApi } from '../client'
 import {
   ApiError,
   type AgentOption,
-  type UsageEvents,
+  type Usage,
+  type UsageBucket,
   type UsageRange,
-  USAGE_RANGES,
   type AnswerInput,
   type ApproveInput,
   type ChangeSet,
@@ -55,6 +55,12 @@ const clone = <T>(v: T): T => structuredClone(v)
 
 function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
+}
+
+const USAGE_STEPS: Record<UsageRange, { step: number; count: number }> = {
+  '24h': { step: 3600_000, count: 24 },
+  '7d': { step: 86_400_000, count: 7 },
+  '30d': { step: 86_400_000, count: 30 },
 }
 
 export class MockApi implements ConsoleApi {
@@ -147,13 +153,31 @@ export class MockApi implements ConsoleApi {
     })
   }
 
-  getUsageEvents(range: UsageRange): Promise<UsageEvents> {
+  getUsage(range: UsageRange): Promise<Usage> {
     return this.call('dashboard', () => {
-      const since = this.core.iso(this.core.now() - USAGE_RANGES[range].span)
-      return {
-        sessions: this.w.sessions.map((s) => s.createdAt).filter((at) => at >= since),
-        runs: this.w.sessions.filter((s) => (s.state === 'done' || s.state === 'failed') && s.updatedAt >= since).map((s) => ({ at: s.updatedAt, succeeded: s.state === 'done' })),
+      const { step, count } = USAGE_STEPS[range]
+      const first = Math.floor(this.core.now() / step) * step - (count - 1) * step
+      const empty = (): UsageBucket[] => Array.from({ length: count }, (_, i) => ({ start: this.core.iso(first + i * step), sessions: 0, runsSucceeded: 0, runsFailed: 0, runSeconds: 0 }))
+      const total = empty()
+      const byAgent = new Map<string, UsageBucket[]>()
+      const add = (agent: string, at: string, change: (b: UsageBucket) => void) => {
+        const i = Math.floor((Date.parse(at) - first) / step)
+        if (i < 0 || i >= count) return
+        if (!byAgent.has(agent)) byAgent.set(agent, empty())
+        change(total[i]!)
+        change(byAgent.get(agent)![i]!)
       }
+      for (const s of this.w.sessions) {
+        add(s.agent, s.createdAt, (b) => b.sessions++)
+        if (s.state === 'done' || s.state === 'failed') {
+          const seconds = Math.round((Date.parse(s.updatedAt) - Date.parse(s.createdAt)) / 1000)
+          add(s.agent, s.updatedAt, (b) => {
+            b[s.state === 'done' ? 'runsSucceeded' : 'runsFailed']++
+            b.runSeconds += seconds
+          })
+        }
+      }
+      return { range, stepSeconds: step / 1000, total, agents: [...byAgent].sort(([a], [b]) => a.localeCompare(b)).map(([agent, buckets]) => ({ agent, buckets })) }
     })
   }
 

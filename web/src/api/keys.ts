@@ -3,6 +3,7 @@ export const keys = {
   system: ['system'] as const,
   me: ['me'] as const,
   dashboard: ['dashboard'] as const,
+  usage: (range: string) => ['usage', range] as const,
   agents: ['agents'] as const,
   sessions: ['sessions'] as const,
   session: (id: string) => ['session', id] as const,

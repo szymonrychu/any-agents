@@ -8,6 +8,7 @@ import type { QueueApi } from './http/queue'
 import type { SchedulesApi } from './http/schedules'
 import type { SessionsApi } from './http/sessions'
 import type { SettingsApi } from './http/settings'
+import type { UsageApi } from './http/usage'
 import type { WebhooksApi } from './http/webhooks'
 import type { ServerEvent } from './types'
 
@@ -28,7 +29,8 @@ export type ConsoleApi = AccountApi &
   SchedulesApi &
   MatrixApi &
   AlertsApi &
-  QueueApi
+  QueueApi &
+  UsageApi
 
 export interface StreamHandlers {
   onOpen(): void

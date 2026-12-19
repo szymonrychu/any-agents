@@ -14,7 +14,7 @@ import {
   isApiError,
   normalizeState,
   type AgentOption,
-  type UsageEvents,
+  type Usage,
   type UsageRange,
   type ApproveInput,
   type ChangeSet,
@@ -92,11 +92,11 @@ export function useDashboard() {
   return useQuery<Dashboard>({ queryKey: keys.dashboard, queryFn: () => api.getDashboard() })
 }
 
-export function useUsageEvents(range: UsageRange) {
+export function useUsage(range: UsageRange) {
   const api = useApi()
-  return useQuery<UsageEvents>({
-    queryKey: ['usage-events', range],
-    queryFn: () => api.getUsageEvents(range),
+  return useQuery<Usage>({
+    queryKey: keys.usage(range),
+    queryFn: () => api.getUsage(range),
     staleTime: 60_000,
   })
 }

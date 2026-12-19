@@ -5,6 +5,7 @@ export const ALL_OPERATIONS: string[] = [
   'visit_mark',
   'attention_list',
   'dashboard_get',
+  'usage_get',
   'audit_list',
   'event_list',
   'run_list',
