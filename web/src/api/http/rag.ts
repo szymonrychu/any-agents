@@ -1,4 +1,4 @@
-import type { RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput } from '../types'
+import type { TenantList, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput } from '../types'
 import { upstreamCall } from './upstream'
 
 export interface RagApi {
@@ -7,9 +7,10 @@ export interface RagApi {
   getRagDocument(collection: string, path: string): Promise<RagDocument>
   listRagLinks(collection: string, path: string): Promise<RagLink[]>
   getRagChunk(id: string): Promise<RagChunk>
+  listRagTenants(): Promise<TenantList>
 }
 
-const { call, post } = upstreamCall('/api/rag/v1', 'rag')
+const { call, post } = upstreamCall('/api/rag/v1', 'rag', 'X-Any-Rag-Tenant')
 
 const under = (collection: string, kind: 'documents' | 'links', path: string) =>
   `/collections/${encodeURIComponent(collection)}/${kind}/${path.split('/').map(encodeURIComponent).join('/')}`
@@ -49,4 +50,5 @@ export const ragApi: RagApi = {
   async getRagChunk(id) {
     return chunkOf(await call<WireChunk>(`/chunks/${encodeURIComponent(id)}`))
   },
+  listRagTenants: () => call<TenantList>('/tenants'),
 }

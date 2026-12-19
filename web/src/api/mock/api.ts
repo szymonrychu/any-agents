@@ -34,6 +34,7 @@ import {
   type RagHit,
   type RagLink,
   type RagSearchInput,
+  type TenantList,
   type SkillCategory,
   type SpecDecision,
   type SpecDocKind,
@@ -865,4 +866,7 @@ export class MockApi implements ConsoleApi {
   }
   listSpecTasks(name: string): Promise<SpecTask[]> { return this.call(null, () => clone(SPEC_TASKS[name] ?? [])) }
   listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => clone(SPEC_DECISIONS[name] ?? [])) }
+  listSkillsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'live-test'], default: 'default' })) }
+  listRagTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'archive'], default: 'default' })) }
+  listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

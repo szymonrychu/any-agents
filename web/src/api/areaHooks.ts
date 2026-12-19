@@ -1,7 +1,7 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
-import { keys } from './keys'
+import { keys, serviceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
 import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
@@ -233,10 +233,7 @@ export function useImportSkills() {
   return useMutation<RepoImport, Error, RepoImportInput>({
     mutationFn: (v) => api.importSkills(v),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.skillCategories })
-      void qc.invalidateQueries({ queryKey: ['skills'] })
-      void qc.invalidateQueries({ queryKey: ['skill'] })
-      void qc.invalidateQueries({ queryKey: ['skill-versions'] })
+      void qc.invalidateQueries({ queryKey: serviceRoot('skills') })
     },
   })
 }

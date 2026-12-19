@@ -1,4 +1,5 @@
 import { ApiError } from '../types'
+import { getTenant, type TenantService } from './tenants'
 
 const CODES: Record<number, ApiError['code']> = {
   400: 'validation',
@@ -9,11 +10,14 @@ const CODES: Record<number, ApiError['code']> = {
   502: 'unavailable',
 }
 
-export function upstreamCall(base: string, service: string) {
+export function upstreamCall(base: string, service: TenantService, tenantHeader: string) {
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
     let res: Response
     try {
-      res = await fetch(base + path, { credentials: 'same-origin', ...init })
+      const headers = new Headers(init?.headers)
+      const tenant = getTenant(service)
+      if (tenant) headers.set(tenantHeader, tenant)
+      res = await fetch(base + path, { credentials: 'same-origin', ...init, headers })
     } catch {
       throw new ApiError({ code: 'offline', message: 'No connection to the server.', retryable: true })
     }

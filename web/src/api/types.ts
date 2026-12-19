@@ -883,6 +883,11 @@ export interface SkillCategory {
   skills: number
 }
 
+export interface TenantList {
+  tenants: string[]
+  default: string
+}
+
 export interface SkillsFilter {
   category?: string
   q?: string

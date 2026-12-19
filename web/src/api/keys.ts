@@ -1,4 +1,9 @@
 /** Query keys of the data layer. Hooks, mutations and the stream reducer all use these. */
+export type ServiceRoot = 'rag' | 'skills' | 'sdd'
+const svc = <const T extends readonly unknown[]>(service: ServiceRoot, ...rest: T) => ['svc', service, ...rest] as const
+
+export const serviceRoot = (service: ServiceRoot) => ['svc', service] as const
+
 export const keys = {
   system: ['system'] as const,
   me: ['me'] as const,
@@ -39,20 +44,21 @@ export const keys = {
   plugins: ['plugins'] as const,
   plugin: (id: string) => ['plugin', id] as const,
   pluginUsage: (id: string) => ['plugin-usage', id] as const,
-  skillCategories: ['skill-categories'] as const,
-  skills: (category: string, q: string) => ['skills', category, q] as const,
-  skill: (name: string) => ['skill', name] as const,
-  skillVersions: (name: string) => ['skill-versions', name] as const,
-  ragCollections: ['rag-collections'] as const,
-  ragSearch: (query: string, collections: string[]) => ['rag-search', query, collections] as const,
-  ragDocument: (collection: string, path: string) => ['rag-document', collection, path] as const,
-  ragLinks: (collection: string, path: string) => ['rag-links', collection, path] as const,
-  ragChunk: (id: string) => ['rag-chunk', id] as const,
-  specs: (status: string, label: string) => ['specs', status, label] as const,
-  spec: (name: string) => ['spec', name] as const,
-  specDoc: (name: string, kind: string) => ['spec-doc', name, kind] as const,
-  specTasks: (name: string) => ['spec-tasks', name] as const,
-  specDecisions: (name: string) => ['spec-decisions', name] as const,
+  skillCategories: svc('skills', 'categories'),
+  skills: (category: string, q: string) => svc('skills', 'list', category, q),
+  skill: (name: string) => svc('skills', 'skill', name),
+  skillVersions: (name: string) => svc('skills', 'versions', name),
+  tenants: (service: ServiceRoot) => ['tenants', service] as const,
+  ragCollections: svc('rag', 'collections'),
+  ragSearch: (query: string, collections: string[]) => svc('rag', 'search', query, collections),
+  ragDocument: (collection: string, path: string) => svc('rag', 'document', collection, path),
+  ragLinks: (collection: string, path: string) => svc('rag', 'links', collection, path),
+  ragChunk: (id: string) => svc('rag', 'chunk', id),
+  specs: (status: string, label: string) => svc('sdd', 'list', status, label),
+  spec: (name: string) => svc('sdd', 'spec', name),
+  specDoc: (name: string, kind: string) => svc('sdd', 'doc', name, kind),
+  specTasks: (name: string) => svc('sdd', 'tasks', name),
+  specDecisions: (name: string) => svc('sdd', 'decisions', name),
   schedules: ['schedules'] as const,
   schedule: (name: string) => ['schedule', name] as const,
   schedulePreview: (cron: string, tz: string) => ['schedule-preview', cron, tz] as const,

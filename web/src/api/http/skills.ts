@@ -1,4 +1,5 @@
 import type {
+  TenantList,
   RepoImport,
   RepoImportInput,
   RepoScan,
@@ -19,9 +20,10 @@ export interface SkillsApi {
   listSkillVersions(name: string): Promise<SkillVersion[]>
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan>
   importSkills(input: RepoImportInput): Promise<RepoImport>
+  listSkillsTenants(): Promise<TenantList>
 }
 
-const { call, post } = upstreamCall('/api/skills/v1', 'skills')
+const { call, post } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Skills-Tenant')
 
 interface WireSource {
   repo: string
@@ -92,4 +94,5 @@ export const skillsApi: SkillsApi = {
   },
   scanSkillRepo: (input) => post<RepoScan>('/repos/scan', input),
   importSkills: (input) => post<RepoImport>('/repos/import', { ...input, publish: true }),
+  listSkillsTenants: () => call<TenantList>('/tenants'),
 }

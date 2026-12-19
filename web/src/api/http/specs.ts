@@ -1,5 +1,5 @@
 import { ApiError } from '../types'
-import type { SpecDecision, SpecDocKind, SpecProgress, SpecStatus, SpecSummary, SpecsFilter, SpecTask, SpecTaskStatus } from '../types'
+import type { TenantList, SpecDecision, SpecDocKind, SpecProgress, SpecStatus, SpecSummary, SpecsFilter, SpecTask, SpecTaskStatus } from '../types'
 import { upstreamCall } from './upstream'
 
 export interface SpecsApi {
@@ -8,9 +8,10 @@ export interface SpecsApi {
   getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null>
   listSpecTasks(name: string): Promise<SpecTask[]>
   listSpecDecisions(name: string): Promise<SpecDecision[]>
+  listSpecsTenants(): Promise<TenantList>
 }
 
-const { call } = upstreamCall('/api/sdd/v1', 'specifications')
+const { call } = upstreamCall('/api/sdd/v1', 'sdd', 'X-Any-Sdd-Tenant')
 
 interface WireSpec {
   name: string
@@ -82,4 +83,5 @@ export const specsApi: SpecsApi = {
   async listSpecDecisions(name) {
     return sortDecisions((await call<WireDecision[]>(`/decisions?spec=${seg(name)}`)).map(decisionOf))
   },
+  listSpecsTenants: () => call<TenantList>('/tenants'),
 }
