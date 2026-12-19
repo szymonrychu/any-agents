@@ -10,6 +10,7 @@ test.describe("specifications", () => {
     await expect(page.getByRole("link", { name: /session-store/ })).toHaveCount(0);
     await page.getByRole("link", { name: /queue-limits/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
+    await page.getByRole("tab", { name: "Plan" }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await page.getByRole("tab", { name: "Tasks" }).click();
     await expect(page.getByTestId("spec-tasks").getByRole("heading", { name: "In progress" })).toBeVisible();
@@ -48,5 +49,28 @@ test.describe("specifications", () => {
     await page.goBack();
     await expect(page.getByRole("region", { name: "Approved", exact: true })).toContainText("audit-export");
     await expect(page.getByRole("region", { name: "In review", exact: true })).not.toContainText("audit-export");
+  });
+
+  test("spec page, outline and graph", async ({ page }) => {
+    await page.goto(frozen("/specifications/queue-limits"));
+    const overview = page.getByTestId("spec-overview");
+    for (const name of ["Next step", "Progress", "Blockers", "Approval"]) await expect(overview.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(overview).toContainText("2 of 6 tasks done");
+    await expect(overview).toContainText("No approval yet");
+    await page.getByRole("tab", { name: "Plan" }).click();
+    await expect(page.getByTestId("spec-outline")).toContainText("One template can starve the rest.");
+    await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
+    await page.getByRole("combobox", { name: "Version" }).click();
+    await page.getByRole("option", { name: "Version 1" }).click();
+    await expect(page.getByTestId("spec-doc")).toContainText("Draft: limit the runs of a pool.");
+    await page.getByRole("tab", { name: "Research: prior-art" }).click();
+    await expect(page.getByTestId("spec-outline")).toContainText("Token buckets");
+    await page.getByRole("tab", { name: "Graph" }).click();
+    await expect(page.getByRole("img", { name: "Specification graph" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Legend" })).toBeVisible();
+    const row = page.getByRole("table", { name: "Nodes" }).getByRole("row", { name: /T-4/ });
+    await expect(row).toContainText("todo");
+    await expect(row).toContainText("0 of 1");
+    await expect(row).toContainText("T-3");
   });
 });

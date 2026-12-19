@@ -47,6 +47,7 @@ const specifications = createRoute({ getParentRoute: () => root, errorComponent:
 const specificationsIndex = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "/", component: () => null });
 const specificationsList = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "list", component: () => null });
 const specification = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec", component: lazyRouteComponent(() => import("@/features/specifications/spec")) });
+const specificationDoc = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/docs/$kind", component: lazyRouteComponent(() => import("@/features/specifications/outline")) });
 const specificationApprovals = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/approvals", component: lazyRouteComponent(() => import("@/features/specifications/approvals")) });
 
 const settings = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "settings", component: lazyRouteComponent(() => import("@/features/settings")) });
@@ -72,7 +73,7 @@ const routeTree = root.addChildren([
   rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
   skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
-  specifications.addChildren([specificationsIndex, specificationsList, specification, specificationApprovals]),
+  specifications.addChildren([specificationsIndex, specificationsList, specification, specificationApprovals, specificationDoc]),
   settings.addChildren([settingsIndex, appearance, alerts, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
 ]);
