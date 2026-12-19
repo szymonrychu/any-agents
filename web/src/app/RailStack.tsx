@@ -15,6 +15,8 @@ export interface RailLevel {
   href: string;
   /** The level's content. Start it with a <PaneHeader />. */
   content: ReactNode;
+  /** Label of the back arrow that leaves this level; defaults to the previous level's title. */
+  backLabel?: string;
 }
 
 export interface RailStackProps {
@@ -151,7 +153,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
             expanded={isOpen(level.id)}
             onToggle={() => setOpen(isOpen(level.id) ? null : { id: level.id, at: pathname })}
             onBack={!two && mode === "detail" && prev ? () => void navigate({ to: prev.href }) : undefined}
-            backLabel={prev ? `Back to ${prev.title}` : undefined}
+            backLabel={level.backLabel ?? (prev ? `Back to ${prev.title}` : undefined)}
           />
         );
       })}

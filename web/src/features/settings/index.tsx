@@ -1,10 +1,11 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useConfigKinds } from "@/api";
-import { ListDetail } from "@/app/ListDetail";
 import { LoadProblem } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
+import { RailStack } from "@/app/RailStack";
+import type { RailLevel } from "@/app/RailStack";
 import { List, ListItem } from "@/ui";
-import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath, lowerTitle, singular, withArticle } from "./kinds";
+import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
 import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
@@ -18,19 +19,14 @@ export default function Settings() {
   const kinds = useConfigKinds();
   const page = seg1 !== undefined && (PAGES as readonly string[]).includes(seg1);
   const kind = page ? undefined : kindById(kinds.data, seg1 ?? "");
-  const selected = Boolean(seg3) || page;
-  const backTo = seg3 && seg1 ? kindPath(seg1) : "/settings";
-  return (
-    <ListDetail
-      hasSelection={selected}
-      backTo={backTo}
-      backLabel={seg3 ? "Back to the list of objects" : "Back to settings"}
-      listLabel={kind ? kind.title : "Kinds of settings"}
-      placeholder={<p className="type-body-large">{kind ? `Pick ${withArticle(lowerTitle(singular(kind)))} to edit it.` : "Pick a kind to see its objects."}</p>}
-      detail={<Outlet />}
-      list={kind ? <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} /> : <KindsPane active={seg1} />}
-    />
-  );
+  const levels: RailLevel[] = [{ id: "settings", title: "Kinds of settings", href: "/settings", content: <KindsPane active={seg1} /> }];
+  if (kind) {
+    levels.push({ id: kind.id, title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} />, backLabel: "Back to Settings" });
+  }
+  if (seg3 || page) {
+    levels.push({ id: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
+  }
+  return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-large">Pick a kind to see its objects.</p>} />;
 }
 
 interface PageEntry {

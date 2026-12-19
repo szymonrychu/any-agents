@@ -5,6 +5,8 @@ import { expect, test } from "./fixtures";
 const Q = "?clock=frozen";
 
 /** The CodeMirror line that holds some text. */
+const kinds = (page: Page) => page.getByRole("region", { name: "Kinds of settings" });
+
 const cmLine = (page: Page, text: string) => page.locator(".cm-line", { hasText: text }).first();
 
 async function outside(page: Page, kind: string, name: string, from: string, to: string, who = "helper session") {
@@ -30,7 +32,7 @@ test.describe("settings frame", () => {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(page.getByText("Chats the agents answer in")).toBeVisible();
     await expect(page.getByRole("link", { name: /^Model configs/ })).toBeVisible();
-    const text = await page.locator(".list-detail__list").innerText();
+    const text = await kinds(page).innerText();
     const order = ["Alerts", "Chats and requests", "Queue", "Activity", "Appearance", "Agents", "Agent templates", "Model configs", "MCP servers", "Egress policies", "Harnesses", "Matrix rooms"].map((n) => text.indexOf(n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
@@ -45,14 +47,63 @@ test.describe("queue and activity under settings", () => {
   test("Queue and Activity open as subspaces of Settings", async ({ page }) => {
     const wide = (page.viewportSize()?.width ?? 0) >= 840;
     await page.goto(`/settings${Q}`);
-    await page.locator(".list-detail__list").getByRole("link", { name: /^Queue/ }).click();
+    await kinds(page).getByRole("link", { name: /^Queue/ }).click();
     await expect(page).toHaveURL(/\/settings\/queue/);
     await expect(page.getByRole("region", { name: "Limits" })).toBeVisible();
-    if (wide) await expect(page.locator(".list-detail__list").getByRole("link", { name: /^Activity/ })).toBeVisible();
+    if (wide) await expect(kinds(page).getByRole("link", { name: /^Activity/ })).toBeVisible();
     await page.goto(`/settings${Q}`);
-    await page.locator(".list-detail__list").getByRole("link", { name: /^Activity/ }).click();
+    await kinds(page).getByRole("link", { name: /^Activity/ }).click();
     await expect(page).toHaveURL(/\/settings\/activity/);
     await expect(page.getByRole("heading", { level: 1, name: "Activity" })).toBeVisible();
+  });
+});
+
+test.describe("nested rails", () => {
+  test.describe("desktop", () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("opening an object folds the agents list into a rail with its own hamburger", async ({ page }) => {
+      await page.goto(`/settings/agents${Q}`);
+      await expect(kinds(page)).toBeVisible();
+      const agents = page.getByRole("region", { name: "Agents" });
+      const links = page.getByRole("group", { name: "Agents" }).getByRole("link");
+      await expect(links.first()).toBeVisible();
+      await links.nth(1).click();
+      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
+      const show = page.getByRole("button", { name: "Show Agents" });
+      await expect(show).toHaveAttribute("aria-expanded", "false");
+      expect((await agents.boundingBox())!.width).toBe(96);
+      const opened = page.url();
+      await show.click();
+      await expect(page.getByRole("button", { name: "Fold Agents" })).toHaveAttribute("aria-expanded", "true");
+      await expect(links.first()).toBeVisible();
+      await links.first().click();
+      await expect(page).not.toHaveURL(opened);
+      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("creating an agent folds the rail too", async ({ page }) => {
+      await page.goto(`/settings/agents${Q}`);
+      await page.getByRole("button", { name: "New agent" }).click();
+      await page.getByRole("textbox", { name: "Name" }).fill("fresh-agent");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(page).toHaveURL(/_new/);
+      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+    });
+  });
+
+  test.describe("phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("the back arrow goes up one level at a time", async ({ page }) => {
+      await page.goto(`/settings/agents${Q}`);
+      await page.getByRole("link", { name: /^implementor/ }).first().click();
+      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
+      await page.getByRole("button", { name: /^Back to/ }).click();
+      await expect(page).toHaveURL(/\/settings\/agents$/);
+      await page.getByRole("button", { name: /^Back to/ }).click();
+      await expect(page).toHaveURL(/\/settings$/);
+    });
   });
 });
 

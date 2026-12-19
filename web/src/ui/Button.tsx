@@ -81,9 +81,16 @@ export interface IconButtonProps extends ActionProps {
   ref?: ElementRef;
 }
 
-export function IconButton({ icon, selectedIcon, label, variant = "standard", size = "small", ...rest }: IconButtonProps) {
+export function IconButton({ icon, selectedIcon, label, variant = "standard", size = "small", "aria-expanded": expanded, ...rest }: IconButtonProps) {
   return (
-    <M3eIconButton variant={variant} size={size} aria-label={label} type={rest.type ?? "button"} {...rest}>
+    <M3eIconButton
+      variant={variant}
+      size={size}
+      aria-label={label}
+      aria-expanded={expanded === undefined ? undefined : expanded ? "true" : "false"}
+      type={rest.type ?? "button"}
+      {...rest}
+    >
       <Icon name={icon} />
       {selectedIcon && <Icon slot="selected" name={selectedIcon} filled />}
     </M3eIconButton>
