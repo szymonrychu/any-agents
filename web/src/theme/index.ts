@@ -3,3 +3,4 @@ export { buildTokens, contrastRatio, DEFAULT_SEED, EXTENDED_SOURCES, isHex } fro
 export type { ContrastLevel } from "./palette";
 export { NAMED_SEEDS, getPrefs, setPrefs, useThemePrefs } from "./prefs";
 export type { ContrastPref, SchemePref, ThemePrefs } from "./prefs";
+export { useEpaper } from "./useEpaper";

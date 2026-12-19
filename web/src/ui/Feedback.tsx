@@ -5,6 +5,7 @@ import { M3eSkeleton as RawM3eSkeleton } from "@m3e/react/skeleton";
 import type { ReactNode } from "react";
 import { loose } from "./common";
 import type { CommonProps, ElementRef } from "./common";
+import { useEpaper } from "@/theme/useEpaper";
 import { Icon } from "./Icon";
 import type { IconName } from "./icon-names";
 
@@ -35,7 +36,15 @@ export interface ProgressProps extends CommonProps {
 }
 
 export function Progress({ kind = "linear", value, label, ...rest }: ProgressProps) {
+  const epaper = useEpaper();
   const determinate = typeof value === "number";
+  if (epaper && !determinate) {
+    return (
+      <span role="status" aria-label={label} className="type-label-large">
+        Working...
+      </span>
+    );
+  }
   if (kind === "circular") {
     return (
       <M3eCircularProgressIndicator
