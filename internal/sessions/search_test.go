@@ -34,10 +34,11 @@ func searchFixture(t *testing.T) *Service {
 		}
 	}
 	for i, it := range []struct{ session, text string }{
-		{"a1", "deploy the helm chart"}, {"a1", "coverage is 100% done"}, {"a1", "file my_file.go and myXfile.go"},
+		{"a1", "deploy the helm chart"}, {"a1", "coverage is 100% done"}, {"a1", "file my_file.go"},
 		{"a1c", "Deploy again"}, {"b1", "deploy from b"}, {"gone", "deploy lost"},
 		{"a1", "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 used to deploy"},
 		{"a1", strings.Repeat("x", 400) + "needle" + strings.Repeat("y", 400)},
+		{"a1", "coverage is 100 done"}, {"a1", "file myXfile.go"},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, at, role, kind, text) VALUES ($1, $2, $3, $4, 'agent', 'text', $5)`,
 			it.session, fmt.Sprintf("i%d", i), i+1, t0.Add(time.Duration(i)*time.Minute), it.text); err != nil {
