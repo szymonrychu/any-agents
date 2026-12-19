@@ -7,6 +7,7 @@ export const iconNames = [
   "queue",
   "menu_book",
   "psychology",
+  "extension",
   "description",
   "settings",
   "menu",

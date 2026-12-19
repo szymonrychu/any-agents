@@ -1,0 +1,27 @@
+import { expect, test } from "./fixtures";
+import { frozen } from "./webhooks.helpers";
+
+test.describe("plugins", () => {
+  test("scan and add shows the plugin with its skills @main", async ({ page }) => {
+    await page.goto(frozen("/plugins"));
+    await page.getByRole("button", { name: "Add plugin" }).click();
+    await expect(page.getByRole("dialog", { name: "Add plugin" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Repository" }).fill("https://github.com/example-org/docs-plugins");
+    await page.getByRole("button", { name: "Scan" }).click();
+    await expect(page.getByTestId("scan-result").getByText("write-page")).toBeVisible();
+    await page.getByRole("button", { name: "Add to catalogue" }).click();
+    await expect(page).toHaveURL(/\/plugins\/pl-/);
+    await expect(page.getByRole("heading", { level: 1, name: "docs-writer" })).toBeVisible();
+    await expect(page.getByTestId("plugin-skills").getByRole("listitem")).toHaveText(["write-page", "proofread"]);
+  });
+
+  test("delete of a used plugin shows the refusal", async ({ page }) => {
+    await page.goto(frozen("/plugins/pl-1"));
+    await expect(page.getByTestId("plugin-used-by")).toContainText("implementor");
+    await page.getByRole("button", { name: "Delete plugin" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Delete review-kit?" })).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("implementor");
+    await expect(page).toHaveURL(/\/plugins\/pl-1(\?|$)/);
+  });
+});
