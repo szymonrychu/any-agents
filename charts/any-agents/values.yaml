@@ -90,6 +90,12 @@ upstreams:
   sdd: ""
   skills: ""
 
+# The views listeners of the same services, behind /api/<name>/views/, as absolute http(s) URLs. Empty switches that one off.
+upstreamViews:
+  rag: ""
+  sdd: ""
+  skills: ""
+
 # Price per million tokens by model: {input, output, cacheRead}. A model without a price counts tokens and no cost.
 usage:
   prices: {}
@@ -281,7 +287,7 @@ networkPolicy:
       ports: [{port: 8082}]
     upstreams:
       to: []
-      ports: [{port: 8080}]
+      ports: [{port: 8080}, {port: 8081}]
     forges:
       to: []
       ports: [{port: 443}]

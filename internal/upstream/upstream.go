@@ -28,6 +28,7 @@ var known = []string{"rag", "sdd", "skills"}
 
 type Options struct {
 	Services  map[string]string
+	Views     map[string]string
 	PublicURL string
 	Issuer    string
 	Log       *slog.Logger
@@ -35,30 +36,41 @@ type Options struct {
 
 type Proxy struct {
 	targets   map[string]*url.URL
+	views     map[string]*url.URL
 	publicURL string
 	issuer    string
 	log       *slog.Logger
 }
 
 func New(o Options) (*Proxy, error) {
-	p := &Proxy{targets: map[string]*url.URL{}, publicURL: o.PublicURL, issuer: o.Issuer, log: o.Log}
+	p := &Proxy{targets: map[string]*url.URL{}, views: map[string]*url.URL{}, publicURL: o.PublicURL, issuer: o.Issuer, log: o.Log}
 	if p.log == nil {
 		p.log = slog.New(slog.DiscardHandler)
 	}
-	for name, raw := range o.Services {
+	if err := parseTargets(o.Services, p.targets); err != nil {
+		return nil, err
+	}
+	if err := parseTargets(o.Views, p.views); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func parseTargets(in map[string]string, out map[string]*url.URL) error {
+	for name, raw := range in {
 		if !isKnown(name) {
-			return nil, fmt.Errorf("upstream: %q is not one of %s", name, strings.Join(known, ", "))
+			return fmt.Errorf("upstream: %q is not one of %s", name, strings.Join(known, ", "))
 		}
 		if raw == "" {
 			continue
 		}
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-			return nil, fmt.Errorf("upstream: %s URL %q is not an absolute http(s) URL", name, raw)
+			return fmt.Errorf("upstream: %s URL %q is not an absolute http(s) URL", name, raw)
 		}
-		p.targets[name] = u
+		out[name] = u
 	}
-	return p, nil
+	return nil
 }
 
 func isKnown(name string) bool {
@@ -78,6 +90,17 @@ func (p *Proxy) Mount(m *httpapi.Mux, a httpapi.Authenticator) {
 			m.Handle(http.MethodGet, signin.MetadataPath("/mcp/"+name), signin.ProtectedResource(p.publicURL, p.issuer, "/mcp/"+name))
 		}
 	}
+	for name, target := range p.views {
+		m.Handle("", "/api/"+name+"/views/", httpapi.Authenticated(a, p.viewsHandler(name, target)))
+	}
+}
+
+func (p *Proxy) viewsHandler(name string, target *url.URL) http.Handler {
+	prefix := "/api/" + name + "/views/"
+	rp := p.reverse(target, func(escaped string) string {
+		return "/views/" + strings.TrimPrefix(escaped, prefix)
+	}, nil)
+	return guarded(rp, func(r *http.Request) bool { return strings.HasPrefix(r.URL.EscapedPath(), prefix) })
 }
 
 func (p *Proxy) rest(name string, target *url.URL) http.Handler {
