@@ -109,6 +109,7 @@ type Resources interface {
 	ResourceGet(ctx context.Context, in ResourceIn) (Resource, error)
 	ResourceApply(ctx context.Context, in ResourceApplyIn) (Resource, error)
 	ResourceDelete(ctx context.Context, in ResourceDeleteIn) (Ack, error)
+	ExposedSecretList(ctx context.Context, in ExposedSecretListIn) (ops.List[ExposedSecret], error)
 }
 
 // Service is everything the API needs, one small interface per area.

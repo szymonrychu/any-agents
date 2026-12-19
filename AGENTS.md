@@ -24,7 +24,7 @@ Go service: JSON API under /api/v1, MCP server, SSE streams. Read `MEMORY.md` be
 
 - The registry is the only way to add an API operation. Never add a route or an MCP tool by hand; the parity test fails on one.
 - Files under `api/` are generated and never edited by hand: `mise run generate`.
-- Secrets are never returned, not even once, and never audited: name a Secret and key instead.
+- Secret values are never returned, not even once, and never audited; only Secrets labelled any-agents/exposed in opted-in namespaces are listed, by name and key names.
 - TDD; test observable behaviour. No em dashes, smart quotes, arrows or decorative Unicode.
 - Conventional commit titles. GitHub Actions are pinned by commit SHA.
 

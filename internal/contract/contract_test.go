@@ -29,7 +29,7 @@ var operationNames = []string{
 	"delivery_list", "delivery_get", "delivery_replay",
 	"schedule_list", "schedule_get", "schedule_put", "schedule_delete", "schedule_run",
 	"schedule_set_paused", "schedule_preview",
-	"resource_kind_list", "resource_schema_get", "resource_list", "resource_get", "resource_apply", "resource_delete",
+	"resource_kind_list", "resource_schema_get", "resource_list", "resource_get", "resource_apply", "resource_delete", "exposed_secret_list",
 	"matrix_chat_list", "matrix_chat_get", "matrix_chat_allow", "matrix_chat_block",
 	"matrix_request_list", "matrix_request_get", "matrix_request_approve", "matrix_request_reject",
 	"alert_settings_get", "alert_settings_put",

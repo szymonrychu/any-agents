@@ -256,6 +256,10 @@ func (Unimplemented) ResourceApply(context.Context, ResourceApplyIn) (Resource, 
 	return notBuilt[Resource]()
 }
 
+func (Unimplemented) ExposedSecretList(context.Context, ExposedSecretListIn) (ops.List[ExposedSecret], error) {
+	return notBuilt[ops.List[ExposedSecret]]()
+}
+
 func (Unimplemented) ResourceDelete(context.Context, ResourceDeleteIn) (Ack, error) {
 	return notBuilt[Ack]()
 }
