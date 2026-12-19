@@ -4,6 +4,7 @@ import { useState } from "react";
 import { mountable, skillEntry, useCan, useSkillCategories, useSkillsHome } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { Button, Icon, Isolate, List, ListItem, SearchField, Select, Tabs } from "@/ui";
@@ -96,12 +97,13 @@ interface Section {
   label: string;
   to: string;
   admin?: boolean;
+  wide?: boolean;
   page: () => ReactNode;
 }
 
 const SECTIONS: Section[] = [
   { value: "skills", label: "Skills", to: BASE, page: () => <HomePage /> },
-  { value: "graph", label: "Graph", to: `${BASE}/graph`, page: () => <GraphPage /> },
+  { value: "graph", label: "Graph", to: `${BASE}/graph`, wide: true, page: () => <GraphPage /> },
   { value: "history", label: "History", to: `${BASE}/history`, page: () => <HistoryPage /> },
   { value: "deleted", label: "Deleted", to: `${BASE}/deleted`, admin: true, page: () => <DeletedPage /> },
 ];
@@ -112,11 +114,18 @@ export default function Skills() {
   const canTemplate = useCan("resource_apply");
   const deleted = useSkillsHome().data?.deleted ?? null;
   const [importing, setImporting] = useState(false);
+  const roomy = atLeast(useBreakpoint(), "expanded");
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "skills" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
+  const inWide = !!section.wide && !detail && roomy;
+  const panel = (
+    <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
+      {section.page()}
+    </div>
+  );
   const levels: RailLevel[] = [
     {
       id: "list",
@@ -143,14 +152,13 @@ export default function Skills() {
             value={`area-${section.value}`}
             onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
           />
-          <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
-            {section.page()}
-          </div>
+          {!inWide && panel}
           <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
         </div>
       ),
     },
   ];
+  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-large">Pick a skill to read it, see its versions and where it came from.</p>} />;
 }

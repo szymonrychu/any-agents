@@ -5,6 +5,7 @@ import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { QueryGate } from "@/app/LoadProblem";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { Icon, Isolate, List, ListItem, Select, Tabs, TextField } from "@/ui";
@@ -72,11 +73,12 @@ interface Section {
   value: string;
   label: string;
   to: string;
+  wide?: boolean;
   page: () => ReactNode;
 }
 
 const SECTIONS: Section[] = [
-  { value: "board", label: "Board", to: "/specifications", page: () => <BoardPage /> },
+  { value: "board", label: "Board", to: "/specifications", wide: true, page: () => <BoardPage /> },
   { value: "list", label: "List", to: "/specifications/list", page: () => <ListPage /> },
   { value: "tasks", label: "Tasks", to: "/specifications/tasks", page: () => <TasksPage /> },
   { value: "history", label: "History", to: "/specifications/history", page: () => <HistoryPage /> },
@@ -85,10 +87,17 @@ const SECTIONS: Section[] = [
 export default function Specifications() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const roomy = atLeast(useBreakpoint(), "expanded");
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
+  const inWide = !!section.wide && !detail && roomy;
+  const panel = (
+    <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
+      {section.page()}
+    </div>
+  );
   const levels: RailLevel[] = [
     {
       id: "list",
@@ -103,13 +112,12 @@ export default function Specifications() {
             value={`area-${section.value}`}
             onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
           />
-          <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
-            {section.page()}
-          </div>
+          {!inWide && panel}
         </div>
       ),
     },
   ];
+  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-large">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
 }
