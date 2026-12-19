@@ -307,37 +307,56 @@ export function SecretPicker({ shapes, name, secretKey, onName, onKey, onBlurEmp
   );
 }
 
+function SecretFields({ namePath, keyPath, nameRequired, keyRequired, listed }: { namePath: Path; keyPath: Path; nameRequired: boolean; keyRequired: boolean; listed: boolean }) {
+  const f = useForm();
+  const nameErrors = useProblems(namePath);
+  const keyErrors = useProblems(keyPath);
+  return (
+    <SecretPicker
+      shapes={listed ? f.secretShapes(f.namespace ?? "") : []}
+      name={asText(getAt(f.js, namePath))}
+      secretKey={asText(getAt(f.js, keyPath))}
+      disabled={f.readOnly}
+      required={nameRequired || keyRequired}
+      nameError={nameErrors[0]}
+      keyError={keyErrors[0]}
+      onName={(v) => f.ops.set(namePath, v, keyOf(namePath))}
+      onKey={(v) => f.ops.set(keyPath, v, keyOf(keyPath))}
+      onBlurEmpty={(part) => {
+        const p = part === "name" ? namePath : keyPath;
+        if (!(part === "name" ? nameRequired : keyRequired) && isPresent(f.js, p)) f.ops.remove(p);
+      }}
+    />
+  );
+}
+
 export function SecretRefWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
   const f = useForm();
   const name = (desc.children ?? []).find((c) => c.key === "name");
   const key = (desc.children ?? []).find((c) => c.key === "key");
   const other = (desc.children ?? []).filter((c) => c !== name && c !== key);
-  const namePath = [...path, "name"];
-  const keyPath = [...path, "key"];
-  const nameErrors = useProblems(namePath);
-  const keyErrors = useProblems(keyPath);
+  const listed = desc.onlyType === undefined || getAt(f.js, [...path, "type"]) === desc.onlyType;
   return (
     <fieldset className="field field--group" data-field={pathText(path)}>
       <legend className="field__legend type-title-small">{desc.title}</legend>
       <p className="field__note type-body-small">Only the secret's name and key are written here. The value is never shown.</p>
-      <SecretPicker
-        shapes={f.secretShapes(f.namespace ?? "")}
-        name={asText(getAt(f.js, namePath))}
-        secretKey={asText(getAt(f.js, keyPath))}
-        disabled={f.readOnly}
-        required={Boolean(name?.required || key?.required)}
-        nameError={nameErrors[0]}
-        keyError={keyErrors[0]}
-        onName={(v) => f.ops.set(namePath, v, keyOf(namePath))}
-        onKey={(v) => f.ops.set(keyPath, v, keyOf(keyPath))}
-        onBlurEmpty={(part) => {
-          const p = part === "name" ? namePath : keyPath;
-          if (!(part === "name" ? name : key)?.required && isPresent(f.js, p)) f.ops.remove(p);
-        }}
-      />
+      <SecretFields namePath={[...path, "name"]} keyPath={[...path, "key"]} nameRequired={Boolean(name?.required)} keyRequired={Boolean(key?.required)} listed={listed} />
       {other.map((c) => (
         <FieldView key={c.key} desc={c} path={[...path, c.key]} />
       ))}
+      <FieldMeta desc={desc} path={path} />
+    </fieldset>
+  );
+}
+
+/** Two sibling string fields, a Secret name and the key inside it, shown as one reference. */
+export function SecretPairWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
+  const pair = desc.pairKey!;
+  return (
+    <fieldset className="field field--group" data-field={pathText(path)}>
+      <legend className="field__legend type-title-small">{desc.title}</legend>
+      <p className="field__note type-body-small">Only the secret's name and key are written here. The value is never shown.</p>
+      <SecretFields namePath={path} keyPath={[...path.slice(0, -1), pair.key]} nameRequired={desc.required} keyRequired={pair.required} listed />
       <FieldMeta desc={desc} path={path} />
     </fieldset>
   );

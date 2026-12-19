@@ -14,7 +14,7 @@ const find = (list: ReturnType<typeof fieldsOf>, ...keys: string[]) => {
 
 describe("form description from the CRD schema", () => {
   it("makes plain titles with the real path as support text", () => {
-    const f = find(fieldsOf("ModelConfig"), "apiKeySecretKey")!;
+    const f = find(fieldsOf("ModelConfig"), "apiKeySecret")!.pairKey!;
     expect(f.title).toBe("API key secret key");
     expect(f.pathText).toBe("spec.apiKeySecretKey");
   });
@@ -57,6 +57,21 @@ describe("form description from the CRD schema", () => {
     expect(refKindFor(["spec", "egressPolicyRefs", 0, "name"])).toBe("EgressPolicy");
     expect(refKindFor(["spec", "tools", 0, "mcp", "server", "name"])).toBe("RemoteMCPServer");
     expect(refKindFor(["spec", "workload", "name"])).toBeUndefined();
+  });
+  it("describes the repository credential refs as secret references", () => {
+    const ref = { type: "object", required: ["name", "key"], properties: { name: { type: "string" }, key: { type: "string" } } };
+    const f = describeObject({ type: "object", properties: { readCredentialRef: ref, writeCredentialRef: ref } }, ["spec"]);
+    expect(f.map((x) => x.kind)).toEqual(["secretRef", "secretRef"]);
+  });
+  it("describes apiKeySecret and apiKeySecretKey as one secret pair", () => {
+    const mc = fieldsOf("ModelConfig");
+    expect(find(mc, "apiKeySecret")!.kind).toBe("secretPair");
+    expect(find(mc, "apiKeySecretKey")).toBeUndefined();
+  });
+  it("describes headersFrom valueFrom as a secret reference that holds only for type Secret", () => {
+    const v = find(fieldsOf("RemoteMCPServer"), "headersFrom")!.item!.children!.find((c) => c.key === "valueFrom")!;
+    expect(v.kind).toBe("secretRef");
+    expect(v.onlyType).toBe("Secret");
   });
   it("offers a choice for oneOf", () => {
     const f = describeField("source", { oneOf: [{ type: "object", required: ["git"], properties: { git: { type: "object" } } }, { type: "string", enum: ["none"] }] }, ["spec", "source"], false);
