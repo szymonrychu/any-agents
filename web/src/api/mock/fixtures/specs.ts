@@ -16,7 +16,7 @@ export const SPECS: SpecSummary[] = [
 ]
 
 export const SPEC_DOCS: Record<string, string> = {
-  'queue-limits/plan': '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n',
+  'queue-limits/plan': '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n\n```mermaid\nflowchart TD\n  A-->B\n```\n',
   'queue-limits/impl_plan': '# Implementation\n\n1. Add the limit to the pool.\n2. Enforce it in the queue.\n',
   'session-store/plan': '# Session store\n\nKeep usage in the any-agents store.\n',
   'session-store/retro': '# Retro\n\nThe store migration went smoothly.\n',
