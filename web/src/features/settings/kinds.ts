@@ -43,7 +43,7 @@ export const KIND_BLURBS: Record<string, string> = {
 };
 
 /** The pages of Settings that are not kinds. A kind id never equals one of these. */
-export const PAGES = ["appearance", "alerts", "matrix", "queue", "activity"] as const;
+export const PAGES = ["appearance", "alerts", "agent-tools", "matrix", "queue", "activity"] as const;
 
 /** "ModelConfig" becomes "Model config". */
 export function singular(k: Pick<ConfigKind, "kind">): string {

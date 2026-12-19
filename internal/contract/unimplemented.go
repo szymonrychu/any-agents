@@ -300,6 +300,14 @@ func (Unimplemented) AlertSettingsPut(context.Context, AlertSettingsPutIn) (Aler
 	return notBuilt[AlertSettings]()
 }
 
+func (Unimplemented) AgentToolsGet(context.Context, None) (AgentToolList, error) {
+	return notBuilt[AgentToolList]()
+}
+
+func (Unimplemented) AgentToolsPut(context.Context, AgentToolsPutIn) (AgentToolList, error) {
+	return notBuilt[AgentToolList]()
+}
+
 // MatrixOff answers the Matrix and alert operations when no Matrix address is set.
 type MatrixOff struct{}
 

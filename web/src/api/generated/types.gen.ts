@@ -2064,6 +2064,109 @@ export type Webhook = {
     version: string;
 };
 
+export type AgentToolsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent-tools';
+};
+
+export type AgentToolsGetErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type AgentToolsGetError = AgentToolsGetErrors[keyof AgentToolsGetErrors];
+
+export type AgentToolsGetResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * every operation that agents may call, in name order
+         */
+        tools: Array<{
+            /**
+             * true when agents may call it
+             */
+            enabled: boolean;
+            /**
+             * read, write or destructive
+             */
+            kind: string;
+            /**
+             * the operation and MCP tool name
+             */
+            name: string;
+            /**
+             * what the operation does
+             */
+            summary: string;
+        }>;
+    };
+};
+
+export type AgentToolsGetResponse = AgentToolsGetResponses[keyof AgentToolsGetResponses];
+
+export type AgentToolsPutData = {
+    body: {
+        /**
+         * the names of the operations agents may call; each must be one that agents can call at all
+         */
+        enabled: null | Array<string>;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent-tools';
+};
+
+export type AgentToolsPutErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type AgentToolsPutError = AgentToolsPutErrors[keyof AgentToolsPutErrors];
+
+export type AgentToolsPutResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * every operation that agents may call, in name order
+         */
+        tools: Array<{
+            /**
+             * true when agents may call it
+             */
+            enabled: boolean;
+            /**
+             * read, write or destructive
+             */
+            kind: string;
+            /**
+             * the operation and MCP tool name
+             */
+            name: string;
+            /**
+             * what the operation does
+             */
+            summary: string;
+        }>;
+    };
+};
+
+export type AgentToolsPutResponse = AgentToolsPutResponses[keyof AgentToolsPutResponses];
+
 export type AgentListData = {
     body?: never;
     path?: never;

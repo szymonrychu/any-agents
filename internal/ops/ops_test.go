@@ -591,3 +591,32 @@ func TestAnActorPrintsNoCredential(t *testing.T) {
 		t.Fatalf("credential marshalled: %s", b)
 	}
 }
+
+type agentGate map[string]bool
+
+func (g agentGate) AgentToolEnabled(_ context.Context, name string) (bool, error) {
+	return g[name], nil
+}
+
+func TestAgentGateRefusesADisabledOperationOnlyForAgents(t *testing.T) {
+	r := ops.NewRegistry(ops.Options{Auditor: &recorder{}, AgentGate: agentGate{"run_get": true}})
+	ops.Add(r, ops.Op{Name: "run_get", Summary: "Get a run", Method: "GET", Path: "/runs/{id}", Kind: ops.KindRead, Role: ops.RoleViewer, AllowAgent: true, Tag: "runs"},
+		func(_ context.Context, in getIn) (item, error) { return item{ID: in.ID}, nil })
+	ops.Add(r, ops.Op{Name: "run_list", Summary: "List runs", Method: "GET", Path: "/runs", Kind: ops.KindRead, Role: ops.RoleViewer, AllowAgent: true, Tag: "runs"},
+		func(_ context.Context, _ listIn) (ops.List[item], error) { return ops.List[item]{}, nil })
+	agent := ops.WithActor(context.Background(), ops.Actor{Subject: "a", Kind: ops.ActorAgent, Via: ops.ViaMCP})
+	get, _ := r.Lookup("run_get")
+	list, _ := r.Lookup("run_list")
+
+	if _, err := get.Invoke(agent, []byte(`{"id":"r1"}`)); err != nil {
+		t.Fatalf("an enabled operation: %v", err)
+	}
+	_, err := list.Invoke(agent, nil)
+	var e *ops.Error
+	if !errors.As(err, &e) || e.Code != ops.CodeForbidden || !strings.Contains(e.Message, "agents may not call run_list: disabled in settings") {
+		t.Fatalf("a disabled operation: %v", err)
+	}
+	if _, err := list.Invoke(person(ops.RoleViewer), nil); err != nil {
+		t.Fatalf("a person is not gated: %v", err)
+	}
+}
