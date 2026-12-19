@@ -117,7 +117,7 @@ export default function Specifications() {
       ),
     },
   ];
-  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title={section.label} />{panel}</> });
+  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Specifications" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-large">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
 }

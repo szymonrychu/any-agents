@@ -158,7 +158,7 @@ export default function Skills() {
       ),
     },
   ];
-  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title={section.label} />{panel}</> });
+  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Skills" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-large">Pick a skill to read it, see its versions and where it came from.</p>} />;
 }
