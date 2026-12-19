@@ -203,7 +203,7 @@ export function liveChips(agents: readonly AgentOption[], working: readonly { ag
     const lane = laneOf(a, count(workingNames, a.name), needsYou);
     if (!lane) continue;
     const state = lane === "doing" ? "working" : lane === "waiting" ? "queued" : needsYou > 0 ? "needs-you" : "stopped";
-    chips.push({ key: `${a.namespace}/${a.name}`, name: a.name, lane, state, stateLabel: state === "stopped" ? "Not ready" : undefined, href: `/agents?agent=${encodeURIComponent(`${a.namespace}/${a.name}`)}` });
+    chips.push({ key: `${a.namespace}/${a.name}`, name: a.name, lane, state, stateLabel: state === "stopped" ? a.reason || "Not ready" : undefined, href: `/agents?agent=${encodeURIComponent(`${a.namespace}/${a.name}`)}` });
   }
   return chips;
 }

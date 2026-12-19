@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentOption, AttentionItem, HealthPart, Usage, UsageBucket } from "@/api";
-import { decisionOf, expiresIn, headline, hrefOf, laneOf, nextDecision, nextPhrase, pageTitle, queueLine, seriesOf, summariseHealth, targetOf } from "./model";
+import { decisionOf, expiresIn, headline, hrefOf, laneOf, liveChips, nextDecision, nextPhrase, pageTitle, queueLine, seriesOf, summariseHealth, targetOf } from "./model";
 
 const base = { sessionId: "s1", title: "Rotate token", agent: "infra-coder", since: "2026-12-16T11:00:00Z", expiresAt: null };
 const push: AttentionItem = { ...base, id: "a1", kind: "approve_push", changeSetId: "c", approvalId: "ap", headSha: "x", repository: "r", branch: "b", files: 4, additions: 42, deletions: 7 };
@@ -78,7 +78,7 @@ describe("dashboard model", () => {
 });
 
 describe("live agents", () => {
-  const agent = (live: Partial<AgentOption["live"]>, ready = true): AgentOption => ({ name: "a", namespace: "agents", description: "", ready, live: { queued: 0, running: 0, sessions: 0, ...live } });
+  const agent = (live: Partial<AgentOption["live"]>, ready = true): AgentOption => ({ name: "a", namespace: "agents", description: "", ready, reason: "", warnings: [], live: { queued: 0, running: 0, sessions: 0, ...live } });
 
   it("puts each agent in the lane of what it does", () => {
     expect(laneOf(agent({}), 2, 0)).toBe("doing");
@@ -87,6 +87,11 @@ describe("live agents", () => {
     expect(laneOf(agent({ running: 1 }), 1, 1)).toBe("blocked");
     expect(laneOf(agent({}, false), 0, 0)).toBe("blocked");
     expect(laneOf(agent({ sessions: 2 }), 0, 0)).toBeNull();
+  });
+
+  it("labels a blocked chip with the reason, else Not ready", () => {
+    expect(liveChips([{ ...agent({}, false), reason: "Model not found" }], [], [])[0]!.stateLabel).toBe("Model not found");
+    expect(liveChips([agent({}, false)], [], [])[0]!.stateLabel).toBe("Not ready");
   });
 });
 

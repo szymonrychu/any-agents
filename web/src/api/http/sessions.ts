@@ -91,6 +91,8 @@ async function loadAgents(): Promise<AgentOption[]> {
     namespace: a.namespace,
     description: [a.harness, a.model].filter(Boolean).join(', '),
     ready: a.ready,
+    reason: a.reason ?? '',
+    warnings: a.warnings,
     live: a.live,
   }))
 }

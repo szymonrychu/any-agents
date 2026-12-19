@@ -191,6 +191,8 @@ export interface AgentOption {
   namespace: string
   description: string
   ready: boolean
+  reason: string
+  warnings: string[]
   live: { queued: number; running: number; sessions: number }
 }
 

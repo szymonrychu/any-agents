@@ -129,7 +129,7 @@ export function refreshDerived(sessions: Session[]): void {
 
 
 export function buildAgents(): Omit<AgentOption, 'live'>[] {
-  return [
+  const agents: Omit<AgentOption, 'live' | 'reason' | 'warnings'>[] = [
     { name: 'implementor', namespace: 'agents', description: 'Implements an approved spec as a PR and answers review comments', ready: true },
     { name: 'reviewer', namespace: 'agents', description: 'Reviews one merge request against its spec', ready: true },
     { name: 'researcher', namespace: 'agents', description: 'Reads, searches and reports, never changes anything', ready: true },
@@ -139,6 +139,7 @@ export function buildAgents(): Omit<AgentOption, 'live'>[] {
     { name: 'report-researcher', namespace: 'agents', description: 'Cost research for the reporter', ready: true },
     { name: 'local-chat', namespace: 'agents', description: 'Local model smoke test, no tools', ready: true },
   ]
+  return agents.map((a) => ({ ...a, reason: a.ready ? '' : 'The model config is not accepted yet', warnings: [] }))
 }
 
 function buildHealth(nowMs: number, allOk: boolean): HealthPart[] {

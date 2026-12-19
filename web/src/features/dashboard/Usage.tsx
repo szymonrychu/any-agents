@@ -26,7 +26,10 @@ export function UsageBlock() {
       </h2>
       <FilterChipSet label="Time range">
         {RANGES.map((r) => (
-          <FilterChip key={r.id} selected={range === r.id} onSelectedChange={() => setRange(r.id)}>
+          <FilterChip key={r.id} selected={range === r.id} onSelectedChange={() => {
+              setRange(r.id);
+              setAgent(undefined);
+            }}>
             {r.label}
           </FilterChip>
         ))}
