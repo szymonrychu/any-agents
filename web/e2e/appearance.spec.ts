@@ -58,3 +58,11 @@ test("e-paper mode on the agents list: 16px floor, weight 500, no hairlines, inv
     "rgb(255, 255, 255)",
   ]);
 });
+
+test("?theme=epaper turns e-paper on, is stored and leaves the address", async ({ page }) => {
+  await page.goto("/settings/appearance?theme=epaper");
+  await expect(page.locator("html")).toHaveAttribute("data-contrast", "epaper");
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-contrast", "epaper");
+});

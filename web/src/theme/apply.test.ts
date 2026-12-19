@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CACHE_KEY, applyTheme, applyTokens, resolve } from "./apply";
 import { buildTokens } from "./palette";
-import { DEFAULT_PREFS, THEME_KEY, parsePrefs, resetPrefsCache, setPrefs } from "./prefs";
+import { DEFAULT_PREFS, THEME_KEY, parsePrefs, prefsFromUrl, resetPrefsCache, setPrefs } from "./prefs";
 
 describe("theme preferences", () => {
   beforeEach(() => {
@@ -20,6 +20,12 @@ describe("theme preferences", () => {
     });
     expect(parsePrefs(JSON.stringify({ contrast: "high" })).contrast).toBe("system");
     expect(parsePrefs(JSON.stringify({ scheme: "pink", seed: "red", contrast: 3 }))).toEqual(DEFAULT_PREFS);
+  });
+
+  it("takes the contrast from the theme address parameter", () => {
+    expect(prefsFromUrl("?theme=epaper", DEFAULT_PREFS).contrast).toBe("epaper");
+    expect(prefsFromUrl("?x=1&theme=standard", { ...DEFAULT_PREFS, contrast: "epaper" }).contrast).toBe("standard");
+    expect(prefsFromUrl("?x=1", { ...DEFAULT_PREFS, contrast: "epaper" })).toEqual({ ...DEFAULT_PREFS, contrast: "epaper" });
   });
 
   it("stores per device", () => {
