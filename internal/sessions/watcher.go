@@ -53,7 +53,8 @@ const syncEvery = 12
 var watcherActor = store.Actor{Subject: "watcher", Name: "session watcher", Kind: "system"}
 
 // Run watches until ctx ends. A round starts a follower for each active run that has none, and
-// every syncEvery rounds reads the sessions kagent has that were started elsewhere.
+// every syncEvery rounds reads the sessions kagent has that were started elsewhere; every other
+// round follows the turns of those.
 func (w *Watcher) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -103,8 +104,9 @@ func (w *Watcher) round(ctx context.Context, round int, wg *sync.WaitGroup) erro
 		if err := w.s.SyncKagent(ctx); err != nil {
 			return fmt.Errorf("sync sessions: %w", err)
 		}
+		return nil
 	}
-	return nil
+	return w.s.followChats(ctx, false)
 }
 
 func pause(ctx context.Context, d time.Duration) bool {

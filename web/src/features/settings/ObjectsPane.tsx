@@ -2,26 +2,20 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
-import { PaneContext, PaneHeader, usePane } from "@/app/PaneHeader";
+import { PaneHeader } from "@/app/PaneHeader";
 import { LoadProblem } from "@/app/LoadProblem";
-import { Button, IconButton, List, ListItem, Select, TextField, Isolate } from "@/ui";
+import { Button, List, ListItem, Select, TextField, Isolate } from "@/ui";
 import { SECRETS, knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
 import { CreateDialog } from "./CreateDialog";
 import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
 
-/** The objects of the chosen kind, with a back row on top. */
 export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: string | undefined }) {
-  const navigate = useNavigate();
-  const pane = usePane();
-  const back = () => void navigate({ to: "/settings" });
   return (
-    <PaneContext value={{ ...pane, onBack: back, backLabel: "Back to Settings" }}>
-      <div className="list-pane">
-        <PaneHeader title={kind.title} leading={<IconButton icon="arrow_back" label="Back to Settings" onClick={back} />} />
-        {kind.id === SECRETS ? <SecretsGroup /> : <Group kind={kind} selected={selected} />}
-      </div>
-    </PaneContext>
+    <div className="list-pane">
+      <PaneHeader title={kind.title} />
+      {kind.id === SECRETS ? <SecretsGroup /> : <Group kind={kind} selected={selected} />}
+    </div>
   );
 }
 

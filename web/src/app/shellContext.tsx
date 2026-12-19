@@ -17,12 +17,10 @@ export interface ShellView {
   leadEl: HTMLElement | null;
   titleEl: HTMLElement | null;
   trailEl: HTMLElement | null;
-  /** The menu button that the first pane shows inline when the rail is hidden. */
-  inlineMenu: ReactNode;
 }
 
 const ApiCtx = createContext<ShellApi | null>(null);
-const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, inlineMenu: null });
+const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null });
 
 /** State the shell reads: details that asked for the bar to go, the title override, back claims. */
 export function useShellState() {

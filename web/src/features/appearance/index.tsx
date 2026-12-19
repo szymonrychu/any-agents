@@ -1,7 +1,5 @@
 import { useId } from "react";
 import { Page } from "@/app/Page";
-import { useRailMode } from "@/app/navPrefs";
-import type { RailMode } from "@/app/navPrefs";
 import { NAMED_SEEDS, setPrefs, useThemePrefs } from "@/theme";
 import type { ContrastPref, SchemePref } from "@/theme";
 import { Button, ButtonGroup, Icon } from "@/ui";
@@ -17,12 +15,6 @@ const CONTRASTS: { value: ContrastPref; label: string }[] = [
   { value: "system", label: "System" },
   { value: "standard", label: "Standard" },
   { value: "high", label: "High" },
-];
-
-const RAIL: { value: RailMode; label: string }[] = [
-  { value: "expanded", label: "Expanded" },
-  { value: "collapsed", label: "Collapsed" },
-  { value: "hidden", label: "Hidden" },
 ];
 
 function Choice<T extends string>({
@@ -69,7 +61,6 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 
 export default function Appearance() {
   const prefs = useThemePrefs();
-  const [rail, setRail] = useRailMode();
   const named = NAMED_SEEDS.some((s) => s.value.toLowerCase() === prefs.seed.toLowerCase());
   const name = useId();
 
@@ -116,14 +107,10 @@ export default function Appearance() {
         <Choice label="Contrast" options={CONTRASTS} value={prefs.contrast} onChange={(contrast) => setPrefs({ contrast })} />
       </Section>
 
-      <Section title="Navigation" hint="On wide windows the navigation can be expanded, collapsed to icons, or hidden. Hidden leaves a menu button at the top.">
-        <Choice label="Navigation on wide windows" options={RAIL} value={rail} onChange={setRail} />
-      </Section>
-
       <Section title="Keyboard">
         <p className="type-body-medium">
-          Press <kbd>[</kbd> to cycle the navigation through expanded, collapsed and hidden. On a phone it opens the menu. It does not
-          work while you type in a field.
+          Press <kbd>[</kbd> to expand or fold the navigation and <kbd>]</kbd> to expand or fold the
+          innermost folded list. On a phone <kbd>[</kbd> opens the menu. Neither works while you type in a field.
         </p>
       </Section>
     </Page>

@@ -36,11 +36,12 @@ test("compact shows a bar of four and a menu with all ten", async ({ page }) => 
   await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
 });
 
-test("medium has a collapsed rail with all ten", async ({ page }) => {
+test("medium has a thin rail with all ten and the navigation toggle", async ({ page }) => {
   test.skip(width(page) < 600 || width(page) >= 840, "medium only");
   await page.goto("/");
   const rail = page.getByRole("navigation", { name: "Main" });
   await expect(rail.getByRole("link")).toHaveCount(10);
+  await expect(page.getByRole("button", { name: "Navigation" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
 });
 
@@ -52,29 +53,29 @@ test.describe("rail modes", () => {
   // The rail animates between widths.
   const expectRail = (page: Page, w: number) => expect.poll(() => railWidth(page)).toBe(w);
 
-  test("expand, collapse and hide by mouse, kept after reload", async ({ page }) => {
+  test("thin by default, the Navigation toggle expands it, kept after reload", async ({ page }) => {
     await page.goto("/");
-    await expectRail(page, 220);
-    await page.getByRole("button", { name: "Collapse navigation" }).click();
     await expectRail(page, 96);
-    await page.reload();
-    await expectRail(page, 96);
-    await page.getByRole("button", { name: "Hide navigation" }).click();
-    await expect(page.locator("m3e-nav-rail")).toHaveCount(0);
-    await page.reload();
-    await expect(page.locator("m3e-nav-rail")).toHaveCount(0);
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.locator("m3e-nav-rail")).toHaveCount(1);
+    const toggle = page.getByRole("button", { name: "Navigation" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const controls = await toggle.getAttribute("aria-controls");
+    expect(controls).toBeTruthy();
+    await expect(page.locator(`[id="${controls}"]`)).toBeVisible();
+    await toggle.click();
     await expectRail(page, 220);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.reload();
+    await expectRail(page, 220);
+    await expect(page.getByRole("button", { name: "Navigation" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  test("the [ key cycles the modes and is ignored in text fields", async ({ page }) => {
+  test("the [ key toggles thin and expanded and is ignored in text fields", async ({ page }) => {
     await page.goto("/settings/appearance");
-    await expect(page.locator("m3e-nav-rail")).toBeVisible();
-    await page.keyboard.press("[");
     await expectRail(page, 96);
     await page.keyboard.press("[");
-    await expect(page.locator("m3e-nav-rail")).toHaveCount(0);
+    await expectRail(page, 220);
+    await page.keyboard.press("[");
+    await expectRail(page, 96);
     await page.keyboard.press("[");
     await expectRail(page, 220);
     await page.evaluate(() => {
@@ -85,15 +86,6 @@ test.describe("rail modes", () => {
     });
     await page.keyboard.press("[");
     await expectRail(page, 220);
-  });
-
-  test("the rail is reachable by keyboard", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Collapse navigation" }).focus();
-    await page.keyboard.press("Enter");
-    await expectRail(page, 96);
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" })).toBeFocused();
   });
 });
 
@@ -156,12 +148,11 @@ test("every destination and control of the navigation is a Tab stop, in visual o
   test.skip(browserName === "webkit", "Safari does not tab to links by default");
   await page.goto("/?clock=frozen");
   const w = width(page);
-  if (w >= 840) {
-    await expect(page.getByRole("button", { name: "Hide navigation" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Collapse navigation" })).toBeVisible();
-    const names = await tabNames(page, "Hide navigation");
-    const rail = names.filter((n) => !n.startsWith("Skip") && /Collapse navigation|Dashboard|Agents|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings|Hide navigation/.test(n));
-    expect(rail.map((n) => n.replace(/\s.*$/, ""))).toEqual(["Collapse", "Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings", "Hide"]);
+  if (w >= 600) {
+    await expect(page.getByRole("button", { name: "Navigation" })).toBeVisible();
+    const names = await tabNames(page, "Settings");
+    const rail = names.filter((n) => !n.startsWith("Skip") && /^(Navigation|Dashboard|Agents|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings)\b/.test(n));
+    expect(rail.map((n) => n.replace(/\s.*$/, ""))).toEqual(["Navigation", "Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]);
   } else if (w < 600) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" }).focus();
     const names = [await focusedName(page)];

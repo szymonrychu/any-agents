@@ -64,7 +64,7 @@ function useEveryChildTabStop() {
     const host = ref.current;
     if (!host) return;
     const fix = () => {
-      for (const c of host.children) if (c instanceof HTMLElement && c.getAttribute("tabindex") !== "0") c.setAttribute("tabindex", "0");
+      for (const c of host.children) if (c instanceof HTMLElement && c.localName !== "m3e-tooltip" && c.getAttribute("tabindex") !== "0") c.setAttribute("tabindex", "0");
     };
     fix();
     const mo = new MutationObserver(fix);

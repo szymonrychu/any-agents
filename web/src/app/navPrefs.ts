@@ -1,18 +1,18 @@
 import { useSyncExternalStore } from "react";
 
-/** Rail state on expanded windows and up. Stored per device. */
-export type RailMode = "expanded" | "collapsed" | "hidden";
+/** Rail state on medium windows and up. Stored per device. */
+export type RailMode = "expanded" | "collapsed";
 
 export const RAIL_KEY = "console.rail.v1";
-export const RAIL_MODES: readonly RailMode[] = ["expanded", "collapsed", "hidden"];
+export const RAIL_MODES: readonly RailMode[] = ["expanded", "collapsed"];
 
 export function parseRailMode(raw: string | null): RailMode {
-  return raw === "collapsed" || raw === "hidden" || raw === "expanded" ? raw : "expanded";
+  return raw === "expanded" ? "expanded" : "collapsed";
 }
 
-/** Order used by the "[" shortcut. */
+/** Used by the "[" shortcut and the rail hamburger. */
 export function nextRailMode(mode: RailMode): RailMode {
-  return RAIL_MODES[(RAIL_MODES.indexOf(mode) + 1) % RAIL_MODES.length] ?? "expanded";
+  return RAIL_MODES[(RAIL_MODES.indexOf(mode) + 1) % RAIL_MODES.length] ?? "collapsed";
 }
 
 let current: RailMode | null = null;
@@ -23,7 +23,7 @@ export function getRailMode(): RailMode {
     try {
       current = parseRailMode(localStorage.getItem(RAIL_KEY));
     } catch {
-      current = "expanded";
+      current = "collapsed";
     }
   }
   return current;
@@ -49,6 +49,6 @@ function subscribe(cb: () => void): () => void {
 }
 
 export function useRailMode(): [RailMode, (m: RailMode) => void] {
-  const mode = useSyncExternalStore(subscribe, getRailMode, () => "expanded" as RailMode);
+  const mode = useSyncExternalStore(subscribe, getRailMode, () => "collapsed" as RailMode);
   return [mode, setRailMode];
 }
