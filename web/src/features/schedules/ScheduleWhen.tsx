@@ -149,7 +149,7 @@ export function ScheduleWhen({ cron, timezone, onCron, onTimezone, cronError, ti
             </>
           ) : (
             <div className="trg-note" data-testid="builder-note">
-              <p className="type-body-large">{parseCron(cron).ok ? `${describeCron(cron) ?? "It runs at the times listed below"}. ` : "This is not a cron text yet. "}The builder shows simple schedules, so this one stays as text.</p>
+              <p className="type-body-medium">{parseCron(cron).ok ? `${describeCron(cron) ?? "It runs at the times listed below"}. ` : "This is not a cron text yet. "}The builder shows simple schedules, so this one stays as text.</p>
               <Button variant="text" onClick={() => onCron(toCron(DEFAULT_BUILDER))}>
                 Start again with the builder
               </Button>
@@ -193,7 +193,7 @@ export function ScheduleWhen({ cron, timezone, onCron, onTimezone, cronError, ti
       <div>
         <h3 className="type-title-small">Next three runs</h3>
         {runs.length > 0 ? (
-          <ol className="trg-next type-body-large" data-testid="next-runs" aria-label="Next three runs">
+          <ol className="trg-next type-body-medium" data-testid="next-runs" aria-label="Next three runs">
             {runs.map((t) => (
               <li key={t}>{dateText(t, timezone, now)}</li>
             ))}

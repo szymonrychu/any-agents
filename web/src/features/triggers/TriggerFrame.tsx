@@ -108,7 +108,7 @@ export function TriggerFrame({ base, singular, title, status, shape, lastFailure
           </>
         }
       >
-        <div className="type-body-large">{deleteWhat}</div>
+        <div className="type-body-medium">{deleteWhat}</div>
       </Dialog>
     </>
   );

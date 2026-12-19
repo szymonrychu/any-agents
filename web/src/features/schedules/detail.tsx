@@ -175,10 +175,10 @@ function ScheduleBody({ s }: { s: Schedule }) {
         )
       ) : (
         <section className="trg-section" aria-labelledby="sc-when">
-          <h2 id="sc-when" className="type-title-medium">
+          <h2 id="sc-when" className="type-title-small">
             What starts it
           </h2>
-          <p className="type-body-large" data-testid="when-words">
+          <p className="type-body-medium" data-testid="when-words">
             {timeWords(s.cron)}, {s.timeZone}
           </p>
           <p className="type-body-medium trg-muted">
@@ -187,7 +187,7 @@ function ScheduleBody({ s }: { s: Schedule }) {
           <h3 className="type-title-small">Next runs</h3>
           {s.nextRuns.length > 0 ? (
             <ol
-              className="trg-next type-body-large"
+              className="trg-next type-body-medium"
               data-testid="schedule-next-runs"
             >
               {s.nextRuns.map((t) => (
@@ -211,7 +211,7 @@ function ScheduleBody({ s }: { s: Schedule }) {
       )}
 
       <section className="trg-section" aria-labelledby="sc-edit">
-        <h2 id="sc-edit" className="type-title-medium">
+        <h2 id="sc-edit" className="type-title-small">
           {editable ? "Settings" : "Properties"}
         </h2>
         {editable ? (

@@ -101,18 +101,18 @@ function WebhookBody({ w }: { w: Webhook }) {
       actions={<Switch label="Enabled" checked={toggling ?? w.enabled} disabled={!editable || toggling !== null} onChange={(on) => void toggle(on)} />}
     >
       <section className="trg-section" aria-labelledby="wh-start">
-        <h2 id="wh-start" className="type-title-medium">
+        <h2 id="wh-start" className="type-title-small">
           What starts it
         </h2>
-        <p className="type-body-large trg-muted">A delivery to this address is checked, then matched against the rules.</p>
+        <p className="type-body-medium trg-muted">A delivery to this address is checked, then matched against the rules.</p>
         <div className="trg-address">
-          <code className="type-body-large" data-testid="webhook-url">
+          <code className="type-body-medium" data-testid="webhook-url">
             {w.url}
           </code>
           <IconButton icon="content_copy" label="Copy address" onClick={() => void copyText(w.url).then((ok) => snackbar.show({ message: ok ? "Address copied" : "Could not copy. Select the address and copy it by hand." }))} />
         </div>
         <div data-testid="signature">
-          <p className="type-body-large">
+          <p className="type-body-medium">
             Signature: {w.signature.type}. {SIGNATURE_WORDS[w.signature.type] ?? ""}
           </p>
           <p className="type-body-medium trg-muted">
@@ -129,7 +129,7 @@ function WebhookBody({ w }: { w: Webhook }) {
       </section>
 
       <section className="trg-section" aria-labelledby="wh-deliveries">
-        <h2 id="wh-deliveries" className="type-title-medium">
+        <h2 id="wh-deliveries" className="type-title-small">
           Deliveries
         </h2>
         <Deliveries webhook={w.name} now={now} onTestWith={(event, payload) => setTest({ event, payload: JSON.stringify(payload, null, 2) })} />
@@ -137,7 +137,7 @@ function WebhookBody({ w }: { w: Webhook }) {
 
       {canTest && (
         <section className="trg-section" aria-labelledby="wh-test">
-          <h2 id="wh-test" className="type-title-medium">
+          <h2 id="wh-test" className="type-title-small">
             Test
           </h2>
           <TestPanel webhook={w.name} event={test.event} payload={test.payload} onChange={(event, payload) => setTest({ event, payload })} />
@@ -145,7 +145,7 @@ function WebhookBody({ w }: { w: Webhook }) {
       )}
 
       <section className="trg-section" aria-labelledby="wh-edit">
-        <h2 id="wh-edit" className="type-title-medium">
+        <h2 id="wh-edit" className="type-title-small">
           {editable ? "Settings" : "Properties"}
         </h2>
         {editable ? (

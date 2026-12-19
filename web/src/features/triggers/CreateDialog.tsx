@@ -75,7 +75,7 @@ export function CreateDialogFrame({ title, submitLabel, dirty, busy, error, onSu
           </>
         }
       >
-        <p className="type-body-large">Nothing has been created yet.</p>
+        <p className="type-body-medium">Nothing has been created yet.</p>
       </Dialog>
     </>
   );

@@ -17,7 +17,7 @@ export function ScheduleForm() {
   return (
     <>
       <div className="form__group" role="group" aria-label="When">
-        <h3 className="type-title-medium">When</h3>
+        <h3 className="type-title-small">When</h3>
         <ScheduleWhen
           cron={cron}
           timezone={zone}
@@ -45,7 +45,7 @@ export function ScheduleForm() {
         />
       </div>
       <div className="form__group" role="group" aria-label="What it does">
-        <h3 className="type-title-medium">What it does</h3>
+        <h3 className="type-title-small">What it does</h3>
         <AgentSelect value={text(getAt(f.js, ["spec", "agent"]))} onChange={(v) => f.ops.set(["spec", "agent"], v)} disabled={f.readOnly} error={f.problems.get("spec.agent")?.[0]} />
         <PromptField label="Prompt" value={text(getAt(f.js, ["spec", "prompt"]))} onChange={(v) => f.ops.set(["spec", "prompt"], v, "f:prompt")} variables={[]} variablesHelp="The first message of every run. It has no variables." error={f.problems.get("spec.prompt")?.[0]} disabled={f.readOnly} />
         <BoundText path={["spec", "policyRef", "name"]} label="Run policy" helper="Which RunPolicy limits the runs. Empty uses the defaults of the service." />

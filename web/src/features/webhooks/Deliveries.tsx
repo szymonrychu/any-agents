@@ -18,7 +18,7 @@ export function Deliveries({ webhook, now, onTestWith }: DeliveriesProps) {
   const [open, setOpen] = useState<string | null>(null);
   if (q.error && !q.data) return <ErrorState what="The deliveries did not load" error={q.error} onRetry={() => void q.refetch()} />;
   if (!q.data) return <p className="type-body-medium trg-muted">Loading the deliveries.</p>;
-  if (q.data.length === 0) return <p className="type-body-large trg-muted">Nothing has been delivered yet.</p>;
+  if (q.data.length === 0) return <p className="type-body-medium trg-muted">Nothing has been delivered yet.</p>;
   return (
     <>
     <List kind="actions" label="Deliveries" className="trg-runs">

@@ -79,7 +79,7 @@ export function WebhookForm({ variables, schema }: WebhookFormProps) {
   return (
     <>
       <div className="form__group" role="group" aria-label="Where it comes from">
-        <h3 className="type-title-medium">Where it comes from</h3>
+        <h3 className="type-title-small">Where it comes from</h3>
         <BoundSelect path={["spec", "provider"]} label="Provider" options={PROVIDERS.map((p) => ({ value: p, label: p }))} onPick={changeProvider} />
         <BoundSwitch path={["spec", "enabled"]} label="Enabled" fallback />
         <p className="type-body-small trg-muted">{SIGNATURE_WORDS[sigType] ?? `Signature method: ${sigType}.`}</p>
@@ -109,7 +109,7 @@ export function WebhookForm({ variables, schema }: WebhookFormProps) {
 
       {provider !== "Generic" && (
         <div className="form__group" role="group" aria-label="Who may">
-          <h3 className="type-title-medium">Who may</h3>
+          <h3 className="type-title-small">Who may</h3>
           <People field="senders" label="Senders" />
           <People field="authors" label="Authors" />
           <People field="commenters" label="Commenters" />
@@ -117,7 +117,7 @@ export function WebhookForm({ variables, schema }: WebhookFormProps) {
       )}
 
       <div className="form__group" role="group" aria-label="Rules">
-        <h3 className="type-title-medium">Rules</h3>
+        <h3 className="type-title-small">Rules</h3>
         {rules.map((rule, i) => (
           <RuleForm key={i} index={i} rule={isObj(rule) ? rule : {}} provider={provider} variables={variables} ruleSchema={ruleSchema} canRemove={rules.length > 1} />
         ))}
