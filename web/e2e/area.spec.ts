@@ -91,6 +91,15 @@ test.describe("Queue", () => {
     await expect(waiting.getByText("Rotate the Registry robot token")).toHaveCount(0);
   });
 
+  test("retries a failed run and it waits again", async ({ page }) => {
+    await page.goto(`/queue${Q}`);
+    const failed = page.getByRole("region", { name: "Recently failed" });
+    await expect(failed).toContainText("Nightly index rebuild");
+    await failed.getByRole("button", { name: "Retry" }).first().click();
+    await expect(page.getByRole("region", { name: "Waiting" })).toContainText("Nightly index rebuild");
+    await expect(failed).not.toContainText("Nightly index rebuild");
+  });
+
   test("resets an exhausted quota after asking", async ({ page }) => {
     await page.goto(`/settings/queue${Q}`);
     const limits = page.getByRole("region", { name: "Limits" });

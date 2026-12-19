@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { useQueue } from './areaHooks'
 import { MockBackend } from './mock/backend'
 import { ConsoleProvider, createQueryClient } from './provider'
 import {
@@ -9,6 +10,7 @@ import {
   useChange, useChangeSet,
   useConnection,
   useDashboard,
+  useRetryRun,
   useSendMessage,
   useSessions,
   useTranscript,
@@ -38,6 +40,18 @@ describe('hooks on the mock', () => {
     })
     await waitFor(() => expect(result.current.data!.attention.some((a) => a.kind === 'approve_push')).toBe(false))
     expect(result.current.data!.counts.needs_you).toBe(1)
+  })
+
+  it('retrying a run reads the queue again', async () => {
+    const { backend, wrapper } = setup()
+    const getQueue = vi.spyOn(backend.api, 'getQueue')
+    const { result } = renderHook(() => ({ queue: useQueue(), retry: useRetryRun() }), { wrapper })
+    await waitFor(() => expect(result.current.queue.data).toBeDefined())
+    const before = getQueue.mock.calls.length
+    await act(async () => {
+      await result.current.retry.mutateAsync('s-jf')
+    })
+    await waitFor(() => expect(getQueue.mock.calls.length).toBeGreaterThan(before))
   })
 
   it('sessions filter on the client', async () => {

@@ -106,6 +106,31 @@ export function useReleaseRun() {
   return useMutation<void, Error, string>({ mutationFn: (id) => api.releaseRun(id), onSettled: refresh })
 }
 
+export function useFailedRuns() {
+  const api = useApi()
+  return useQuery<RunLine[]>({ queryKey: keys.failedRuns, queryFn: () => api.listFailedRuns() })
+}
+
+function useRefreshRuns() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['queue'] })
+    void qc.invalidateQueries({ queryKey: keys.sessions })
+  }
+}
+
+export function useCancelRun() {
+  const api = useApi()
+  const refresh = useRefreshRuns()
+  return useMutation<void, Error, string>({ mutationFn: (id) => api.cancelRun(id), onSettled: refresh })
+}
+
+export function useRetryQueueRun() {
+  const api = useApi()
+  const refresh = useRefreshRuns()
+  return useMutation<void, Error, string>({ mutationFn: (id) => api.retryQueueRun(id), onSettled: refresh })
+}
+
 export function useResetQuota() {
   const api = useApi()
   const refresh = useRefreshQueue()

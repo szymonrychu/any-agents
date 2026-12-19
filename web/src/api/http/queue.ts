@@ -1,4 +1,4 @@
-import { auditList, queueGet, queuePause, queueResume, quotaList, quotaReset, runList, runMove, runRelease, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
+import { auditList, queueGet, queuePause, queueResume, quotaList, quotaReset, runCancel, runList, runMove, runRelease, runRetry, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
 import type { AuditFilter, AuditPage, PauseInput, Quota, QueueState, RunLine, WaitReason } from '../areaTypes'
 import { known } from '../time'
 import { allPages, ok, type EventMappers } from './core'
@@ -13,6 +13,12 @@ export interface QueueApi {
   moveRun(id: string, priority: number, reason?: string): Promise<void>
   /** ends a run whose stop was not confirmed and frees its slot */
   releaseRun(id: string, reason?: string): Promise<void>
+  /** the runs that failed or were cancelled, newest first */
+  listFailedRuns(): Promise<RunLine[]>
+  /** stops a waiting or running run */
+  cancelRun(id: string, reason?: string): Promise<void>
+  /** puts a failed or cancelled run back in the queue */
+  retryQueueRun(id: string, reason?: string): Promise<void>
   listQuotas(): Promise<Quota[]>
   resetQuota(key: string, reason?: string): Promise<Quota>
   listAudit(filter: AuditFilter, cursor?: string): Promise<AuditPage>
@@ -84,6 +90,16 @@ export const queueApi: QueueApi = {
   },
   async releaseRun(id, reason) {
     await runRelease({ ...ok, path: { id }, body: reason ? { reason } : {} })
+  },
+  async listFailedRuns() {
+    const lists = await Promise.all(['failed', 'cancelled'].map(async (state) => (await runList({ ...ok, query: { state, limit: 10 } })).data.items))
+    return lists.flat().map(runLine)
+  },
+  async cancelRun(id, reason) {
+    await runCancel({ ...ok, path: { id }, body: reason ? { reason } : {} })
+  },
+  async retryQueueRun(id, reason) {
+    await runRetry({ ...ok, path: { id }, body: reason ? { reason } : {} })
   },
   async listQuotas() {
     const items = await allPages(async (cursor) => (await quotaList({ ...ok, query: cursor ? { cursor } : {} })).data)

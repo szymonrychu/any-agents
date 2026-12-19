@@ -27,6 +27,7 @@ export const keys = {
   alertSettings: ['alerts', 'settings'] as const,
   queue: ['queue', 'state'] as const,
   activeRuns: ['queue', 'active'] as const,
+  failedRuns: ['queue', 'failed'] as const,
   quotas: ['queue', 'quotas'] as const,
   audit: (actor: string, operation: string) => ['audit', actor, operation] as const,
   webhooks: ['webhooks'] as const,

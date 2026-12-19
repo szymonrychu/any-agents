@@ -368,7 +368,10 @@ export function useRetryRun() {
   const qc = useQueryClient()
   return useMutation<Session, Error, string>({
     mutationFn: (runId) => api.retryRun(runId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.sessions }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.sessions })
+      void qc.invalidateQueries({ queryKey: ['queue'] })
+    },
   })
 }
 

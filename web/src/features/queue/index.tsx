@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { isApiError, useActiveRuns, useCan, useConfigObjects, useMoveRun, usePauseQueue, useQueue, useReleaseRun, useResumeQueue } from "@/api";
-import type { AgentRef, QueueEntry } from "@/api";
+import { isApiError, useActiveRuns, useCancelRun, useCan, useConfigObjects, useFailedRuns, useMoveRun, usePauseQueue, useQueue, useReleaseRun, useResumeQueue, useRetryQueueRun } from "@/api";
+import type { AgentRef, QueueEntry, RunLine } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
 import { QueryGate } from "@/app/LoadProblem";
 import { Banner, Button, Dialog, Icon, IconButton, Select, TextField, useSnackbar } from "@/ui";
-import { agentLabel, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import { actionsFor, agentLabel, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
 
@@ -16,7 +16,8 @@ export default function QueuePage() {
   const q = useQueue();
   const active = useActiveRuns();
   const canAudit = useCan("audit_list");
-  const hideNs = sameNamespace([...(active.data ?? []).map((r) => r.agent), ...(q.data?.waiting ?? []).map((w) => w.agent), ...(q.data?.pausedAgents ?? [])]);
+  const failed = useFailedRuns();
+  const hideNs = sameNamespace([...(active.data ?? []).map((r) => r.agent), ...(failed.data ?? []).map((r) => r.agent), ...(q.data?.waiting ?? []).map((w) => w.agent), ...(q.data?.pausedAgents ?? [])]);
   return (
     <Page title="Queue" subtitle={q.data && active.data ? sentence(q.data, active.data.length) : undefined}>
       {q.data === undefined && (
@@ -45,12 +46,16 @@ export default function QueuePage() {
                         {r.startedAt ? `, started ${when(r.startedAt)}` : ""}
                       </p>
                     </div>
+                    <div className="queue__buttons">
+                      <RunActions run={r} />
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </section>
           <Waiting entries={q.data.waiting} hideNs={hideNs} />
+          <Failed runs={failed.data} error={failed.isError ? failed.error.message : undefined} hideNs={hideNs} />
           {canAudit && (
             <p className="type-body-medium">
               <Link to="/settings/activity">See who did what in the activity log</Link>
@@ -152,9 +157,7 @@ function PauseDialog({ busy, allowAll, onCancel, onPause }: { busy: boolean; all
 
 function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }) {
   const canMove = useCan("run_move");
-  const canRelease = useCan("run_release");
   const move = useMoveRun();
-  const release = useReleaseRun();
   const snackbar = useSnackbar();
   const fail = (e: Error) => snackbar.show({ message: isApiError(e) ? e.message : "The server did not answer." });
   return (
@@ -185,15 +188,73 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
                       <IconButton size="medium" icon="expand_more" label={`Move ${e.title} down`} disabled={down === null || move.isPending} onClick={() => down !== null && move.mutate({ id: e.runId, priority: down }, { onError: fail })} />
                     </>
                   )}
-                  {canRelease && e.waitReason?.code === "stop_not_confirmed" && (
-                    <Button variant="tonal" size="medium" disabled={release.isPending} onClick={() => release.mutate(e.runId, { onSuccess: () => snackbar.show({ message: "Released" }), onError: fail })}>
-                      Release
-                    </Button>
-                  )}
+                  <RunActions run={{ id: e.runId, state: "queued", waitReason: e.waitReason }} />
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RunActions({ run }: { run: { id: string; state: string; waitReason?: { code: string } } }) {
+  const canCancel = useCan("run_cancel");
+  const canRetry = useCan("run_retry");
+  const canRelease = useCan("run_release");
+  const cancel = useCancelRun();
+  const retry = useRetryQueueRun();
+  const release = useReleaseRun();
+  const snackbar = useSnackbar();
+  const fail = (e: Error) => snackbar.show({ message: isApiError(e) ? e.message : "The server did not answer." });
+  const actions = actionsFor(run);
+  return (
+    <>
+      {canCancel && actions.includes("cancel") && (
+        <Button variant="tonal" size="medium" disabled={cancel.isPending} onClick={() => cancel.mutate(run.id, { onSuccess: () => snackbar.show({ message: "Cancelled" }), onError: fail })}>
+          Cancel
+        </Button>
+      )}
+      {canRetry && actions.includes("retry") && (
+        <Button variant="tonal" size="medium" disabled={retry.isPending} onClick={() => retry.mutate(run.id, { onSuccess: () => snackbar.show({ message: "Queued again" }), onError: fail })}>
+          Retry
+        </Button>
+      )}
+      {canRelease && actions.includes("release") && (
+        <Button variant="tonal" size="medium" disabled={release.isPending} onClick={() => release.mutate(run.id, { onSuccess: () => snackbar.show({ message: "Released" }), onError: fail })}>
+          Release
+        </Button>
+      )}
+    </>
+  );
+}
+
+function Failed({ runs, error, hideNs }: { runs: RunLine[] | undefined; error: string | undefined; hideNs: boolean }) {
+  return (
+    <section aria-label="Recently failed" className="queue__section">
+      <h2 className="type-title-medium">Recently failed ({runs?.length ?? 0})</h2>
+      {error && <p className="type-body-medium">Could not load the failed runs. {error}</p>}
+      {runs?.length === 0 && <p className="type-body-medium queue__empty">Nothing failed.</p>}
+      {runs && runs.length > 0 && (
+        <div className="tonal-rows">
+          {runs.map((r) => (
+            <div key={r.id} className="tonal-row queue__row">
+              <span className="queue__lead"><Icon name="error" size="medium" /></span>
+              <div className="queue__what">
+                <p className="type-body-large">
+                  <PlainName>{r.title}</PlainName>
+                </p>
+                <p className="type-body-small queue__line">
+                  {agentLabel(r.agent, hideNs)}, {r.state}
+                  {r.startedAt ? `, started ${when(r.startedAt)}` : ""}
+                </p>
+              </div>
+              <div className="queue__buttons">
+                <RunActions run={r} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>
