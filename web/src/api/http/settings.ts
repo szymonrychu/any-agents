@@ -1,5 +1,5 @@
-import { resourceApply, resourceDelete, resourceGet, resourceKindList, resourceList, resourceSchemaGet, type Condition as WireCondition, type Resource } from '../generated'
-import { ApiError, type ConfigKind, type ConfigObject, type ConfigObjectSummary, type ConfigSchema, type SaveConfigInput, type SaveConfigResult } from '../types'
+import { exposedSecretList, resourceApply, resourceDelete, resourceGet, resourceKindList, resourceList, resourceSchemaGet, type Condition as WireCondition, type Resource } from '../generated'
+import { ApiError, type ConfigKind, type ConfigObject, type ConfigObjectSummary, type ConfigSchema, type ExposedSecret, type SaveConfigInput, type SaveConfigResult } from '../types'
 import { allPages, ok, type EventMappers } from './core'
 
 export interface SettingsApi {
@@ -11,6 +11,8 @@ export interface SettingsApi {
   saveConfigObject(kind: string, namespace: string, name: string, input: SaveConfigInput): Promise<SaveConfigResult>
   /** "Copy as new" and a new object */
   createConfigObject(kind: string, namespace: string, name: string, yaml: string, dryRun?: boolean): Promise<SaveConfigResult>
+  /** Secrets marked for discovery in a namespace: names and key names only */
+  exposedSecrets(namespace: string): Promise<ExposedSecret[]>
   /** read_only error for objects that are not writable; the UI names what uses the object first */
   deleteConfigObject(kind: string, namespace: string, name: string, resourceVersion?: string): Promise<void>
 }
@@ -106,6 +108,9 @@ export const settingsApi: SettingsApi = {
   },
   saveConfigObject: (kind, namespace, name, input) => write(kind, namespace, name, { yaml: input.yaml, resource_version: input.resourceVersion, ...(input.dryRun ? { dry_run: true } : {}) }),
   createConfigObject: (kind, namespace, name, yaml, dryRun) => write(kind, namespace, name, { yaml, ...(dryRun ? { dry_run: true } : {}) }),
+  async exposedSecrets(namespace) {
+    return allPages(async (cursor) => (await exposedSecretList({ ...ok, query: { namespace, ...(cursor ? { cursor } : {}) } })).data)
+  },
   async deleteConfigObject(kind, namespace, name, resourceVersion) {
     try {
       await resourceDelete({ ...ok, path: { kind, namespace: ns(namespace), name }, ...(resourceVersion ? { query: { resource_version: resourceVersion } } : {}) })

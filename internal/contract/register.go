@@ -38,6 +38,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerResources(reg, svc)
 	registerMatrix(reg, svc)
 	registerAlerts(reg, svc)
+	registerAgentTools(reg, svc)
 	registerPlugins(reg, svc)
 	return reg.Err()
 }
@@ -96,7 +97,7 @@ func registerQueue(r *ops.Registry, s Queue) {
 
 func registerAgents(r *ops.Registry, s Agents) {
 	ops.Add(r, ops.Op{Name: "agent_list", Summary: "List agents", Description: "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
-		Method: get, Path: "/agents", Kind: read, Role: viewer, Tag: "agents"}, s.AgentList)
+		Method: get, Path: "/agents", Kind: read, Role: viewer, AllowAgent: true, Tag: "agents"}, s.AgentList)
 }
 
 func registerSessions(r *ops.Registry, s Sessions) {
@@ -111,7 +112,7 @@ func registerSessions(r *ops.Registry, s Sessions) {
 	ops.Add(r, ops.Op{Name: "session_items", Summary: "Read a transcript", Description: "Items oldest first: after a cursor, before a seq (the newest of those) or the newest page with tail; at most one of the three. next_cursor is always the seq of the last item returned, to continue with after. The turns kagent has of a session this service did not start are stored on the first read; a transcript removed by the retention is not fetched again. With wait it long polls up to 30s. The stream equivalent is /sessions/{id}/stream.",
 		Method: get, Path: "/sessions/{id}/items", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionItems)
 	ops.Add(r, ops.Op{Name: "session_send", Summary: "Send a message to a session", Description: "Delivered now, after the current turn, or queued as a new run; the answer says which.",
-		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, Tag: tag}, s.SessionSend)
+		Method: post, Path: "/sessions/{id}/messages", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.SessionSend)
 	ops.Add(r, ops.Op{Name: "session_interrupt", Summary: "Interrupt a session", Description: "Cancels the active turn and answers the sessions that were stopped. kagent has no pause: stop plus a new message continues the session.",
 		Method: post, Path: "/sessions/{id}/interrupt", Kind: destr, Role: oper, Tag: tag}, s.SessionInterrupt)
 	ops.Add(r, ops.Op{Name: "session_archive", Summary: "Archive or restore a session", Description: "Hides it from the default lists; deletes nothing.",
@@ -192,6 +193,8 @@ func registerResources(r *ops.Registry, s Resources) {
 	ops.Add(r, ops.Op{Name: "resource_apply", Summary: "Create or replace an object", Description: "Takes object or yaml. A stale resource_version is a conflict, an object managed by git or helm is managed_by_code, field errors come back in details.fields.",
 		Method: put, Path: "/resources/{kind}/{namespace}/{name}", Kind: write, Role: admin, Tag: tag}, s.ResourceApply)
 	ops.Add(r, ops.Op{Name: "resource_delete", Summary: "Delete an object", Method: del, Path: "/resources/{kind}/{namespace}/{name}", Kind: destr, Role: admin, Tag: tag}, s.ResourceDelete)
+	ops.Add(r, ops.Op{Name: "exposed_secret_list", Summary: "List the Secrets exposed for discovery", Description: "Secrets labelled any-agents/exposed=true in the namespaces where secret discovery is on: name, namespace and the names of the keys. Secret values are never returned.",
+		Method: get, Path: "/exposed-secrets", Kind: read, Role: viewer, Tag: tag}, s.ExposedSecretList)
 }
 
 func registerMatrix(r *ops.Registry, s Matrix) {
@@ -211,6 +214,14 @@ func registerMatrix(r *ops.Registry, s Matrix) {
 	ops.Add(r, ops.Op{Name: "matrix_request_approve", Summary: "Approve a Matrix request", Description: "Lets the connector carry the request out in the background. In state Candidates send the pick of the chosen candidate.",
 		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.MatrixRequestApprove)
 	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.MatrixRequestReject)
+}
+
+func registerAgentTools(r *ops.Registry, s AgentToolSettings) {
+	const tag = "agent-tools"
+	ops.Add(r, ops.Op{Name: "agent_tools_get", Summary: "Get the operations agents may call", Description: "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+		Method: get, Path: "/agent-tools", Kind: read, Role: viewer, Tag: tag}, s.AgentToolsGet)
+	ops.Add(r, ops.Op{Name: "agent_tools_put", Summary: "Change the operations agents may call", Description: "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+		Method: put, Path: "/agent-tools", Kind: write, Role: admin, Tag: tag}, s.AgentToolsPut)
 }
 
 func registerAlerts(r *ops.Registry, s Alerts) {

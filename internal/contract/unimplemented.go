@@ -256,6 +256,10 @@ func (Unimplemented) ResourceApply(context.Context, ResourceApplyIn) (Resource, 
 	return notBuilt[Resource]()
 }
 
+func (Unimplemented) ExposedSecretList(context.Context, ExposedSecretListIn) (ops.List[ExposedSecret], error) {
+	return notBuilt[ops.List[ExposedSecret]]()
+}
+
 func (Unimplemented) ResourceDelete(context.Context, ResourceDeleteIn) (Ack, error) {
 	return notBuilt[Ack]()
 }
@@ -298,6 +302,14 @@ func (Unimplemented) AlertSettingsGet(context.Context, None) (AlertSettings, err
 
 func (Unimplemented) AlertSettingsPut(context.Context, AlertSettingsPutIn) (AlertSettings, error) {
 	return notBuilt[AlertSettings]()
+}
+
+func (Unimplemented) AgentToolsGet(context.Context, None) (AgentToolList, error) {
+	return notBuilt[AgentToolList]()
+}
+
+func (Unimplemented) AgentToolsPut(context.Context, AgentToolsPutIn) (AgentToolList, error) {
+	return notBuilt[AgentToolList]()
 }
 
 // MatrixOff answers the Matrix and alert operations when no Matrix address is set.

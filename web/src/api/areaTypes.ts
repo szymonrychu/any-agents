@@ -91,6 +91,16 @@ export interface AlertSettings {
   timeZone?: string
 }
 
+// ---------- agent tools ----------
+
+/** An operation that kagent agents may call, and whether the settings allow it now. */
+export interface AgentTool {
+  name: string
+  kind: string
+  summary: string
+  enabled: boolean
+}
+
 // ---------- queue ----------
 
 export interface WaitReason {

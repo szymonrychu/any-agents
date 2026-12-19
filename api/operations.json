@@ -4768,7 +4768,7 @@
     "tag": "queue"
   },
   {
-    "allow_agent": false,
+    "allow_agent": true,
     "description": "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
     "input": {
       "additionalProperties": false,
@@ -6020,7 +6020,7 @@
     "tag": "sessions"
   },
   {
-    "allow_agent": false,
+    "allow_agent": true,
     "description": "Delivered now, after the current turn, or queued as a new run; the answer says which.",
     "input": {
       "additionalProperties": false,
@@ -13364,6 +13364,80 @@
     "tag": "resources"
   },
   {
+    "allow_agent": false,
+    "description": "Secrets labelled any-agents/exposed=true in the namespaces where secret discovery is on: name, namespace and the names of the keys. Secret values are never returned.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "opaque cursor from next_cursor of the previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "page size, 1 to 200 (default 50)",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "namespace": {
+          "description": "only Secrets of this namespace; empty walks every namespace where discovery is on",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "exposed_secret_list",
+    "output": {
+      "properties": {
+        "items": {
+          "description": "the page, in the order stated by the operation",
+          "items": {
+            "properties": {
+              "keys": {
+                "description": "names of the keys, sorted; never the values",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "description": "Secret name",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Secret namespace",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "namespace",
+              "keys"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "cursor of the next page; empty on the last page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/exposed-secrets",
+    "role": "viewer",
+    "summary": "List the Secrets exposed for discovery",
+    "tag": "resources"
+  },
+  {
     "allow_agent": true,
     "description": "Chats of the Matrix connector, by default the ones that wait for a person. Passed through; names are chosen by strangers and are never stored here.",
     "input": {
@@ -15274,6 +15348,143 @@
     "role": "admin",
     "summary": "Change the alert settings",
     "tag": "alerts"
+  },
+  {
+    "allow_agent": false,
+    "description": "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+    "input": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "agent_tools_get",
+    "output": {
+      "properties": {
+        "tools": {
+          "description": "every operation that agents may call, in name order",
+          "items": {
+            "properties": {
+              "enabled": {
+                "description": "true when agents may call it",
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "read, write or destructive",
+                "type": "string",
+                "x-extensible-enum": [
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "name": {
+                "description": "the operation and MCP tool name",
+                "type": "string"
+              },
+              "summary": {
+                "description": "what the operation does",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "summary",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/agent-tools",
+    "role": "viewer",
+    "summary": "Get the operations agents may call",
+    "tag": "agent-tools"
+  },
+  {
+    "allow_agent": false,
+    "description": "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "the names of the operations agents may call; each must be one that agents can call at all",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "PUT",
+    "name": "agent_tools_put",
+    "output": {
+      "properties": {
+        "tools": {
+          "description": "every operation that agents may call, in name order",
+          "items": {
+            "properties": {
+              "enabled": {
+                "description": "true when agents may call it",
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "read, write or destructive",
+                "type": "string",
+                "x-extensible-enum": [
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "name": {
+                "description": "the operation and MCP tool name",
+                "type": "string"
+              },
+              "summary": {
+                "description": "what the operation does",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "summary",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/agent-tools",
+    "role": "admin",
+    "summary": "Change the operations agents may call",
+    "tag": "agent-tools"
   },
   {
     "allow_agent": false,

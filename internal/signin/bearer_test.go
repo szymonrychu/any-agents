@@ -154,7 +154,7 @@ func TestChallengeCarriesTheProtectedResourceMetadata(t *testing.T) {
 	}
 	wantMeta := `resource_metadata="` + publicURL + `/.well-known/oauth-protected-resource/mcp"`
 	status, h := get("")
-	if status != 401 || !has(h.Get("WWW-Authenticate"), "Bearer", wantMeta, "offline_access") || strings.Contains(h.Get("WWW-Authenticate"), "error=") {
+	if status != 401 || !has(h.Get("WWW-Authenticate"), "Bearer", wantMeta, `scope="openid"`) || strings.Contains(h.Get("WWW-Authenticate"), "error=") {
 		t.Fatalf("no token: %d %v", status, h)
 	}
 	status, h = get(e.P.SignForeign(e.P.Claims("u-ops", "console", "claude")))
@@ -173,7 +173,7 @@ func TestProtectedResourceMetadata(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/.well-known/oauth-protected-resource/mcp", nil))
 	body := rec.Body.String()
-	if rec.Code != 200 || !has(body, `"resource":"`+publicURL+`/mcp"`, `"authorization_servers":["`+e.P.Issuer+`"]`, `"offline_access"`, `"header"`) {
+	if rec.Code != 200 || !has(body, `"resource":"`+publicURL+`/mcp"`, `"authorization_servers":["`+e.P.Issuer+`"]`, `"scopes_supported":["openid"]`, `"header"`) {
 		t.Fatalf("%d %s", rec.Code, body)
 	}
 }

@@ -33,17 +33,6 @@
   overflow-wrap: anywhere;
 }
 
-.skl-md {
-  margin: 0;
-  padding: var(--app-space-3);
-  overflow-x: auto;
-  border-radius: var(--md-sys-shape-corner-small);
-  background: var(--md-sys-color-surface-container);
-  font-family: var(--app-font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .skl-filters {
   display: flex;
   flex-direction: column;

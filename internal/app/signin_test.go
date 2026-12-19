@@ -129,12 +129,15 @@ func TestAnAgentMayNotDecideReleaseOrChangeSettings(t *testing.T) {
 	defer func() { _ = cs.Close() }()
 	routes := paths(r)
 	names := []string{"approval_decide", "run_release", "run_cancel", "queue_pause", "queue_resume", "quota_reset", "webhook_put", "webhook_delete",
-		"schedule_put", "schedule_delete", "schedule_set_paused", "resource_apply", "resource_delete", "alert_settings_put", "delivery_replay", "session_send"}
+		"schedule_put", "schedule_delete", "schedule_set_paused", "resource_apply", "resource_delete", "alert_settings_put", "delivery_replay"}
+	var matrixOps []string
 	for name := range routes {
 		if strings.HasPrefix(name, "matrix_") {
-			names = append(names, name)
+			matrixOps = append(matrixOps, name)
 		}
 	}
+	names = append(names, matrixOps...)
+	r.allowAgentOps(t, matrixOps...)
 	for _, name := range names {
 		method, path, ok := strings.Cut(routes[name], " ")
 		if !ok {

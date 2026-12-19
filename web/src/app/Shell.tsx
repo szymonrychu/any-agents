@@ -5,7 +5,7 @@ import type { NavDestination } from "@/ui";
 import { atLeast, useBreakpoint } from "./breakpoints";
 import { isTypingTarget } from "./keyboard";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
-import { nextRailMode, useRailMode } from "./navPrefs";
+import { RailToggle } from "./RailToggle";
 import { ShellProvider, documentTitle, useShellState } from "./shellContext";
 import type { ShellView } from "./shellContext";
 import "./shell.css";
@@ -51,7 +51,7 @@ function useFocusHeadingOnNavigate(pathname: string, modalOpen: boolean) {
 
 export function Shell() {
   const bp = useBreakpoint();
-  const [railMode, setRailMode] = useRailMode();
+  const [railAt, setRailAt] = useState<string | null>(null);
   const { pathname } = useLocation();
   // The modal rail belongs to one place on one narrow window: navigating or growing the window closes it.
   const [modalAt, setModalAt] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export function Shell() {
   const medium = bp === "medium";
   const wide = atLeast(bp, "expanded");
   const railVisible = medium || wide;
-  const railExpanded = railVisible && railMode === "expanded";
+  const railExpanded = railVisible && railAt === pathname;
   const barMode = compact || medium;
   const showBar = compact && !barHidden;
 
@@ -92,6 +92,8 @@ export function Shell() {
 
   useFocusHeadingOnNavigate(pathname, modalOpen);
 
+  const toggleRail = useCallback(() => setRailAt((at) => (at === pathname ? null : pathname)), [pathname]);
+
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
   // "[" toggles the rail on medium and wide windows and opens or closes the modal rail on phones.
@@ -99,26 +101,16 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "[" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       if (compact) setModalOpen((o) => !o);
-      else if (railVisible) setRailMode(nextRailMode(railMode));
+      else if (railVisible) toggleRail();
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [compact, railVisible, railMode, setRailMode, setModalOpen]);
+  }, [compact, railVisible, toggleRail, setModalOpen]);
 
   const railHeader = railVisible ? (
-    <Tooltip key="toggle" text="Navigation" position="after">
-      <IconButton
-        icon={railExpanded ? "menu_open" : "menu"}
-        label="Navigation"
-        aria-expanded={railExpanded}
-        aria-controls={RAIL_ID}
-        aria-keyshortcuts="["
-        className="shell__rail-toggle"
-        onClick={() => setRailMode(nextRailMode(railMode))}
-      />
-    </Tooltip>
+    <RailToggle key="toggle" name="Navigation" expanded={railExpanded} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
   ) : null;
 
   const menuButton = (

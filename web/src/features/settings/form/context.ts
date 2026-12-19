@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import type { ExposedSecret } from "@/api";
 import type { Path } from "../model/path";
 
 export interface FormOps {
@@ -21,6 +22,10 @@ export interface FormCtxValue {
   readOnly: boolean;
   /** names of existing objects of a kind, for pickers */
   refNames: (kind: string) => string[];
+  /** the namespace of the object being edited, where its Secret references resolve */
+  namespace?: string;
+  /** Secrets marked for discovery in a namespace: names and key names only */
+  secretShapes: (namespace: string) => ExposedSecret[];
   showInYaml: (path: Path) => void;
 }
 

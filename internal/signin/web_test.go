@@ -245,7 +245,7 @@ func TestFullLoginWithCodePKCEStateAndNonce(t *testing.T) {
 	authURL, cb := w.start(t, "/runs")
 	q := authURL.Query()
 	for k, want := range map[string]string{"response_type": "code", "client_id": webClient, "code_challenge_method": "S256",
-		"redirect_uri": w.Srv.URL + "/auth/callback", "scope": "openid offline_access profile"} {
+		"redirect_uri": w.Srv.URL + "/auth/callback", "scope": "openid profile any-agents-upstreams"} {
 		if q.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, q.Get(k), want)
 		}

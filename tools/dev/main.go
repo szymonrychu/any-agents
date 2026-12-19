@@ -138,7 +138,7 @@ func settings(database, kagent, ns, listen, hooks string) []string {
 		"DATABASE_URL": database, "KAGENT_URL": kagent, "OWNER_ISSUER": "https://id.example.com", "OWNER_SUBJECT": "owner",
 		"AGENTS":       `{"agents/reviewer":{"template":"agents/dev"},"agents/implementor":{"template":"agents/dev"},"agents/chat":{"template":"agents/dev"}}`,
 		"LIMITS_AGENT": `{"agents/implementor":1}`, "LIMITS_POLL": "1s", "LIMITS_QUIET": "1s", "LIMITS_MAX": "2s", "LIMITS_SILENT": "24h",
-		"FORGE_SERVICE_ACCOUNTS": "dev/proxy", "FORGE_LISTEN": "127.0.0.1:0", "LISTEN": listen, "METRICS_LISTEN": "", "WEBHOOK_LISTEN": hooks, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents",
+		"FORGE_SERVICE_ACCOUNTS": "dev/proxy", "FORGE_LISTEN": "127.0.0.1:0", "LISTEN": listen, "METRICS_LISTEN": "", "WEBHOOK_LISTEN": hooks, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents", "SECRET_DISCOVERY_NAMESPACES": ns,
 	} {
 		env = append(env, brand.EnvPrefix+k+"="+v)
 	}

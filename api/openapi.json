@@ -3154,6 +3154,174 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-tools": {
+      "get": {
+        "description": "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+        "operationId": "agent_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "tools": {
+                      "description": "every operation that agents may call, in name order",
+                      "items": {
+                        "properties": {
+                          "enabled": {
+                            "description": "true when agents may call it",
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "description": "read, write or destructive",
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "read",
+                              "write",
+                              "destructive"
+                            ]
+                          },
+                          "name": {
+                            "description": "the operation and MCP tool name",
+                            "type": "string"
+                          },
+                          "summary": {
+                            "description": "what the operation does",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "summary",
+                          "enabled"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get the operations agents may call",
+        "tags": [
+          "agent-tools"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "agent_tools_get",
+        "x-role": "viewer"
+      },
+      "put": {
+        "description": "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+        "operationId": "agent_tools_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "the names of the operations agents may call; each must be one that agents can call at all",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "tools": {
+                      "description": "every operation that agents may call, in name order",
+                      "items": {
+                        "properties": {
+                          "enabled": {
+                            "description": "true when agents may call it",
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "description": "read, write or destructive",
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "read",
+                              "write",
+                              "destructive"
+                            ]
+                          },
+                          "name": {
+                            "description": "the operation and MCP tool name",
+                            "type": "string"
+                          },
+                          "summary": {
+                            "description": "what the operation does",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "summary",
+                          "enabled"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Change the operations agents may call",
+        "tags": [
+          "agent-tools"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "write",
+        "x-mcp-tool": "agent_tools_put",
+        "x-role": "admin"
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "description": "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
@@ -3219,7 +3387,7 @@
         "tags": [
           "agents"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "agent_list",
         "x-role": "viewer"
@@ -7813,6 +7981,109 @@
         "x-allow-agent": false,
         "x-kind": "read",
         "x-mcp-tool": "event_list",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/exposed-secrets": {
+      "get": {
+        "description": "Secrets labelled any-agents/exposed=true in the namespaces where secret discovery is on: name, namespace and the names of the keys. Secret values are never returned.",
+        "operationId": "exposed_secret_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "only Secrets of this namespace; empty walks every namespace where discovery is on",
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "description": "only Secrets of this namespace; empty walks every namespace where discovery is on",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "keys": {
+                            "description": "names of the keys, sorted; never the values",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "description": "Secret name",
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "description": "Secret namespace",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "namespace",
+                          "keys"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the Secrets exposed for discovery",
+        "tags": [
+          "resources"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "exposed_secret_list",
         "x-role": "viewer"
       }
     },
@@ -13670,7 +13941,7 @@
         "tags": [
           "sessions"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "write",
         "x-mcp-tool": "session_send",
         "x-role": "operator"
@@ -14972,6 +15243,9 @@
     },
     {
       "name": "alerts"
+    },
+    {
+      "name": "agent-tools"
     },
     {
       "name": "plugins"

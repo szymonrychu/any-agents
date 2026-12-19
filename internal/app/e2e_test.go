@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	ateapi "go.ate.dev/substrate/api/ateapi/v1"
 
+	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"github.com/szymonrychu/any-agents/internal/app"
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
@@ -87,6 +89,15 @@ type replica struct {
 	*app.App
 	base string
 	srv  *httptest.Server
+}
+
+// allowAgentOps switches on, besides the default set, the operations that agents may call.
+func (r *replica) allowAgentOps(t *testing.T, names ...string) {
+	t.Helper()
+	enabled := append(slices.Clone(agenttools.Default), names...)
+	if _, err := r.AgentTools.AgentToolsPut(t.Context(), contract.AgentToolsPutIn{Enabled: enabled}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (w *world) start(t *testing.T, env []string, opts ...func(*app.Options)) *replica {
