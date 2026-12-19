@@ -32,7 +32,7 @@ export function GraphPage() {
       <QueryGate query={graph} what="The graph did not load">
         {(g) =>
           g.nodes.length === 0 ? (
-            <p className="type-body-large skl-muted skl-pad">Nothing to draw.</p>
+            <p className="type-body-medium skl-muted skl-pad">Nothing to draw.</p>
           ) : (
             <QueryGate query={style} what="The graph style did not load">
               {(s) => <Graph nodes={nodes} edges={edges} style={s} label="Skills graph" onSelect={setSelected} onOpen={(id) => void navigate({ href: skillHref(id) })} />}
@@ -42,7 +42,7 @@ export function GraphPage() {
       </QueryGate>
       {node && (
         <aside className="skl-preview" aria-label="Skill preview" data-testid="skills-graph-preview">
-          <h2 className="type-title-medium">
+          <h2 className="type-title-small">
             <Isolate>{node.label}</Isolate>
           </h2>
           <p className="type-body-medium skl-muted">{node.category}</p>
