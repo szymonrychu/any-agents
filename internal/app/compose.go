@@ -145,7 +145,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}
 
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
-		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
+		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Skills: a.Config.Upstreams.Skills != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices})
 
 	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}

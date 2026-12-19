@@ -30,6 +30,8 @@ const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: 
 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
+const skillsIndex = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "/", component: () => null });
+const skill = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/skills"), "SkillPage") });
 const plugins = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "plugins", component: lazyRouteComponent(() => import("@/features/plugins")) });
 const pluginsIndex = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "/", component: () => null });
 const plugin = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/plugins"), "PluginDetail") });
@@ -56,7 +58,7 @@ const routeTree = root.addChildren([
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
   rag,
-  skills,
+  skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
   specifications,
   settings.addChildren([settingsIndex, appearance, alerts, matrix, queueSettings, activity, settingsKind, settingsObject]),

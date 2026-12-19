@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { skillEntry, useSkillCategories, useSkills } from "@/api";
-import type { SkillEntry, SkillSummary } from "@/api";
+import { sameEntry, skillEntry, useSkillCategories, useSkills } from "@/api";
+import type { SkillSummary } from "@/api";
 import { Button, Select } from "@/ui";
 import type { Path } from "../model/path";
 import type { FieldDesc } from "../model/schema";
@@ -8,11 +8,6 @@ import { getAt, useForm } from "./context";
 import { ListWidget } from "./fields";
 
 const NATIVE = "written in any-skills, cannot be mounted";
-
-const same = (a: unknown, b: SkillEntry): boolean => {
-  const e = a as Partial<SkillEntry> | null;
-  return e?.name === b.name && e.source?.git?.url === b.source.git.url && e.source.git.commit === b.source.git.commit && e.source.path === b.source.path;
-};
 
 export function SkillsWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
   const f = useForm();
@@ -26,7 +21,7 @@ export function SkillsWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
     const seen = [...items];
     for (const s of picked) {
       const e = skillEntry(s);
-      if (!e || seen.some((x) => same(x, e))) continue;
+      if (!e || seen.some((x) => sameEntry(x, e))) continue;
       seen.push(e);
       f.ops.append(path, e);
     }

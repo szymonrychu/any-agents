@@ -140,7 +140,7 @@ export class MockApi implements ConsoleApi {
       features: { schedules: true, webhooks: true, matrix: true, alerts: true },
       modules: [
         { id: 'rag', title: 'RAG', status: 'external', url: 'https://rag.example.com' },
-        { id: 'skills', title: 'Skills', status: 'placeholder' },
+        { id: 'skills', title: 'Skills', status: 'native' },
         { id: 'specs', title: 'Specifications', status: 'external', url: 'https://specs.example.com' },
       ],
     }))

@@ -96,6 +96,11 @@ export function skillEntry(s: SkillSummary): SkillEntry | null {
   return { name: s.name, source: { git: { url: `https://github.com/${src.repo}`, commit: src.sha }, path: src.path } }
 }
 
+export const sameEntry = (a: unknown, b: SkillEntry): boolean => {
+  const e = a as Partial<SkillEntry> | null
+  return e?.name === b.name && e.source?.git?.url === b.source.git.url && e.source.git.commit === b.source.git.commit && e.source.path === b.source.path
+}
+
 export const skillsApi: SkillsApi = {
   listSkillCategories: () => call<SkillCategory[]>('/categories'),
   async listSkills(filter = {}) {
