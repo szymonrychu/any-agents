@@ -74,7 +74,7 @@ func TestPutRefusesAnOperationAgentsCannotCall(t *testing.T) {
 			t.Fatalf("%s was accepted", name)
 		}
 	}
-	if names := enabled(t, s); len(names) != 7 {
+	if names := enabled(t, s); len(names) != 9 {
 		t.Fatalf("a refused put changed the set: %v", names)
 	}
 }

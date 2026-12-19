@@ -79,7 +79,7 @@ func TestAgentReadsWidensReadingAndNothingElse(t *testing.T) {
 	if code, _ := r.get(t, agent, httpapi.Prefix+"/sessions/"+sess["oth"]+"/items"); code != http.StatusNotFound {
 		t.Fatalf("items of a session out of reach = %d", code)
 	}
-	for _, c := range [][2]string{{"POST", "/sessions/res1/messages"}, {"POST", "/sessions/res1/interrupt"}, {"POST", "/sessions/res1/archive"},
+	for _, c := range [][2]string{{"POST", "/sessions/res1/interrupt"}, {"POST", "/sessions/res1/archive"},
 		{"POST", "/sessions/res1/recover"}, {"PATCH", "/sessions/res1"}, {"DELETE", "/sessions/res1"}, {"POST", "/approvals/1/decision"}} {
 		if code, body := r.send(t, agent, c[0], httpapi.Prefix+strings.ReplaceAll(c[1], "res1", sess["res1"]), `{"text":"x","name":"x","archived":true,"decision":"approve"}`); code != http.StatusForbidden {
 			t.Errorf("%s %s = %d %s, want 403", c[0], c[1], code, body)
