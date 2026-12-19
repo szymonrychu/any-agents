@@ -283,15 +283,22 @@ func (c *Client) cancelTurn(ctx context.Context, session, taskID string) (Turn, 
 	return toTurn(task), nil
 }
 
+// Change is the newest status change of a turn of a session: when it was and the state it put the
+// turn in.
+type Change struct {
+	At    time.Time
+	State State
+}
+
 // ChangedSessions lists the sessions of an agent that have a turn whose status changed after the time,
 // each with the newest such change; it asks the agent for its tasks without their history.
-func (c *Client) ChangedSessions(ctx context.Context, agent AgentRef, after time.Time) (map[string]time.Time, error) {
+func (c *Client) ChangedSessions(ctx context.Context, agent AgentRef, after time.Time) (map[string]Change, error) {
 	none := 0
 	req := &a2a.ListTasksRequest{PageSize: 100, HistoryLength: &none}
 	if !after.IsZero() {
 		req.StatusTimestampAfter = &after
 	}
-	out := map[string]time.Time{}
+	out := map[string]Change{}
 	for {
 		res, err := call(c, ctx, agent, c.cfg.CallTimeout, false, func(ctx context.Context, cl *a2aclient.Client) (*a2a.ListTasksResponse, error) {
 			return cl.ListTasks(ctx, req)
@@ -300,8 +307,8 @@ func (c *Client) ChangedSessions(ctx context.Context, agent AgentRef, after time
 			return nil, err
 		}
 		for _, t := range res.Tasks {
-			if t.Status.Timestamp != nil && t.Status.Timestamp.After(out[string(t.ContextID)]) {
-				out[string(t.ContextID)] = *t.Status.Timestamp
+			if t.Status.Timestamp != nil && t.Status.Timestamp.After(out[string(t.ContextID)].At) {
+				out[string(t.ContextID)] = Change{At: *t.Status.Timestamp, State: toTurn(t).State}
 			}
 		}
 		if req.PageToken = res.NextPageToken; req.PageToken == "" {

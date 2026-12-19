@@ -57,6 +57,8 @@ type Options struct {
 type Service struct {
 	o     Options
 	since map[kagent.AgentRef]time.Time
+	// agents are the agents of the sessions kagent had at the last full read of its session list.
+	agents map[kagent.AgentRef]bool
 }
 
 var (
