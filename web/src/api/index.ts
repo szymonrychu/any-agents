@@ -15,6 +15,8 @@ export * from './hooks'
 export * from './areaHooks'
 export { goToLogin, isSigningIn, loginUrl, signInFailed } from './http/core'
 export { isRunId } from './http/map'
+export { mountable, skillEntry } from './http/skills'
+export type { SkillEntry } from './http/skills'
 export type { Target } from './http/sessions'
 
 /**

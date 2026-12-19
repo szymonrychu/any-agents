@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { JsonSchema } from "@/api";
 import { capitalize } from "@/ui";
 import { PluginsWidget } from "../form/PluginsWidget";
+import { SkillsWidget } from "../form/SkillsWidget";
 import { isServerField, lastKey, pathText, plainTitle } from "./path";
 import type { Path } from "./path";
 
@@ -177,6 +178,8 @@ export function registerFieldWidget(kind: string, path: string, widget: FieldWid
 
 export const fieldWidgetFor = (kind: string | undefined, path: Path): FieldWidget | undefined => (kind ? FIELD_WIDGETS.get(`${kind}:${pathText(path)}`) : undefined);
 
+registerFieldWidget("AgentTemplate", "spec.skills", SkillsWidget);
+registerFieldWidget("Agent", "spec.template.inline.skills", SkillsWidget);
 registerFieldWidget("AgentTemplate", "spec.plugins", PluginsWidget);
 registerFieldWidget("Agent", "spec.template.inline.plugins", PluginsWidget);
 

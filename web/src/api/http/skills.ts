@@ -85,10 +85,16 @@ const summaryOf = (s: WireSummary): SkillSummary => ({
 
 export const mountable = (s: SkillSummary): boolean => !!(s.source?.repo && s.source.sha && s.source.path)
 
-export const skillSource = (s: SkillSummary & { source: SkillProvenance }) => ({
-  name: s.name,
-  source: { git: { url: `https://github.com/${s.source.repo}`, commit: s.source.sha }, path: s.source.path },
-})
+export interface SkillEntry {
+  name: string
+  source: { git: { url: string; commit: string }; path: string }
+}
+
+export function skillEntry(s: SkillSummary): SkillEntry | null {
+  const src = s.source
+  if (!src || !mountable(s)) return null
+  return { name: s.name, source: { git: { url: `https://github.com/${src.repo}`, commit: src.sha }, path: src.path } }
+}
 
 export const skillsApi: SkillsApi = {
   listSkillCategories: () => call<SkillCategory[]>('/categories'),
