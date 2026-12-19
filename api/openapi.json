@@ -2617,6 +2617,72 @@
         ],
         "type": "object"
       },
+      "SessionHit": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentRef",
+            "description": "the agent of the session"
+          },
+          "at": {
+            "description": "when the item happened",
+            "format": "date-time",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "item id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "what the item is",
+            "type": "string",
+            "x-extensible-enum": [
+              "text",
+              "thought",
+              "tool_call",
+              "tool_result",
+              "status",
+              "error"
+            ]
+          },
+          "role": {
+            "description": "who the item is from",
+            "type": "string",
+            "x-extensible-enum": [
+              "user",
+              "agent",
+              "system"
+            ]
+          },
+          "seq": {
+            "description": "position of the item in the transcript",
+            "type": "integer"
+          },
+          "session_id": {
+            "description": "session id",
+            "type": "string"
+          },
+          "session_name": {
+            "description": "display name of the session",
+            "type": "string"
+          },
+          "snippet": {
+            "description": "the text around the match, masked, at most 300 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "agent",
+          "session_name",
+          "item_id",
+          "seq",
+          "at",
+          "role",
+          "kind",
+          "snippet"
+        ],
+        "type": "object"
+      },
       "SessionNode": {
         "properties": {
           "agent": {
@@ -12129,6 +12195,108 @@
         "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "session_list",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/sessions/search": {
+      "get": {
+        "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+        "operationId": "session_search",
+        "parameters": [
+          {
+            "description": "only sessions of this agent, as namespace/name",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "description": "only sessions of this agent, as namespace/name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "text to find in the items, case insensitive, at most 200 characters",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "description": "text to find in the items, case insensitive, at most 200 characters",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only items at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "only items at or after this time",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "$ref": "#/components/schemas/SessionHit"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Search transcripts",
+        "tags": [
+          "sessions"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "session_search",
         "x-role": "viewer"
       }
     },
