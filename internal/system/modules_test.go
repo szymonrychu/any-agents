@@ -3,6 +3,7 @@ package system
 import (
 	"testing"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 )
 
@@ -17,11 +18,15 @@ func statusOf(t *testing.T, mods []contract.Module, id contract.ModuleID) contra
 	return ""
 }
 
-func TestSkillsModuleIsNativeOnlyWithAnUpstream(t *testing.T) {
-	if got := statusOf(t, modules(true), contract.ModuleSkills); got != contract.ModuleNative {
-		t.Fatalf("with an upstream: %s", got)
-	}
-	if got := statusOf(t, modules(false), contract.ModuleSkills); got != contract.ModulePlaceholder {
-		t.Fatalf("without: %s", got)
+func TestModulesAreNativeOnlyWithAnUpstream(t *testing.T) {
+	with := modules(config.Upstreams{Skills: "http://skills", RAG: "http://rag"})
+	without := modules(config.Upstreams{})
+	for _, id := range []contract.ModuleID{contract.ModuleSkills, contract.ModuleRAG} {
+		if got := statusOf(t, with, id); got != contract.ModuleNative {
+			t.Fatalf("%s with an upstream: %s", id, got)
+		}
+		if got := statusOf(t, without, id); got != contract.ModulePlaceholder {
+			t.Fatalf("%s without: %s", id, got)
+		}
 	}
 }
