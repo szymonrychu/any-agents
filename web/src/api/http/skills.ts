@@ -1,4 +1,6 @@
+import type { GraphStyle } from '@/ui'
 import type {
+  DeletedSkill,
   TenantList,
   RepoImport,
   RepoImportInput,
@@ -6,24 +8,39 @@ import type {
   RepoScanInput,
   SkillCategory,
   SkillDetail,
+  SkillEvent,
+  SkillGraph,
   SkillProvenance,
   SkillSummary,
   SkillsFilter,
-  SkillVersion,
+  SkillView,
 } from '../types'
 import { upstreamCall } from './upstream'
 
 export interface SkillsApi {
   listSkillCategories(): Promise<SkillCategory[]>
   listSkills(filter?: SkillsFilter): Promise<SkillSummary[]>
-  getSkill(name: string): Promise<SkillDetail>
-  listSkillVersions(name: string): Promise<SkillVersion[]>
+  listLatestPublishes(): Promise<SkillSummary[]>
+  getSkill(name: string, version?: number): Promise<SkillDetail>
+  getSkillFile(name: string, path: string, version?: number): Promise<string>
+  getSkillView(name: string): Promise<SkillView>
+  getSkillsGraph(drafts: boolean): Promise<SkillGraph>
+  getSkillsGraphStyle(): Promise<GraphStyle>
+  getSkillsRoles(): Promise<string[]>
+  listSkillsHistory(before?: number): Promise<SkillEvent[]>
+  listDeletedSkills(): Promise<DeletedSkill[]>
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan>
   importSkills(input: RepoImportInput): Promise<RepoImport>
   listSkillsTenants(): Promise<TenantList>
 }
 
-const { call, post } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Skills-Tenant')
+const { call, text, post } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Skills-Tenant')
+const views = upstreamCall('/api/skills/views', 'skills', 'X-Any-Skills-Tenant')
+
+export const SKILLS_HISTORY_PAGE = 20
+const LATEST_PUBLISHES = 5
+
+const encoded = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
 interface WireSource {
   repo: string
@@ -40,6 +57,8 @@ interface WireSummary {
   category: string
   version: number
   manual_only: boolean
+  published_at?: string
+  published_by?: string
   source?: WireSource | null
 }
 
@@ -52,7 +71,71 @@ const summaryOf = (s: WireSummary): SkillSummary => ({
   category: s.category,
   version: s.version,
   manualOnly: s.manual_only,
+  publishedAt: s.published_at ?? '',
+  publishedBy: s.published_by ?? '',
   source: sourceOf(s.source),
+})
+
+interface WireEvent {
+  seq: number
+  skill?: string
+  what: string
+  by: string
+  at: string
+  detail: string
+}
+
+const eventOf = (e: WireEvent): SkillEvent => ({ seq: e.seq, skill: e.skill ?? '', what: e.what, by: e.by, at: e.at, detail: e.detail })
+
+interface WireView {
+  name: string
+  category: string
+  description: string
+  trigger: string
+  version: number
+  changed: boolean
+  mentions_out: string[]
+  mentions_in: string[]
+  versions: SkillView['versions']
+  history: WireEvent[]
+}
+
+export const skillViewOf = (v: WireView): SkillView => ({
+  name: v.name,
+  category: v.category,
+  description: v.description,
+  trigger: v.trigger,
+  version: v.version,
+  changed: v.changed,
+  mentionsOut: v.mentions_out,
+  mentionsIn: v.mentions_in,
+  versions: v.versions.map((x) => ({ version: x.version, note: x.note, by: x.by, at: x.at, override: x.override })),
+  history: v.history.map(eventOf),
+})
+
+export const skillGraphOf = (g: SkillGraph): SkillGraph => ({
+  nodes: g.nodes.map((n) => ({ id: n.id, label: n.label, category: n.category, description: n.description, links: n.links, published: n.published, changed: n.changed, slot: n.slot })),
+  edges: g.edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+})
+
+interface WireV1Event {
+  seq: number
+  skill: string
+  action: string
+  actor: string
+  actor_name: string
+  agent: string
+  at: string
+  data: Record<string, unknown> | null
+}
+
+const v1EventOf = (e: WireV1Event): SkillEvent => ({
+  seq: e.seq,
+  skill: e.skill,
+  what: e.action.replaceAll('_', ' '),
+  by: `${e.actor_name || e.actor}${e.agent ? ` (${e.agent})` : ''}`,
+  at: e.at,
+  detail: Object.entries(e.data ?? {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => `${k} ${v}`).join(', '),
 })
 
 export const mountable = (s: SkillSummary): boolean => !!(s.source?.repo && s.source.sha && s.source.path)
@@ -84,13 +167,33 @@ export const skillsApi: SkillsApi = {
     const qs = q.toString()
     return (await call<WireSummary[]>(`/skills${qs ? `?${qs}` : ''}`)).map(summaryOf)
   },
-  async getSkill(name) {
-    const d = await call<WireSummary & { markdown: string; files: { path: string; size: number }[] }>(`/skills/${encodeURIComponent(name)}`)
+  async listLatestPublishes() {
+    const all = (await call<WireSummary[]>('/skills')).map(summaryOf)
+    return all.filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, LATEST_PUBLISHES)
+  },
+  async getSkill(name, version) {
+    const d = await call<WireSummary & { markdown: string; files: { path: string; size: number }[] }>(`/skills/${encodeURIComponent(name)}${version ? `?version=${version}` : ''}`)
     return { ...summaryOf(d), markdown: d.markdown, files: d.files.map((f) => ({ path: f.path, size: f.size })) }
   },
-  async listSkillVersions(name) {
-    const v = await call<{ version: number; note: string; by: string; at: string; source?: WireSource | null }[]>(`/skills/${encodeURIComponent(name)}/versions`)
-    return v.map((x) => ({ version: x.version, note: x.note, by: x.by, at: x.at, source: sourceOf(x.source) }))
+  getSkillFile: (name, path, version) => text(`/skills/${encodeURIComponent(name)}/files/${encoded(path)}${version ? `?version=${version}` : ''}`),
+  async getSkillView(name) {
+    return skillViewOf(await views.call<WireView>(`/skill/${encodeURIComponent(name)}`))
+  },
+  async getSkillsGraph(drafts) {
+    return skillGraphOf(await views.call<SkillGraph>(`/graph${drafts ? '?drafts=true' : ''}`))
+  },
+  getSkillsGraphStyle: () => views.call<GraphStyle>('/graph-style'),
+  async getSkillsRoles() {
+    return (await call<{ roles: string[] }>('/whoami')).roles
+  },
+  async listSkillsHistory(before) {
+    const q = new URLSearchParams({ limit: String(SKILLS_HISTORY_PAGE) })
+    if (before) q.set('before', String(before))
+    return (await call<WireV1Event[]>(`/history?${q}`)).map(v1EventOf)
+  },
+  async listDeletedSkills() {
+    const d = await call<{ id: number; name: string; category: string; version: number; deleted_at: string; by: string }[]>('/deleted')
+    return d.map((x) => ({ id: x.id, name: x.name, category: x.category, version: x.version, deletedAt: x.deleted_at, by: x.by }))
   },
   scanSkillRepo: (input) => post<RepoScan>('/repos/scan', input),
   importSkills: (input) => post<RepoImport>('/repos/import', { ...input, publish: true }),

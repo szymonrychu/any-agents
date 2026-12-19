@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -216,14 +216,50 @@ export function useSkills(filter: SkillsFilter = {}) {
   return useQuery<SkillSummary[]>({ queryKey: keys.skills(filter.category ?? '', filter.q ?? ''), queryFn: () => api.listSkills(filter) })
 }
 
-export function useSkill(name: string | undefined) {
+export function useLatestPublishes() {
   const api = useApi()
-  return useQuery<SkillDetail>({ queryKey: keys.skill(name ?? ''), queryFn: () => api.getSkill(name!), enabled: !!name })
+  return useQuery<SkillSummary[]>({ queryKey: keys.skillsLatest, queryFn: () => api.listLatestPublishes() })
 }
 
-export function useSkillVersions(name: string | undefined) {
+export function useSkillText(name: string | undefined, version = 0) {
   const api = useApi()
-  return useQuery<SkillVersion[]>({ queryKey: keys.skillVersions(name ?? ''), queryFn: () => api.listSkillVersions(name!), enabled: !!name })
+  return useQuery<SkillDetail>({ queryKey: keys.skillVersion(name ?? '', version), queryFn: () => api.getSkill(name!, version || undefined), enabled: !!name })
+}
+
+export function useSkillFile(name: string, path: string | null, version = 0) {
+  const api = useApi()
+  return useQuery<string>({ queryKey: keys.skillFile(name, path ?? '', version), queryFn: () => api.getSkillFile(name, path!, version || undefined), enabled: path !== null })
+}
+
+export function useSkillView(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillView>({ queryKey: keys.skillView(name ?? ''), queryFn: () => api.getSkillView(name!), enabled: !!name })
+}
+
+export function useSkillsGraph(drafts: boolean) {
+  const api = useApi()
+  return useQuery<SkillGraph>({ queryKey: keys.skillsGraph(drafts), queryFn: () => api.getSkillsGraph(drafts) })
+}
+
+export function useSkillsGraphStyle() {
+  const api = useApi()
+  return useQuery<GraphStyle>({ queryKey: keys.skillsGraphStyle, queryFn: () => api.getSkillsGraphStyle(), staleTime: Infinity })
+}
+
+export function useSkillsRoles() {
+  const api = useApi()
+  const roles = useQuery<string[]>({ queryKey: keys.skillsRoles, queryFn: () => api.getSkillsRoles() }).data ?? []
+  return { write: roles.includes('writer'), admin: roles.includes('admin') }
+}
+
+export function useSkillsHistory(before = 0) {
+  const api = useApi()
+  return useQuery<SkillEvent[]>({ queryKey: keys.skillsHistory(before), queryFn: () => api.listSkillsHistory(before || undefined) })
+}
+
+export function useDeletedSkills(enabled = true) {
+  const api = useApi()
+  return useQuery<DeletedSkill[]>({ queryKey: keys.skillsDeleted, queryFn: () => api.listDeletedSkills(), enabled })
 }
 
 export function useScanSkillRepo() {

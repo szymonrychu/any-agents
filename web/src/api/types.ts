@@ -857,6 +857,8 @@ export interface SkillSummary {
   category: string
   version: number
   manualOnly: boolean
+  publishedAt: string
+  publishedBy: string
   source: SkillProvenance | null
 }
 
@@ -875,7 +877,60 @@ export interface SkillVersion {
   note: string
   by: string
   at: string
-  source: SkillProvenance | null
+  override: boolean
+}
+
+export interface SkillEvent {
+  seq: number
+  skill: string
+  what: string
+  by: string
+  at: string
+  detail: string
+}
+
+export interface SkillView {
+  name: string
+  category: string
+  description: string
+  trigger: string
+  version: number
+  changed: boolean
+  mentionsOut: string[]
+  mentionsIn: string[]
+  versions: SkillVersion[]
+  history: SkillEvent[]
+}
+
+export interface SkillGraphNode {
+  id: string
+  label: string
+  category: string
+  description: string
+  links: number
+  published: boolean
+  changed: boolean
+  slot: string
+}
+
+export interface SkillGraphEdge {
+  id: string
+  source: string
+  target: string
+}
+
+export interface SkillGraph {
+  nodes: SkillGraphNode[]
+  edges: SkillGraphEdge[]
+}
+
+export interface DeletedSkill {
+  id: number
+  name: string
+  category: string
+  version: number
+  deletedAt: string
+  by: string
 }
 
 export interface SkillCategory {

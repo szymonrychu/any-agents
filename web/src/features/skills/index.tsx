@@ -1,6 +1,6 @@
 import { Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { mountable, skillEntry, useCan, useSkill, useSkillCategories, useSkills, useSkillVersions } from "@/api";
+import { mountable, skillEntry, useCan, useSkillText, useSkillCategories, useSkills, useSkillView } from "@/api";
 import type { SkillDetail } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { QueryGate } from "@/app/LoadProblem";
@@ -100,7 +100,7 @@ export default function Skills() {
 
 export function SkillPage() {
   const { name } = useParams({ strict: false });
-  const q = useSkill(name);
+  const q = useSkillText(name);
   if (q.data) return <SkillBody key={q.data.name} s={q.data} />;
   return (
     <>
@@ -114,7 +114,7 @@ export function SkillPage() {
 
 function SkillBody({ s }: { s: SkillDetail }) {
   const canTemplate = useCan("resource_apply");
-  const versions = useSkillVersions(s.name);
+  const versions = useSkillView(s.name);
   const [placing, setPlacing] = useState(false);
   const entry = skillEntry(s);
   return (
@@ -181,7 +181,7 @@ function SkillBody({ s }: { s: SkillDetail }) {
           </h2>
           {versions.isError && <p className="type-body-medium">Could not load the versions. {versions.error.message}</p>}
           <ul className="type-body-medium" data-testid="skill-versions">
-            {(versions.data ?? []).map((v) => (
+            {(versions.data?.versions ?? []).map((v) => (
               <li key={v.version}>
                 v{v.version}: {v.note || "no note"} ({v.by})
               </li>

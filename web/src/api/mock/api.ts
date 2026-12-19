@@ -66,7 +66,10 @@ import {
   type SkillDetail,
   type SkillsFilter,
   type SkillSummary,
-  type SkillVersion,
+  type SkillEvent,
+  type SkillGraph,
+  type SkillView,
+  type DeletedSkill,
   type Person,
   type Review,
   type ReviewComment,
@@ -99,7 +102,8 @@ import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDeci
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
-import { LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -818,11 +822,75 @@ export class MockApi implements ConsoleApi {
     return this.call(null, () =>
       this.skillRows
         .filter((s) => (q ? `${s.name} ${s.description}`.toLowerCase().includes(q) : !filter.category || s.category === filter.category))
-        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, source: clone(s.source) })),
+        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })),
     )
   }
-  getSkill(name: string): Promise<SkillDetail> { return this.call(null, () => clone(this.skillOf(name))) }
-  listSkillVersions(name: string): Promise<SkillVersion[]> { return this.call(null, () => SKILL_VERSIONS(this.skillOf(name).source)) }
+  listLatestPublishes(): Promise<SkillSummary[]> {
+    return this.call(null, () => this.skillRows.filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 5).map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })))
+  }
+  getSkill(name: string, version?: number): Promise<SkillDetail> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      if (version && version > s.version) throw new ApiError({ code: 'not_found', message: `Skill ${name} has no version ${version}.` })
+      return clone(s)
+    })
+  }
+  getSkillFile(name: string, path: string): Promise<string> {
+    return this.call(null, () => {
+      const text = SKILL_FILES[this.skillOf(name).name]?.[path]
+      if (text === undefined) throw new ApiError({ code: 'not_found', message: `File ${path} does not exist.` })
+      return text
+    })
+  }
+  getSkillView(name: string): Promise<SkillView> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      const edges = this.skillEdges()
+      return {
+        name: s.name,
+        category: s.category,
+        description: s.description,
+        trigger: s.description,
+        version: s.version,
+        changed: SKILL_WRITER_DRAFTS.includes(s.name),
+        mentionsOut: edges.filter((e) => e.source === name).map((e) => e.target).sort(),
+        mentionsIn: edges.filter((e) => e.target === name).map((e) => e.source).sort(),
+        versions: SKILL_VERSIONS(s.source),
+        history: clone(SKILL_EVENTS.filter((e) => e.skill === name)),
+      }
+    })
+  }
+  private skillEdges() {
+    const names = new Set(this.skillRows.map((s) => s.name))
+    return this.skillRows.flatMap((s) => (SKILL_MENTIONS[s.name] ?? []).filter((t) => names.has(t)).map((t) => ({ source: s.name, target: t })))
+  }
+  getSkillsGraph(drafts: boolean): Promise<SkillGraph> {
+    return this.call(null, () => {
+      const edges = this.skillEdges().map((e, i) => ({ id: `e${i}`, ...e }))
+      const counts: Record<string, number> = {}
+      for (const s of this.skillRows) counts[s.category] = (counts[s.category] ?? 0) + 1
+      const slots = categorySlots(counts)
+      return {
+        nodes: this.skillRows.map((s) => ({
+          id: s.name,
+          label: s.name,
+          category: s.category,
+          description: s.description,
+          links: edges.filter((e) => e.source === s.name || e.target === s.name).length,
+          published: !drafts || !SKILL_WRITER_DRAFTS.includes(s.name),
+          changed: drafts && SKILL_WRITER_DRAFTS.includes(s.name),
+          slot: slots[s.category]!,
+        })),
+        edges,
+      }
+    })
+  }
+  getSkillsGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SKILLS_GRAPH_STYLE)) }
+  getSkillsRoles(): Promise<string[]> { return this.call(null, () => [...SKILL_ROLES]) }
+  listSkillsHistory(before?: number): Promise<SkillEvent[]> {
+    return this.call(null, () => clone(SKILL_EVENTS.filter((e) => !before || e.seq < before).slice(0, SKILLS_HISTORY_PAGE)))
+  }
+  listDeletedSkills(): Promise<DeletedSkill[]> { return this.call(null, () => clone(DELETED_SKILLS)) }
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
     return this.call(null, () => {
       if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
@@ -835,7 +903,7 @@ export class MockApi implements ConsoleApi {
         const found = SCANNABLE_REPO.skills.find((x) => x.path === pick.path)
         if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
         const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
-        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
+        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, publishedAt: '2026-12-06T10:00:00Z', publishedBy: 'ada', source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
         const at = this.skillRows.findIndex((x) => x.name === found.name)
         if (at >= 0) this.skillRows[at] = row
         else this.skillRows.push(row)
