@@ -17,7 +17,9 @@ export default function Specifications() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [status, setStatus] = useState<SpecStatus | typeof ALL>(ALL);
-  const query = useSpecs({ status: status || undefined });
+  const [label, setLabel] = useState(ALL);
+  const labels = [...new Set((useSpecs().data ?? []).flatMap((s) => s.labels))].sort();
+  const query = useSpecs({ status: status || undefined, label: label || undefined });
   const selected = isBelow(pathname, BASE) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
   return (
     <ListDetail
@@ -36,6 +38,7 @@ export default function Specifications() {
               onChange={(v) => setStatus(v as SpecStatus | typeof ALL)}
               options={[{ value: ALL, label: "All statuses" }, ...(Object.entries(STATUS_LABEL) as [SpecStatus, string][]).map(([value, label]) => ({ value, label }))]}
             />
+            <Select label="Label" value={label} onChange={setLabel} options={[{ value: ALL, label: "All labels" }, ...labels.map((l) => ({ value: l, label: l }))]} />
           </div>
           <QueryGate query={query} what="The specifications did not load">
             {(specs) =>

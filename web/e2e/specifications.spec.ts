@@ -17,4 +17,13 @@ test.describe("specifications", () => {
     await page.getByRole("tab", { name: "Decisions" }).click();
     await expect(page.getByTestId("spec-decisions").getByRole("listitem").first()).toContainText("Where does the limit apply?");
   });
+
+  test("filter by label", async ({ page }) => {
+    await page.goto(frozen("/specifications"));
+    await expect(page.getByRole("link", { name: /queue-limits/ })).toBeVisible();
+    await page.getByRole("combobox", { name: "Label" }).click();
+    await page.getByRole("option", { name: "usage" }).click();
+    await expect(page.getByRole("link", { name: /queue-limits/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /session-store/ })).toBeVisible();
+  });
 });
