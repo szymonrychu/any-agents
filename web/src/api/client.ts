@@ -4,6 +4,7 @@ import type { ChangesApi } from './http/changes'
 import type { DashboardApi } from './http/dashboard'
 import type { ForgeApi } from './http/forge'
 import type { MatrixApi } from './http/matrix'
+import type { PluginsApi } from './http/plugins'
 import type { QueueApi } from './http/queue'
 import type { SchedulesApi } from './http/schedules'
 import type { SessionsApi } from './http/sessions'
@@ -30,7 +31,8 @@ export type ConsoleApi = AccountApi &
   MatrixApi &
   AlertsApi &
   QueueApi &
-  UsageApi
+  UsageApi &
+  PluginsApi
 
 export interface StreamHandlers {
   onOpen(): void

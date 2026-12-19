@@ -20,6 +20,10 @@ import {
   type ForgeDecision,
   type FileText,
   type NewReviewComment,
+  type Plugin,
+  type PluginScan,
+  type PluginSource,
+  type PluginUsage,
   type Person,
   type Review,
   type ReviewComment,
@@ -45,6 +49,7 @@ import { sameRef } from '../changeRef'
 import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
+import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -72,6 +77,12 @@ export class MockApi implements ConsoleApi {
   constructor(private readonly core: Core, private readonly sim: Simulation) {
     this.area = new AreaMock(core)
     this.triggers = new MockTriggers(core, sim)
+    this.plugins = SCANNABLE.slice(0, PLUGIN_SEED_COUNT).map((p, i) => ({
+      ...p,
+      id: `pl-${i + 1}`,
+      addedBy: core.world.me.name,
+      addedAt: core.iso(core.now() - (i + 1) * 3_600_000),
+    }))
   }
 
   // ----- Matrix, alerts, queue and activity: see area.ts -----
@@ -680,4 +691,52 @@ export class MockApi implements ConsoleApi {
   setSchedulePaused(name: string, paused: boolean) { return this.triggers.setSchedulePaused(name, paused) }
   runScheduleNow(name: string) { return this.triggers.runScheduleNow(name) }
   previewSchedule(cron: string, timeZone: string, count: number) { return this.triggers.previewSchedule(cron, timeZone, count) }
+
+  // ----- plugins -----
+  private plugins: Plugin[]
+  private scan(source: PluginSource): PluginScan {
+    const found = SCANNABLE.find((p) => p.repo === source.repo && p.path === source.path)
+    if (!found) throw new ApiError({ code: 'not_found', message: 'No plugin was found at that repository, ref and path.' })
+    return { ...found, ref: source.ref }
+  }
+  private plugin(id: string): Plugin {
+    const p = this.plugins.find((x) => x.id === id)
+    if (!p) throw new ApiError({ code: 'not_found', message: `Plugin ${id} does not exist.` })
+    return p
+  }
+  private usageOf(p: Plugin): PluginUsage {
+    const uses = (spec: unknown): boolean => {
+      const list = (spec as { plugins?: { source?: { git?: { url?: string; commit?: string } } }[] } | undefined)?.plugins
+      return !!list?.some((b) => b.source?.git?.url === p.repo && b.source.git.commit === p.commit)
+    }
+    const refs = (kind: string, id: string, pick: (spec: Record<string, unknown>) => unknown) =>
+      (this.w.config.get(kind) ?? []).filter((o) => uses(pick((o.object.spec ?? {}) as Record<string, unknown>))).map((o) => ({ kind: id, name: o.name, namespace: o.namespace }))
+    return {
+      templates: refs('AgentTemplate', 'agenttemplates', (spec) => spec),
+      agents: refs('Agent', 'agents', (spec) => (spec.template as { inline?: unknown } | undefined)?.inline),
+    }
+  }
+  listPlugins(): Promise<Plugin[]> { return this.call(null, () => clone(this.plugins)) }
+  getPlugin(id: string): Promise<Plugin> { return this.call(null, () => clone(this.plugin(id))) }
+  scanPlugin(source: PluginSource): Promise<PluginScan> { return this.call(null, () => this.scan(source)) }
+  addPlugin(source: PluginSource): Promise<Plugin> {
+    return this.call(null, () => {
+      const scanned = this.scan(source)
+      const dup = this.plugins.find((p) => p.repo === scanned.repo && p.commit === scanned.commit && p.path === scanned.path)
+      if (dup) throw conflict('This plugin is already in the catalogue.', clone(dup))
+      const added: Plugin = { ...scanned, id: this.id('pl'), addedBy: this.w.me.name, addedAt: this.core.iso() }
+      this.plugins.push(added)
+      return clone(added)
+    })
+  }
+  deletePlugin(id: string): Promise<void> {
+    return this.call(null, () => {
+      const p = this.plugin(id)
+      const u = this.usageOf(p)
+      const users = [...u.templates, ...u.agents]
+      if (users.length > 0) throw new ApiError({ code: 'precondition_failed', message: `Used by ${users.map((r) => r.name).join(', ')}. Remove it from them first.` })
+      this.plugins = this.plugins.filter((x) => x !== p)
+    })
+  }
+  getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
 }

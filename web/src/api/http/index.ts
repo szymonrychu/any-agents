@@ -6,6 +6,7 @@ import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
 import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
+import { pluginsApi } from './plugins'
 import { queueApi, queueEvents } from './queue'
 import { schedulesApi, schedulesEvents } from './schedules'
 import { sessionStreamEvents, sessionsApi, sessionsEvents } from './sessions'
@@ -27,6 +28,7 @@ const api: ConsoleApi = {
   ...alertsApi,
   ...queueApi,
   ...usageApi,
+  ...pluginsApi,
 }
 
 const events: EventMappers = mergeMappers(

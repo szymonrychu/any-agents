@@ -1,8 +1,9 @@
-// Reads and actions of Matrix, alerts, queue and activity.
+// Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
+import type { Plugin, PluginScan, PluginSource, PluginUsage } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -154,4 +155,49 @@ export function useObjectNames(kindIds: readonly string[]): Record<string, strin
     })),
   })
   return Object.fromEntries(kindIds.map((id, i) => [id, results[i]?.data?.map((o) => o.name) ?? []]))
+}
+
+export function usePlugins() {
+  const api = useApi()
+  return useQuery<Plugin[]>({ queryKey: keys.plugins, queryFn: () => api.listPlugins() })
+}
+
+export function usePlugin(id: string | undefined) {
+  const api = useApi()
+  return useQuery<Plugin>({ queryKey: keys.plugin(id ?? ''), queryFn: () => api.getPlugin(id!), enabled: !!id })
+}
+
+export function usePluginUsage(id: string | undefined) {
+  const api = useApi()
+  return useQuery<PluginUsage>({ queryKey: keys.pluginUsage(id ?? ''), queryFn: () => api.getPluginUsage(id!), enabled: !!id })
+}
+
+export function useScanPlugin() {
+  const api = useApi()
+  return useMutation<PluginScan, Error, PluginSource>({ mutationFn: (v) => api.scanPlugin(v) })
+}
+
+export function useAddPlugin() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<Plugin, Error, PluginSource>({
+    mutationFn: (v) => api.addPlugin(v),
+    onSuccess: (p) => {
+      qc.setQueryData(keys.plugin(p.id), p)
+      qc.setQueryData<Plugin[]>(keys.plugins, (l) => (l ? [...l.filter((x) => x.id !== p.id), p] : l))
+    },
+  })
+}
+
+export function useDeletePlugin(id: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({
+    mutationFn: () => api.deletePlugin(id),
+    onSuccess: () => {
+      qc.setQueryData<Plugin[]>(keys.plugins, (l) => l?.filter((p) => p.id !== id))
+      qc.removeQueries({ queryKey: keys.plugin(id) })
+      qc.removeQueries({ queryKey: keys.pluginUsage(id) })
+    },
+  })
 }

@@ -74,4 +74,10 @@ export const ALL_OPERATIONS: string[] = [
   'matrix_request_reject',
   'alert_settings_get',
   'alert_settings_put',
+  'plugin_scan',
+  'plugin_add',
+  'plugin_list',
+  'plugin_get',
+  'plugin_usage',
+  'plugin_delete',
 ]
