@@ -34,6 +34,8 @@ func (Unimplemented) DashboardGet(context.Context, None) (Dashboard, error) {
 	return notBuilt[Dashboard]()
 }
 
+func (Unimplemented) UsageGet(context.Context, UsageGetIn) (Usage, error) { return notBuilt[Usage]() }
+
 func (Unimplemented) AuditList(context.Context, AuditListIn) (ops.List[AuditRecord], error) {
 	return notBuilt[ops.List[AuditRecord]]()
 }

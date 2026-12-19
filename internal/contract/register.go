@@ -53,6 +53,8 @@ func registerSystem(r *ops.Registry, s System) {
 		Method: get, Path: "/attention", Kind: read, Role: viewer, Tag: tag}, s.AttentionList)
 	ops.Add(r, ops.Op{Name: "dashboard_get", Summary: "Get the dashboard", Description: "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
 		Method: get, Path: "/dashboard", Kind: read, Role: viewer, Tag: tag}, s.DashboardGet)
+	ops.Add(r, ops.Op{Name: "usage_get", Summary: "Get usage over time", Description: "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
+		Method: get, Path: "/usage", Kind: read, Role: viewer, Tag: tag}, s.UsageGet)
 	ops.Add(r, ops.Op{Name: "audit_list", Summary: "List the audit trail", Description: "Every write and destructive call, refused ones included, newest first.",
 		Method: get, Path: "/audit", Kind: read, Role: oper, Tag: tag}, s.AuditList)
 	ops.Add(r, ops.Op{Name: "event_list", Summary: "Read the event log", Description: "The same data as the /events stream, as a page; with wait it long polls up to 30s for news.",

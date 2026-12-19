@@ -712,6 +712,150 @@
   },
   {
     "allow_agent": false,
+    "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "range": {
+          "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
+          "type": "string",
+          "x-extensible-enum": [
+            "24h",
+            "7d",
+            "30d"
+          ]
+        }
+      },
+      "required": [
+        "range"
+      ],
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "usage_get",
+    "output": {
+      "properties": {
+        "agents": {
+          "description": "the agents that did anything in the range, by name",
+          "items": {
+            "properties": {
+              "agent": {
+                "description": "the agent as namespace/name",
+                "type": "string"
+              },
+              "buckets": {
+                "description": "one bucket per step, oldest first, empty ones included",
+                "items": {
+                  "properties": {
+                    "run_seconds": {
+                      "description": "seconds the run attempts took",
+                      "type": "integer"
+                    },
+                    "runs_failed": {
+                      "description": "runs that failed",
+                      "type": "integer"
+                    },
+                    "runs_succeeded": {
+                      "description": "runs that succeeded",
+                      "type": "integer"
+                    },
+                    "sessions": {
+                      "description": "sessions started",
+                      "type": "integer"
+                    },
+                    "start": {
+                      "description": "start of the bucket, UTC",
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "sessions",
+                    "runs_succeeded",
+                    "runs_failed",
+                    "run_seconds"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "agent",
+              "buckets"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "range": {
+          "description": "the range asked for",
+          "type": "string",
+          "x-extensible-enum": [
+            "24h",
+            "7d",
+            "30d"
+          ]
+        },
+        "step_seconds": {
+          "description": "length of one bucket",
+          "type": "integer"
+        },
+        "total": {
+          "description": "the buckets of all agents, oldest first",
+          "items": {
+            "properties": {
+              "run_seconds": {
+                "description": "seconds the run attempts took",
+                "type": "integer"
+              },
+              "runs_failed": {
+                "description": "runs that failed",
+                "type": "integer"
+              },
+              "runs_succeeded": {
+                "description": "runs that succeeded",
+                "type": "integer"
+              },
+              "sessions": {
+                "description": "sessions started",
+                "type": "integer"
+              },
+              "start": {
+                "description": "start of the bucket, UTC",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start",
+              "sessions",
+              "runs_succeeded",
+              "runs_failed",
+              "run_seconds"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "range",
+        "step_seconds",
+        "total",
+        "agents"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/usage",
+    "role": "viewer",
+    "summary": "Get usage over time",
+    "tag": "system"
+  },
+  {
+    "allow_agent": false,
     "description": "Every write and destructive call, refused ones included, newest first.",
     "input": {
       "additionalProperties": false,

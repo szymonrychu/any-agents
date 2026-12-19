@@ -13513,6 +13513,164 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/usage": {
+      "get": {
+        "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
+        "operationId": "usage_get",
+        "parameters": [
+          {
+            "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
+            "in": "query",
+            "name": "range",
+            "required": true,
+            "schema": {
+              "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
+              "type": "string",
+              "x-extensible-enum": [
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agents": {
+                      "description": "the agents that did anything in the range, by name",
+                      "items": {
+                        "properties": {
+                          "agent": {
+                            "description": "the agent as namespace/name",
+                            "type": "string"
+                          },
+                          "buckets": {
+                            "description": "one bucket per step, oldest first, empty ones included",
+                            "items": {
+                              "properties": {
+                                "run_seconds": {
+                                  "description": "seconds the run attempts took",
+                                  "type": "integer"
+                                },
+                                "runs_failed": {
+                                  "description": "runs that failed",
+                                  "type": "integer"
+                                },
+                                "runs_succeeded": {
+                                  "description": "runs that succeeded",
+                                  "type": "integer"
+                                },
+                                "sessions": {
+                                  "description": "sessions started",
+                                  "type": "integer"
+                                },
+                                "start": {
+                                  "description": "start of the bucket, UTC",
+                                  "format": "date-time",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "start",
+                                "sessions",
+                                "runs_succeeded",
+                                "runs_failed",
+                                "run_seconds"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "buckets"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "range": {
+                      "description": "the range asked for",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "step_seconds": {
+                      "description": "length of one bucket",
+                      "type": "integer"
+                    },
+                    "total": {
+                      "description": "the buckets of all agents, oldest first",
+                      "items": {
+                        "properties": {
+                          "run_seconds": {
+                            "description": "seconds the run attempts took",
+                            "type": "integer"
+                          },
+                          "runs_failed": {
+                            "description": "runs that failed",
+                            "type": "integer"
+                          },
+                          "runs_succeeded": {
+                            "description": "runs that succeeded",
+                            "type": "integer"
+                          },
+                          "sessions": {
+                            "description": "sessions started",
+                            "type": "integer"
+                          },
+                          "start": {
+                            "description": "start of the bucket, UTC",
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "sessions",
+                          "runs_succeeded",
+                          "runs_failed",
+                          "run_seconds"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "range",
+                    "step_seconds",
+                    "total",
+                    "agents"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get usage over time",
+        "tags": [
+          "system"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "usage_get",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/webhooks": {
       "get": {
         "operationId": "webhook_list",

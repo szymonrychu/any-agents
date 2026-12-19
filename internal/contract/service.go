@@ -13,6 +13,7 @@ type System interface {
 	VisitMark(ctx context.Context, in VisitMarkIn) (Visit, error)
 	AttentionList(ctx context.Context, in AttentionListIn) (ops.List[Attention], error)
 	DashboardGet(ctx context.Context, in None) (Dashboard, error)
+	UsageGet(ctx context.Context, in UsageGetIn) (Usage, error)
 	AuditList(ctx context.Context, in AuditListIn) (ops.List[AuditRecord], error)
 	EventList(ctx context.Context, in EventListIn) (ops.List[Event], error)
 }
