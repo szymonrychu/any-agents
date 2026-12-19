@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"log/slog"
 	"os"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"github.com/szymonrychu/any-agents/internal/approval"
 	"github.com/szymonrychu/any-agents/internal/asks"
 	"github.com/szymonrychu/any-agents/internal/config"

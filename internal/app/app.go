@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"k8s.io/client-go/rest"
 
+	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"

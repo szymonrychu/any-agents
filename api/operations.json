@@ -15277,6 +15277,143 @@
   },
   {
     "allow_agent": false,
+    "description": "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+    "input": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "agent_tools_get",
+    "output": {
+      "properties": {
+        "tools": {
+          "description": "every operation that agents may call, in name order",
+          "items": {
+            "properties": {
+              "enabled": {
+                "description": "true when agents may call it",
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "read, write or destructive",
+                "type": "string",
+                "x-extensible-enum": [
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "name": {
+                "description": "the operation and MCP tool name",
+                "type": "string"
+              },
+              "summary": {
+                "description": "what the operation does",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "summary",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/agent-tools",
+    "role": "viewer",
+    "summary": "Get the operations agents may call",
+    "tag": "agent-tools"
+  },
+  {
+    "allow_agent": false,
+    "description": "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "the names of the operations agents may call; each must be one that agents can call at all",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "PUT",
+    "name": "agent_tools_put",
+    "output": {
+      "properties": {
+        "tools": {
+          "description": "every operation that agents may call, in name order",
+          "items": {
+            "properties": {
+              "enabled": {
+                "description": "true when agents may call it",
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "read, write or destructive",
+                "type": "string",
+                "x-extensible-enum": [
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "name": {
+                "description": "the operation and MCP tool name",
+                "type": "string"
+              },
+              "summary": {
+                "description": "what the operation does",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "summary",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/agent-tools",
+    "role": "admin",
+    "summary": "Change the operations agents may call",
+    "tag": "agent-tools"
+  },
+  {
+    "allow_agent": false,
     "description": "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
     "input": {
       "additionalProperties": false,
