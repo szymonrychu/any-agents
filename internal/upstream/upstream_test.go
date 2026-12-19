@@ -2,6 +2,7 @@ package upstream_test
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ func person(token string) ops.Actor {
 
 func front(t *testing.T, actor ops.Actor, services map[string]string) *httptest.Server {
 	t.Helper()
-	p, err := upstream.New(upstream.Options{Services: services})
+	p, err := upstream.New(upstream.Options{Services: services, PublicURL: "https://agents.example.com", Issuer: "https://id.example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,5 +167,45 @@ func TestTheProxyRefusesWhatItMustNotForward(t *testing.T) {
 				t.Fatalf("not an ops error: %s", b)
 			}
 		})
+	}
+}
+
+func TestMCPIsPassedThroughAndPointsClientsAtAnyAgents(t *testing.T) {
+	var path string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://rag.example.com/.well-known/oauth-protected-resource/mcp", error="invalid_token"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer up.Close()
+	s := front(t, person("tok"), map[string]string{"rag": up.URL})
+	res, err := http.Post(s.URL+"/mcp/rag", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if path != "/mcp" {
+		t.Fatalf("upstream path = %q", path)
+	}
+	h := res.Header.Get("WWW-Authenticate")
+	if !strings.Contains(h, `resource_metadata="https://agents.example.com/.well-known/oauth-protected-resource/mcp/rag"`) ||
+		!strings.Contains(h, `error="invalid_token"`) || strings.Contains(h, "rag.example.com") {
+		t.Fatalf("WWW-Authenticate = %q", h)
+	}
+
+	res, err = http.Get(s.URL + "/.well-known/oauth-protected-resource/mcp/rag")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	var meta struct {
+		Resource string   `json:"resource"`
+		Servers  []string `json:"authorization_servers"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Resource != "https://agents.example.com/mcp/rag" || len(meta.Servers) != 1 || meta.Servers[0] != "https://id.example.com" {
+		t.Fatalf("metadata = %+v", meta)
 	}
 }

@@ -26,12 +26,14 @@ type Options struct {
 }
 
 type Proxy struct {
-	targets map[string]*url.URL
-	log     *slog.Logger
+	targets   map[string]*url.URL
+	publicURL string
+	issuer    string
+	log       *slog.Logger
 }
 
 func New(o Options) (*Proxy, error) {
-	p := &Proxy{targets: map[string]*url.URL{}, log: o.Log}
+	p := &Proxy{targets: map[string]*url.URL{}, publicURL: o.PublicURL, issuer: o.Issuer, log: o.Log}
 	if p.log == nil {
 		p.log = slog.New(slog.DiscardHandler)
 	}
@@ -63,16 +65,49 @@ func isKnown(name string) bool {
 func (p *Proxy) Mount(m *httpapi.Mux, a httpapi.Authenticator) {
 	for name, target := range p.targets {
 		m.Handle("", "/api/"+name+"/", httpapi.Authenticated(a, p.rest(name, target)))
+		m.Handle("", "/mcp/"+name, httpapi.Authenticated(a, p.mcp(name, target)))
+		if p.issuer != "" {
+			m.Handle(http.MethodGet, metadataPath(name), http.HandlerFunc(p.protectedResource(name)))
+		}
 	}
 }
 
+func metadataPath(name string) string { return "/.well-known/oauth-protected-resource/mcp/" + name }
+
 func (p *Proxy) rest(name string, target *url.URL) http.Handler {
-	prefix := "/api/" + name
+	prefix := "/api/" + name + "/v1/"
 	rp := p.reverse(target, func(escaped string) string {
-		return "/api/v1/" + strings.TrimPrefix(escaped, prefix+"/v1/")
+		return "/api/v1/" + strings.TrimPrefix(escaped, prefix)
+	}, nil)
+	return guarded(rp, func(r *http.Request) bool { return strings.HasPrefix(r.URL.EscapedPath(), prefix) })
+}
+
+func (p *Proxy) mcp(name string, target *url.URL) http.Handler {
+	rp := p.reverse(target, func(string) string { return "/mcp" }, func(h http.Header) {
+		challenge := `Bearer resource_metadata="` + p.publicURL + metadataPath(name) + `", scope="openid offline_access"`
+		if strings.Contains(h.Get("WWW-Authenticate"), `error="invalid_token"`) {
+			challenge += `, error="invalid_token"`
+		}
+		h.Set("WWW-Authenticate", challenge)
 	})
+	return guarded(rp, func(*http.Request) bool { return true })
+}
+
+func (p *Proxy) protectedResource(name string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"resource":                 p.publicURL + "/mcp/" + name,
+			"authorization_servers":    []string{p.issuer},
+			"scopes_supported":         []string{"openid", "offline_access"},
+			"bearer_methods_supported": []string{"header"},
+		})
+	}
+}
+
+func guarded(rp *httputil.ReverseProxy, routed func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.EscapedPath(), prefix+"/v1/") {
+		if !routed(r) {
 			writeError(w, http.StatusNotFound, ops.NotFound("no such route %s %s", r.Method, r.URL.Path))
 			return
 		}
@@ -100,7 +135,7 @@ func check(r *http.Request) *ops.Error {
 	return nil
 }
 
-func (p *Proxy) reverse(target *url.URL, mapPath func(escaped string) string) *httputil.ReverseProxy {
+func (p *Proxy) reverse(target *url.URL, mapPath func(escaped string) string, onUnauthorized func(http.Header)) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
@@ -119,8 +154,14 @@ func (p *Proxy) reverse(target *url.URL, mapPath func(escaped string) string) *h
 			a, _ := ops.ActorFrom(r.In.Context())
 			r.Out.Header.Set("Authorization", "Bearer "+a.Access.Reveal())
 		},
-		FlushInterval:  -1,
-		ModifyResponse: func(res *http.Response) error { res.Header.Del("Set-Cookie"); return nil },
+		FlushInterval: -1,
+		ModifyResponse: func(res *http.Response) error {
+			res.Header.Del("Set-Cookie")
+			if res.StatusCode == http.StatusUnauthorized && onUnauthorized != nil {
+				onUnauthorized(res.Header)
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
