@@ -11,8 +11,6 @@ export interface PaneInfo {
   level: "h1" | "h2";
   /** False for a pane that is mounted but hidden; it renders no header. */
   active: boolean;
-  /** The first pane shows the menu button inline when the rail is hidden. */
-  first: boolean;
   /** One-pane windows: the detail's way back to the list. */
   onBack?: () => void;
   backLabel?: string;
@@ -20,7 +18,7 @@ export interface PaneInfo {
   scrolled: boolean;
 }
 
-export const DEFAULT_PANE: PaneInfo = { role: "page", level: "h1", active: true, first: true, scrolled: false };
+export const DEFAULT_PANE: PaneInfo = { role: "page", level: "h1", active: true, scrolled: false };
 
 export const PaneContext = createContext<PaneInfo>(DEFAULT_PANE);
 

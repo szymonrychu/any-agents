@@ -10,7 +10,6 @@ import { CreateDialog } from "./CreateDialog";
 import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
 
-/** The objects of the chosen kind, . */
 export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: string | undefined }) {
   return (
     <div className="list-pane">

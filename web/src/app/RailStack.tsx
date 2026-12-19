@@ -12,20 +12,14 @@ import type { LevelMode } from "./railLayout";
 export interface RailLevel {
   id: string;
   title: string;
-  /** Where the back arrow of the next level goes. */
   href: string;
-  /** The level's content. Start it with a <PaneHeader />. */
   content: ReactNode;
-  /** Label of the back arrow that leaves this level; defaults to the previous level's title. */
   backLabel?: string;
 }
 
 export interface RailStackProps {
-  /** Open levels, outermost first. The last one is the detail. */
   levels: RailLevel[];
-  /** Shown in the detail pane when only one level is open. */
   placeholder?: ReactNode;
-  /** Names the stack for assistive technology. */
   label: string;
 }
 
@@ -33,14 +27,13 @@ interface LevelViewProps {
   level: RailLevel;
   mode: LevelMode;
   heading: "h1" | "h2";
-  first: boolean;
   expanded: boolean;
   onToggle: () => void;
   onBack?: () => void;
   backLabel?: string;
 }
 
-function LevelView({ level, mode, heading, first, expanded, onToggle, onBack, backLabel }: LevelViewProps) {
+function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel }: LevelViewProps) {
   const bodyId = useId();
   const scroller = useRef<HTMLElement>(null);
   const saved = useRef(0);
@@ -58,12 +51,11 @@ function LevelView({ level, mode, heading, first, expanded, onToggle, onBack, ba
       role: mode === "detail" ? "detail" : "list",
       level: heading,
       active: shown,
-      first,
       scrolled,
       onBack,
       backLabel,
     }),
-    [mode, heading, shown, first, scrolled, onBack, backLabel],
+    [mode, heading, shown, scrolled, onBack, backLabel],
   );
 
   const onScroll = (e: { currentTarget: HTMLElement }) => {
@@ -115,10 +107,6 @@ const TRACK: Record<LevelMode, string> = {
   hidden: "",
 };
 
-/**
- * Nested rails. Levels are lists, each folding into a thin rail with its own hamburger once a deeper level opens,
- * and the last level is the detail. Below 840 px one level shows at a time and the back arrow goes up one level.
- */
 export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const bp = useBreakpoint();
   const two = atLeast(bp, "expanded");
@@ -127,9 +115,8 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const [open, setOpen] = useState<{ id: string; at: string } | null>(null);
   const layout = railLayout(levels.length, bp);
   const showPlaceholder = layout.placeholder && placeholder !== undefined;
-  const firstVisible = layout.modes.findIndex((m) => m !== "hidden");
   const detailPane = useMemo<PaneInfo>(
-    () => ({ role: "detail", level: "h1", active: true, first: false, scrolled: false }),
+    () => ({ role: "detail", level: "h1", active: true, scrolled: false }),
     [],
   );
 
@@ -164,7 +151,6 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
             level={level}
             mode={mode}
             heading={mode === "detail" || levels.length === 1 ? "h1" : "h2"}
-            first={i === firstVisible}
             expanded={isOpen(level.id)}
             onToggle={() => setOpen(isOpen(level.id) ? null : { id: level.id, at: pathname })}
             onBack={!two && mode === "detail" && prev ? () => void navigate({ to: prev.href }) : undefined}

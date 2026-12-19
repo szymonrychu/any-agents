@@ -551,7 +551,7 @@ export function ReviewScreen({ sessionId, initial, forge }: { sessionId: string 
     ) : null;
 
   const paneInfo = useMemo(
-    () => ({ role: "detail" as const, level: "h1" as const, active: true, first: false, scrolled, onBack: () => leave(navigate, sessionId), backLabel }),
+    () => ({ role: "detail" as const, level: "h1" as const, active: true, scrolled, onBack: () => leave(navigate, sessionId), backLabel }),
     [scrolled, navigate, sessionId, backLabel],
   );
 
