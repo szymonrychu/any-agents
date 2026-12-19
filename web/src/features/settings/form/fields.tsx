@@ -2,6 +2,7 @@ import { stringify } from "yaml";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, ButtonGroup, IconButton, Select, Switch, TextArea, TextField } from "@/ui";
+import type { ExposedSecret } from "@/api";
 import { emptyValue } from "../model/template";
 import { matchesBranch } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
@@ -254,24 +255,90 @@ export function RefWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
   );
 }
 
+function PickOrType({ label, noun, value, options, disabled, required, error, onChange, onBlurEmpty }: { label: string; noun: string; value: string; options: string[]; disabled: boolean; required: boolean; error?: string; onChange: (v: string) => void; onBlurEmpty?: () => void }) {
+  const missing = value !== "" && options.length > 0 && !options.includes(value);
+  const [typing, setTyping] = useState(false);
+  const free = typing || missing || options.length === 0;
+  return (
+    <div className="field__row">
+      {free ? (
+        <TextField
+          label={label}
+          value={value}
+          disabled={disabled}
+          required={required}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          error={error}
+          helper={missing ? `No ${noun} named "${value}" is listed. It can still be saved.` : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => {
+            if (value === "") onBlurEmpty?.();
+          }}
+        />
+      ) : (
+        <Select label={label} value={value} disabled={disabled} error={error} options={[...(required ? [] : [{ value: "", label: "Not set" }]), ...options.map((n) => ({ value: n, label: n }))]} onChange={onChange} />
+      )}
+      {options.length > 0 && !disabled && <IconButton icon={free ? "search" : "edit"} label={free ? `Pick ${label} from the list` : `Type ${label}`} onClick={() => setTyping(!free)} />}
+    </div>
+  );
+}
+
+/** A Secret name and one of its keys, picked from the Secrets marked for discovery; a plain text pair when none is listed. */
+export function SecretPicker({ shapes, name, secretKey, onName, onKey, onBlurEmpty, disabled = false, required = false, nameError, keyError }: {
+  shapes: readonly ExposedSecret[];
+  name: string;
+  secretKey: string;
+  onName: (v: string) => void;
+  onKey: (v: string) => void;
+  onBlurEmpty?: (part: "name" | "key") => void;
+  disabled?: boolean;
+  required?: boolean;
+  nameError?: string;
+  keyError?: string;
+}) {
+  const keys = shapes.find((s) => s.name === name)?.keys ?? [];
+  return (
+    <div className="field__pair">
+      <PickOrType label="Secret name" noun="Secret" value={name} options={shapes.map((s) => s.name)} disabled={disabled} required={required} error={nameError} onChange={onName} onBlurEmpty={() => onBlurEmpty?.("name")} />
+      <PickOrType label="Key in the secret" noun="key" value={secretKey} options={keys} disabled={disabled} required={required} error={keyError} onChange={onKey} onBlurEmpty={() => onBlurEmpty?.("key")} />
+    </div>
+  );
+}
+
 export function SecretRefWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
   const f = useForm();
   const name = (desc.children ?? []).find((c) => c.key === "name");
   const key = (desc.children ?? []).find((c) => c.key === "key");
   const other = (desc.children ?? []).filter((c) => c !== name && c !== key);
+  const namePath = [...path, "name"];
+  const keyPath = [...path, "key"];
+  const nameErrors = useProblems(namePath);
+  const keyErrors = useProblems(keyPath);
   return (
     <fieldset className="field field--group" data-field={pathText(path)}>
       <legend className="field__legend type-title-small">{desc.title}</legend>
       <p className="field__note type-body-small">Only the secret's name and key are written here. The value is never shown.</p>
-      <div className="field__pair">
-        {name && <TextWidget desc={name} path={[...path, "name"]} label="Secret name" />}
-        {key && <TextWidget desc={key} path={[...path, "key"]} label="Key in the secret" />}
-      </div>
+      <SecretPicker
+        shapes={f.secretShapes(f.namespace ?? "")}
+        name={asText(getAt(f.js, namePath))}
+        secretKey={asText(getAt(f.js, keyPath))}
+        disabled={f.readOnly}
+        required={Boolean(name?.required || key?.required)}
+        nameError={nameErrors[0]}
+        keyError={keyErrors[0]}
+        onName={(v) => f.ops.set(namePath, v, keyOf(namePath))}
+        onKey={(v) => f.ops.set(keyPath, v, keyOf(keyPath))}
+        onBlurEmpty={(part) => {
+          const p = part === "name" ? namePath : keyPath;
+          if (!(part === "name" ? name : key)?.required && isPresent(f.js, p)) f.ops.remove(p);
+        }}
+      />
       {other.map((c) => (
         <FieldView key={c.key} desc={c} path={[...path, c.key]} />
       ))}
       <FieldMeta desc={desc} path={path} />
-      {f.readOnly && null}
     </fieldset>
   );
 }

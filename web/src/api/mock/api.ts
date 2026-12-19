@@ -84,6 +84,7 @@ const MOCK_SECRETS = [
   { name: 'anthropic-key', keys: ['api-key'], exposed: true },
   { name: 'github-webhook', keys: ['secret'], exposed: true },
   { name: 'forge', keys: ['token', 'ssh-key'], exposed: true },
+  { name: 'registry-pull', keys: ['dockerconfigjson'], exposed: false },
 ]
 
 const clone = <T>(v: T): T => structuredClone(v)

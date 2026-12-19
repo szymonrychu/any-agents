@@ -50,7 +50,7 @@ describe("plugin bundle widget", () => {
         remove: () => {},
       } as unknown as FormOps;
       return (
-        <FormCtx value={{ kind: "AgentTemplate", js, ops, problems: new Map(), readOnly: false, refNames: () => [], showInYaml: () => {} }}>
+        <FormCtx value={{ kind: "AgentTemplate", js, ops, problems: new Map(), readOnly: false, refNames: () => [], secretShapes: () => [], showInYaml: () => {} }}>
           <PluginsWidget desc={desc} path={PATH} />
         </FormCtx>
       );
