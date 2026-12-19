@@ -19,9 +19,9 @@ func statusOf(t *testing.T, mods []contract.Module, id contract.ModuleID) contra
 }
 
 func TestModulesAreNativeOnlyWithAnUpstream(t *testing.T) {
-	with := modules(config.Upstreams{Skills: "http://skills", RAG: "http://rag"})
+	with := modules(config.Upstreams{Skills: "http://skills", RAG: "http://rag", SDD: "http://sdd"})
 	without := modules(config.Upstreams{})
-	for _, id := range []contract.ModuleID{contract.ModuleSkills, contract.ModuleRAG} {
+	for _, id := range []contract.ModuleID{contract.ModuleSkills, contract.ModuleRAG, contract.ModuleSpecs} {
 		if got := statusOf(t, with, id); got != contract.ModuleNative {
 			t.Fatalf("%s with an upstream: %s", id, got)
 		}
