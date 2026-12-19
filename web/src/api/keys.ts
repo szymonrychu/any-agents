@@ -23,6 +23,7 @@ export const keys = {
   configSchema: (kind: string) => ['config', 'schema', kind] as const,
   configObjects: (kind: string) => ['config', 'objects', kind] as const,
   configObject: (kind: string, namespace: string, name: string) => ['config', 'object', kind, namespace, name] as const,
+  exposedSecrets: (namespace: string) => ['config', 'exposed-secrets', namespace] as const,
   matrixChats: ['matrix', 'chats'] as const,
   matrixRequests: ['matrix', 'requests'] as const,
   alertSettings: ['alerts', 'settings'] as const,

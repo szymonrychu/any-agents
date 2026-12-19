@@ -69,6 +69,10 @@ function ReadField({ desc, path }: { desc: FieldDesc; path: Path }): ReactNode {
       const key = typeof o.key === "string" ? o.key : "";
       return <Prop label={desc.title}>{name ? `secret ${name}${key ? `, key ${key}` : ""}` : "not set"}</Prop>;
     }
+    case "secretPair": {
+      const key = getAt(f.js, [...path.slice(0, -1), desc.pairKey!.key]);
+      return <Prop label={desc.title.replace(/ secret$/i, "")}>{`secret ${String(v)}${typeof key === "string" && key ? `, key ${key}` : ""}`}</Prop>;
+    }
     case "object": {
       if (!isObj(v)) return <Prop label={desc.title}>{plain(desc, v)}</Prop>;
       const kids = desc.children ?? [];
@@ -135,27 +139,15 @@ function ReadField({ desc, path }: { desc: FieldDesc; path: Path }): ReactNode {
 function ReadFields({ fields, base }: { fields: readonly FieldDesc[]; base?: Path }) {
   const f = useForm();
   const here = byPlacement(f.kind, byImportance(fields.filter((c) => set(getAt(f.js, pathOf(base, c))))));
-  const simple0 = here.filter((c) => SCALAR.has(c.kind) || c.kind === "secretRef" || c.kind === "yaml");
-  // apiKeySecret and apiKeySecretKey are one secret reference: show them as one value.
-  const keyOfSecret = (c: FieldDesc) => simple0.find((k) => k.key === `${c.key}Key`);
-  const isSecretKey = (c: FieldDesc) => here.some((o) => c.key === `${o.key}Key` && /Secret$/.test(o.key));
-  const simple = simple0.filter((c) => !isSecretKey(c));
-  const groups = here.filter((c) => !simple0.includes(c) && !isSecretKey(c));
+  const simple = here.filter((c) => SCALAR.has(c.kind) || c.kind === "secretRef" || c.kind === "secretPair" || c.kind === "yaml");
+  const groups = here.filter((c) => !simple.includes(c));
   return (
     <>
       {simple.length > 0 && (
         <dl className="props">
-          {simple.map((c) => {
-            const k = /Secret$/.test(c.key) ? keyOfSecret(c) : undefined;
-            if (!k) return <ReadField key={c.key} desc={c} path={pathOf(base, c)} />;
-            const name = getAt(f.js, pathOf(base, c));
-            const key = getAt(f.js, pathOf(base, k));
-            return (
-              <Prop key={c.key} label={c.title.replace(/ secret$/i, "")}>
-                {`secret ${String(name)}, key ${String(key)}`}
-              </Prop>
-            );
-          })}
+          {simple.map((c) => (
+            <ReadField key={c.key} desc={c} path={pathOf(base, c)} />
+          ))}
         </dl>
       )}
       {groups.map((c) => (

@@ -13364,6 +13364,80 @@
     "tag": "resources"
   },
   {
+    "allow_agent": false,
+    "description": "Secrets labelled any-agents/exposed=true in the namespaces where secret discovery is on: name, namespace and the names of the keys. Secret values are never returned.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "opaque cursor from next_cursor of the previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "page size, 1 to 200 (default 50)",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "namespace": {
+          "description": "only Secrets of this namespace; empty walks every namespace where discovery is on",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "exposed_secret_list",
+    "output": {
+      "properties": {
+        "items": {
+          "description": "the page, in the order stated by the operation",
+          "items": {
+            "properties": {
+              "keys": {
+                "description": "names of the keys, sorted; never the values",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "description": "Secret name",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Secret namespace",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "namespace",
+              "keys"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "cursor of the next page; empty on the last page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/exposed-secrets",
+    "role": "viewer",
+    "summary": "List the Secrets exposed for discovery",
+    "tag": "resources"
+  },
+  {
     "allow_agent": true,
     "description": "Chats of the Matrix connector, by default the ones that wait for a person. Passed through; names are chosen by strangers and are never stored here.",
     "input": {

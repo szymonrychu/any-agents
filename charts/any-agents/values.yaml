@@ -168,6 +168,14 @@ server:
   # Secrets of the release namespace the server may get, by name. None listed, none readable.
   readableSecrets: []
 
+secretDiscovery:
+  # Namespaces where the server lists the Secrets labelled any-agents/exposed=true, by name and key names, for the dropdowns
+  # of the console. Each must be the release namespace or rbac.kagentNamespace. Empty switches discovery off.
+  # The label is a client-side filter: Kubernetes cannot scope a list grant by label, so the server service account can read
+  # every Secret value in each listed namespace. In the release namespace that includes the gate's Secrets and the helm
+  # release Secrets (sh.helm.release.v1.*); in the kagent namespace it includes the API key of every agent.
+  namespaces: []
+
 gate:
   # The gate holds one data directory and one process may use it: exactly one replica, Recreate.
   args: [gate]

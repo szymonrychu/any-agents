@@ -193,6 +193,8 @@ func registerResources(r *ops.Registry, s Resources) {
 	ops.Add(r, ops.Op{Name: "resource_apply", Summary: "Create or replace an object", Description: "Takes object or yaml. A stale resource_version is a conflict, an object managed by git or helm is managed_by_code, field errors come back in details.fields.",
 		Method: put, Path: "/resources/{kind}/{namespace}/{name}", Kind: write, Role: admin, Tag: tag}, s.ResourceApply)
 	ops.Add(r, ops.Op{Name: "resource_delete", Summary: "Delete an object", Method: del, Path: "/resources/{kind}/{namespace}/{name}", Kind: destr, Role: admin, Tag: tag}, s.ResourceDelete)
+	ops.Add(r, ops.Op{Name: "exposed_secret_list", Summary: "List the Secrets exposed for discovery", Description: "Secrets labelled any-agents/exposed=true in the namespaces where secret discovery is on: name, namespace and the names of the keys. Secret values are never returned.",
+		Method: get, Path: "/exposed-secrets", Kind: read, Role: viewer, Tag: tag}, s.ExposedSecretList)
 }
 
 func registerMatrix(r *ops.Registry, s Matrix) {

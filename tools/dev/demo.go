@@ -28,6 +28,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
+	"github.com/szymonrychu/any-agents/internal/kube"
 )
 
 const gib = int64(1) << 30
@@ -201,11 +202,12 @@ func (d demo) objects(ctx context.Context) error {
 		_, err := dyn.Resource(gvr).Namespace(d.ns).Create(ctx, &unstructured.Unstructured{Object: o}, metav1.CreateOptions{})
 		return err
 	}
-	if err := create("", "v1", "secrets", map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "github-webhook"},
+	exposed := map[string]any{kube.LabelExposed: kube.LabelExposedValue}
+	if err := create("", "v1", "secrets", map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "github-webhook", "labels": exposed},
 		"stringData": map[string]any{"WEBHOOK_SECRET": hookSecret}}); err != nil {
 		return err
 	}
-	if err := create("", "v1", "secrets", map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "forge"},
+	if err := create("", "v1", "secrets", map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "forge", "labels": exposed},
 		"stringData": map[string]any{"read": d.gate.forge.Read, "write": d.gate.forge.Write}}); err != nil {
 		return err
 	}

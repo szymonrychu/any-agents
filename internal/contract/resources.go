@@ -77,3 +77,16 @@ type ResourceDeleteIn struct {
 	ResourceVersion string `json:"resource_version,omitempty" jsonschema:"the version being deleted; a stale one is a conflict"`
 	Why
 }
+
+// ExposedSecretListIn lists the Secrets labelled for discovery.
+type ExposedSecretListIn struct {
+	ops.Page
+	Namespace string `json:"namespace,omitempty" jsonschema:"only Secrets of this namespace; empty walks every namespace where discovery is on"`
+}
+
+// ExposedSecret is a Secret labelled for discovery: its name and the names of its keys.
+type ExposedSecret struct {
+	Name      string   `json:"name" jsonschema:"Secret name"`
+	Namespace string   `json:"namespace" jsonschema:"Secret namespace"`
+	Keys      []string `json:"keys" jsonschema:"names of the keys, sorted; never the values"`
+}

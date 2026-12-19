@@ -208,7 +208,7 @@ export function SpecEditor({ kind, name, spec, version, schema, readOnly, save, 
               Line {validation.syntax[0]!.line}: {validation.syntax[0]!.message}. The form is off until this is fixed.
             </Banner>
           ) : (
-            <FormCtx value={{ js, ops, problems: problemMap, readOnly, refNames: () => [], showInYaml: (p) => showInYaml(p) }}>
+            <FormCtx value={{ js, ops, problems: problemMap, readOnly, refNames: () => [], secretShapes: () => [], showInYaml: (p) => showInYaml(p) }}>
               <div className="form">{children}</div>
             </FormCtx>
           )

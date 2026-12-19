@@ -21,6 +21,7 @@ import {
   type ForgeApproval,
   type ForgeDecision,
   type ConfigKind,
+  type ExposedSecret,
   type ConfigObject,
   type ConfigSchema,
   type ConfigObjectSummary,
@@ -244,6 +245,16 @@ export function useConfigSchema(kind: string | undefined) {
 export function useConfigObjects(kind: string | undefined) {
   const api = useApi()
   return useQuery<ConfigObjectSummary[]>({ queryKey: keys.configObjects(kind ?? ''), queryFn: () => api.listConfigObjects(kind!), enabled: !!kind, refetchOnMount: 'always' })
+}
+
+export function useExposedSecrets(namespace: string | undefined) {
+  const api = useApi()
+  return useQuery<ExposedSecret[]>({ queryKey: keys.exposedSecrets(namespace ?? ''), queryFn: () => api.exposedSecrets(namespace!), enabled: !!namespace, staleTime: 60_000 })
+}
+
+/** The namespace the Webhooks live in, read from the Webhook objects the server already lists. */
+export function useWebhookNamespace(): string | undefined {
+  return useConfigObjects('webhooks').data?.[0]?.namespace || undefined
 }
 
 export function useConfigObject(kind: string | undefined, namespace: string | undefined, name: string | undefined) {

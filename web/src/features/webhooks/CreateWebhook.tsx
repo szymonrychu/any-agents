@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { isApiError, useAgents, useCreateWebhook } from "@/api";
+import { isApiError, useAgents, useCreateWebhook, useExposedSecrets, useWebhookNamespace } from "@/api";
 import { Select, TextArea, TextField } from "@/ui";
+import { SecretPicker } from "../settings/form/fields";
 import { AgentSelect } from "../triggers/AgentSelect";
 import { CreateDialogFrame } from "../triggers/CreateDialog";
 import { PromptField } from "../triggers/PromptField";
@@ -27,6 +28,7 @@ export function CreateWebhook({ initial, onClose, onCreated }: CreateDialogProps
   const agents = useAgents();
   const existing = useWebhooks().data?.map((w) => w.name) ?? [];
   const create = useCreateWebhook();
+  const secrets = useExposedSecrets(useWebhookNamespace()).data ?? [];
   const [d, setD] = useState<WebhookDraft>(() => ({ ...emptyDraft(), ...(initial ? { name: copyName(initial.name, existing) } : {}) }));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,8 +72,8 @@ export function CreateWebhook({ initial, onClose, onCreated }: CreateDialogProps
         onChange={(v) => set({ provider: v as Provider, event: EVENTS[v as Provider][0] ?? "", actions: ACTIONS[v as Provider], sources: "" })}
         options={PROVIDERS.map((p) => ({ value: p, label: p }))}
       />
-      <TextField label="Secret name" value={d.secretName} onChange={(e) => set({ secretName: e.target.value })} error={shown("secretName")} autoComplete="off" helper="The Secret in the cluster that holds the shared secret. Its value is never typed here." />
-      <TextField label="Key in the Secret" value={d.secretKey} onChange={(e) => set({ secretKey: e.target.value })} error={shown("secretKey")} autoComplete="off" />
+      <SecretPicker shapes={secrets} name={d.secretName} secretKey={d.secretKey} required onName={(v) => set({ secretName: v })} onKey={(v) => set({ secretKey: v })} nameError={shown("secretName")} keyError={shown("secretKey")} />
+      <p className="type-body-small trg-muted">The Secret in the cluster that holds the shared secret. Its value is never typed here.</p>
       {d.provider !== "Generic" ? (
         <>
           <TextArea label={SOURCES[d.provider].label} value={d.sources} rows={3} onChange={(e) => set({ sources: e.target.value })} error={shown("sources")} helper={SOURCES[d.provider].helper} />

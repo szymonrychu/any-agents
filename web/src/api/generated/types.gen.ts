@@ -3923,6 +3923,66 @@ export type EventsStreamResponses = {
 
 export type EventsStreamResponse = EventsStreamResponses[keyof EventsStreamResponses];
 
+export type ExposedSecretListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * only Secrets of this namespace; empty walks every namespace where discovery is on
+         */
+        namespace?: string;
+    };
+    url: '/api/v1/exposed-secrets';
+};
+
+export type ExposedSecretListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ExposedSecretListError = ExposedSecretListErrors[keyof ExposedSecretListErrors];
+
+export type ExposedSecretListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * names of the keys, sorted; never the values
+             */
+            keys: Array<string>;
+            /**
+             * Secret name
+             */
+            name: string;
+            /**
+             * Secret namespace
+             */
+            namespace: string;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type ExposedSecretListResponse = ExposedSecretListResponses[keyof ExposedSecretListResponses];
+
 export type MatrixChatListData = {
     body?: never;
     path?: never;

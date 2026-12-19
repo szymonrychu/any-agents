@@ -17,6 +17,7 @@ export type FieldKind =
   | "enum"
   | "ref"
   | "secretRef"
+  | "secretPair"
   | "list"
   | "map"
   | "object"
@@ -60,6 +61,10 @@ export interface FieldDesc {
   /** list item or map value */
   item?: FieldDesc;
   choices?: FieldChoice[];
+  /** for a secretPair: the sibling string that holds the key inside the Secret */
+  pairKey?: FieldDesc;
+  /** for a secretRef: the value its sibling "type" must have for the reference to be a Secret */
+  onlyType?: string;
   /** for refs: the kind of object whose names are offered */
   refKind?: string;
   depth: number;
@@ -262,11 +267,13 @@ export function describeField(key: string, schema: JsonSchema, path: Path, requi
         const req = new Set(Array.isArray(schema.required) ? (schema.required as string[]) : []);
         if (isSecretRef(key, props)) {
           base.kind = "secretRef";
+          const types = props.type?.enum;
+          if (Array.isArray(types) && types.includes("Secret") && types.length > 1) base.onlyType = "Secret";
           base.children = Object.entries(props).map(([k, v]) => describeField(k, v, [...path, k], req.has(k), depth + 1));
           return base;
         }
         base.kind = "object";
-        base.children = Object.entries(props).map(([k, v]) => describeField(k, v, [...path, k], req.has(k), depth + 1));
+        base.children = pairSecrets(Object.entries(props).map(([k, v]) => describeField(k, v, [...path, k], req.has(k), depth + 1)));
         return base;
       }
       const addl = schema.additionalProperties;
@@ -283,14 +290,26 @@ export function describeField(key: string, schema: JsonSchema, path: Path, requi
 }
 
 function isSecretRef(key: string, props: Record<string, JsonSchema>): boolean {
-  return "name" in props && "key" in props && props.name?.type === "string" && props.key?.type === "string" && /secret|valueFrom/i.test(key);
+  return "name" in props && "key" in props && props.name?.type === "string" && props.key?.type === "string" && /secret|valueFrom|credentialRef/i.test(key);
 }
 
 /** Top-level fields of an object schema, required first, then in the schema's order. */
 export function describeObject(schema: JsonSchema, path: Path, depth = 0): FieldDesc[] {
   const props = schema.properties ?? {};
   const req = new Set(Array.isArray(schema.required) ? (schema.required as string[]) : []);
-  return Object.entries(props).map(([k, v]) => describeField(k, v, [...path, k], req.has(k), depth));
+  return pairSecrets(Object.entries(props).map(([k, v]) => describeField(k, v, [...path, k], req.has(k), depth)));
+}
+
+/** A string field "xSecret" and its sibling string "xSecretKey" are one Secret name and key: the pair is one field. */
+function pairSecrets(fields: FieldDesc[]): FieldDesc[] {
+  const keyed = new Set<string>();
+  const out = fields.map((f) => {
+    const key = fields.find((k) => k.key === `${f.key}Key` && /Secret$/.test(f.key) && f.kind === "string" && k.kind === "string");
+    if (!key) return f;
+    keyed.add(key.key);
+    return { ...f, kind: "secretPair" as const, pairKey: key };
+  });
+  return out.filter((f) => !keyed.has(f.key));
 }
 
 /** The document the editor validates and edits: apiVersion, kind, metadata and the CRD's spec. */

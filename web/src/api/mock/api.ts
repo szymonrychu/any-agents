@@ -10,6 +10,7 @@ import {
   type ApproveInput,
   type ChangeSet,
   type ConfigKind,
+  type ExposedSecret,
   type ConfigObject,
   type ConfigObjectSummary,
   type ConfigSchema,
@@ -78,6 +79,13 @@ import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
 import { MockTriggers } from './triggers'
 import { configKinds } from './world'
+
+const MOCK_SECRETS = [
+  { name: 'anthropic-key', keys: ['api-key'], exposed: true },
+  { name: 'github-webhook', keys: ['secret'], exposed: true },
+  { name: 'forge', keys: ['token', 'ssh-key'], exposed: true },
+  { name: 'registry-pull', keys: ['dockerconfigjson'], exposed: false },
+]
 
 const clone = <T>(v: T): T => structuredClone(v)
 
@@ -618,12 +626,16 @@ export class MockApi implements ConsoleApi {
     return list
   }
   private secret(namespace: string, name: string): ConfigObject {
-    if (name !== 'anthropic-key') throw new ApiError({ code: 'not_found', message: 'No object refers to a Secret of this name.' })
+    const s = MOCK_SECRETS.find((x) => x.name === name)
+    if (!s) throw new ApiError({ code: 'not_found', message: 'No object refers to a Secret of this name.' })
     return {
-      kind: 'secrets', name, namespace, object: { keys: ['api-key'] }, yaml: 'keys:\n  - api-key\n', resourceVersion: '1',
+      kind: 'secrets', name, namespace, object: { keys: s.keys }, yaml: `keys:\n${s.keys.map((k) => `  - ${k}\n`).join('')}`, resourceVersion: '1',
       managedBy: { source: 'unknown', writable: false, reason: 'Secrets are shown by name and key names only.' },
-      usedBy: [{ kind: 'modelconfigs', name: 'claude-opus-5-5' }], conditions: [], readiness: 'unknown', summary: 'One key: api-key',
+      usedBy: s.name === 'anthropic-key' ? [{ kind: 'modelconfigs', name: 'claude-opus-5-5' }] : [], conditions: [], readiness: 'unknown', summary: `${s.keys.length} key${s.keys.length === 1 ? '' : 's'}: ${s.keys.join(', ')}`,
     }
+  }
+  exposedSecrets(namespace: string): Promise<ExposedSecret[]> {
+    return this.call('config', () => MOCK_SECRETS.filter((s) => s.exposed).map((s) => ({ name: s.name, namespace, keys: [...s.keys] })))
   }
   listConfigObjects(id: string): Promise<ConfigObjectSummary[]> {
     return this.call('config', () => {

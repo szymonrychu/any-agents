@@ -10,7 +10,7 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-// DenySecrets wraps dyn so that every get of a Secret answers Forbidden, as the API server does for
+// DenySecrets wraps dyn so that every get and list of a Secret answers Forbidden, as the API server does for
 // a Secret the service has no Role for. Everything else passes through.
 func DenySecrets(dyn dynamic.Interface) dynamic.Interface { return denySecrets{dyn} }
 
@@ -40,6 +40,10 @@ type deniedNamespaced struct {
 
 func (d deniedNamespaced) Get(_ context.Context, name string, _ metav1.GetOptions, _ ...string) (*unstructured.Unstructured, error) {
 	return nil, apierrors.NewForbidden(d.gvr.GroupResource(), name, errDenied)
+}
+
+func (d deniedNamespaced) List(_ context.Context, _ metav1.ListOptions) (*unstructured.UnstructuredList, error) {
+	return nil, apierrors.NewForbidden(d.gvr.GroupResource(), "", errDenied)
 }
 
 var errDenied = errorString("no Role names this Secret")
