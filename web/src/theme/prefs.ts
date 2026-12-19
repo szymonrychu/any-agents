@@ -31,7 +31,7 @@ export function parsePrefs(raw: string | null): ThemePrefs {
     return {
       scheme: v.scheme === "light" || v.scheme === "dark" ? v.scheme : "system",
       seed: typeof v.seed === "string" && isHex(v.seed) ? v.seed.toUpperCase() : DEFAULT_SEED,
-      contrast: v.contrast === "standard" || v.contrast === "high" ? v.contrast : "system",
+      contrast: v.contrast === "standard" || v.contrast === "epaper" ? v.contrast : "system",
     };
   } catch {
     return DEFAULT_PREFS;

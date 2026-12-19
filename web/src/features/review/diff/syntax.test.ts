@@ -5,7 +5,7 @@ import type { ContrastLevel } from "@/theme/palette";
 
 const css = readFileSync("src/features/review/diff/diff.css", "utf8");
 const SEEDS = ["#1F6F78", "#6750A4", "#2E7D32", "#B3261E", "#0B57D0"];
-const LEVELS: ContrastLevel[] = ["standard", "high"];
+const LEVELS: ContrastLevel[] = ["standard", "epaper"];
 
 /** The custom properties the diff declares on .diff-view, as written in the stylesheet. */
 const declared: Record<string, string> = {};

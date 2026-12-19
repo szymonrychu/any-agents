@@ -14,7 +14,7 @@ const SCHEMES: { value: SchemePref; label: string }[] = [
 const CONTRASTS: { value: ContrastPref; label: string }[] = [
   { value: "system", label: "System" },
   { value: "standard", label: "Standard" },
-  { value: "high", label: "High" },
+  { value: "epaper", label: "E-paper" },
 ];
 
 function Choice<T extends string>({

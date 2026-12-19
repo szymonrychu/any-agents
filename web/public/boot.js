@@ -4,12 +4,14 @@
     var raw = localStorage.getItem("console.theme.cache.v1");
     if (!raw) return;
     var cache = JSON.parse(raw);
-    var dark = cache.scheme === "dark" || (cache.scheme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var epaper = cache.contrast === "epaper";
+    var dark = !epaper && (cache.scheme === "dark" || (cache.scheme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches));
     var vars = dark ? cache.dark : cache.light;
     var root = document.documentElement;
     for (var name in vars) root.style.setProperty(name, vars[name]);
     root.style.colorScheme = dark ? "dark" : "light";
     root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.contrast = epaper ? "epaper" : "standard";
   } catch (e) {
     /* the app applies the theme again */
   }

@@ -13,11 +13,12 @@ describe("theme preferences", () => {
   it("parses stored values and falls back for junk", () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(parsePrefs("{oops")).toEqual(DEFAULT_PREFS);
-    expect(parsePrefs(JSON.stringify({ scheme: "dark", seed: "#aabbcc", contrast: "high" }))).toEqual({
+    expect(parsePrefs(JSON.stringify({ scheme: "dark", seed: "#aabbcc", contrast: "epaper" }))).toEqual({
       scheme: "dark",
       seed: "#AABBCC",
-      contrast: "high",
+      contrast: "epaper",
     });
+    expect(parsePrefs(JSON.stringify({ contrast: "high" })).contrast).toBe("system");
     expect(parsePrefs(JSON.stringify({ scheme: "pink", seed: "red", contrast: 3 }))).toEqual(DEFAULT_PREFS);
   });
 
@@ -27,7 +28,12 @@ describe("theme preferences", () => {
   });
 
   it("resolves system settings", () => {
-    expect(resolve(DEFAULT_PREFS, true, true)).toEqual({ dark: true, contrast: "high" });
+    expect(resolve(DEFAULT_PREFS, true, true)).toEqual({ dark: false, contrast: "epaper" });
+    expect(resolve(DEFAULT_PREFS, true, false)).toEqual({ dark: true, contrast: "standard" });
+    expect(resolve({ ...DEFAULT_PREFS, scheme: "dark", contrast: "epaper" }, true, false)).toEqual({
+      dark: false,
+      contrast: "epaper",
+    });
     expect(resolve({ ...DEFAULT_PREFS, scheme: "light", contrast: "standard" }, true, true)).toEqual({
       dark: false,
       contrast: "standard",
@@ -45,8 +51,16 @@ describe("theme preferences", () => {
     expect(Object.keys(cache.light).length).toBe(Object.keys(cache.dark).length);
   });
 
-  it("applyTokens sets the color scheme", () => {
-    applyTokens({ "--x": "#000000" }, false);
+  it("applyTokens sets the color scheme and the contrast level", () => {
+    applyTokens({ "--x": "#000000" }, false, "standard");
     expect(document.documentElement.style.colorScheme).toBe("light");
+    expect(document.documentElement.dataset.contrast).toBe("standard");
+    applyTokens({ "--x": "#000000" }, false, "epaper");
+    expect(document.documentElement.dataset.contrast).toBe("epaper");
+  });
+
+  it("caches the resolved contrast", () => {
+    applyTheme({ ...DEFAULT_PREFS, contrast: "epaper" });
+    expect(JSON.parse(localStorage.getItem(CACHE_KEY)!).contrast).toBe("epaper");
   });
 });
