@@ -45,7 +45,9 @@ const pluginsIndex = createRoute({ getParentRoute: () => plugins, errorComponent
 const plugin = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/plugins"), "PluginDetail") });
 const specifications = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "specifications", component: lazyRouteComponent(() => import("@/features/specifications")) });
 const specificationsIndex = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "/", component: () => null });
+const specificationsList = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "list", component: () => null });
 const specification = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec", component: lazyRouteComponent(() => import("@/features/specifications/spec")) });
+const specificationApprovals = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/approvals", component: lazyRouteComponent(() => import("@/features/specifications/approvals")) });
 
 const settings = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "settings", component: lazyRouteComponent(() => import("@/features/settings")) });
 const settingsIndex = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "/", component: () => null });
@@ -70,7 +72,7 @@ const routeTree = root.addChildren([
   rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
   skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
-  specifications.addChildren([specificationsIndex, specification]),
+  specifications.addChildren([specificationsIndex, specificationsList, specification, specificationApprovals]),
   settings.addChildren([settingsIndex, appearance, alerts, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
 ]);

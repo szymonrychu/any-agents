@@ -3,7 +3,7 @@ import { frozen } from "./webhooks.helpers";
 
 test.describe("specifications", () => {
   test("filter by status, open a spec, read its plan, tasks and open decision @main", async ({ page }) => {
-    await page.goto(frozen("/specifications"));
+    await page.goto(frozen("/specifications/list"));
     await expect(page.getByRole("link", { name: /session-store/ })).toBeVisible();
     await page.getByRole("combobox", { name: "Status" }).click();
     await page.getByRole("option", { name: "In progress" }).click();
@@ -19,11 +19,34 @@ test.describe("specifications", () => {
   });
 
   test("filter by label", async ({ page }) => {
-    await page.goto(frozen("/specifications"));
+    await page.goto(frozen("/specifications/list"));
     await expect(page.getByRole("link", { name: /queue-limits/ })).toBeVisible();
     await page.getByRole("combobox", { name: "Label" }).click();
     await page.getByRole("option", { name: "usage" }).click();
     await expect(page.getByRole("link", { name: /queue-limits/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /session-store/ })).toBeVisible();
+  });
+
+  test("filter by external ref", async ({ page }) => {
+    await page.goto(frozen("/specifications/list"));
+    await page.getByRole("textbox", { name: "External ref" }).fill("JIRA-77");
+    await expect(page.getByRole("link", { name: /queue-limits/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /audit-export/ })).toBeVisible();
+  });
+
+  test("board columns and review approve", async ({ page }) => {
+    await page.goto(frozen("/specifications"));
+    for (const name of ["Draft", "In review", "Approved", "In progress", "Done", "Archived"]) await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "In progress", exact: true }).getByRole("progressbar", { name: "queue-limits progress" })).toHaveAttribute("aria-valuenow", "33");
+    await page.getByRole("region", { name: "In review", exact: true }).getByRole("link", { name: "Review audit-export" }).click();
+    await expect(page).toHaveURL(/\/specifications\/audit-export\/approvals/);
+    const approvals = page.getByTestId("spec-approvals");
+    await expect(approvals).toContainText("Which events are exported?");
+    await page.getByRole("textbox", { name: "Note", exact: true }).fill("Ship it");
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(approvals).toContainText("Approved by you, Ship it");
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "Approved", exact: true })).toContainText("audit-export");
+    await expect(page.getByRole("region", { name: "In review", exact: true })).not.toContainText("audit-export");
   });
 });
