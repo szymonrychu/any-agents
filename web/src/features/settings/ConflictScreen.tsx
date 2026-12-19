@@ -33,7 +33,7 @@ export function ConflictScreen({ kind, name, base, mine, theirs, onUseTheirs, on
       <h2 ref={heading} tabIndex={-1} className="type-title-large object-review__title">
         {changedLine(theirs.changedBy)}
       </h2>
-      <p className="type-body-large">
+      <p className="type-body-medium">
         {merge.conflicts.length === 0
           ? "Your changes and theirs touch different fields, so both can stay."
           : `Both of you changed ${merge.conflicts.length === 1 ? "one field" : `${merge.conflicts.length} fields`}. Pick a side for each.`}

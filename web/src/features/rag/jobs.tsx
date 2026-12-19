@@ -28,7 +28,7 @@ export function JobsPage() {
       <QueryGate query={jobs} what="The jobs did not load">
         {(rows) =>
           rows.length === 0 ? (
-            <p className="type-body-large rag-muted rag-pad">No jobs match.</p>
+            <p className="type-body-medium rag-muted rag-pad">No jobs match.</p>
           ) : (
             <List kind="actions" label="Jobs">
               {rows.map((j) => {

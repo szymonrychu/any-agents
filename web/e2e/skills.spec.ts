@@ -83,6 +83,24 @@ test.describe("skills", () => {
     await page.getByRole("link", { name: "review-diff" }).click();
     await expect(page.getByTestId("skill-markdown").locator("figure.mermaid svg")).toBeVisible();
   });
+
+  test("the views are dense: one filter row, one-line rows, full-width detail", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    const top = (name: string, role: "searchbox" | "combobox") => page.getByRole(role, { name }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
+    await page.getByRole("combobox", { name: "Category" }).click();
+    await page.getByRole("option", { name: "review (2)" }).click();
+    const row = page.getByRole("link", { name: "review-diff" });
+    await expect(row).toBeVisible();
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(44);
+    await page.goto(frozen("/skills/review-diff"));
+    const detail = page.locator(".skl-detail");
+    await expect(page.getByTestId("skill-markdown")).toBeVisible();
+    const pane = (await page.locator(".rail-stack__detail").boundingBox())!;
+    expect((await detail.boundingBox())!.width).toBeGreaterThanOrEqual(pane.width - 1);
+    expect((await page.getByTestId("skill-markdown").boundingBox())!.height).toBeLessThanOrEqual(pane.height);
+  });
+
   test("create, edit a card and save settings", async ({ page }) => {
     await page.goto(frozen("/skills"));
     await page.getByRole("button", { name: "New skill" }).click();

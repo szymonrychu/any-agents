@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isEpaper } from "@/theme/useEpaper";
 
 /** The fixed time of the mock world under ?clock=frozen. Ages and next runs stay put so screenshots and tests are steady. */
 const FROZEN = Date.parse("2026-12-16T12:00:00Z");
@@ -14,7 +15,7 @@ function frozen(): boolean {
 export function useNow(everyMs = 30_000): number {
   const [now, setNow] = useState(() => (frozen() ? FROZEN : Date.now()));
   useEffect(() => {
-    if (frozen()) return;
+    if (frozen() || isEpaper()) return;
     const t = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(t);
   }, [everyMs]);

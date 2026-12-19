@@ -55,7 +55,7 @@ export const Markdown = memo(function Markdown({ text, streaming }: { text: stri
     [streaming],
   );
   return (
-    <div className="md type-body-large">
+    <div className="md type-body-medium">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>

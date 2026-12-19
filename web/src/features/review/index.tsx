@@ -41,7 +41,7 @@ export default function Review() {
     const none = isApiError(q.error) && q.error.code === "not_found";
     return (
       <Page title="Review changes">
-        <p className="type-body-large">{none ? "This session has no changes to review." : "The changes could not be loaded."}</p>
+        <p className="type-body-medium">{none ? "This session has no changes to review." : "The changes could not be loaded."}</p>
         {!none && (
           <p className="type-body-medium">
             {q.error instanceof Error ? q.error.message : "The server did not answer."}

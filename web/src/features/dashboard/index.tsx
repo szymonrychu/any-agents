@@ -35,7 +35,7 @@ function DecisionRow({ item, now, first }: { item: AttentionItem; now: number; f
       <StateShape state={d.failure ? "failed" : "needs-you"} size={first ? 40 : 24} decorative />
       <span className="decision__text">
         <span className="decision__kind type-title-medium">{d.kindLabel}</span>
-        <span className="decision__summary type-body-large">
+        <span className="decision__summary type-body-medium">
           {d.summary}
           {d.diff && (
             <>
@@ -93,7 +93,7 @@ function SessionRow({ s, now, unknown }: { s: Session; now: number; unknown: boo
       >
         <StateShape state={shapeState(state)} size={24} label={stateWord(state)} />
         <span className="session-row__text">
-          <span className="type-body-large session-row__title">{s.title}</span>
+          <span className="type-body-medium session-row__title">{s.title}</span>
           <span className="type-body-medium session-row__line">{s.liveLine ?? s.agent}</span>
         </span>
         <span className="type-label-medium session-row__age">{age(s.updatedAt, now)}</span>
@@ -124,7 +124,7 @@ function SystemBlock({ data, now }: { data: DashboardData; now: number }) {
   if (s.ok) {
     return (
       <details className="dash-block dash-details">
-        <summary className="type-title-medium">System: all {s.total} parts work</summary>
+        <summary className="type-title-small">System: all {s.total} parts work</summary>
         <ul className="dash-plain type-body-medium">
           {data.health.map((p) => (
             <li key={p.name}>{p.name}</li>
@@ -135,7 +135,7 @@ function SystemBlock({ data, now }: { data: DashboardData; now: number }) {
   }
   return (
     <section className="dash-block" aria-labelledby="dash-system">
-      <h2 id="dash-system" className="type-title-medium">
+      <h2 id="dash-system" className="type-title-small">
         System: {plural(s.broken.length, "part")} not working
       </h2>
       <ul className="dash-plain type-body-medium">
@@ -168,7 +168,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
     <>
       {data.pools.length > 0 && (
         <section aria-labelledby="dash-pools" className="dash-block">
-          <h2 id="dash-pools" className="type-title-medium">
+          <h2 id="dash-pools" className="type-title-small">
             Places for agents
           </h2>
           <ul className="dash-plain type-body-medium">
@@ -183,7 +183,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
       )}
       {data.quotas.length > 0 && (
         <section aria-labelledby="dash-quotas" className="dash-block">
-          <h2 id="dash-quotas" className="type-title-medium">
+          <h2 id="dash-quotas" className="type-title-small">
             Limits reached
           </h2>
           <ul className="dash-plain type-body-medium">
@@ -196,7 +196,7 @@ function LoadBlock({ data }: { data: DashboardData }) {
         </section>
       )}
       <section aria-labelledby="dash-24h" className="dash-block">
-        <h2 id="dash-24h" className="type-title-medium">
+        <h2 id="dash-24h" className="type-title-small">
           Last 24 hours
         </h2>
         <p className="type-body-medium">
@@ -230,7 +230,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
 
       {installationEmpty && !unknown ? (
         <div className="dash-empty">
-          <p className="type-body-large">Start an agent and it will show up here. What needs you comes first.</p>
+          <p className="type-body-medium">Start an agent and it will show up here. What needs you comes first.</p>
           <div>
             <Button variant="filled" size="medium" onClick={() => setStartOpen(true)}>
               Start an agent
@@ -269,7 +269,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
           </div>
           <div className="dash-side">
             <section aria-labelledby="dash-queue" className="dash-block">
-              <h2 id="dash-queue" className="type-title-medium">
+              <h2 id="dash-queue" className="type-title-small">
                 Queue
               </h2>
               <p className="type-body-medium">
@@ -295,7 +295,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
             <LoadBlock data={data} />
             {data.finished.sessions.length > 0 && (
               <details className="dash-block dash-details">
-                <summary className="type-title-medium">Finished since your last visit ({data.finished.sessions.length})</summary>
+                <summary className="type-title-small">Finished since your last visit ({data.finished.sessions.length})</summary>
                 <ul className="dash-sessions">
                   {data.finished.sessions.map((s) => (
                     <SessionRow key={s.id} s={s} now={now} unknown={unknown} />

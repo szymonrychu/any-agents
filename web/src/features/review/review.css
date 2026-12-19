@@ -181,7 +181,7 @@
 
 /* A folder's children sit one step in from the folder's own label. */
 .review-tree__list .review-tree__list {
-  padding-inline-start: 1.5rem;
+  padding-inline-start: var(--app-space-8);
 }
 
 .review-tree__spacer {

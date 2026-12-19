@@ -14,7 +14,7 @@ export function EmptyState({ title, children, action }: EmptyStateProps) {
   return (
     <div className="trg-empty" data-testid="empty-state">
       <h2 className="type-title-medium">{title}</h2>
-      <p className="type-body-large trg-muted">{children}</p>
+      <p className="type-body-medium trg-muted">{children}</p>
       {action && <div>{action}</div>}
     </div>
   );

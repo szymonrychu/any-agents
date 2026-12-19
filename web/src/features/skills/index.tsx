@@ -9,7 +9,7 @@ import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Dialog, Icon, IconButton, Isolate, List, ListItem, SearchField, Select, Tabs, TextField, useSnackbar } from "@/ui";
+import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, Tabs, TextField, useSnackbar } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { AddToTemplate } from "./AddToTemplate";
 import { DeletedPage } from "./deleted";
@@ -133,14 +133,14 @@ function HomePage() {
         <SearchField label="Search skills" value={q} onChange={setQ} />
         <Select label="Category" value={category} onChange={setCategory} options={[{ value: ALL, label: "All categories" }, ...categories.map((c) => ({ value: c.name, label: `${c.name} (${c.skills})` }))]} />
         {write && (
-          <div>
+          <div className="skl-filters__wide">
             <Button variant="text" icon="edit" onClick={() => setManaging(true)}>
               Manage categories
             </Button>
           </div>
         )}
         {canTemplate && category && !q.trim() && (
-          <div>
+          <div className="skl-filters__wide">
             <Button variant="text" icon="add" disabled={batch.length === 0} onClick={() => setPlacing(true)}>
               Add category to template
             </Button>
@@ -164,7 +164,7 @@ function HomePage() {
       <QueryGate query={query} what="The skills did not load">
         {() =>
           listed.length === 0 ? (
-            <p className="type-body-large skl-muted skl-pad">No skills here. Import some from a GitHub repository.</p>
+            <p className="type-body-medium skl-muted skl-pad">No skills here. Import some from a GitHub repository.</p>
           ) : (
             <List kind="actions" label="Skills">
               {listed.map((s) => {
@@ -174,8 +174,7 @@ function HomePage() {
                     key={s.name}
                     href={to}
                     selected={s.name === selected}
-                    leading={<Icon name="description" />}
-                    supporting={mountable(s) ? s.category : `${s.category}, written in any-skills`}
+                    supporting={category ? (mountable(s) ? undefined : "written in any-skills") : mountable(s) ? s.category : `${s.category}, written in any-skills`}
                     onClick={(e) => {
                       e.preventDefault();
                       void navigate({ to });
@@ -273,5 +272,5 @@ export default function Skills() {
   ];
   if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Skills" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-large">Pick a skill to read it, see its versions and where it came from.</p>} />;
+  return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-medium">Pick a skill to read it, see its versions and where it came from.</p>} />;
 }

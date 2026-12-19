@@ -79,7 +79,7 @@ export function ReviewScreen(p: ReviewScreenProps) {
       <h2 ref={heading} tabIndex={-1} className="type-title-large object-review__title">
         {p.create ? "Review and create" : "Review and save"}
       </h2>
-      <p className="type-body-large">{p.create ? `New ${p.kind} ${p.name}.` : `${changeLabel(Math.max(1, changes.length))}.`}</p>
+      <p className="type-body-medium">{p.create ? `New ${p.kind} ${p.name}.` : `${changeLabel(Math.max(1, changes.length))}.`}</p>
       {!p.create && changes.length > 0 && (
         <ul className="object-review__paths">
           {changes.map((c) => (

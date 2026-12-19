@@ -1,6 +1,7 @@
 import type { AgentState } from "@/ui";
 import { normalizeState } from "@/api";
 import { isRealTime } from "@/api";
+import { epaperTime, isEpaper } from "@/theme/useEpaper";
 
 /** Session state as the state shape wants it ("needs_you" becomes "needs-you"). */
 export function shapeState(state: string): AgentState {
@@ -46,6 +47,7 @@ export function mostUrgent(states: readonly string[]): string | null {
 export function ago(iso: string, now: number): string {
   const t = Date.parse(iso);
   if (!isRealTime(t)) return "";
+  if (isEpaper()) return epaperTime(t);
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 45) return "just now";
   const m = Math.round(s / 60);

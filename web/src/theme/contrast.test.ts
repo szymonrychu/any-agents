@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildTokens, contrastRatio, type ContrastLevel } from "./palette";
 
 const SEEDS = ["#1F6F78", "#6750A4", "#2E7D32", "#B3261E", "#0B57D0"];
-const LEVELS: ContrastLevel[] = ["standard", "high"];
+const LEVELS: ContrastLevel[] = ["standard", "epaper"];
 
 const c = (name: string) => `--md-sys-color-${name}`;
 const a = (name: string) => `--app-color-${name}`;

@@ -18,7 +18,7 @@ export function StateMessage({ title, children, action, details, role }: StateMe
   return (
     <div className="state-message" role={role}>
       <h2 className="type-title-large">{title}</h2>
-      {children && <p className="type-body-large">{children}</p>}
+      {children && <p className="type-body-medium">{children}</p>}
       {action && (
         <div>
           <Button variant={action.filled ? "filled" : "tonal"} onClick={action.onClick}>

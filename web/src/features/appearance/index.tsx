@@ -14,7 +14,7 @@ const SCHEMES: { value: SchemePref; label: string }[] = [
 const CONTRASTS: { value: ContrastPref; label: string }[] = [
   { value: "system", label: "System" },
   { value: "standard", label: "Standard" },
-  { value: "high", label: "High" },
+  { value: "epaper", label: "E-paper" },
 ];
 
 function Choice<T extends string>({
@@ -50,7 +50,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   const id = useId();
   return (
     <section className="appearance__section" aria-labelledby={id}>
-      <h2 id={id} className="type-title-medium">
+      <h2 id={id} className="type-title-small">
         {title}
       </h2>
       {hint && <p className="type-body-medium appearance__hint">{hint}</p>}
@@ -103,7 +103,7 @@ export default function Appearance() {
         </fieldset>
       </Section>
 
-      <Section title="Contrast" hint="High contrast makes text and borders stronger. System follows your device.">
+      <Section title="Contrast" hint="E-paper is for colour e-ink screens such as the BOOX Note Air: black text, no motion, light only. System follows your device.">
         <Choice label="Contrast" options={CONTRASTS} value={prefs.contrast} onChange={(contrast) => setPrefs({ contrast })} />
       </Section>
 

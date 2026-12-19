@@ -67,7 +67,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
         return (
           <div className="trow trow--person">
             <Who name={it.actor.kind === "person" ? "You" : startedByText(it.actor)} at={it.at} />
-            <p className="trow__bubble type-body-large">{it.text}</p>
+            <p className="trow__bubble type-body-medium">{it.text}</p>
             {note && <p className="trow__note type-label-medium">{note}</p>}
           </div>
         );
@@ -124,7 +124,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
           >
             <StateShape state={shapeState(state)} size={24} decorative />
             <span className="child-link__text">
-              <span className="type-body-large">{live?.title ?? row.item.title}</span>
+              <span className="type-body-medium">{live?.title ?? row.item.title}</span>
               <span className="type-body-small">
                 Child agent, {stateWord(state).toLowerCase()}
               </span>

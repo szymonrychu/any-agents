@@ -26,7 +26,7 @@ export default function Plugins() {
         hasSelection={selected !== null}
         backTo={BASE}
         listLabel="Plugins list"
-        placeholder={<p className="type-body-large">Pick a plugin to see its skills and what uses it.</p>}
+        placeholder={<p className="type-body-medium">Pick a plugin to see its skills and what uses it.</p>}
         detail={<Outlet />}
         list={
           <div className="list-pane">
@@ -43,7 +43,7 @@ export default function Plugins() {
             <QueryGate query={q} what="The plugins did not load">
               {(plugins) =>
                 plugins.length === 0 ? (
-                  <p className="type-body-large plg-muted plg-detail">No plugins yet. A plugin is a Claude plugin package in a public GitHub repository; add one to pick its skills in an agent template.</p>
+                  <p className="type-body-medium plg-muted plg-detail">No plugins yet. A plugin is a Claude plugin package in a public GitHub repository; add one to pick its skills in an agent template.</p>
                 ) : (
                   <List kind="actions" label="Plugins">
                     {plugins.map((p) => {
@@ -213,7 +213,7 @@ function PluginBody({ p }: { p: Plugin }) {
         }
       />
       <div className="plg-detail">
-        <p className="type-body-large">
+        <p className="type-body-medium">
           <Isolate>{p.description}</Isolate>
         </p>
         <dl className="plg-facts type-body-medium">
@@ -233,7 +233,7 @@ function PluginBody({ p }: { p: Plugin }) {
           <dd>{p.addedBy}</dd>
         </dl>
         <section aria-labelledby="plg-skills">
-          <h2 id="plg-skills" className="type-title-medium">
+          <h2 id="plg-skills" className="type-title-small">
             Skills ({p.skills.length})
           </h2>
           <ul className="plg-skills type-body-medium" data-testid="plugin-skills">
@@ -243,7 +243,7 @@ function PluginBody({ p }: { p: Plugin }) {
           </ul>
         </section>
         <section aria-labelledby="plg-used" data-testid="plugin-used-by">
-          <h2 id="plg-used" className="type-title-medium">
+          <h2 id="plg-used" className="type-title-small">
             Used by
           </h2>
           {usage.isError && <p className="type-body-medium">Could not load what uses it. {usage.error.message}</p>}
@@ -284,7 +284,7 @@ function PluginBody({ p }: { p: Plugin }) {
           </>
         }
       >
-        <div className="type-body-large">
+        <div className="type-body-medium">
           {del.error && (
             <Banner tone="error" title="It was not removed">
               {del.error.message}

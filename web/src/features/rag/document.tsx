@@ -30,7 +30,7 @@ function Source({ d }: { d: RagDocument }) {
   return (
     <section aria-labelledby="rag-source-title" data-testid="rag-document">
       <div className="rag-source-head">
-        <h2 id="rag-source-title" className="type-title-medium">
+        <h2 id="rag-source-title" className="type-title-small">
           Source
         </h2>
         <Switch label="Rendered" checked={rendered} onChange={setRendered} />
@@ -64,7 +64,7 @@ function MetaEditor({ d }: { d: RagDocument }) {
   const [value, setValue] = useState("");
   return (
     <section aria-labelledby="rag-meta-edit-title" className="rag-filters">
-      <h2 id="rag-meta-edit-title" className="type-title-medium">
+      <h2 id="rag-meta-edit-title" className="type-title-small">
         Edit meta
       </h2>
       <TextField label="Meta key" value={key} onChange={(e) => setKey(e.target.value)} />
@@ -108,7 +108,7 @@ function LinkEditor({ d }: { d: RagDocument }) {
   };
   return (
     <section aria-labelledby="rag-link-edit-title" className="rag-filters">
-      <h2 id="rag-link-edit-title" className="type-title-medium">
+      <h2 id="rag-link-edit-title" className="type-title-small">
         Add link
       </h2>
       <TextField label="Link target" helper="collection/path" value={target} onChange={(e) => setTarget(e.target.value)} />
@@ -230,11 +230,11 @@ function Body({ d }: { d: RagDocument }) {
       {frontMatter.length > 0 && <Facts label="Front matter" testid="rag-front-matter" rows={frontMatter} />}
       {meta.length > 0 && <Facts label="Meta" testid="rag-meta" rows={meta} />}
       <section aria-labelledby="rag-out-title" data-testid="rag-links">
-        <h2 id="rag-out-title" className="type-title-medium">
+        <h2 id="rag-out-title" className="type-title-small">
           This document links to
         </h2>
         {d.out.length === 0 ? <p className="type-body-medium rag-muted">No links.</p> : <OutLinks d={d} />}
-        <h2 id="rag-in-title" className="type-title-medium">
+        <h2 id="rag-in-title" className="type-title-small">
           Linked from
         </h2>
         {d.in.length === 0 ? <p className="type-body-medium rag-muted">No links.</p> : <RelatedLinks items={d.in} label="Linked from" />}
@@ -244,7 +244,7 @@ function Body({ d }: { d: RagDocument }) {
       <DeleteDocument d={d} />
       {d.similar.length > 0 && (
         <section aria-labelledby="rag-similar-title">
-          <h2 id="rag-similar-title" className="type-title-medium">
+          <h2 id="rag-similar-title" className="type-title-small">
             Similar documents
           </h2>
           <ul className="rag-related" aria-label="Similar documents">

@@ -50,7 +50,7 @@ export function TasksPage() {
       <QueryGate query={query} what="The tasks did not load">
         {(tasks) =>
           tasks.length === 0 ? (
-            <p className="type-body-large spc-muted spc-pad">No tasks match.</p>
+            <p className="type-body-medium spc-muted spc-pad">No tasks match.</p>
           ) : (
             <List kind="actions" label="Tasks">
               {tasks.map((t) => {
@@ -83,7 +83,7 @@ function Links({ label, items, onRemove }: { label: string; items: SpecLink[]; o
   if (items.length === 0) return null;
   return (
     <section aria-label={label}>
-      <h2 className="type-title-medium">{label}</h2>
+      <h2 className="type-title-small">{label}</h2>
       <ul className="spc-rows type-body-medium" aria-label={label}>
         {items.map((l) => (
           <li key={l.ref}>

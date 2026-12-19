@@ -91,12 +91,12 @@ export function SearchPage() {
         )}
       </div>
       {q.trim() === "" ? (
-        <p className="type-body-large rag-muted rag-pad">Type a question to search the documents.</p>
+        <p className="type-body-medium rag-muted rag-pad">Type a question to search the documents.</p>
       ) : (
         <QueryGate query={search} what="The search did not run">
           {(hits) =>
             hits.length === 0 ? (
-              <p className="type-body-large rag-muted rag-pad">Nothing matches that.</p>
+              <p className="type-body-medium rag-muted rag-pad">Nothing matches that.</p>
             ) : (
               <>
                 <div className="rag-pad">

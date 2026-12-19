@@ -76,7 +76,7 @@ export default function MatrixPage() {
 function Section<T>({ title, empty, items, notice, children }: { title: string; empty: string; items: T[]; notice?: string; children: (item: T, index: number) => ReactNode }) {
   return (
     <section className="matrix__section" aria-label={title}>
-      <h2 className="type-title-medium">
+      <h2 className="type-title-small">
         {title} ({items.length})
       </h2>
       {items.length === 0 ? <p className="type-body-medium matrix__empty">{empty}</p> : <div className="tonal-rows">{items.map(children)}</div>}

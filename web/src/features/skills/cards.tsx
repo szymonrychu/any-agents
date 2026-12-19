@@ -381,7 +381,7 @@ export function CardsTab({ name }: { name: string }) {
             </Button>
           </div>
           {d.cards.length === 0 ? (
-            <p className="type-body-large skl-muted">No cards yet.</p>
+            <p className="type-body-medium skl-muted">No cards yet.</p>
           ) : (
             <div data-testid="skill-cards">
               <Cards cards={d.cards} up={null} ctx={ctx} />

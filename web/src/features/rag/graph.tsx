@@ -47,7 +47,7 @@ function Preview({ collection, path }: { collection: string; path: string }) {
       <QueryGate query={doc} what="The document did not load">
         {(d) => (
           <>
-            <h2 className="type-title-medium">
+            <h2 className="type-title-small">
               <Isolate>{`${d.collection}/${d.path}`}</Isolate>
             </h2>
             <Markdown text={previewOf(d.lines)} />
@@ -136,7 +136,7 @@ export function GraphPage() {
       <QueryGate query={graph} what="The graph did not load">
         {(g) =>
           g.nodes.length === 0 ? (
-            <p className="type-body-large rag-muted rag-pad">Nothing to draw.</p>
+            <p className="type-body-medium rag-muted rag-pad">Nothing to draw.</p>
           ) : (
             <QueryGate query={style} what="The graph style did not load">
               {(s) => <Graph nodes={nodes} edges={edges} style={s} label={q ? "Search result graph" : "Document graph"} onSelect={setSelected} onOpen={(id) => {

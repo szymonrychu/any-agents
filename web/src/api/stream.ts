@@ -1,4 +1,5 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { notifyManager, type QueryClient } from '@tanstack/react-query'
+import { isEpaper } from '@/theme/useEpaper'
 import type { StreamHandlers, StreamTransport } from './client'
 import { keys } from './keys'
 import type {
@@ -298,6 +299,21 @@ export class StreamController {
   private renewing = false
   /** the next open reloads every snapshot: the first one, and the one after a reset */
   private refresh = true
+  private held: ServerEvent[] = []
+  private flushTimer: ReturnType<typeof setTimeout> | null = null
+
+  private deliver = (ev: ServerEvent): void => {
+    if (!isEpaper() && this.held.length === 0) {
+      applyEvent(this.qc, ev)
+      return
+    }
+    this.held.push(ev)
+    this.flushTimer ??= setTimeout(() => {
+      this.flushTimer = null
+      const batch = this.held.splice(0)
+      notifyManager.batch(() => batch.forEach((e) => applyEvent(this.qc, e)))
+    }, 1000)
+  }
 
   constructor(o: StreamControllerOptions) {
     this.transport = o.transport
@@ -307,7 +323,7 @@ export class StreamController {
     this.state = { state: 'live', since: new Date().toISOString() }
     this.main = new Channel((after, h) => this.transport.connect(after, h), this.backoff, {
       onOpen: () => this.opened(),
-      onEvent: (ev) => applyEvent(this.qc, ev),
+      onEvent: this.deliver,
       onReset: () => {
         this.refresh = true
       },
@@ -343,6 +359,9 @@ export class StreamController {
 
   stop(): void {
     this.running = false
+    if (this.flushTimer) clearTimeout(this.flushTimer)
+    this.flushTimer = null
+    this.held = []
     this.main.stop()
     this.session?.channel.stop()
     this.session = null
@@ -379,7 +398,7 @@ export class StreamController {
         void this.qc.invalidateQueries({ queryKey: keys.transcript(id) })
         void this.qc.invalidateQueries({ queryKey: keys.session(id) })
       },
-      onEvent: (ev) => applyEvent(this.qc, ev),
+      onEvent: this.deliver,
       onReset: () => {
         refresh = true
       },

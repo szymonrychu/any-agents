@@ -126,7 +126,7 @@ function Problem({ title, detail, retry, back }: { title: string; detail: string
     <>
       <PaneHeader title={title} />
       <div className="editor-problem">
-        <p className="type-body-large">{detail}</p>
+        <p className="type-body-medium">{detail}</p>
         <div className="page__actions">
           {retry && (
             <Button variant="tonal" onClick={retry}>

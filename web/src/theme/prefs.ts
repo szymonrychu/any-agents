@@ -31,11 +31,16 @@ export function parsePrefs(raw: string | null): ThemePrefs {
     return {
       scheme: v.scheme === "light" || v.scheme === "dark" ? v.scheme : "system",
       seed: typeof v.seed === "string" && isHex(v.seed) ? v.seed.toUpperCase() : DEFAULT_SEED,
-      contrast: v.contrast === "standard" || v.contrast === "high" ? v.contrast : "system",
+      contrast: v.contrast === "standard" || v.contrast === "epaper" ? v.contrast : "system",
     };
   } catch {
     return DEFAULT_PREFS;
   }
+}
+
+export function prefsFromUrl(search: string, prefs: ThemePrefs): ThemePrefs {
+  const theme = new URLSearchParams(search).get("theme");
+  return theme === "epaper" || theme === "standard" ? { ...prefs, contrast: theme } : prefs;
 }
 
 let current: ThemePrefs | null = null;
@@ -80,6 +85,16 @@ if (typeof window !== "undefined") {
 
 export function useThemePrefs(): ThemePrefs {
   return useSyncExternalStore(subscribePrefs, getPrefs, () => DEFAULT_PREFS);
+}
+
+export function applyThemeParam(): void {
+  const url = new URL(window.location.href);
+  const next = prefsFromUrl(url.search, getPrefs());
+  if (next.contrast !== getPrefs().contrast) setPrefs({ contrast: next.contrast });
+  if (url.searchParams.has("theme")) {
+    url.searchParams.delete("theme");
+    history.replaceState(history.state, "", url);
+  }
 }
 
 /** Test hook. */

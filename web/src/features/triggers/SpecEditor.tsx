@@ -254,7 +254,7 @@ export function SpecEditor({ kind, name, spec, version, schema, readOnly, save, 
           </>
         }
       >
-        <p className="type-body-large">
+        <p className="type-body-medium">
           You have {count} unsaved {count === 1 ? "change" : "changes"} to {name}. Leaving drops them.
         </p>
       </Dialog>

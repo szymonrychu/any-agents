@@ -38,7 +38,7 @@ export function ChangesTab({ name }: { name: string }) {
       {(c) => (
         <>
           <div data-testid="skill-changes" className="skl-panel">
-            <p className="type-body-large">{`Compared with ${c.version > 0 ? `version ${c.version}` : "nothing: it was never published"}.`}</p>
+            <p className="type-body-medium">{`Compared with ${c.version > 0 ? `version ${c.version}` : "nothing: it was never published"}.`}</p>
             <dl className="skl-facts type-body-medium">
               <PathList label="Added files" paths={c.added} />
               <PathList label="Removed files" paths={c.removed} />

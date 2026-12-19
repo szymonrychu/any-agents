@@ -88,7 +88,7 @@ function RowView({ row, session, count, selected, active, now, unknown, onToggle
       </span>
       <StateShape state={shapeState(state)} size={24} decorative />
       <span className="agent-row__text">
-        <span className="agent-row__title type-body-large">
+        <span className="agent-row__title type-body-medium">
           <span className="visually-hidden">{word}. </span>
           {session.title}
         </span>

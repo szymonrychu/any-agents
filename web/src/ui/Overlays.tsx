@@ -28,9 +28,24 @@ export interface DialogProps extends CommonProps {
   ref?: ElementRef;
 }
 
-export function Dialog({ open, onClose, title, actions, alert, children, ...rest }: DialogProps) {
+let dialogFrame: CSSStyleSheet | undefined;
+
+function frameDialog(el: HTMLElement | null) {
+  const root = el?.shadowRoot;
+  if (!root || !("adoptedStyleSheets" in root)) return;
+  dialogFrame ??= new CSSStyleSheet();
+  dialogFrame.replaceSync(".container { border: var(--app-dialog-border, none); }");
+  if (!root.adoptedStyleSheets.includes(dialogFrame)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, dialogFrame];
+}
+
+export function Dialog({ open, onClose, title, actions, alert, children, ref, ...rest }: DialogProps) {
   return (
     <M3eDialog
+      ref={(el: HTMLElement | null) => {
+        frameDialog(el);
+        if (typeof ref === "function") ref(el);
+        else if (ref) ref.current = el;
+      }}
       open={open}
       alert={alert}
       aria-label={title}

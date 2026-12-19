@@ -107,7 +107,7 @@ function Overview({ page }: { page: SpecPage }) {
         ))}
       </ol>
       <section aria-labelledby="spc-next-title">
-        <h2 id="spc-next-title" className="type-title-medium">
+        <h2 id="spc-next-title" className="type-title-small">
           Next step
         </h2>
         {spec.status === "review" && <Anchor to={`${href}/approvals`}>Review and approve</Anchor>}
@@ -138,7 +138,7 @@ function Overview({ page }: { page: SpecPage }) {
         )}
       </section>
       <section aria-labelledby="spc-progress-title">
-        <h2 id="spc-progress-title" className="type-title-medium">
+        <h2 id="spc-progress-title" className="type-title-small">
           Progress
         </h2>
         <p className="type-body-medium">{`${spec.progress.done} of ${spec.progress.total} tasks done, ${spec.progress.percent}%`}</p>
@@ -146,13 +146,13 @@ function Overview({ page }: { page: SpecPage }) {
         <p className="type-body-small spc-muted">{Object.entries(page.byStatus).map(([k, n]) => `${k}: ${n}`).join(", ") || "No tasks"}</p>
       </section>
       <section aria-labelledby="spc-blockers-title">
-        <h2 id="spc-blockers-title" className="type-title-medium">
+        <h2 id="spc-blockers-title" className="type-title-small">
           Blockers
         </h2>
         {page.blockedBy.length === 0 ? <p className="type-body-medium spc-muted">None</p> : <ul className="spc-rows type-body-medium">{page.blockedBy.map((b) => <li key={b}>{b}</li>)}</ul>}
       </section>
       <section aria-labelledby="spc-approval-title">
-        <h2 id="spc-approval-title" className="type-title-medium">
+        <h2 id="spc-approval-title" className="type-title-small">
           Approval
         </h2>
         <p className="type-body-medium">
@@ -160,7 +160,7 @@ function Overview({ page }: { page: SpecPage }) {
         </p>
       </section>
       <section aria-labelledby="spc-docs-title">
-        <h2 id="spc-docs-title" className="type-title-medium">
+        <h2 id="spc-docs-title" className="type-title-small">
           Documents
         </h2>
         <ul className="spc-rows type-body-medium">
@@ -201,14 +201,14 @@ function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
     <QueryGate query={q} what="The tasks did not load">
       {(tasks) =>
         tasks.length === 0 ? (
-          <p className="type-body-large spc-muted">No tasks yet.</p>
+          <p className="type-body-medium spc-muted">No tasks yet.</p>
         ) : (
           <div data-testid="spec-tasks">
             {TASK_ORDER.map(([status, label]) => {
               const rows = tasks.filter((t) => t.status === status);
               return rows.length === 0 ? null : (
                 <section key={status} className="spc-group">
-                  <h2 className="type-title-medium">{label}</h2>
+                  <h2 className="type-title-small">{label}</h2>
                   <ul className="spc-rows type-body-medium">
                     {rows.map((t) => (
                       <li key={t.id}>
@@ -236,7 +236,7 @@ function Decisions({ name }: { name: string }) {
     <QueryGate query={q} what="The decisions did not load">
       {(list) =>
         list.length === 0 ? (
-          <p className="type-body-large spc-muted">No decisions.</p>
+          <p className="type-body-medium spc-muted">No decisions.</p>
         ) : (
           <ol className="spc-rows" data-testid="spec-decisions">
             {list.map((d) => (

@@ -61,13 +61,13 @@ export function MetaPage() {
         </div>
       </div>
       {key === "" ? (
-        <p className="type-body-large rag-muted rag-pad">Pick a key to list the documents that hold it.</p>
+        <p className="type-body-medium rag-muted rag-pad">Pick a key to list the documents that hold it.</p>
       ) : (
         <QueryGate query={found} what="The documents did not load">
           {(page) => (
             <div className="rag-pad" data-testid="rag-meta-results">
               {page.documents.length === 0 ? (
-                <p className="type-body-large rag-muted">No document holds that.</p>
+                <p className="type-body-medium rag-muted">No document holds that.</p>
               ) : (
                 <ul className="rag-related" aria-label="Documents">
                   {page.documents.map((d) => (

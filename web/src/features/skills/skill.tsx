@@ -49,7 +49,7 @@ export default function SkillPage() {
   if (view.data?.version === 0) return <SkillBody key={view.data.name} s={unpublishedOf(view.data)} />;
   return (
     <>
-      <PaneHeader title="Skill" />
+      {!q.isPending && <PaneHeader title="Skill" />}
       <QueryGate query={q} what="The skill did not load">
         {() => null}
       </QueryGate>
@@ -129,7 +129,7 @@ function Mentions({ label, names }: { label: string; names: string[] }) {
 function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
   return (
     <>
-      <p className="type-body-large">
+      <p className="type-body-medium">
         <Isolate>{s.description}</Isolate>
       </p>
       <dl className="skl-facts type-body-medium">
@@ -180,7 +180,7 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
           </Button>
         </div>
       )}
-      <div data-testid="skill-markdown">
+      <div className="skl-capped" data-testid="skill-markdown">
         <Markdown text={s.markdown} />
       </div>
     </>
@@ -192,7 +192,7 @@ function Files({ s, write }: { s: SkillDetail; write: boolean }) {
   const file = useSkillFile(s.name, path);
   return (
     <>
-      {s.files.length === 0 && <p className="type-body-large skl-muted">This skill has no files.</p>}
+      {s.files.length === 0 && <p className="type-body-medium skl-muted">This skill has no files.</p>}
       <ul className="skl-rows type-body-medium" aria-label="Files">
         {s.files.map((f) => (
           <li key={f.path}>
@@ -206,7 +206,7 @@ function Files({ s, write }: { s: SkillDetail; write: boolean }) {
       {path !== null && (
         <QueryGate query={file} what="The file did not load">
           {(text) => (
-            <pre className="skl-md type-body-small" data-testid="skill-file">
+            <pre className="skl-capped type-body-small" data-testid="skill-file">
               {text}
             </pre>
           )}

@@ -1,4 +1,5 @@
 import { isRealTime } from "@/api";
+import { epaperTime, isEpaper } from "@/theme/useEpaper";
 import type { ConfigKind } from "@/api";
 
 export interface KindGroup {
@@ -70,6 +71,7 @@ export function ago(iso: string, now = Date.now()): string {
   if (!isRealTime(iso)) return "a while ago";
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (!Number.isFinite(s)) return "a while ago";
+  if (isEpaper()) return epaperTime(Date.parse(iso));
   if (s < 45) return "just now";
   const m = Math.round(s / 60);
   if (m < 60) return m === 1 ? "1 minute ago" : `${m} minutes ago`;

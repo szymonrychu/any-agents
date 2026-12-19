@@ -75,7 +75,7 @@ export function DeletedPage() {
     <QueryGate query={query} what="The deleted skills did not load">
       {(skills) =>
         skills.length === 0 ? (
-          <p className="type-body-large skl-muted skl-pad">
+          <p className="type-body-medium skl-muted skl-pad">
             No deleted skills.
           </p>
         ) : (

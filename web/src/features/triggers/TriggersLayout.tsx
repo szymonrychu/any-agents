@@ -87,7 +87,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
         hasSelection={selectedId !== null}
         backTo={base}
         listLabel={`${title} list`}
-        placeholder={<p className="type-body-large">{placeholder}</p>}
+        placeholder={<p className="type-body-medium">{placeholder}</p>}
         detail={<Outlet />}
         list={
           <div className="list-pane trg-list">

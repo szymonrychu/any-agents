@@ -64,8 +64,8 @@ export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblem
   if (signedOut) {
     return (
       <div className="load-problem" role="alert" data-testid="load-problem">
-        <h2 className="type-title-medium">{isSigningIn() ? "Signing you in" : failed ? "Signing in did not work" : "You are not signed in"}</h2>
-        {failed && !isSigningIn() && <p className="type-body-large">The service still does not know you.</p>}
+        <h2 className="type-title-small">{isSigningIn() ? "Signing you in" : failed ? "Signing in did not work" : "You are not signed in"}</h2>
+        {failed && !isSigningIn() && <p className="type-body-medium">The service still does not know you.</p>}
         {!isSigningIn() && (
           <div className="load-problem__row">
             <Button variant="filled" onClick={() => goToLogin()}>
@@ -78,8 +78,8 @@ export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblem
   }
   return (
     <div className="load-problem" role="alert" data-testid="load-problem">
-      <h2 className="type-title-medium">{notConnected ? "Matrix is not connected" : what}</h2>
-      <p className="type-body-large">{sentence}</p>
+      <h2 className="type-title-small">{notConnected ? "Matrix is not connected" : what}</h2>
+      <p className="type-body-medium">{sentence}</p>
       {works && !notConnected && <p className="type-body-medium load-problem__muted">{works}</p>}
       <div className="load-problem__row">
         <Button variant="tonal" icon="refresh" onClick={onRetry}>
@@ -101,8 +101,8 @@ export function LoadProblem({ what, error, onRetry, works, matrix }: LoadProblem
 export function MatrixNotConnected({ onCheck }: { onCheck: () => void }) {
   return (
     <div className="load-problem" data-testid="load-problem">
-      <h2 className="type-title-medium">Matrix is not connected</h2>
-      <p className="type-body-large">{MATRIX_SENTENCE}</p>
+      <h2 className="type-title-small">Matrix is not connected</h2>
+      <p className="type-body-medium">{MATRIX_SENTENCE}</p>
       <div className="load-problem__row">
         <Button variant="tonal" icon="refresh" onClick={onCheck}>
           Check again

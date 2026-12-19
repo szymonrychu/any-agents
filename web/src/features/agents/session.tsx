@@ -222,7 +222,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
           </>
         }
       >
-        <p className="type-body-large">
+        <p className="type-body-medium">
           {running > 0
             ? `This ends the run. A new message continues the session. ${plural(running, "child", "children")} ${running === 1 ? "is" : "are"} still running.`
             : "This ends the run. A new message continues the session. It has no running children."}

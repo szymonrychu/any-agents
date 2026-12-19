@@ -293,7 +293,7 @@ function Document({ name, kind, topic }: { name: string; kind: SpecDocKind; topi
             />
           ) : (
             <>
-              {d === null ? <p className="type-body-large spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={d.body} /></div>}
+              {d === null ? <p className="type-body-medium spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={d.body} /></div>}
               <div className="spc-actions">
                 <Button variant="outlined" icon="edit" onClick={() => setEditing(true)}>
                   Edit document
@@ -346,7 +346,7 @@ export function OutlineDoc({ name, kind, topic = "" }: { name: string; kind: Spe
                 </Button>
               )}
             </div>
-            {cards.length === 0 ? <p className="type-body-large spc-muted">No cards yet.</p> : <div data-testid="spec-outline"><Cards cards={cards} up={null} ctx={ctx} /></div>}
+            {cards.length === 0 ? <p className="type-body-medium spc-muted">No cards yet.</p> : <div data-testid="spec-outline"><Cards cards={cards} up={null} ctx={ctx} /></div>}
           </>
         )}
       </QueryGate>

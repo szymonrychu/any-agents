@@ -14,7 +14,7 @@ export function Comments({ target }: { target: string }) {
       <QueryGate query={list} what="The comments did not load">
         {(comments) =>
           comments.length === 0 ? (
-            <p className="type-body-large spc-muted">No comments yet.</p>
+            <p className="type-body-medium spc-muted">No comments yet.</p>
           ) : (
             <ul className="spc-rows type-body-medium" aria-label="Comments">
               {comments.map((c) => (

@@ -50,7 +50,7 @@ export function FullScreenTextHost({ children }: { children: ReactNode }) {
             </div>
             <textarea
               ref={area}
-              className="fullscreen-text__area type-body-large"
+              className="fullscreen-text__area type-body-medium"
               aria-label={target.title}
               value={text}
               readOnly={f.readOnly}
