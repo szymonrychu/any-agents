@@ -1,7 +1,7 @@
 import { useBlocker, useLocation, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { isApiError, useCan, useConfigKinds, useConfigObject, useConfigObjects, useConfigSchema, useObjectNames, useDeleteConfigObject } from "@/api";
-import type { ConfigCrd, ConfigObject, FieldError } from "@/api";
+import { isApiError, useCan, useConfigKinds, useConfigObject, useConfigObjects, useConfigSchema, useExposedSecrets, useObjectNames, useDeleteConfigObject } from "@/api";
+import type { ConfigCrd, ConfigObject, ExposedSecret, FieldError } from "@/api";
 import { LoadProblem } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
@@ -33,6 +33,11 @@ function useRefNames(crd: ConfigCrd): (kind: string) => string[] {
   const wanted = useMemo(() => refKindsOf(crd.schema.spec).flatMap((k) => all?.find((x) => x.kind === k) ?? []), [crd, all]);
   const byId = useObjectNames(wanted.map((k) => k.id));
   return useMemo(() => (kind: string) => byId[wanted.find((k) => k.kind === kind)?.id ?? ""] ?? [], [byId, wanted]);
+}
+
+function useSecretShapes(namespace: string): (ns: string) => ExposedSecret[] {
+  const shapes = useExposedSecrets(namespace).data;
+  return useMemo(() => (ns: string) => (ns === namespace ? (shapes ?? []) : []), [namespace, shapes]);
 }
 
 const NO_ERRORS: FieldError[] = [];
@@ -156,6 +161,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
   const snackbar = useSnackbar();
   const wide = atLeast(useBreakpoint(), "expanded");
   const refNames = useRefNames(crd);
+  const secretShapes = useSecretShapes(namespace);
   const [tab, setTab] = useState<"form" | "yaml">("form");
   const [mode, setMode] = useState<"edit" | "review" | "conflict">("edit");
   const [conflict, setConflict] = useState<ConfigObject | null>(null);
@@ -417,7 +423,7 @@ function Loaded({ crd, namespace, object, initial }: { crd: ConfigCrd; namespace
       />
       <div className="editor__panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "form" ? (
-          <FormView crd={crd} js={js} ops={ops} problems={problemMap} readOnly={readOnly} refNames={refNames} syntax={validation.syntax} onShowInYaml={showInYaml} />
+          <FormView crd={crd} js={js} ops={ops} problems={problemMap} readOnly={readOnly} refNames={refNames} namespace={namespace} secretShapes={secretShapes} syntax={validation.syntax} onShowInYaml={showInYaml} />
         ) : (
           <YamlView text={text} onChange={(t) => dispatch({ type: "set", text: t, key: "yaml" })} onUndo={onUndo} onRedo={onRedo} readOnly={readOnly} label={`YAML of ${heading}`} syntax={validation.syntax} problems={problems} goTo={goTo} onGoTo={(offset) => setGoTo({ offset, id: ++goId.current })} />
         )}

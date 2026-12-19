@@ -1,10 +1,27 @@
-import type { AlertSettings, AuditRecord, MatrixChat, MatrixRequest, Quota, QueueState, RunLine } from '../../areaTypes'
+import type { AgentTool, AlertSettings, AuditRecord, MatrixChat, MatrixRequest, Quota, QueueState, RunLine } from '../../areaTypes'
 
 const min = 60_000
 const iso = (ms: number) => new Date(ms).toISOString()
 
 export function alertDefaults(): AlertSettings {
   return { enabled: true, kinds: ['push_held', 'approval', 'question'], delaySeconds: 30, pauseSeconds: 600, quietFrom: '22:00', quietTo: '07:00', timeZone: 'Europe/Berlin' }
+}
+
+export function agentToolSeed(): AgentTool[] {
+  const read = (name: string, summary: string, enabled = false): AgentTool => ({ name, kind: 'read', summary, enabled })
+  const write = (name: string, summary: string, enabled = false): AgentTool => ({ name, kind: 'write', summary, enabled })
+  return [
+    read('matrix_chat_get', 'Get a Matrix chat'),
+    read('matrix_chat_list', 'List Matrix chats'),
+    write('matrix_chat_allow', 'Allow a Matrix chat'),
+    write('run_create', 'Create a run', true),
+    read('run_get', 'Get a run', true),
+    read('run_list', 'List runs', true),
+    read('session_get', 'Get a session', true),
+    read('session_items', 'Read a transcript', true),
+    read('session_list', 'List sessions', true),
+    read('session_search', 'Search transcripts', true),
+  ]
 }
 
 const NOTICE = 'These names were chosen by people outside. They are shown as plain text and are not checked.'

@@ -1,5 +1,6 @@
 import { ApiError } from '../types'
 import type {
+  AgentTool,
   AlertSettings,
   AllowChatInput,
   AuditFilter,
@@ -14,19 +15,21 @@ import type {
   RequestResult,
   RunLine,
 } from '../areaTypes'
+import type { AgentToolsApi } from '../http/agenttools'
 import type { AlertsApi } from '../http/alerts'
 import type { MatrixApi } from '../http/matrix'
 import type { QueueApi } from '../http/queue'
 import type { Core } from './core'
-import { alertDefaults, auditSeed, chatSeed, queueSeed, quotaSeed, requestSeed } from './fixtures/area'
+import { agentToolSeed, alertDefaults, auditSeed, chatSeed, queueSeed, quotaSeed, requestSeed } from './fixtures/area'
 
 const clone = <T>(v: T): T => structuredClone(v)
 
 /** Matrix chats and requests, alert settings, the queue and the activity log of the mock. */
-export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
+export class AreaMock implements MatrixApi, AlertsApi, AgentToolsApi, QueueApi {
   private chats: MatrixChat[]
   private requests: MatrixRequest[]
   private alerts: AlertSettings = alertDefaults()
+  private agentTools: AgentTool[] = agentToolSeed()
   private queue: QueueState
   private active: RunLine[]
   private failed: RunLine[]
@@ -143,6 +146,17 @@ export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
       this.alerts = clone(s)
       this.core.emit({ type: 'invalidate', key: ['alerts'] }, this.core.person())
       return clone(this.alerts)
+    })
+  }
+
+  // ----- agent tools -----
+  getAgentTools(): Promise<AgentTool[]> {
+    return this.core.call('queue', () => clone(this.agentTools))
+  }
+  putAgentTools(enabled: string[]): Promise<AgentTool[]> {
+    return this.core.call('queue', () => {
+      this.agentTools = this.agentTools.map((t) => ({ ...t, enabled: enabled.includes(t.name) }))
+      return clone(this.agentTools)
     })
   }
 

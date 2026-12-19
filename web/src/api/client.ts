@@ -1,4 +1,5 @@
 import type { AccountApi } from './http/account'
+import type { AgentToolsApi } from './http/agenttools'
 import type { AlertsApi } from './http/alerts'
 import type { ChangesApi } from './http/changes'
 import type { DashboardApi } from './http/dashboard'
@@ -33,6 +34,7 @@ export type ConsoleApi = AccountApi &
   SchedulesApi &
   MatrixApi &
   AlertsApi &
+  AgentToolsApi &
   QueueApi &
   UsageApi &
   PluginsApi &

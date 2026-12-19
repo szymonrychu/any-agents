@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,7 +95,13 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	if agents != ns {
 		spaces = append(spaces, agents)
 	}
-	res, err := resources.New(resources.Options{Access: access, Pool: a.Pool, Namespaces: spaces, AgentNamespace: agents, Log: a.Log})
+	for _, d := range a.Config.SecretDiscoveryNamespaces {
+		if !slices.Contains(spaces, d) {
+			return nil, nil, fmt.Errorf("secret_discovery_namespaces: %q is not a namespace the console serves (%s)", d, strings.Join(spaces, ", "))
+		}
+	}
+	res, err := resources.New(resources.Options{Access: access, Pool: a.Pool, Namespaces: spaces, AgentNamespace: agents,
+		DiscoveryNamespaces: a.Config.SecretDiscoveryNamespaces, Log: a.Log})
 	if err != nil {
 		return nil, nil, err
 	}

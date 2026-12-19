@@ -48,6 +48,7 @@
     "cytoscape": "3.35.0",
     "cytoscape-dagre": "4.1.0",
     "cytoscape-fcose": "2.2.0",
+    "mermaid": "13.0.0",
     "react": "19.3.1",
     "react-diff-view": "3.3.3",
     "react-dom": "19.3.1",

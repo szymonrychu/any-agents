@@ -6,7 +6,7 @@ import { useApi, useMe } from './hooks'
 import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
-import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
+import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
 import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
@@ -65,6 +65,17 @@ export function usePutAlertSettings() {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<AlertSettings, Error, AlertSettings>({ mutationFn: (v) => api.putAlertSettings(v), onSuccess: (s) => qc.setQueryData(keys.alertSettings, s) })
+}
+
+export function useAgentTools() {
+  const api = useApi()
+  return useQuery<AgentTool[]>({ queryKey: keys.agentTools, queryFn: () => api.getAgentTools() })
+}
+
+export function usePutAgentTools() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<AgentTool[], Error, string[]>({ mutationFn: (enabled) => api.putAgentTools(enabled), onSuccess: (t) => qc.setQueryData(keys.agentTools, t) })
 }
 
 export function useQueue() {

@@ -88,7 +88,7 @@ func New(ctx context.Context, o Options) (*Auth, error) {
 		a.web = true
 		go a.discover(ctx, oidcsession.Config{
 			Issuer: a.set.Issuer, ClientID: a.set.ClientID, RedirectURL: a.set.PublicURL + callbackPath, Key: o.SessionKey,
-			Name: brand.Name, Scopes: []string{"openid", "offline_access", "profile"}, Store: o.Store, Log: a.log, Now: a.now, Map: a.mapIdentity,
+			Name: brand.Name, Scopes: []string{"openid", "profile", "any-agents-upstreams"}, Store: o.Store, Log: a.log, Now: a.now, Map: a.mapIdentity,
 		})
 	}
 	return a, nil

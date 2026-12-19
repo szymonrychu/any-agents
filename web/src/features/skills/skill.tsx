@@ -4,6 +4,7 @@ import { skillEntry, useCan, useSkillFile, useSkillText, useSkillView } from "@/
 import type { SkillDetail, SkillView } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
+import { Markdown } from "@/features/agents/Markdown";
 import { Anchor } from "@/features/rag/Related";
 import { Button, Isolate, Tabs } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
@@ -143,9 +144,9 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
           </>
         )}
       </dl>
-      <pre className="skl-md type-body-small" data-testid="skill-markdown">
-        {s.markdown}
-      </pre>
+      <div data-testid="skill-markdown">
+        <Markdown text={s.markdown} />
+      </div>
     </>
   );
 }
@@ -197,9 +198,9 @@ function Versions({ name, view }: { name: string; view: SkillView }) {
       {version > 0 && (
         <QueryGate query={text} what="The version did not load">
           {(d) => (
-            <pre className="skl-md type-body-small" data-testid="skill-version">
-              {d.markdown}
-            </pre>
+            <div data-testid="skill-version">
+              <Markdown text={d.markdown} />
+            </div>
           )}
         </QueryGate>
       )}

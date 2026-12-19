@@ -62,9 +62,10 @@ test.describe("nested rails", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("opening an object folds the agents list into a rail with its own hamburger", async ({ page }) => {
+    test("opening an object folds categories and agents into thin rails with aligned hamburgers", async ({ page }) => {
       await page.goto(`/settings/agents${Q}`);
       await expect(kinds(page)).toBeVisible();
+      expect((await kinds(page).boundingBox())!.width).toBeGreaterThan(96);
       const agents = page.getByRole("region", { name: "Agents" });
       const links = page.getByRole("group", { name: "Agents" }).getByRole("link");
       await expect(links.first()).toBeVisible();
@@ -72,7 +73,13 @@ test.describe("nested rails", () => {
       await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
       const show = page.getByRole("button", { name: "Show Agents" });
       await expect(show).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByRole("button", { name: "Show Kinds of settings" })).toHaveAttribute("aria-expanded", "false");
       expect((await agents.boundingBox())!.width).toBe(96);
+      expect((await kinds(page).boundingBox())!.width).toBe(96);
+      const main = await page.getByRole("button", { name: "Show Navigation" }).boundingBox();
+      const nested = await show.boundingBox();
+      expect(Math.abs(main!.y - nested!.y)).toBeLessThanOrEqual(1);
+      expect(main!.height).toBe(nested!.height);
       const opened = page.url();
       await show.click();
       await expect(page.getByRole("button", { name: "Fold Agents" })).toHaveAttribute("aria-expanded", "true");
@@ -336,7 +343,7 @@ for (const scheme of ["light", "dark"] as const) {
     ] as const) {
       test(route, async ({ page }) => {
         await page.goto(`${route}${Q}`);
-        await expect(page.getByText(ready).first()).toBeVisible();
+        await expect(page.getByText(ready).locator("visible=true").first()).toBeVisible();
         await page.waitForTimeout(400);
         const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);

@@ -16,6 +16,7 @@ import {
   MapWidget,
   NumberWidget,
   RefWidget,
+  SecretPairWidget,
   SecretRefWidget,
   TextWidget,
   YamlBlockWidget,
@@ -46,6 +47,8 @@ export function FieldView({ desc, path, bare = false }: { desc: FieldDesc; path:
       return <RefWidget desc={desc} path={path} />;
     case "secretRef":
       return <SecretRefWidget desc={desc} path={path} />;
+    case "secretPair":
+      return <SecretPairWidget desc={desc} path={path} />;
     case "list":
       return <ListWidget desc={desc} path={path} />;
     case "map":

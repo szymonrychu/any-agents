@@ -75,7 +75,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
       return (
         <div className="trow trow--agent" aria-busy={it.streaming || undefined}>
           <Who name={ctx.agent} at={it.at} />
-          <Markdown text={it.text} />
+          <Markdown text={it.text} streaming={it.streaming} />
           {it.truncated && <p className="trow__note type-label-medium">This text is cut short.</p>}
         </div>
       );

@@ -52,7 +52,7 @@ async function setup() {
       append: (p: Path, v: unknown) => setJs((j: unknown) => setIn(j, p, [...(getAt(j, p) as unknown[]), v])),
     } as unknown as FormOps;
     return (
-      <FormCtx value={{ kind: "AgentTemplate", js, ops, problems: new Map(), readOnly: false, refNames: () => [], showInYaml: () => {} }}>
+      <FormCtx value={{ kind: "AgentTemplate", js, ops, problems: new Map(), readOnly: false, refNames: () => [], secretShapes: () => [], showInYaml: () => {} }}>
         <SkillsWidget desc={desc} path={PATH} />
       </FormCtx>
     );

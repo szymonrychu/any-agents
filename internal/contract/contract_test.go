@@ -29,10 +29,10 @@ var operationNames = []string{
 	"delivery_list", "delivery_get", "delivery_replay",
 	"schedule_list", "schedule_get", "schedule_put", "schedule_delete", "schedule_run",
 	"schedule_set_paused", "schedule_preview",
-	"resource_kind_list", "resource_schema_get", "resource_list", "resource_get", "resource_apply", "resource_delete",
+	"resource_kind_list", "resource_schema_get", "resource_list", "resource_get", "resource_apply", "resource_delete", "exposed_secret_list",
 	"matrix_chat_list", "matrix_chat_get", "matrix_chat_allow", "matrix_chat_block",
 	"matrix_request_list", "matrix_request_get", "matrix_request_approve", "matrix_request_reject",
-	"alert_settings_get", "alert_settings_put",
+	"alert_settings_get", "alert_settings_put", "agent_tools_get", "agent_tools_put",
 	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_usage", "plugin_delete",
 }
 
@@ -61,7 +61,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true,
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {
@@ -405,5 +405,14 @@ func TestRunSaysWhenACancelWasRequested(t *testing.T) {
 	cancel, _ := registry(t).Lookup("run_cancel")
 	if !strings.Contains(cancel.Description, "cancel_requested_at") {
 		t.Errorf("run_cancel must say what it answers for a starting run: %q", cancel.Description)
+	}
+}
+
+func TestAgentToolSettingsAreForPeopleOnlyAndPutNeedsAdmin(t *testing.T) {
+	reg := registry(t)
+	get, _ := reg.Lookup("agent_tools_get")
+	put, _ := reg.Lookup("agent_tools_put")
+	if get.AllowAgent || put.AllowAgent || get.Kind != ops.KindRead || get.Role != ops.RoleViewer || put.Kind != ops.KindWrite || put.Role != ops.RoleAdmin {
+		t.Fatalf("get %+v put %+v", get.Op, put.Op)
 	}
 }

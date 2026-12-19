@@ -1,6 +1,7 @@
 // Package kube is how the console reaches Kubernetes: the list of kinds it may touch, the dynamic
 // access to them, where an object comes from (managed_by) and who refers to it (used_by). A kind
-// that is not in Kinds is never read or written, and Secrets are never listed or watched.
+// that is not in Kinds is never read or written, and Secrets are only listed when labelled for
+// discovery, by name and key names, with no watch.
 package kube
 
 import (
@@ -16,6 +17,12 @@ const (
 
 // SecretsID is the id of the pseudo kind that shows a Secret by name and key names only.
 const SecretsID = "secrets"
+
+// LabelExposed marks a Secret that secret discovery may list, and LabelExposedValue is its value.
+const (
+	LabelExposed      = brand.Name + "/exposed"
+	LabelExposedValue = "true"
+)
 
 // Section names the settings section a kind appears in.
 type Section string

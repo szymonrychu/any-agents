@@ -105,7 +105,7 @@ const decision = (id: number, question: string, chosen: number): SpecDecision =>
   state: chosen < 0 ? 'open' : 'decided',
 })
 
-const QUEUE_PLAN_V2 = '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n'
+const QUEUE_PLAN_V2 = '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n\n```mermaid\nflowchart TD\n  A-->B\n```\n'
 
 const seed = (): SddState => ({
   specs: [

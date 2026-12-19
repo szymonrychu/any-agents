@@ -40,11 +40,11 @@ All are controlled from React and take `ref` (focus()). Icon-only controls requi
 
 - `useBreakpoint()`: compact under 600, medium 600, expanded 840, large 1200, extra large 1600.
 - Compact: bar of four plus a menu button that opens the modal rail with all ten. Medium and wide: the main rail is thin (96 px) by
-  default with a "Navigation" toggle that expands it to 220 px, stored per device.
+  on load, and its "Navigation" toggle expands it to 220 px until the next navigation.
 - Shortcut `[` toggles the main rail (opens the menu on a phone). Not active in text fields. Listed in Settings, Appearance.
 - `RailStack` renders nested rails: levels are lists, outermost first, the last is the detail. From 840 px the outer levels fold into
-  thin rails with their own hamburger once a deeper level opens (the first level stays full from 1200 px, or when only two levels
-  are open); below 840 px one level shows at a time and the back arrow goes up one level. `]` folds or expands the innermost thin
+  thin rails with their own hamburger once a deeper level opens (with 3 or more levels every level but the last is thin; only
+  the 2-level case keeps the first level full); below 840 px one level shows at a time and the back arrow goes up one level. `]` folds or expands the innermost thin
   rail. `ListDetail` is its two-level form.
 - `PaneHeader` (title, subtitle, leading, actions, scrolled): compact and medium render it into the top app bar as the h1 (with a back
   arrow for details); wider windows render a header row in the pane. `ListDetail` provides the pane context. `Page` is a single pane.

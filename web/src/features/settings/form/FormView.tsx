@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ConfigCrd } from "@/api";
+import type { ConfigCrd, ExposedSecret } from "@/api";
 import { Banner, Button } from "@/ui";
 import { complexPaths, describeField, describeObject, unknownPaths } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
@@ -29,11 +29,13 @@ export interface FormViewProps {
   problems: ReadonlyMap<string, readonly string[]>;
   readOnly: boolean;
   refNames: (kind: string) => string[];
+  namespace: string;
+  secretShapes: (namespace: string) => ExposedSecret[];
   syntax: ParseProblem[];
   onShowInYaml: (path: Path | { offset: number }) => void;
 }
 
-export function FormView({ crd, js, ops, problems, readOnly, refNames, syntax, onShowInYaml }: FormViewProps) {
+export function FormView({ crd, js, ops, problems, readOnly, refNames, namespace, secretShapes, syntax, onShowInYaml }: FormViewProps) {
   const fields = useMemo(() => describeObject(crd.schema.spec, ["spec"]), [crd]);
   const meta = useMemo(() => metadataFields(), []);
   const notInForm = useMemo(() => {
@@ -56,7 +58,7 @@ export function FormView({ crd, js, ops, problems, readOnly, refNames, syntax, o
   const scalars = fields.filter((f) => SCALAR.has(f.kind));
   const containers = fields.filter((f) => !SCALAR.has(f.kind));
   return (
-    <FormCtx value={{ kind: crd.kind, js, ops, problems, readOnly, refNames, showInYaml: onShowInYaml }}>
+    <FormCtx value={{ kind: crd.kind, js, ops, problems, readOnly, refNames, namespace, secretShapes, showInYaml: onShowInYaml }}>
       <FullScreenTextHost>
         {readOnly ? <ReadView js={js} scalars={byImportance(scalars)} containers={containers} meta={meta} /> : <TopLevel js={js} scalars={scalars} containers={containers} meta={meta} />}
         {notInForm.length > 0 && (
