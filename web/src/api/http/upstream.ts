@@ -21,7 +21,10 @@ export function upstreamCall(base: string, service: TenantService, tenantHeader:
     } catch {
       throw new ApiError({ code: 'offline', message: 'No connection to the server.', retryable: true })
     }
-    if (res.ok) return (await res.json()) as T
+    if (res.ok) {
+      const text = res.status === 204 ? '' : await res.text()
+      return (text ? JSON.parse(text) : undefined) as T
+    }
     let message = `The ${service} service could not do that.`
     try {
       const body = (await res.json()) as { error?: string }
@@ -31,7 +34,23 @@ export function upstreamCall(base: string, service: TenantService, tenantHeader:
     }
     throw new ApiError({ code: CODES[res.status] ?? 'internal', message, status: res.status, retryable: res.status === 502 })
   }
-  const post = <T>(path: string, body: unknown) =>
-    call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  return { call, post }
+  type Raw = { raw: Blob | string; type: string }
+  async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (body === undefined) return call<T>(path, { method })
+    if (body instanceof FormData) return call<T>(path, { method, body })
+    if (typeof body === 'object' && body !== null && 'raw' in body && 'type' in body) {
+      const { raw, type } = body as Raw
+      return call<T>(path, { method, headers: { 'Content-Type': type }, body: raw })
+    }
+    return call<T>(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  }
+  return {
+    call,
+    send,
+    post: <T>(path: string, body?: unknown) => send<T>('POST', path, body),
+    patch: <T>(path: string, body?: unknown) => send<T>('PATCH', path, body),
+    put: <T>(path: string, body?: unknown) => send<T>('PUT', path, body),
+    del: <T>(path: string) => send<T>('DELETE', path),
+    form: <T>(path: string, body: FormData, method = 'POST') => send<T>(method, path, body),
+  }
 }
