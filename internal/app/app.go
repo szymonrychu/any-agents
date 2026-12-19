@@ -29,6 +29,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/system"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 	"github.com/szymonrychu/any-agents/internal/ttl"
+	"github.com/szymonrychu/any-agents/internal/upstream"
 )
 
 // Options are what the caller decides; everything else comes from the configuration.
@@ -61,6 +62,7 @@ type App struct {
 	Reach    *reach.Record
 	Hub      *events.Hub
 	Events   *events.Log
+	Upstream *upstream.Proxy
 
 	Controllers *controllers.Controllers
 	Schedules   *schedules.Service

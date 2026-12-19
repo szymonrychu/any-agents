@@ -29,6 +29,7 @@ type Options struct {
 	Heartbeat    time.Duration
 	Web          http.Handler
 	Mount        func(*httpapi.Mux)
+	Upstreams    func(*httpapi.Mux, httpapi.Authenticator)
 }
 
 // Server is the assembled service.
@@ -56,6 +57,9 @@ func New(o Options) *Server {
 	s.Mux.Handle(http.MethodGet, "/readyz", ready(o.Ready))
 	if o.Mount != nil {
 		o.Mount(s.Mux)
+	}
+	if o.Upstreams != nil {
+		o.Upstreams(s.Mux, o.Auth)
 	}
 	if o.Web != nil {
 		s.Mux.Handle("", "/metrics", http.NotFoundHandler())

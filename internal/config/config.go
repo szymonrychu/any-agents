@@ -39,15 +39,16 @@ type Config struct {
 	AgentReads string    `koanf:"agent_reads"`
 	Retention  Retention `koanf:"retention"`
 
-	PublicURL      string  `koanf:"public_url"`
-	Kubeconfig     string  `koanf:"kubeconfig"`
-	Namespace      string  `koanf:"namespace"`
-	AgentNamespace string  `koanf:"agent_namespace"`
-	Webhook        Webhook `koanf:"webhook"`
-	Matrix         Matrix  `koanf:"matrix"`
-	StartPaused    bool    `koanf:"start_paused"`
-	Gate           Gate    `koanf:"gate"`
-	Forge          Forge   `koanf:"forge"`
+	PublicURL      string    `koanf:"public_url"`
+	Kubeconfig     string    `koanf:"kubeconfig"`
+	Namespace      string    `koanf:"namespace"`
+	AgentNamespace string    `koanf:"agent_namespace"`
+	Webhook        Webhook   `koanf:"webhook"`
+	Matrix         Matrix    `koanf:"matrix"`
+	Upstreams      Upstreams `koanf:"upstreams"`
+	StartPaused    bool      `koanf:"start_paused"`
+	Gate           Gate      `koanf:"gate"`
+	Forge          Forge     `koanf:"forge"`
 }
 
 // Log configures logging.

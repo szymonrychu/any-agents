@@ -47,6 +47,8 @@ type Options struct {
 	BeatMaxAge time.Duration
 	Clock      *store.Clock
 	Alerts     bool
+	// Upstreams reports the health of the services behind the proxy; nil adds none.
+	Upstreams func(context.Context) []contract.Health
 }
 
 // Service implements contract.System.
@@ -418,6 +420,9 @@ func (s *Service) health(ctx context.Context, kagentErr error) ([]contract.Healt
 		default:
 			out = append(out, h(name, contract.HealthOK, ""))
 		}
+	}
+	if s.o.Upstreams != nil {
+		out = append(out, s.o.Upstreams(ctx)...)
 	}
 	return out, nil
 }

@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,12 +10,18 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
-const maxBody = 64 << 20
+const (
+	maxBody      = 64 << 20
+	probeTimeout = 2 * time.Second
+)
 
 var known = []string{"rag", "sdd", "skills"}
 
@@ -182,4 +189,44 @@ func writeError(w http.ResponseWriter, status int, err *ops.Error) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(ops.Envelope(err))
+}
+
+func (p *Proxy) Health(ctx context.Context) []contract.Health {
+	var names []string
+	for _, name := range known {
+		if p.targets[name] != nil {
+			names = append(names, name)
+		}
+	}
+	out := make([]contract.Health, len(names))
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = p.probe(ctx, name)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func (p *Proxy) probe(ctx context.Context, name string) contract.Health {
+	component := "any-" + name
+	h := contract.Health{Component: component, Status: contract.HealthDown, Message: component + " does not answer", CheckedAt: time.Now()}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.targets[name].JoinPath("/readyz").String(), nil)
+	if err != nil {
+		return h
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return h
+	}
+	_ = res.Body.Close()
+	if res.StatusCode == http.StatusOK {
+		h.Status, h.Message = contract.HealthOK, ""
+	}
+	return h
 }

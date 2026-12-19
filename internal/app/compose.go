@@ -28,6 +28,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/system"
 	"github.com/szymonrychu/any-agents/internal/transcript"
+	"github.com/szymonrychu/any-agents/internal/upstream"
 )
 
 const (
@@ -127,9 +128,21 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 
+	up := a.Config.Upstreams
+	if up != (config.Upstreams{}) {
+		if a.Upstream, err = upstream.New(upstream.Options{Services: map[string]string{"rag": up.RAG, "sdd": up.SDD, "skills": up.Skills},
+			PublicURL: a.Config.PublicURL, Issuer: a.Config.Auth.Issuer, Log: a.Log}); err != nil {
+			return err
+		}
+	}
+	var upstreamHealth func(context.Context) []contract.Health
+	if a.Upstream != nil {
+		upstreamHealth = a.Upstream.Health
+	}
+
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
 		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Operations: func() []*ops.Operation { return a.Registry.Operations() },
-		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }})
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth})
 
 	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}
 	if g := a.Config.Gate; g.URL != "" {

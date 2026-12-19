@@ -96,6 +96,12 @@ type Matrix struct {
 	Agents    []string `koanf:"agents"`
 }
 
+type Upstreams struct {
+	RAG    string `koanf:"rag"`
+	SDD    string `koanf:"sdd"`
+	Skills string `koanf:"skills"`
+}
+
 // keysMin is how long idempotency keys are kept at least.
 const keysMin = 24 * time.Hour
 
