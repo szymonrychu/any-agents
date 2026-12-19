@@ -27,7 +27,7 @@ export default function Agents() {
         backTo={fromDashboard ? "/" : "/agents"}
         backLabel={fromDashboard ? "Back to the dashboard" : "Back to the list"}
         listLabel="Agents list"
-        placeholder={<p className="type-body-large">Pick an agent to follow it.</p>}
+        placeholder={<p className="type-body-medium">Pick an agent to follow it.</p>}
         detail={
           <>
             <ConnectionBanner />

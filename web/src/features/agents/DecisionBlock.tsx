@@ -74,7 +74,7 @@ function PushBlock({ session, changeSet, autoFocus, onDone }: BlockProps & { cha
 
   return (
     <Shell title={changeSet.force ? "Approve a push that overwrites the branch" : "Approve push"} offline={!online}>
-      <p className="type-body-large">
+      <p className="type-body-medium">
         Push {plural(changeSet.commits.length, "commit")} to {changeSet.repository}, branch {changeSet.branch}.
       </p>
       <p className="type-body-medium decision-block__numbers">
@@ -164,7 +164,7 @@ function QuestionBlock({ session, item, autoFocus, onDone }: BlockProps & { item
     <Shell title={only ? "Answer a question" : "Answer questions"} offline={!online}>
       {item.questions.map((q) => (
         <div key={q.id} className="decision-block__question">
-          <p className="type-body-large">{q.question}</p>
+          <p className="type-body-medium">{q.question}</p>
           {q.options.length > 0 && (
             <div className="decision-block__options" role="group" aria-label="Options">
               {q.options.map((o, i) => (
@@ -224,7 +224,7 @@ function ApprovalBlock({ session, item, autoFocus, onDone }: BlockProps & { item
 
   return (
     <Shell title="Approve a tool call" offline={!online}>
-      <p className="type-body-large">{session.agent} wants to use {item.tools.map((t) => t.name).join(", ") || "a tool"}.</p>
+      <p className="type-body-medium">{session.agent} wants to use {item.tools.map((t) => t.name).join(", ") || "a tool"}.</p>
       {item.tools.map((t) => (
         <CodeBlock key={t.id} label={`Arguments of ${t.name}`} text={inputText(t.args)} />
       ))}
@@ -254,7 +254,7 @@ function ForgeBlock({ session, item, autoFocus }: BlockProps & { item: ForgeAtte
   const what = item.action === "merge" ? `merge${item.number ? ` #${item.number}` : ""}` : "open a pull request";
   return (
     <Shell title={forgeLabel(item.action)} offline={false}>
-      <p className="type-body-large">
+      <p className="type-body-medium">
         {session.agent} wants to {what} in {item.repository}.
       </p>
       <div className="decision-block__actions">

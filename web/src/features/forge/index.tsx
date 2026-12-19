@@ -106,7 +106,7 @@ export function ForgeApprovalPage({ id }: { id: string }) {
       const gone = isApiError(q.error) && q.error.code === "not_found";
       return (
         <Page title="Approve a call">
-          <p className="type-body-large">{gone ? "This address does not exist (any more)." : "It could not be loaded."}</p>
+          <p className="type-body-medium">{gone ? "This address does not exist (any more)." : "It could not be loaded."}</p>
           {!gone && (
             <Button variant="tonal" onClick={() => void q.refetch()}>
               Try again

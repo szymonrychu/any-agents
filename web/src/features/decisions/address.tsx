@@ -19,7 +19,7 @@ function Address({ title, query, to }: { title: string; query: { data?: Target; 
     const t = to(data);
     return (
       <Page title={title}>
-        <p className="type-body-large">This approval was replaced: the agent pushed a newer version.</p>
+        <p className="type-body-medium">This approval was replaced: the agent pushed a newer version.</p>
         <div className="page__actions">
           <Button variant="filled" onClick={() => void navigate({ to: t.path, hash: t.hash, replace: true })}>
             Open the newer one
@@ -32,7 +32,7 @@ function Address({ title, query, to }: { title: string; query: { data?: Target; 
   const gone = isApiError(query.error) && query.error.code === "not_found";
   return (
     <Page title={title}>
-      <p className="type-body-large">{gone ? "This address does not exist (any more)." : "It could not be loaded."}</p>
+      <p className="type-body-medium">{gone ? "This address does not exist (any more)." : "It could not be loaded."}</p>
       <div className="page__actions">
         {!gone && (
           <Button variant="tonal" onClick={() => void query.refetch()}>

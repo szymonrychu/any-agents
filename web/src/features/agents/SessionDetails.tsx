@@ -177,7 +177,7 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
           </>
         }
       >
-        <p className="type-body-large">{running > 0 ? `${plural(running, "child", "children")} still running will be stopped. ` : ""}The session and its history are removed. This cannot be undone.</p>
+        <p className="type-body-medium">{running > 0 ? `${plural(running, "child", "children")} still running will be stopped. ` : ""}The session and its history are removed. This cannot be undone.</p>
         {del.isError && (
           <p className="type-body-medium" role="alert">
             {del.error.message}
@@ -212,7 +212,7 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
           </>
         }
       >
-        <p className="type-body-large">It leaves the list. Its history is kept.</p>
+        <p className="type-body-medium">It leaves the list. Its history is kept.</p>
         {archive.isError && (
           <p className="type-body-medium" role="alert">
             {archive.error.message}

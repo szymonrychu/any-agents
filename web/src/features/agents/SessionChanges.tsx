@@ -35,7 +35,7 @@ export function ChangesPanel({
     const none = !error || (isApiError(error) && error.code === "not_found");
     return (
       <div className="changes">
-        {heading && <h2 className="type-title-medium">Changes</h2>}
+        {heading && <h2 className="type-title-small">Changes</h2>}
         {none ? (
           <p className="type-body-medium changes__none">
             This agent has not changed anything yet.
@@ -55,7 +55,7 @@ export function ChangesPanel({
   }
   return (
     <div className="changes">
-      {heading && <h2 className="type-title-medium">Changes</h2>}
+      {heading && <h2 className="type-title-small">Changes</h2>}
       {list.map((c) => (
         <div key={c.id} className="changes__one">
           <p className="type-body-medium">
