@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Button } from "@/ui";
 import type { FieldDesc } from "../model/schema";
+import { shownByDefault } from "../model/placement";
 import { pathText } from "../model/path";
 import type { Path } from "../model/path";
 import { byImportance, getAt, isPresent, useForm } from "./context";
@@ -75,7 +76,7 @@ export function ObjectWidget({ desc, path, bare }: { desc: FieldDesc; path: Path
 export function FieldGroup({ fields, base }: { fields: FieldDesc[]; base: Path }) {
   const f = useForm();
   const [split] = useState(() => {
-    const basic = fields.filter((c) => c.required || isPresent(f.js, [...base, c.key]));
+    const basic = fields.filter((c) => shownByDefault(f.kind, [...base, c.key], c.required || isPresent(f.js, [...base, c.key])));
     return { basic: new Set(basic.map((c) => c.key)) };
   });
   const basic = byImportance(fields.filter((c) => split.basic.has(c.key)));

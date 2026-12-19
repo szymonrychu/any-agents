@@ -101,6 +101,15 @@ test.describe("settings editor", () => {
     await expect(page.getByRole("textbox", { name: /^Model/ })).toHaveValue("llm-two");
   });
 
+  test("a template shows Skills and Plugins in the main section and Annotations behind more fields", async ({ page }) => {
+    await page.goto(`/settings/agenttemplates/kagent/coder${Q}`);
+    await expect(page.getByRole("group", { name: "Skills" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Plugins" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Annotations" })).toHaveCount(0);
+    await page.getByRole("button", { name: /More fields/ }).last().click();
+    await expect(page.getByRole("heading", { name: "Annotations" })).toBeVisible();
+  });
+
   test("a change made over MCP while saving asks which version to keep", async ({ page }) => {
     await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });

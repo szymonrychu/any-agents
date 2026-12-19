@@ -12,6 +12,8 @@ export interface FormOps {
 }
 
 export interface FormCtxValue {
+  /** the kind of the object, for the field placement table */
+  kind?: string;
   /** the current document as plain values */
   js: unknown;
   ops: FormOps;
