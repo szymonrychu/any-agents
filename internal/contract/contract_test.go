@@ -20,7 +20,7 @@ var operationNames = []string{
 	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "usage_get", "audit_list", "event_list",
 	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_release", "run_move",
 	"queue_get", "queue_pause", "queue_resume", "quota_list", "quota_reset",
-	"agent_list", "session_list", "session_tree", "session_get", "session_items", "session_send",
+	"agent_list", "session_list", "session_search", "session_tree", "session_get", "session_items", "session_send",
 	"session_interrupt", "session_archive", "session_recover", "session_rename", "session_delete",
 	"approval_list", "approval_get", "approval_decide",
 	"change_list", "change_get", "change_file_get", "change_blob_get", "change_comment_add",
@@ -60,7 +60,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_get": true, "session_items": true,
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {
@@ -288,6 +288,33 @@ func TestAgentNeverPassesARoleCheck(t *testing.T) {
 	for _, must := range []string{"approval_decide", "resource_apply", "quota_reset"} {
 		if !refused[must] {
 			t.Errorf("%s must be refused to an agent", must)
+		}
+	}
+}
+
+func TestSessionSearchOperation(t *testing.T) {
+	op, ok := registry(t).Lookup("session_search")
+	if !ok {
+		t.Fatal("session_search missing")
+	}
+	if op.Method != "GET" || op.Path != "/sessions/search" || op.Kind != ops.KindRead || op.Role != ops.RoleViewer || !op.AllowAgent || op.Tag != "sessions" {
+		t.Errorf("session_search = %s %s %s %s agent=%v tag=%s", op.Method, op.Path, op.Kind, op.Role, op.AllowAgent, op.Tag)
+	}
+	for _, f := range []string{"query", "agent", "since", "limit", "cursor"} {
+		if op.Input.Properties[f] == nil {
+			t.Errorf("session_search input lacks %s", f)
+		}
+	}
+	if !slices.Contains(op.Input.Required, "query") {
+		t.Errorf("query is not required: %v", op.Input.Required)
+	}
+	hit := op.Output.Defs["SessionHit"]
+	if hit == nil {
+		t.Fatalf("items are not the SessionHit component: %+v", op.Output.Properties["items"])
+	}
+	for _, f := range []string{"session_id", "agent", "session_name", "item_id", "seq", "at", "role", "kind", "snippet"} {
+		if hit.Properties[f] == nil {
+			t.Errorf("SessionHit lacks %s", f)
 		}
 	}
 }

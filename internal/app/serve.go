@@ -60,6 +60,9 @@ func (a *App) serve() error {
 		a.wrap = func(h http.Handler) http.Handler { return h }
 		a.public = a.wrap
 	}
+	if a.Upstream != nil {
+		o.Upstreams = a.Upstream.Mount
+	}
 	a.Server = server.New(o)
 	return nil
 }

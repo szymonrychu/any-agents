@@ -93,7 +93,10 @@ app.kubernetes.io/component: {{ .component }}
   "ANY_AGENTS_AUTH_AGENT_AUDIENCE" $v.auth.agentAudience
   "ANY_AGENTS_AUTH_TRUSTED_ORIGINS" (join "," $v.auth.trustedOrigins)
   "ANY_AGENTS_MATRIX_URL" $v.matrix.url
-  "ANY_AGENTS_MATRIX_AGENTS" (join "," $v.matrix.agents) -}}
+  "ANY_AGENTS_MATRIX_AGENTS" (join "," $v.matrix.agents)
+  "ANY_AGENTS_UPSTREAMS_RAG" $v.upstreams.rag
+  "ANY_AGENTS_UPSTREAMS_SDD" $v.upstreams.sdd
+  "ANY_AGENTS_UPSTREAMS_SKILLS" $v.upstreams.skills -}}
 {{- if $v.matrix.url }}
 {{- $_ := set $opt "ANY_AGENTS_MATRIX_TOKEN_FILE" "/var/run/secrets/matrix-connector/token" }}
 {{- end }}

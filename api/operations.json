@@ -5116,6 +5116,155 @@
     "tag": "sessions"
   },
   {
+    "allow_agent": true,
+    "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "description": "only sessions of this agent, as namespace/name",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "opaque cursor from next_cursor of the previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "page size, 1 to 200 (default 50)",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "text to find in the items, case insensitive, at most 200 characters",
+          "type": "string"
+        },
+        "since": {
+          "description": "only items at or after this time",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "session_search",
+    "output": {
+      "$defs": {
+        "AgentRef": {
+          "properties": {
+            "name": {
+              "description": "name of the Agent",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Kubernetes namespace of the Agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "SessionHit": {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/AgentRef",
+              "description": "the agent of the session"
+            },
+            "at": {
+              "description": "when the item happened",
+              "format": "date-time",
+              "type": "string"
+            },
+            "item_id": {
+              "description": "item id",
+              "type": "string"
+            },
+            "kind": {
+              "description": "what the item is",
+              "type": "string",
+              "x-extensible-enum": [
+                "text",
+                "thought",
+                "tool_call",
+                "tool_result",
+                "status",
+                "error"
+              ]
+            },
+            "role": {
+              "description": "who the item is from",
+              "type": "string",
+              "x-extensible-enum": [
+                "user",
+                "agent",
+                "system"
+              ]
+            },
+            "seq": {
+              "description": "position of the item in the transcript",
+              "type": "integer"
+            },
+            "session_id": {
+              "description": "session id",
+              "type": "string"
+            },
+            "session_name": {
+              "description": "display name of the session",
+              "type": "string"
+            },
+            "snippet": {
+              "description": "the text around the match, masked, at most 300 characters",
+              "type": "string"
+            }
+          },
+          "required": [
+            "session_id",
+            "agent",
+            "session_name",
+            "item_id",
+            "seq",
+            "at",
+            "role",
+            "kind",
+            "snippet"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "items": {
+          "description": "the page, in the order stated by the operation",
+          "items": {
+            "$ref": "#/$defs/SessionHit"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "cursor of the next page; empty on the last page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/sessions/search",
+    "role": "viewer",
+    "summary": "Search transcripts",
+    "tag": "sessions"
+  },
+  {
     "allow_agent": false,
     "description": "Sessions nested under the session that started them, in groups by project, else by agent.",
     "input": {

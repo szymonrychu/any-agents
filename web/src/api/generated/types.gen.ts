@@ -1725,6 +1725,45 @@ export type Session = {
     state: string;
 };
 
+export type SessionHit = {
+    /**
+     * the agent of the session
+     */
+    agent: AgentRef;
+    /**
+     * when the item happened
+     */
+    at: string;
+    /**
+     * item id
+     */
+    item_id: string;
+    /**
+     * what the item is
+     */
+    kind: string;
+    /**
+     * who the item is from
+     */
+    role: string;
+    /**
+     * position of the item in the transcript
+     */
+    seq: number;
+    /**
+     * session id
+     */
+    session_id: string;
+    /**
+     * display name of the session
+     */
+    session_name: string;
+    /**
+     * the text around the match, masked, at most 300 characters
+     */
+    snippet: string;
+};
+
 export type SessionNode = {
     /**
      * the agent of the session
@@ -6511,6 +6550,61 @@ export type SessionListResponses = {
 };
 
 export type SessionListResponse = SessionListResponses[keyof SessionListResponses];
+
+export type SessionSearchData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * only sessions of this agent, as namespace/name
+         */
+        agent?: string;
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * text to find in the items, case insensitive, at most 200 characters
+         */
+        query: string;
+        /**
+         * only items at or after this time
+         */
+        since?: string;
+    };
+    url: '/api/v1/sessions/search';
+};
+
+export type SessionSearchErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type SessionSearchError = SessionSearchErrors[keyof SessionSearchErrors];
+
+export type SessionSearchResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<SessionHit>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type SessionSearchResponse = SessionSearchResponses[keyof SessionSearchResponses];
 
 export type SessionDeleteData = {
     body?: never;

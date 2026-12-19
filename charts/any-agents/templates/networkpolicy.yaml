@@ -42,7 +42,7 @@ spec:
         - {protocol: TCP, port: {{ $.Values.gate.ports.internal }}}
     {{- end }}
   egress:
-    {{- $names := ternary (list "dns" "postgres" "kagent" "kubernetesApi" "oidc" "matrix") (list "dns" "postgres" "kagent" "kubernetesApi" "forges") (eq $c "server") }}
+    {{- $names := ternary (list "dns" "postgres" "kagent" "kubernetesApi" "oidc" "matrix" "upstreams") (list "dns" "postgres" "kagent" "kubernetesApi" "forges") (eq $c "server") }}
     {{- range $n := $names }}
     {{- include "any-agents.egressRule" (get $np.egress $n) | nindent 4 }}
     {{- end }}
