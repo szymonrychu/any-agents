@@ -8,7 +8,9 @@ import { Anchor } from "@/features/rag/Related";
 import { Isolate, Progress, Tabs } from "@/ui";
 import { specHref } from "./board";
 import { SpecGraph } from "./graph";
+import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
+import { taskHref } from "./tasks";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -59,7 +61,7 @@ export default function SpecRoute() {
 function SpecBody({ page }: { page: SpecPage }) {
   const [tab, setTab] = useState("overview");
   const name = page.spec.name;
-  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }];
+  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "history", label: "History" }];
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
@@ -73,6 +75,8 @@ function SpecBody({ page }: { page: SpecPage }) {
           <Tasks name={name} />
         ) : tab === "decisions" ? (
           <Decisions name={name} />
+        ) : tab === "history" ? (
+          <HistoryList spec={name} />
         ) : tab.startsWith("doc:") ? (
           <OutlineDoc key={tab} name={name} kind={kind!} topic={topic} />
         ) : (
@@ -163,7 +167,9 @@ function Tasks({ name }: { name: string }) {
                   <ul className="spc-rows type-body-medium">
                     {rows.map((t) => (
                       <li key={t.id}>
-                        <Isolate>{t.title}</Isolate>
+                        <Anchor to={taskHref(t.id)}>
+                          <Isolate>{t.title}</Isolate>
+                        </Anchor>
                         {t.assignee && <span className="spc-muted">{`, ${t.assignee}`}</span>}
                         {t.blocked && <span className="spc-muted">, blocked</span>}
                       </li>

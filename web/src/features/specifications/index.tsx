@@ -10,7 +10,9 @@ import type { RailLevel } from "@/app/RailStack";
 import { Icon, Isolate, List, ListItem, Select, Tabs, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
+import { HistoryPage } from "./history";
 import { STATUS_LABEL } from "./spec";
+import { TasksPage } from "./tasks";
 import "./specifications.css";
 
 const ALL = "";
@@ -76,14 +78,17 @@ interface Section {
 const SECTIONS: Section[] = [
   { value: "board", label: "Board", to: "/specifications", page: () => <BoardPage /> },
   { value: "list", label: "List", to: "/specifications/list", page: () => <ListPage /> },
+  { value: "tasks", label: "Tasks", to: "/specifications/tasks", page: () => <TasksPage /> },
+  { value: "history", label: "History", to: "/specifications/history", page: () => <HistoryPage /> },
 ];
 
 export default function Specifications() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const rest = pathname.split("/").filter(Boolean).slice(1);
-  const section = SECTIONS.find((s) => s.value === rest[0]) ?? SECTIONS[0]!;
-  const detail = rest.length > 0 && !SECTIONS.some((s) => s.value === rest[0] && s.value !== "board");
+  const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
+  const section = named ?? SECTIONS[0]!;
+  const detail = named ? rest.length >= 2 : rest.length > 0;
   const levels: RailLevel[] = [
     {
       id: "list",
@@ -92,7 +97,12 @@ export default function Specifications() {
       content: (
         <div className="list-pane">
           <PaneHeader title="Specifications" actions={<TenantPicker service="sdd" />} />
-          <Tabs label="Specification sections" tabs={SECTIONS} value={section.value} onChange={(v) => void navigate({ to: SECTIONS.find((s) => s.value === v)!.to })} />
+          <Tabs
+            label="Specifications areas"
+            tabs={SECTIONS.map((s) => ({ value: `area-${s.value}`, label: s.label }))}
+            value={`area-${section.value}`}
+            onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
+          />
           {section.page()}
         </div>
       ),

@@ -12,7 +12,7 @@ test.describe("specifications", () => {
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
     await page.getByRole("tab", { name: "Plan" }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
-    await page.getByRole("tab", { name: "Tasks" }).click();
+    await page.locator("#tab-tasks").click();
     await expect(page.getByTestId("spec-tasks").getByRole("heading", { name: "In progress" })).toBeVisible();
     await expect(page.getByTestId("spec-tasks")).toContainText("Enforce the limit in the queue");
     await page.getByRole("tab", { name: "Decisions" }).click();
@@ -72,5 +72,33 @@ test.describe("specifications", () => {
     await expect(row).toContainText("todo");
     await expect(row).toContainText("0 of 1");
     await expect(row).toContainText("T-3");
+  });
+
+  test("tasks filter and detail", async ({ page }) => {
+    await page.goto(frozen("/specifications/tasks"));
+    const list = page.getByRole("list", { name: "Tasks" });
+    await expect(list.getByRole("link", { name: /Add the pool limit field/ })).toBeVisible();
+    await page.getByRole("combobox", { name: "Blocked" }).click();
+    await page.getByRole("option", { name: "Blocked", exact: true }).click();
+    await expect(list.getByRole("link")).toHaveCount(2);
+    await expect(list.getByRole("link", { name: /Add the pool limit field/ })).toHaveCount(0);
+    await list.getByRole("link", { name: /Show the limit in settings/ }).click();
+    const task = page.getByTestId("spec-task");
+    await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
+    await expect(task.getByRole("list", { name: "Depends on" })).toContainText("T-1");
+    await expect(task.getByRole("list", { name: "Required by" })).toContainText("T-4");
+    await expect(task.getByRole("list", { name: "Part of" })).toContainText("T-12");
+    await expect(task.getByRole("list", { name: "Children" })).toContainText("T-10");
+  });
+
+  test("history pages forward", async ({ page }) => {
+    await page.goto(frozen("/specifications/history"));
+    const events = page.getByRole("list", { name: "History" });
+    await expect(events.getByRole("listitem")).toHaveCount(50);
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(events.getByRole("listitem")).toHaveCount(10);
+    await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
+    await page.getByRole("button", { name: "First page" }).click();
+    await expect(events.getByRole("listitem")).toHaveCount(50);
   });
 });

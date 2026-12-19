@@ -46,6 +46,9 @@ const plugin = createRoute({ getParentRoute: () => plugins, errorComponent: Rout
 const specifications = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "specifications", component: lazyRouteComponent(() => import("@/features/specifications")) });
 const specificationsIndex = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "/", component: () => null });
 const specificationsList = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "list", component: () => null });
+const specificationsTasks = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "tasks", component: () => null });
+const specificationsTask = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "tasks/$id", component: lazyRouteComponent(() => import("@/features/specifications/tasks"), "TaskPage") });
+const specificationsHistory = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "history", component: () => null });
 const specification = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec", component: lazyRouteComponent(() => import("@/features/specifications/spec")) });
 const specificationDoc = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/docs/$kind", component: lazyRouteComponent(() => import("@/features/specifications/outline")) });
 const specificationApprovals = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/approvals", component: lazyRouteComponent(() => import("@/features/specifications/approvals")) });
@@ -73,7 +76,7 @@ const routeTree = root.addChildren([
   rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
   skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
-  specifications.addChildren([specificationsIndex, specificationsList, specification, specificationApprovals, specificationDoc]),
+  specifications.addChildren([specificationsIndex, specificationsList, specificationsTasks, specificationsTask, specificationsHistory, specification, specificationApprovals, specificationDoc]),
   settings.addChildren([settingsIndex, appearance, alerts, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
 ]);
