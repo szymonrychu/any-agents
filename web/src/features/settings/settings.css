@@ -895,6 +895,17 @@
 }
 
 
+.agent-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  max-width: 36rem;
+}
+
+.agent-tools .ui-choice {
+  min-block-size: 3rem;
+}
+
 /* A long name without a break wraps inside the pane. */
 .status__line,
 .field__legend {
