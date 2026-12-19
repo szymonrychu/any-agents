@@ -127,16 +127,16 @@ export default function Skills() {
           <PaneHeader
             title="Skills"
             actions={
-              <>
-                <TenantPicker service="skills" />
-                {canTemplate && (
-                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                    Import
-                  </Button>
-                )}
-              </>
+              canTemplate && (
+                <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+                  Import
+                </Button>
+              )
             }
           />
+          <div className="skl-tenant">
+            <TenantPicker service="skills" />
+          </div>
           <Tabs
             label="Skills areas"
             tabs={shown.map((s) => ({ value: `area-${s.value}`, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
