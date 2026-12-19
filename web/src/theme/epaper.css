@@ -174,3 +174,7 @@
 :root[data-contrast="epaper"] :is(input, textarea, select) {
   font-weight: inherit;
 }
+
+:root[data-contrast="epaper"] m3e-nav-rail {
+  --m3e-nav-rail-compact-width: 7.5rem;
+}
