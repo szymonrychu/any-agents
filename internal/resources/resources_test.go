@@ -546,6 +546,7 @@ func TestExposedSecretsListOnlyLabelledNamesAndKeysAndNeverAValueOrAHiddenName(t
 		var names []string
 		var keys [][]string
 		var pages []any
+		var cursors []string
 		cursor := ""
 		for range 5 {
 			page, err := r.svc.ExposedSecretList(r.ctx, contract.ExposedSecretListIn{Namespace: r.ns, Page: ops.Page{Limit: 1, Cursor: cursor}})
@@ -560,11 +561,19 @@ func TestExposedSecretsListOnlyLabelledNamesAndKeysAndNeverAValueOrAHiddenName(t
 			if cursor = page.NextCursor; cursor == "" {
 				break
 			}
+			cursors = append(cursors, cursor)
 		}
 		if !reflect.DeepEqual(names, []string{"a-exposed", "c-exposed"}) || !reflect.DeepEqual(keys, [][]string{{"ALPHA", "ZED"}, {"TOKEN"}}) {
 			t.Fatalf("names %v keys %v", names, keys)
 		}
 		raw, _ := json.Marshal(pages)
+		for _, c := range cursors {
+			decoded, err := base64.RawURLEncoding.DecodeString(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw = append(raw, decoded...)
+		}
 		for _, leak := range []string{value, base64.StdEncoding.EncodeToString([]byte(value)), "b-hidden"} {
 			if strings.Contains(string(raw), leak) {
 				t.Fatalf("%q leaked: %s", leak, raw)

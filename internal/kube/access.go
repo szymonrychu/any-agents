@@ -264,6 +264,9 @@ func (a *Access) ListSecretShapes(ctx context.Context, namespace string) ([]Secr
 		}
 		for i := range list.Items {
 			o := &list.Items[i]
+			if o.GetLabels()[LabelExposed] != LabelExposedValue {
+				continue
+			}
 			out = append(out, SecretShape{Namespace: namespace, Name: o.GetName(), Version: o.GetResourceVersion(), Keys: secretKeys(o)})
 		}
 		if opts.Continue = list.GetContinue(); opts.Continue == "" {

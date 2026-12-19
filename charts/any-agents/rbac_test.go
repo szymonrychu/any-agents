@@ -201,6 +201,15 @@ func TestTheManifestsHoldNoWildcardNoSecretListAndOnlyKindsOfTheAllowList(t *tes
 	}
 }
 
+func TestRenderingADiscoveryNamespaceOutsideTheReleaseAndKagentNamespacesFails(t *testing.T) {
+	cmd := exec.Command("helm", "template", "any-agents", ".", "--namespace", releaseNamespace, "--show-only", "templates/rbac.yaml",
+		"--set", "secretDiscovery.namespaces={kube-system}")
+	cmd.Env = append(os.Environ(), "HELM_PLUGINS=/nonexistent")
+	if raw, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(raw), "neither the release namespace nor rbac.kagentNamespace") {
+		t.Fatalf("kube-system was accepted: %v %s", err, raw)
+	}
+}
+
 func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeCallIsOn(t *testing.T) {
 	has := func(set ...string) bool {
 		args := append([]string{"template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml"}, set...)

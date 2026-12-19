@@ -170,6 +170,9 @@ subjects: [{kind: ServiceAccount, name: {{ $c.sa }}, namespace: {{ $.Release.Nam
 {{- end }}
 {{- end }}
 {{- range $ns := uniq .Values.secretDiscovery.namespaces }}
+{{- if not (has $ns (list $.Release.Namespace $.Values.rbac.kagentNamespace)) }}
+{{- fail (printf "secretDiscovery.namespaces: %s is neither the release namespace nor rbac.kagentNamespace" $ns) }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
