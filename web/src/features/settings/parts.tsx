@@ -35,7 +35,7 @@ export function StatusLine({ object }: { object: ConfigObject }) {
   const page = safeHttpUrl((object.object.status as { pageURL?: unknown } | undefined)?.pageURL);
   return (
     <div className="status">
-      <p className="type-body-large status__line">
+      <p className="type-body-medium status__line">
         {statusSentence(object)}{" "}
         {used.length === 0 ? "Nothing uses it." : <>Used by {pluralize(used.length, "object")}: </>}
         {used.map((u, i) => (

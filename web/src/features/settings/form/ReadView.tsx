@@ -27,7 +27,7 @@ function Prop({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="prop">
       <dt className="type-body-small">{label}</dt>
-      <dd className="type-body-large">{children}</dd>
+      <dd className="type-body-medium">{children}</dd>
     </div>
   );
 }
@@ -48,7 +48,7 @@ function Group({ title, count, children }: { title: string; count?: number; chil
   const id = useId();
   return (
     <section className="read__group" aria-labelledby={id}>
-      <h3 id={id} className="type-title-medium">
+      <h3 id={id} className="type-title-small">
         {title}
         {count !== undefined && <span className="field__count-chip">{count}</span>}
       </h3>
@@ -93,7 +93,7 @@ function ReadField({ desc, path }: { desc: FieldDesc; path: Path }): ReactNode {
             {items.map((it, i) => (
               <div key={i} className="read__row">
                 {SCALAR.has(item.kind) ? (
-                  <span className="type-body-large">{plain(item, it)}</span>
+                  <span className="type-body-medium">{plain(item, it)}</span>
                 ) : (
                   <>
                     <span className="type-title-small">{rowTitle(it, `${item.title} ${i + 1}`)}</span>
@@ -115,7 +115,7 @@ function ReadField({ desc, path }: { desc: FieldDesc; path: Path }): ReactNode {
             {entries.map(([k, val]) => (
               <div key={k} className="read__row">
                 <dt className="type-body-small">{k}</dt>
-                <dd className="type-body-large">{plain(desc.item ?? desc, val)}</dd>
+                <dd className="type-body-medium">{plain(desc.item ?? desc, val)}</dd>
               </div>
             ))}
           </dl>

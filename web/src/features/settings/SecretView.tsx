@@ -17,9 +17,9 @@ export function SecretView({ namespace, name }: { namespace: string; name: strin
     <>
       <PaneHeader title={name} subtitle="Secret" />
       <div className="editor-problem">
-        <p className="type-body-large">Only the key names are shown. A value is never sent to this page.</p>
+        <p className="type-body-medium">Only the key names are shown. A value is never sent to this page.</p>
         {unreadable ? <p className="type-body-medium">{unreadable.message}</p> : <p className="type-body-medium">{pluralize(keys.length, "key")}.</p>}
-        <ul className="type-body-large">
+        <ul className="type-body-medium">
           {keys.map((k) => (
             <li key={k}>
               <code>{k}</code>

@@ -581,7 +581,7 @@ export function YamlBlockWidget({ desc, path }: { desc: FieldDesc; path: Path })
     return (
       <Frame desc={desc} path={path}>
         <div className="field__value">
-          <span className="type-body-large">{desc.title}: on, no options</span>
+          <span className="type-body-medium">{desc.title}: on, no options</span>
           {!f.readOnly && (
             <Button variant="text" size="small" onClick={() => setEditingEmpty(true)}>
               Edit as YAML

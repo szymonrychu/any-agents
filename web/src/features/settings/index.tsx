@@ -26,7 +26,7 @@ export default function Settings() {
   if (seg3 || page) {
     levels.push({ id: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
   }
-  return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-large">Pick a kind to see its objects.</p>} />;
+  return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-medium">Pick a kind to see its objects.</p>} />;
 }
 
 interface PageEntry {

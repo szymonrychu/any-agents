@@ -69,7 +69,7 @@ export function ObjectWidget({ desc, path, bare }: { desc: FieldDesc; path: Path
   if (bare) return <div className="field__nested">{body}</div>;
   return (
     <section className="field field--object" data-field={pathText(path)} aria-labelledby={heading}>
-      <h3 id={heading} className="field__legend type-title-medium">
+      <h3 id={heading} className="field__legend type-title-small">
         {desc.title}
       </h3>
       <FieldMeta desc={desc} path={path} errors={errors} showErrors />
