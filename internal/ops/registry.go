@@ -14,11 +14,18 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
+// AgentGate says whether an agent may call an operation now. It is the settings layer above Op.AllowAgent.
+type AgentGate interface {
+	AgentToolEnabled(ctx context.Context, name string) (bool, error)
+}
+
 // Options configure a Registry.
 type Options struct {
 	// Auditor receives audited calls. A registry that holds a write or destructive
 	// operation must have one: Add refuses the operation otherwise.
 	Auditor Auditor
+	// AgentGate decides which AllowAgent operations an agent may call now; nil allows them all.
+	AgentGate AgentGate
 	// Logger receives the causes of internal errors; nil uses slog.Default.
 	Logger *slog.Logger
 }
@@ -26,6 +33,7 @@ type Options struct {
 // Registry holds the operations. Build it once at start, then only read it.
 type Registry struct {
 	auditor Auditor
+	gate    AgentGate
 	log     *slog.Logger
 	ops     []*Operation
 	byName  map[string]*Operation
@@ -43,7 +51,7 @@ func NewRegistry(o Options) *Registry {
 		o.Logger = slog.Default()
 	}
 	return &Registry{
-		auditor: o.Auditor, log: o.Logger,
+		auditor: o.Auditor, gate: o.AgentGate, log: o.Logger,
 		byName: map[string]*Operation{}, routes: map[string]string{},
 		types: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[Limit]():     limitSchema(),
@@ -200,6 +208,20 @@ func (o *Operation) Invoke(ctx context.Context, raw []byte) (any, error) {
 		}
 		finish(OutcomeRefused, e)
 		return nil, e
+	}
+	if actor.Kind == ActorAgent && o.reg.gate != nil {
+		on, err := o.reg.gate.AgentToolEnabled(ctx, o.Name)
+		if err != nil {
+			o.reg.log.ErrorContext(ctx, "reading the agent tool settings failed", "operation", o.Name, "error", err)
+			e := Unavailable("the agent tool settings cannot be read")
+			finish(OutcomeError, e)
+			return nil, e
+		}
+		if !on {
+			e := Forbidden("agents may not call %s: disabled in settings", o.Name)
+			finish(OutcomeRefused, e)
+			return nil, e
+		}
 	}
 	if !parsed {
 		e := Invalid("input must be a JSON object")

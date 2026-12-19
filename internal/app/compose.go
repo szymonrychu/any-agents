@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"log/slog"
 	"os"
 	"strings"
@@ -130,6 +131,8 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, TranscriptRetention: a.Config.Retention.Transcripts})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
+	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
+	a.Services.AgentToolSettings = a.AgentTools
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 
 	up := a.Config.Upstreams
