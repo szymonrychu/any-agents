@@ -149,7 +149,15 @@ export class MockApi implements ConsoleApi {
     return this.call('sessions', () => clone(this.w.agents))
   }
   listSessions(): Promise<Session[]> {
-    return this.call('sessions', () => clone(this.w.sessions))
+    return this.call('sessions', () => {
+      const root = (s: Session): Session => {
+        const parent = s.parentId ? this.w.sessions.find((p) => p.id === s.parentId) : undefined
+        return parent && parent !== s ? root(parent) : s
+      }
+      const idle = (state: string) => state === 'done' || state === 'stopped'
+      const live = new Set(this.w.sessions.filter((s) => !idle(s.state)).map((s) => root(s).id))
+      return clone(this.w.sessions.filter((s) => live.has(root(s).id)))
+    })
   }
   getSession(id: string): Promise<Session> {
     return this.call('sessions', () => clone(this.core.session(id)))

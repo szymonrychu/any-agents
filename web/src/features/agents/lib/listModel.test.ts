@@ -19,16 +19,15 @@ describe("agents list model", () => {
     expect(groupOf(["done", "needs_you"])).toBe("needs-you");
     expect(groupOf(["done", "working"])).toBe("working");
     expect(groupOf(["done", "queued"])).toBe("queued");
-    expect(groupOf(["done", "failed"])).toBe("earlier");
-    expect(groupOf(["something_new"])).toBe("earlier");
+    expect(groupOf(["done", "failed"])).toBeNull();
   });
 
   it("groups roots and nests children, with a parent open when a child needs you", () => {
-    const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued"), s("d", "stopped")];
+    const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued")];
     const layout = layoutOf(list);
-    expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued", "earlier"]);
+    expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued"]);
     const rows = flatten(layout, byId(list), none);
-    expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c", "g:earlier", "s:d"]);
+    expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c"]);
     const b = rows.find((r) => r.key === "s:b")!;
     expect(b.expanded).toBe(false);
     expect(b.below).toEqual({ count: 1, urgent: "done", urgentCount: 1 });
@@ -37,13 +36,13 @@ describe("agents list model", () => {
   });
 
   it("lets the person open, close and fold groups", () => {
-    const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("d", "done")];
+    const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("q", "queued")];
     const layout = layoutOf(list);
     const open = flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
     expect(open.map((r) => r.key)).toContain("s:b1");
-    const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["earlier"]) });
-    expect(folded.map((r) => r.key)).not.toContain("s:d");
-    expect(folded.find((r) => r.key === "g:earlier")!.expanded).toBe(false);
+    const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["queued"]) });
+    expect(folded.map((r) => r.key)).not.toContain("s:q");
+    expect(folded.find((r) => r.key === "g:queued")!.expanded).toBe(false);
   });
 
   it("orders working rows by start so that they do not shuffle", () => {
@@ -80,11 +79,16 @@ describe("agents list model", () => {
   });
 
   it("filters by search, state, agent and who started it", () => {
-    const list = [s("a", "working", { title: "Rotate token" }), s("b", "done", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "failed", { archived: true })];
+    const list = [s("a", "working", { title: "Rotate token" }), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
     expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["a", "b"]);
     expect(applyFilters(list, { ...NO_FILTERS, search: "rotate" }).map((x) => x.id)).toEqual(["a"]);
-    expect(applyFilters(list, { ...NO_FILTERS, states: ["finished"] }).map((x) => x.id)).toEqual(["b"]);
+    expect(applyFilters(list, { ...NO_FILTERS, states: ["waiting"] }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, agent: "reviewer" }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, startedBy: "webhook" }).map((x) => x.id)).toEqual(["b"]);
+  });
+
+  it("drops trees with no working, needs_you or queued session and keeps a tree with one working child", () => {
+    const list = [s("a", "done"), s("a1", "failed", { parentId: "a" }), s("b", "done"), s("b1", "working", { parentId: "b" }), s("c", "stopped")];
+    expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["b", "b1"]);
   });
 });

@@ -216,7 +216,7 @@ export const sessionsApi: SessionsApi = {
   listAgents: loadAgents,
 
   async listSessions() {
-    const [{ data: tree }, queue] = await Promise.all([sessionTree(ok), queueGet(ok).then((r) => r.data)])
+    const [{ data: tree }, queue] = await Promise.all([sessionTree({ ...ok, query: { active: true } }), queueGet(ok).then((r) => r.data)])
     const sessions = tree.groups.flatMap((g) => flattenTree(g.sessions))
     const byRun = new Map(sessions.filter((s) => s.runId).map((s) => [s.runId!, s]))
     const waitingRuns = new Map(queue.waiting.map((w) => [w.run_id, w]))

@@ -2,15 +2,14 @@ import type { Session } from "@/api";
 import { normalizeState } from "@/api";
 import { mostUrgent, plural, stateWord } from "./format";
 
-export type GroupId = "needs-you" | "working" | "queued" | "earlier";
+export type GroupId = "needs-you" | "working" | "queued";
 
-export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "earlier"];
+export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued"];
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   "needs-you": "Needs you",
   working: "Working",
   queued: "Waiting in queue",
-  earlier: "Earlier",
 };
 
 // ---------- layout: structure and order only, so it can be frozen while the list is in use ----------
@@ -32,12 +31,12 @@ function subtreeStates(node: LayoutNode, byId: ReadonlyMap<string, Session>): st
 }
 
 /** The group of a root: if anything below it needs the person it is "Needs you", and so on down. */
-export function groupOf(states: readonly string[]): GroupId {
+export function groupOf(states: readonly string[]): GroupId | null {
   const n = states.map(normalizeState);
   if (n.includes("needs_you")) return "needs-you";
   if (n.includes("working")) return "working";
   if (n.includes("queued")) return "queued";
-  return "earlier";
+  return null;
 }
 
 function toNodes(sessions: readonly Session[]): LayoutNode[] {
@@ -60,12 +59,14 @@ function toNodes(sessions: readonly Session[]): LayoutNode[] {
 export function layoutOf(sessions: readonly Session[]): Layout {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const buckets = new Map<GroupId, LayoutNode[]>(GROUPS.map((g) => [g, []]));
-  for (const root of toNodes(sessions)) buckets.get(groupOf(subtreeStates(root, byId)))!.push(root);
+  for (const root of toNodes(sessions)) {
+    const group = groupOf(subtreeStates(root, byId));
+    if (group) buckets.get(group)!.push(root);
+  }
   const at = (n: LayoutNode, f: (s: Session) => string) => f(byId.get(n.id)!);
   buckets.get("needs-you")!.sort((a, b) => at(a, (s) => s.updatedAt).localeCompare(at(b, (s) => s.updatedAt)));
   buckets.get("working")!.sort((a, b) => at(b, (s) => s.createdAt).localeCompare(at(a, (s) => s.createdAt)));
   buckets.get("queued")!.sort((a, b) => (byId.get(a.id)!.queuePosition ?? 1e9) - (byId.get(b.id)!.queuePosition ?? 1e9) || at(a, (s) => s.createdAt).localeCompare(at(b, (s) => s.createdAt)));
-  buckets.get("earlier")!.sort((a, b) => at(b, (s) => s.updatedAt).localeCompare(at(a, (s) => s.updatedAt)));
   return { groups: GROUPS.map((group) => ({ group, roots: buckets.get(group)! })).filter((g) => g.roots.length > 0) };
 }
 
@@ -192,13 +193,12 @@ export function belowText(below: { count: number; urgent: string; urgentCount: n
 
 // ---------- filters ----------
 
-export type StateFilter = "needs_you" | "working" | "waiting" | "finished";
+export type StateFilter = "needs_you" | "working" | "waiting";
 
 export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }[] = [
   { id: "needs_you", label: "Needs you", states: ["needs_you"] },
   { id: "working", label: "Working", states: ["working"] },
   { id: "waiting", label: "Waiting", states: ["queued"] },
-  { id: "finished", label: "Finished", states: ["done", "failed", "stopped"] },
 ];
 
 export interface ListFilters {
@@ -214,10 +214,25 @@ export function isFiltering(f: ListFilters): boolean {
   return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
+function activeTrees(list: readonly Session[]): Session[] {
+  const byId = new Map(list.map((s) => [s.id, s]));
+  const rootOf = (s: Session): string => {
+    let cur = s;
+    for (let i = 0; i < list.length; i++) {
+      const parent = byId.get(cur.parentId ?? "");
+      if (!parent || parent === cur) break;
+      cur = parent;
+    }
+    return cur.id;
+  };
+  const live = new Set(list.filter((s) => groupOf([s.state])).map(rootOf));
+  return list.filter((s) => live.has(rootOf(s)));
+}
+
 export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {
   const states = f.states.flatMap((id) => STATE_FILTERS.find((x) => x.id === id)?.states ?? []);
   const q = f.search.trim().toLowerCase();
-  return list.filter(
+  return activeTrees(list).filter(
     (s) =>
       !s.archived &&
       (states.length === 0 || states.includes(normalizeState(s.state))) &&
