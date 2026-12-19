@@ -14,7 +14,16 @@ type Usage struct {
 }
 
 func usageOfCounts(model string, c kagenta2a.TokenCounts) Usage {
-	return Usage{Model: model, Input: c.InputTokens, Output: c.OutputTokens, Reasoning: c.ReasoningTokens, CachedInput: c.CachedInputTokens}
+	return Usage{Model: capModel(model), Input: max(c.InputTokens, 0), Output: max(c.OutputTokens, 0), Reasoning: max(c.ReasoningTokens, 0), CachedInput: max(c.CachedInputTokens, 0)}
+}
+
+const maxModelRunes = 200
+
+func capModel(m string) string {
+	if r := []rune(m); len(r) > maxModelRunes {
+		return string(r[:maxModelRunes])
+	}
+	return m
 }
 
 func UsageOf(ev a2a.Event) []Usage {

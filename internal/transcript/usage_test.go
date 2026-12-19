@@ -1,6 +1,7 @@
 package transcript_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
@@ -50,5 +51,17 @@ func TestUsageOfReadsTheTaskUsageOfKagent(t *testing.T) {
 	}
 	if got := transcript.UsageOf(&a2a.Task{}); got != nil {
 		t.Fatalf("no metadata gave %+v", got)
+	}
+}
+
+func TestUsageOfClampsCountsAndCapsTheModelName(t *testing.T) {
+	long := strings.Repeat("m", 500)
+	md := usageMeta(t, kagenta2a.Usage{
+		TokenCounts: kagenta2a.TokenCounts{InputTokens: -5, OutputTokens: 7},
+		Models:      []kagenta2a.ModelUsage{{Model: long, TokenCounts: kagenta2a.TokenCounts{InputTokens: -3, OutputTokens: 7}}},
+	})
+	got := transcript.UsageOf(&a2a.Task{Metadata: md})
+	if len(got) != 1 || got[0].Input != 0 || got[0].Output != 7 || len(got[0].Model) != 200 {
+		t.Fatalf("got %+v", got)
 	}
 }
