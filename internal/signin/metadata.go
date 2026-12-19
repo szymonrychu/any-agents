@@ -12,7 +12,7 @@ import (
 // manager, /auth/login, /auth/callback, POST /auth/logout and GET /auth/session.
 // Each route is transport-only: add them to the transport list of the parity test.
 func (a *Auth) Mount(m *httpapi.Mux) {
-	m.Handle(http.MethodGet, "/.well-known/oauth-protected-resource"+mcpPath, http.HandlerFunc(a.protectedResource))
+	m.Handle(http.MethodGet, MetadataPath(mcpPath), http.HandlerFunc(a.protectedResource))
 	if a.web {
 		a.mountWeb(m)
 	}
@@ -21,12 +21,27 @@ func (a *Auth) Mount(m *httpapi.Mux) {
 // protectedResource tells an MCP client where to sign in. It advertises
 // offline_access so the client gets a refresh token and keeps the session
 // itself: the service is only a resource server for MCP.
-func (a *Auth) protectedResource(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"resource":                 a.set.PublicURL + mcpPath,
-		"authorization_servers":    []string{a.set.Issuer},
-		"scopes_supported":         []string{"openid", "offline_access"},
-		"bearer_methods_supported": []string{"header"},
-	})
+func (a *Auth) protectedResource(w http.ResponseWriter, r *http.Request) {
+	ProtectedResource(a.set.PublicURL, a.set.Issuer, mcpPath)(w, r)
+}
+
+// ProtectedResource serves the RFC 9728 document of the MCP resource at path.
+func ProtectedResource(publicURL, issuer, path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"resource":                 publicURL + path,
+			"authorization_servers":    []string{issuer},
+			"scopes_supported":         []string{"openid", "offline_access"},
+			"bearer_methods_supported": []string{"header"},
+		})
+	}
+}
+
+// MetadataPath is where the document of the MCP resource at path is served.
+func MetadataPath(path string) string { return "/.well-known/oauth-protected-resource" + path }
+
+// Challenge is the WWW-Authenticate value that sends a client to the document of the MCP resource at path.
+func Challenge(publicURL, path string) string {
+	return `Bearer resource_metadata="` + publicURL + MetadataPath(path) + `", scope="openid offline_access"`
 }

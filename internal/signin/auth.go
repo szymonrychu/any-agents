@@ -147,13 +147,6 @@ func (e challengeError) Error() string        { return e.err.Error() }
 func (e challengeError) Unwrap() error        { return e.err }
 func (e challengeError) Headers() http.Header { return e.header }
 
-func (a *Auth) metadataURL(path string) string {
-	if !isMCP(path) {
-		path = mcpPath
-	}
-	return a.set.PublicURL + "/.well-known/oauth-protected-resource" + path
-}
-
 const mcpPath = "/mcp"
 
 func isMCP(p string) bool { return p == mcpPath || strings.HasPrefix(p, mcpPath+"/") }
@@ -164,7 +157,11 @@ func (a *Auth) challenge(r *http.Request, e *ops.Error, sentToken bool) error {
 	if e.Code != ops.CodeUnauthenticated || (!isMCP(r.URL.Path) && !sentToken) {
 		return e
 	}
-	h := `Bearer resource_metadata="` + a.metadataURL(r.URL.Path) + `", scope="openid offline_access"`
+	path := mcpPath
+	if isMCP(r.URL.Path) {
+		path = r.URL.Path
+	}
+	h := Challenge(a.set.PublicURL, path)
 	if sentToken {
 		h += `, error="invalid_token"`
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/signin"
 )
 
 const (
@@ -74,12 +75,10 @@ func (p *Proxy) Mount(m *httpapi.Mux, a httpapi.Authenticator) {
 		m.Handle("", "/api/"+name+"/", httpapi.Authenticated(a, p.rest(name, target)))
 		m.Handle("", "/mcp/"+name, httpapi.Authenticated(a, p.mcp(name, target)))
 		if p.issuer != "" {
-			m.Handle(http.MethodGet, metadataPath(name), http.HandlerFunc(p.protectedResource(name)))
+			m.Handle(http.MethodGet, signin.MetadataPath("/mcp/"+name), signin.ProtectedResource(p.publicURL, p.issuer, "/mcp/"+name))
 		}
 	}
 }
-
-func metadataPath(name string) string { return "/.well-known/oauth-protected-resource/mcp/" + name }
 
 func (p *Proxy) rest(name string, target *url.URL) http.Handler {
 	prefix := "/api/" + name + "/v1/"
@@ -91,25 +90,13 @@ func (p *Proxy) rest(name string, target *url.URL) http.Handler {
 
 func (p *Proxy) mcp(name string, target *url.URL) http.Handler {
 	rp := p.reverse(target, func(string) string { return "/mcp" }, func(h http.Header) {
-		challenge := `Bearer resource_metadata="` + p.publicURL + metadataPath(name) + `", scope="openid offline_access"`
+		challenge := signin.Challenge(p.publicURL, "/mcp/"+name)
 		if strings.Contains(h.Get("WWW-Authenticate"), `error="invalid_token"`) {
 			challenge += `, error="invalid_token"`
 		}
 		h.Set("WWW-Authenticate", challenge)
 	})
 	return guarded(rp, func(*http.Request) bool { return true })
-}
-
-func (p *Proxy) protectedResource(name string) func(http.ResponseWriter, *http.Request) {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"resource":                 p.publicURL + "/mcp/" + name,
-			"authorization_servers":    []string{p.issuer},
-			"scopes_supported":         []string{"openid", "offline_access"},
-			"bearer_methods_supported": []string{"header"},
-		})
-	}
 }
 
 func guarded(rp *httputil.ReverseProxy, routed func(*http.Request) bool) http.Handler {

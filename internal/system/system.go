@@ -47,8 +47,7 @@ type Options struct {
 	BeatMaxAge time.Duration
 	Clock      *store.Clock
 	Alerts     bool
-	// Upstreams reports the health of the services behind the proxy; nil adds none.
-	Upstreams func(context.Context) []contract.Health
+	Upstreams  func(context.Context) []contract.Health
 }
 
 // Service implements contract.System.
