@@ -15588,7 +15588,77 @@
   },
   {
     "allow_agent": false,
-    "description": "",
+    "description": "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "plugin id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "plugin_usage",
+    "output": {
+      "$defs": {
+        "ObjectRef": {
+          "properties": {
+            "kind": {
+              "description": "resource kind id, e.g. agents",
+              "type": "string"
+            },
+            "name": {
+              "description": "object name",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "namespace; empty for a cluster-scoped object",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agents": {
+          "description": "Agents whose inline template pins this repository and commit",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          },
+          "type": "array"
+        },
+        "templates": {
+          "description": "AgentTemplates whose spec.plugins pin this repository and commit",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "templates",
+        "agents"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/plugins/{id}/usage",
+    "role": "viewer",
+    "summary": "List what uses a plugin",
+    "tag": "plugins"
+  },
+  {
+    "allow_agent": false,
+    "description": "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.",
     "input": {
       "additionalProperties": false,
       "properties": {

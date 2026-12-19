@@ -5,7 +5,11 @@ import (
 	"slices"
 	"testing"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
@@ -23,7 +27,7 @@ func admin(t *testing.T) context.Context {
 
 func TestPluginAddListDeleteRoundTrip(t *testing.T) {
 	ctx := admin(t)
-	svc := New(Options{Pool: storetest.New(t), Clock: &store.Clock{}, Scanner: fixedScanner{Scanned{
+	svc := New(Options{Pool: storetest.New(t), Clock: &store.Clock{}, Access: kube.NewAccess(dynamic.NewForConfigOrDie(kubetest.Config(t)), 0), Namespaces: []string{kubetest.Namespace(t)}, Scanner: fixedScanner{Scanned{
 		Repo: "https://github.com/o/r", Ref: "main", Commit: commit, Path: "sub", Name: "lab-tools", Description: "Tools", Skills: []string{"alpha", "beta"}}}})
 
 	added, err := svc.PluginAdd(ctx, contract.PluginAddIn{PluginScanIn: contract.PluginScanIn{Repo: "https://github.com/o/r", Ref: "main", Path: "sub"}})

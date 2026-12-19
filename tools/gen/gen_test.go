@@ -111,8 +111,8 @@ func TestOpenAPIOperations(t *testing.T) {
 			n++
 		}
 	}
-	if n != 80+2 {
-		t.Errorf("%d operations, want 80 registry operations and 2 streams", n)
+	if n != 81+2 {
+		t.Errorf("%d operations, want 81 registry operations and 2 streams", n)
 	}
 
 	cancel := get("/api/v1/runs/{id}/cancel", "POST")
@@ -249,7 +249,7 @@ func TestOperationsJSON(t *testing.T) {
 	if err := json.Unmarshal(generated(t)["operations.json"], &ops); err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 80 {
+	if len(ops) != 81 {
 		t.Fatalf("%d operations", len(ops))
 	}
 	var run map[string]any

@@ -9150,6 +9150,7 @@
     },
     "/api/v1/plugins/{id}": {
       "delete": {
+        "description": "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.",
         "operationId": "plugin_delete",
         "parameters": [
           {
@@ -9300,6 +9301,67 @@
         "x-allow-agent": false,
         "x-kind": "read",
         "x-mcp-tool": "plugin_get",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/plugins/{id}/usage": {
+      "get": {
+        "description": "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
+        "operationId": "plugin_usage",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agents": {
+                      "description": "Agents whose inline template pins this repository and commit",
+                      "items": {
+                        "$ref": "#/components/schemas/ObjectRef"
+                      },
+                      "type": "array"
+                    },
+                    "templates": {
+                      "description": "AgentTemplates whose spec.plugins pin this repository and commit",
+                      "items": {
+                        "$ref": "#/components/schemas/ObjectRef"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "templates",
+                    "agents"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List what uses a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_usage",
         "x-role": "viewer"
       }
     },

@@ -372,3 +372,7 @@ func (Unimplemented) PluginGet(context.Context, PluginIDIn) (Plugin, error) {
 func (Unimplemented) PluginDelete(context.Context, PluginDeleteIn) (Ack, error) {
 	return notBuilt[Ack]()
 }
+
+func (Unimplemented) PluginUsage(context.Context, PluginIDIn) (PluginUsage, error) {
+	return notBuilt[PluginUsage]()
+}

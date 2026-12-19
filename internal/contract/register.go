@@ -230,5 +230,7 @@ func registerPlugins(r *ops.Registry, s Plugins) {
 	ops.Add(r, ops.Op{Name: "plugin_list", Summary: "List the catalogued plugins", Description: "Newest first.",
 		Method: get, Path: "/plugins", Kind: read, Role: viewer, Tag: tag}, s.PluginList)
 	ops.Add(r, ops.Op{Name: "plugin_get", Summary: "Get a catalogued plugin", Method: get, Path: "/plugins/{id}", Kind: read, Role: viewer, Tag: tag}, s.PluginGet)
-	ops.Add(r, ops.Op{Name: "plugin_delete", Summary: "Remove a plugin from the catalogue", Method: del, Path: "/plugins/{id}", Kind: destr, Role: admin, Tag: tag}, s.PluginDelete)
+	ops.Add(r, ops.Op{Name: "plugin_usage", Summary: "List what uses a plugin", Description: "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
+		Method: get, Path: "/plugins/{id}/usage", Kind: read, Role: viewer, Tag: tag}, s.PluginUsage)
+	ops.Add(r, ops.Op{Name: "plugin_delete", Summary: "Remove a plugin from the catalogue", Description: "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.", Method: del, Path: "/plugins/{id}", Kind: destr, Role: admin, Tag: tag}, s.PluginDelete)
 }

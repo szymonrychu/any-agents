@@ -4754,6 +4754,45 @@ export type PluginGetResponses = {
 
 export type PluginGetResponse = PluginGetResponses[keyof PluginGetResponses];
 
+export type PluginUsageData = {
+    body?: never;
+    path: {
+        /**
+         * plugin id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/plugins/{id}/usage';
+};
+
+export type PluginUsageErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginUsageError = PluginUsageErrors[keyof PluginUsageErrors];
+
+export type PluginUsageResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * Agents whose inline template pins this repository and commit
+         */
+        agents: Array<ObjectRef>;
+        /**
+         * AgentTemplates whose spec.plugins pin this repository and commit
+         */
+        templates: Array<ObjectRef>;
+    };
+};
+
+export type PluginUsageResponse = PluginUsageResponses[keyof PluginUsageResponses];
+
 export type QueueGetData = {
     body?: never;
     path?: never;

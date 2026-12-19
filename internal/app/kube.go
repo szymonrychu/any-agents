@@ -108,7 +108,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		return nil, nil, err
 	}
 	a.Services.Resources, a.Services.Webhooks, a.Services.Schedules = res, hk, a.Schedules
-	a.Services.Plugins = plugins.New(plugins.Options{Pool: a.Pool, Clock: a.Clock, Scanner: &plugins.Scanner{}})
+	a.Services.Plugins = plugins.New(plugins.Options{Pool: a.Pool, Clock: a.Clock, Scanner: &plugins.Scanner{}, Access: access, Namespaces: spaces})
 	a.AddLoop(Loop{Name: "schedules", Run: func(ctx context.Context) error {
 		if err := a.Controllers.WaitSynced(ctx); err != nil {
 			return err

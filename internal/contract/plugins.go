@@ -48,10 +48,16 @@ type PluginDeleteIn struct {
 	Why
 }
 
+type PluginUsage struct {
+	Templates []ObjectRef `json:"templates" jsonschema:"AgentTemplates whose spec.plugins pin this repository and commit"`
+	Agents    []ObjectRef `json:"agents" jsonschema:"Agents whose inline template pins this repository and commit"`
+}
+
 type Plugins interface {
 	PluginScan(ctx context.Context, in PluginScanIn) (PluginScanned, error)
 	PluginAdd(ctx context.Context, in PluginAddIn) (Plugin, error)
 	PluginList(ctx context.Context, in PluginListIn) (ops.List[Plugin], error)
 	PluginGet(ctx context.Context, in PluginIDIn) (Plugin, error)
+	PluginUsage(ctx context.Context, in PluginIDIn) (PluginUsage, error)
 	PluginDelete(ctx context.Context, in PluginDeleteIn) (Ack, error)
 }

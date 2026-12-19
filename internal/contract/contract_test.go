@@ -33,7 +33,7 @@ var operationNames = []string{
 	"matrix_chat_list", "matrix_chat_get", "matrix_chat_allow", "matrix_chat_block",
 	"matrix_request_list", "matrix_request_get", "matrix_request_approve", "matrix_request_reject",
 	"alert_settings_get", "alert_settings_put",
-	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_delete",
+	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_usage", "plugin_delete",
 }
 
 func registry(t *testing.T) *ops.Registry {

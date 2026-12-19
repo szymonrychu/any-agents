@@ -3,10 +3,12 @@ package plugins
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
@@ -19,13 +21,16 @@ type Options struct {
 	Pool    *pgxpool.Pool
 	Clock   *store.Clock
 	Scanner PluginScanner
+
+	Access     *kube.Access
+	Namespaces []string
 }
 
 type Service struct{ o Options }
 
 func New(o Options) *Service {
-	if o.Pool == nil || o.Clock == nil || o.Scanner == nil {
-		panic("plugins: Pool, Clock and Scanner are required")
+	if o.Pool == nil || o.Clock == nil || o.Scanner == nil || o.Access == nil || len(o.Namespaces) == 0 {
+		panic("plugins: Pool, Clock, Scanner, Access and Namespaces are required")
 	}
 	return &Service{o: o}
 }
@@ -97,6 +102,13 @@ func (s *Service) PluginDelete(ctx context.Context, in contract.PluginDeleteIn) 
 	id, err := parseID(in.ID)
 	if err != nil {
 		return contract.Ack{}, err
+	}
+	usage, err := s.usage(ctx, id)
+	if err != nil {
+		return contract.Ack{}, err
+	}
+	if users := usage.names(); len(users) > 0 {
+		return contract.Ack{}, ops.PreconditionFailed("the plugin is used by %s; remove it from them first", strings.Join(users, ", "))
 	}
 	if err := remove(ctx, s.o.Pool, id); err != nil {
 		return contract.Ack{}, err
