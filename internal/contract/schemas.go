@@ -68,7 +68,7 @@ func registerComponents(r *ops.Registry) {
 		reflect.TypeFor[Outcome](), reflect.TypeFor[Run](), reflect.TypeFor[Attempt](), reflect.TypeFor[Quota](),
 		reflect.TypeFor[QueueItem](), reflect.TypeFor[PoolSlots](), reflect.TypeFor[QueueState](),
 		reflect.TypeFor[Activity](), reflect.TypeFor[Session](), reflect.TypeFor[Subagent](), reflect.TypeFor[Agent](),
-		reflect.TypeFor[ToolCall](), reflect.TypeFor[Item](),
+		reflect.TypeFor[ToolCall](), reflect.TypeFor[Item](), reflect.TypeFor[SessionHit](),
 		reflect.TypeFor[ToolRequest](), reflect.TypeFor[Question](), reflect.TypeFor[Approval](),
 		reflect.TypeFor[Commit](), reflect.TypeFor[LostCommit](), reflect.TypeFor[ChangeLost](), reflect.TypeFor[ChangeFile](), reflect.TypeFor[ChangeLFS](), reflect.TypeFor[Check](), reflect.TypeFor[ReviewComment](),
 		reflect.TypeFor[Change](), reflect.TypeFor[HunkLine](), reflect.TypeFor[Hunk](),

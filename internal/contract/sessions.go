@@ -176,6 +176,27 @@ type SessionListIn struct {
 	Oldest   bool         `json:"oldest,omitempty" jsonschema:"oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session"`
 }
 
+// SessionSearchIn searches the transcripts.
+type SessionSearchIn struct {
+	ops.Page
+	Query string    `json:"query" jsonschema:"text to find in the items, case insensitive, at most 200 characters"`
+	Agent string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Since time.Time `json:"since,omitempty" jsonschema:"only items at or after this time"`
+}
+
+// SessionHit is one transcript item that matched a search.
+type SessionHit struct {
+	SessionID   string    `json:"session_id" jsonschema:"session id"`
+	Agent       AgentRef  `json:"agent" jsonschema:"the agent of the session"`
+	SessionName string    `json:"session_name" jsonschema:"display name of the session"`
+	ItemID      string    `json:"item_id" jsonschema:"item id"`
+	Seq         int64     `json:"seq" jsonschema:"position of the item in the transcript"`
+	At          time.Time `json:"at" jsonschema:"when the item happened"`
+	Role        ItemRole  `json:"role" jsonschema:"who the item is from"`
+	Kind        ItemKind  `json:"kind" jsonschema:"what the item is"`
+	Snippet     string    `json:"snippet" jsonschema:"the text around the match, masked, at most 300 characters"`
+}
+
 // SessionTreeIn selects the session tree.
 type SessionTreeIn struct {
 	Agent  string `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
