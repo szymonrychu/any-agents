@@ -61,13 +61,9 @@ export function related(self: ModelRef, links: ModelLink[]): Related[] {
   const out: Related[] = [];
   const seen = new Set<string>();
   for (const l of links) {
-    let other = l.to;
-    let isOut = true;
-    if (same(l.from, self)) other = l.to;
-    else if (same(l.to, self)) {
-      other = l.from;
-      isOut = false;
-    } else continue;
+    const isOut = same(l.from, self);
+    if (!isOut && !same(l.to, self)) continue;
+    const other = isOut ? l.to : l.from;
     const relation = l.relation || "relates_to";
     const key = `${relation}|${isOut}|${other.collection}|${other.path}`;
     if (seen.has(key)) continue;

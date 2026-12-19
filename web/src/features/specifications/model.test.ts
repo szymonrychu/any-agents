@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { SpecStatus } from "@/api/types";
 import { graphView, groupBoard, lifecycleActions, type ModelGraph } from "./model";
 
 describe("groupBoard", () => {
-  const spec = (name: string, status: string, blocked = false) => ({ name, status, blocked }) as never;
+  const spec = (name: string, status: SpecStatus, blocked = false) => ({ name, status, blocked });
 
   it("puts specs in status columns, keeping order, with moves", () => {
     const board = groupBoard([spec("a", "review"), spec("b", "draft"), spec("c", "review"), spec("d", "done", true)]);
