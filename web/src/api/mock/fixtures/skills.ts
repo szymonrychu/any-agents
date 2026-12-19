@@ -31,6 +31,11 @@ export const SKILL_SEED: SkillDetail[] = [
   skill('write-runbook', 'ops', 'Native skill: write a runbook for a recurring failure.', null),
 ]
 
+export const LIVE_TEST_SEED: SkillDetail[] = [
+  skill('live-probe', 'live', 'Probe the live environment.', null),
+  skill('live-check', 'live', 'Check the live environment after a release.', null),
+]
+
 export const SKILL_VERSIONS = (source: SkillProvenance | null): SkillVersion[] => [
   { version: 1, note: source ? 'Imported from GitHub' : 'First publish', by: 'ada', at: '2026-12-01T10:00:00Z', source },
 ]

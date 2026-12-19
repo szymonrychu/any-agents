@@ -23,4 +23,14 @@ test.describe("skills", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
   });
+
+  test("picks a tenant when several are granted", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    await expect(page.getByRole("combobox", { name: "Tenant" })).toContainText("default");
+    await expect(page.getByRole("link", { name: "review-diff" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Tenant" }).click();
+    await page.getByRole("option", { name: "live-test" }).click();
+    await expect(page.getByRole("link", { name: "live-probe" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
+  });
 });

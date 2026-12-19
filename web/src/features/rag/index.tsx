@@ -6,6 +6,7 @@ import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { isBelow } from "@/app/useChildSelected";
 import { FilterChip, FilterChipSet, Icon, Isolate, List, ListItem, SearchField } from "@/ui";
+import { TenantPicker } from "../tenants/TenantPicker";
 import { addressOf } from "./document";
 import "./rag.css";
 
@@ -29,7 +30,7 @@ export default function Rag() {
       detail={<Outlet />}
       list={
         <div className="list-pane">
-          <PaneHeader title="RAG" />
+          <PaneHeader title="RAG" actions={<TenantPicker service="rag" />} />
           <div className="rag-filters">
             <SearchField label="Search documents" value={q} onChange={setQ} />
             {names.length > 0 && (

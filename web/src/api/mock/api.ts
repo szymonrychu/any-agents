@@ -73,7 +73,8 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
 import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
-import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
+import { getTenant } from '../http/tenants'
+import { LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -775,7 +776,8 @@ export class MockApi implements ConsoleApi {
     })
   }
   getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
-  private skillRows: SkillDetail[] = clone(SKILL_SEED)
+  private skillsByTenant: Record<string, SkillDetail[]> = { default: clone(SKILL_SEED), 'live-test': clone(LIVE_TEST_SEED) }
+  private get skillRows(): SkillDetail[] { return this.skillsByTenant[getTenant('skills') || 'default'] ?? [] }
   private skillOf(name: string): SkillDetail {
     const s = this.skillRows.find((x) => x.name === name)
     if (!s) throw new ApiError({ code: 'not_found', message: `Skill ${name} does not exist.` })

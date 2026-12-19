@@ -6,6 +6,7 @@ import { ListDetail } from "@/app/ListDetail";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { isBelow } from "@/app/useChildSelected";
+import { TenantPicker } from "../tenants/TenantPicker";
 import { Button, Icon, Isolate, List, ListItem, SearchField, Select } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
 import { ImportDialog } from "./ImportDialog";
@@ -39,11 +40,14 @@ export default function Skills() {
             <PaneHeader
               title="Skills"
               actions={
-                canTemplate && (
-                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                    Import
-                  </Button>
-                )
+                <>
+                  <TenantPicker service="skills" />
+                  {canTemplate && (
+                    <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+                      Import
+                    </Button>
+                  )}
+                </>
               }
             />
             <div className="skl-filters">

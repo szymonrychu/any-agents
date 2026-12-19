@@ -7,6 +7,7 @@ import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { isBelow } from "@/app/useChildSelected";
 import { Icon, Isolate, List, ListItem, Select } from "@/ui";
+import { TenantPicker } from "../tenants/TenantPicker";
 import { STATUS_LABEL } from "./spec";
 import "./specifications.css";
 
@@ -30,7 +31,7 @@ export default function Specifications() {
       detail={<Outlet />}
       list={
         <div className="list-pane">
-          <PaneHeader title="Specifications" />
+          <PaneHeader title="Specifications" actions={<TenantPicker service="sdd" />} />
           <div className="spc-filters">
             <Select
               label="Status"

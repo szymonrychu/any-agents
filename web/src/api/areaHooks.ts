@@ -1,9 +1,12 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useApi, useMe } from './hooks'
+import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
+import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { TenantList, SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -287,4 +290,28 @@ export function useSpecTasks(name: string | undefined) {
 export function useSpecDecisions(name: string | undefined) {
   const api = useApi()
   return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
+}
+
+export function useTenants(service: ServiceRoot) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const query = useQuery<TenantList>({
+    queryKey: keys.tenants(service),
+    queryFn: () => (service === 'rag' ? api.listRagTenants() : service === 'skills' ? api.listSkillsTenants() : api.listSpecsTenants()),
+  })
+  const subscribe = useCallback((notify: () => void) => subscribeTenant((s) => s === service && notify()), [service])
+  const stored = useSyncExternalStore(subscribe, () => getTenant(service))
+  const tenants = query.data?.tenants ?? []
+  const chosen = tenants.includes(stored) ? stored : tenants.includes(query.data?.default ?? '') ? query.data!.default : (tenants[0] ?? '')
+  const choose = useCallback(
+    (tenant: string) => {
+      setTenant(service, tenant)
+      void qc.resetQueries({ queryKey: serviceRoot(service) })
+    },
+    [qc, service],
+  )
+  useEffect(() => {
+    if (chosen && chosen !== stored) choose(chosen)
+  }, [chosen, stored, choose])
+  return { tenants, chosen, choose }
 }
