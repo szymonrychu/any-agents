@@ -1,13 +1,14 @@
-import { useLocation, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useRagDocument } from "@/api";
-import type { RagDocument } from "@/api";
+import { useDeleteRagDocument, useLinkRagDocuments, useRagDocument, useSetRagMeta, useUnlinkRagDocuments } from "@/api";
+import type { RagDocument, RagRelated } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
-import { Isolate, Switch } from "@/ui";
+import { Button, IconButton, Isolate, Select, Switch, TextField, useSnackbar } from "@/ui";
 import { addressOf, searchOf } from "./address";
+import { ConfirmDelete } from "./collections";
 import { Anchor, RelatedLinks } from "./Related";
 import "./rag.css";
 
@@ -49,11 +50,159 @@ function Source({ d }: { d: RagDocument }) {
   );
 }
 
+const RELATIONS = ["relates_to", "builds_on", "derived_from", "contradicts", "supersedes", "see_also"].map((r) => ({ value: r, label: r }));
+
+function useFail() {
+  const snackbar = useSnackbar();
+  return (e: Error) => snackbar.show({ message: e.message });
+}
+
+function MetaEditor({ d }: { d: RagDocument }) {
+  const fail = useFail();
+  const set = useSetRagMeta(d.collection, d.path);
+  const [key, setKey] = useState("");
+  const [value, setValue] = useState("");
+  return (
+    <section aria-labelledby="rag-meta-edit-title" className="rag-filters">
+      <h2 id="rag-meta-edit-title" className="type-title-medium">
+        Edit meta
+      </h2>
+      <TextField label="Meta key" value={key} onChange={(e) => setKey(e.target.value)} />
+      <TextField label="Meta value" value={value} onChange={(e) => setValue(e.target.value)} />
+      <div className="rag-pager">
+        <Button
+          variant="tonal"
+          disabled={set.isPending || !key.trim()}
+          onClick={() =>
+            set.mutate(
+              { set: { [key.trim()]: value } },
+              {
+                onSuccess: () => {
+                  setKey("");
+                  setValue("");
+                },
+                onError: fail,
+              },
+            )
+          }
+        >
+          Set meta
+        </Button>
+        <Button variant="outlined" disabled={set.isPending || !(key.trim() in d.meta)} onClick={() => set.mutate({ unset: [key.trim()] }, { onError: fail })}>
+          Remove meta key
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function LinkEditor({ d }: { d: RagDocument }) {
+  const fail = useFail();
+  const link = useLinkRagDocuments();
+  const [target, setTarget] = useState("");
+  const [relation, setRelation] = useState("relates_to");
+  const slash = target.indexOf("/");
+  const to = {
+    collection: target.slice(0, slash),
+    path: target.slice(slash + 1),
+  };
+  return (
+    <section aria-labelledby="rag-link-edit-title" className="rag-filters">
+      <h2 id="rag-link-edit-title" className="type-title-medium">
+        Add link
+      </h2>
+      <TextField label="Link target" helper="collection/path" value={target} onChange={(e) => setTarget(e.target.value)} />
+      <Select label="Relation" value={relation} onChange={setRelation} options={RELATIONS} />
+      <div>
+        <Button
+          variant="tonal"
+          disabled={link.isPending || slash < 1 || slash === target.length - 1}
+          onClick={() =>
+            link.mutate(
+              {
+                from: { collection: d.collection, path: d.path },
+                to,
+                relation,
+              },
+              { onSuccess: () => setTarget(""), onError: fail },
+            )
+          }
+        >
+          Add link
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function OutLinks({ d }: { d: RagDocument }) {
+  const fail = useFail();
+  const unlink = useUnlinkRagDocuments();
+  const drop = (r: RagRelated) =>
+    unlink.mutate(
+      {
+        from: { collection: d.collection, path: d.path },
+        to: { collection: r.collection, path: r.path },
+        relation: r.relation,
+      },
+      { onError: fail },
+    );
+  return (
+    <>
+      <RelatedLinks items={d.out} label="This document links to" />
+      <ul className="rag-related" aria-label="Remove links">
+        {d.out.map((r) => (
+          <li key={`${r.collection}/${r.path}/${r.relation}`}>
+            <IconButton icon="close" label={`Remove ${r.relation} link to ${r.path}`} disabled={r.ingest || unlink.isPending} onClick={() => drop(r)} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function DeleteDocument({ d }: { d: RagDocument }) {
+  const navigate = useNavigate();
+  const fail = useFail();
+  const snackbar = useSnackbar();
+  const remove = useDeleteRagDocument(d.collection, d.path);
+  const [asking, setAsking] = useState(false);
+  const confirm = () =>
+    remove.mutate(undefined, {
+      onSuccess: () => {
+        snackbar.show({ message: "Document deleted" });
+        void navigate({
+          href: `/rag/collections/${encodeURIComponent(d.collection)}`,
+        });
+      },
+      onError: (e) => {
+        setAsking(false);
+        fail(e);
+      },
+    });
+  return (
+    <div>
+      <Button variant="outlined" icon="delete" onClick={() => setAsking(true)}>
+        Delete document
+      </Button>
+      <ConfirmDelete open={asking} title={`Delete ${d.path}?`} pending={remove.isPending} onConfirm={confirm} onClose={() => setAsking(false)}>
+        <p>The document and its links are removed.</p>
+      </ConfirmDelete>
+    </div>
+  );
+}
+
 function Body({ d }: { d: RagDocument }) {
   const frontMatter = Object.entries(d.frontMatter).map(([k, v]): [string, ReactNode] => [k, typeof v === "string" ? v : JSON.stringify(v)]);
   const meta = Object.entries(d.meta).map(([k, v]): [string, ReactNode] => [
     k,
-    <Anchor key={k} to={`/rag/meta${searchOf([["key", k], ["value", v]])}`}>
+    <Anchor
+      key={k}
+      to={`/rag/meta${searchOf([
+        ["key", k],
+        ["value", v],
+      ])}`}
+    >
       {v}
     </Anchor>,
   ]);
@@ -83,12 +232,15 @@ function Body({ d }: { d: RagDocument }) {
         <h2 id="rag-out-title" className="type-title-medium">
           This document links to
         </h2>
-        {d.out.length === 0 ? <p className="type-body-medium rag-muted">No links.</p> : <RelatedLinks items={d.out} label="This document links to" />}
+        {d.out.length === 0 ? <p className="type-body-medium rag-muted">No links.</p> : <OutLinks d={d} />}
         <h2 id="rag-in-title" className="type-title-medium">
           Linked from
         </h2>
         {d.in.length === 0 ? <p className="type-body-medium rag-muted">No links.</p> : <RelatedLinks items={d.in} label="Linked from" />}
       </section>
+      <MetaEditor d={d} />
+      <LinkEditor d={d} />
+      <DeleteDocument d={d} />
       {d.similar.length > 0 && (
         <section aria-labelledby="rag-similar-title">
           <h2 id="rag-similar-title" className="type-title-medium">

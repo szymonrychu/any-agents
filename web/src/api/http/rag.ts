@@ -1,6 +1,10 @@
 import type { GraphStyle } from '@/ui'
 import type {
   RagCollection,
+  RagCollectionInput,
+  RagLinkInput,
+  RagMetaChange,
+  RagUpload,
   RagDocument,
   RagGraph,
   RagGraphEdge,
@@ -31,6 +35,13 @@ export interface RagApi {
   listRagJobs(input?: RagJobsInput): Promise<RagJob[]>
   getRagJob(id: string): Promise<RagJob>
   listRagTenants(): Promise<TenantList>
+  createRagCollection(input: RagCollectionInput): Promise<RagCollection>
+  deleteRagCollection(name: string): Promise<void>
+  uploadRagDocuments(collection: string, files: File[]): Promise<RagUpload>
+  setRagMeta(collection: string, path: string, change: RagMetaChange): Promise<void>
+  linkRagDocuments(input: RagLinkInput): Promise<void>
+  unlinkRagDocuments(input: RagLinkInput): Promise<void>
+  deleteRagDocument(collection: string, path: string): Promise<void>
 }
 
 const views = upstreamCall('/api/rag/views', 'rag', 'X-Any-Rag-Tenant')
@@ -195,6 +206,32 @@ export const ragApi: RagApi = {
     return jobOf(await v1.call<WireJob>(`/jobs/${encodeURIComponent(id)}`))
   },
   listRagTenants: () => v1.call<TenantList>('/tenants'),
+  async createRagCollection(input) {
+    const c = await v1.post<{ name: string; fts_language: string; created_at: string }>('/collections', { name: input.name, embedder: input.embedder, fts_language: input.ftsLanguage || undefined })
+    return { name: c.name, ftsLanguage: c.fts_language, createdAt: c.created_at }
+  },
+  async deleteRagCollection(name) {
+    await v1.del(`/collections/${encodeURIComponent(name)}`)
+  },
+  async uploadRagDocuments(collection, files) {
+    const body = new FormData()
+    for (const f of files) body.append('file', f, f.name)
+    const res = await v1.form<{ job_ids: string[] }>(`/collections/${encodeURIComponent(collection)}/documents`, body)
+    return { jobIds: res.job_ids }
+  },
+  async setRagMeta(collection, path, change) {
+    await v1.patch(`/collections/${encodeURIComponent(collection)}/documents/${encoded(path)}`, { set: change.set, unset: change.unset })
+  },
+  async linkRagDocuments(input) {
+    await v1.post('/links', { from: input.from, to: input.to, relation: input.relation })
+  },
+  async unlinkRagDocuments(input) {
+    const q = params([['from', `${input.from.collection}/${input.from.path}`], ['to', `${input.to.collection}/${input.to.path}`], ['relation', input.relation]])
+    await v1.del(`/links${q}`)
+  },
+  async deleteRagDocument(collection, path) {
+    await v1.del(`/collections/${encodeURIComponent(collection)}/documents/${encoded(path)}`)
+  },
 }
 
 interface WireJob {

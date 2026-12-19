@@ -37,7 +37,14 @@ export const RAG_DOCUMENTS: RagFixtureDoc[] = [
 
 const ref = (collection: string, path: string) => ({ collection, path })
 
-export const RAG_LINKS = [
+export interface RagFixtureLink {
+  from: { collection: string; path: string }
+  to: { collection: string; path: string }
+  relation: string
+  ingest: boolean
+}
+
+export const RAG_LINKS: RagFixtureLink[] = [
   { from: ref('runbooks', 'queue/stuck-runs.md'), to: ref('runbooks', 'queue/quota.md'), relation: 'relates_to', ingest: false },
   { from: ref('runbooks', 'queue/stuck-runs.md'), to: ref('runbooks', 'queue/retries.md'), relation: 'see_also', ingest: true },
   { from: ref('runbooks', 'queue/stuck-runs.md'), to: ref('runbooks', 'queue/limits.md'), relation: 'builds_on', ingest: false },

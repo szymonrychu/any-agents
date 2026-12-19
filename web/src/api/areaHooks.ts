@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -344,6 +344,51 @@ export function useRagJob(id: string | undefined) {
     enabled: !!id,
     refetchInterval: (q) => (q.state.data?.status === 'queued' || q.state.data?.status === 'running' ? 2000 : false),
   })
+}
+
+function useRagWrite<V, R = void>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation<R, Error, V>({
+    mutationFn: fn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('rag') })
+    },
+  })
+}
+
+export function useCreateRagCollection() {
+  const api = useApi()
+  return useRagWrite<RagCollectionInput, RagCollection>((v) => api.createRagCollection(v))
+}
+
+export function useDeleteRagCollection() {
+  const api = useApi()
+  return useRagWrite<string>((name) => api.deleteRagCollection(name))
+}
+
+export function useUploadRagDocuments(collection: string) {
+  const api = useApi()
+  return useRagWrite<File[], RagUpload>((files) => api.uploadRagDocuments(collection, files))
+}
+
+export function useSetRagMeta(collection: string, path: string) {
+  const api = useApi()
+  return useRagWrite<RagMetaChange>((change) => api.setRagMeta(collection, path, change))
+}
+
+export function useLinkRagDocuments() {
+  const api = useApi()
+  return useRagWrite<RagLinkInput>((v) => api.linkRagDocuments(v))
+}
+
+export function useUnlinkRagDocuments() {
+  const api = useApi()
+  return useRagWrite<RagLinkInput>((v) => api.unlinkRagDocuments(v))
+}
+
+export function useDeleteRagDocument(collection: string, path: string) {
+  const api = useApi()
+  return useRagWrite<void>(() => api.deleteRagDocument(collection, path))
 }
 
 export function useSpecs(filter: SpecsFilter = {}) {

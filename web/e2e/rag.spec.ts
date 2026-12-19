@@ -79,4 +79,33 @@ test.describe("rag", () => {
     await expect(job).toContainText("Attempts2");
     await expect(job).toContainText("embedding service timed out");
   });
+  test("upload leads to its job", async ({ page }) => {
+    await page.goto(frozen("/rag/collections/runbooks"));
+    await page.getByLabel("Upload documents").setInputFiles([
+      { name: "ops/one.md", mimeType: "text/markdown", buffer: Buffer.from("# One\n") },
+      { name: "ops/two.md", mimeType: "text/markdown", buffer: Buffer.from("# Two\n") },
+    ]);
+    await expect(page).toHaveURL(/\/rag\/jobs\?status=queued/);
+    await expect(page.getByRole("link", { name: /queued/ })).toHaveCount(2);
+  });
+
+  test("meta, link and delete", async ({ page }) => {
+    await page.goto(frozen("/rag/runbooks/queue/retries.md"));
+    await page.getByRole("textbox", { name: "Meta key" }).fill("owner");
+    await page.getByRole("textbox", { name: "Meta value" }).fill("ops");
+    await page.getByRole("button", { name: "Set meta" }).click();
+    await expect(page.getByTestId("rag-meta")).toContainText("owner");
+    await page.getByRole("textbox", { name: "Link target" }).fill("runbooks/queue/quota.md");
+    await page.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByRole("list", { name: "This document links to" })).toContainText("queue/quota.md");
+    await page.getByRole("button", { name: "Delete document" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Delete queue/retries.md?" })).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page).toHaveURL(/\/rag\/collections\/runbooks$/);
+    await page.goto(frozen("/rag/decisions/adr/0007-session-store.md"));
+    await page.getByRole("button", { name: "Delete document" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Delete adr/0007-session-store.md?" })).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Notification" })).toContainText("You are not in a write group for decisions.");
+  });
 });

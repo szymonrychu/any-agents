@@ -1188,6 +1188,27 @@ export interface RagJob {
   updatedAt: string
 }
 
+export interface RagCollectionInput {
+  name: string
+  embedder: string
+  ftsLanguage?: string
+}
+
+export interface RagUpload {
+  jobIds: string[]
+}
+
+export interface RagMetaChange {
+  set?: Record<string, string>
+  unset?: string[]
+}
+
+export interface RagLinkInput {
+  from: RagRef
+  to: RagRef
+  relation: string
+}
+
 export interface RagJobsInput {
   status?: string
   kind?: string

@@ -29,6 +29,10 @@ import {
   type RepoScan,
   type RepoScanInput,
   type RagCollection,
+  type RagCollectionInput,
+  type RagLinkInput,
+  type RagMetaChange,
+  type RagUpload,
   type RagDocument,
   type RagGraph,
   type RagGraphEdge,
@@ -97,7 +101,7 @@ import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
-import type { RagFixtureDoc } from './fixtures/rag'
+import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
 import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddDocVersions, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
@@ -912,19 +916,23 @@ export class MockApi implements ConsoleApi {
       return { sha: input.sha, results }
     })
   }
-  listCollections(): Promise<RagCollection[]> { return this.call(null, () => clone(RAG_COLLECTIONS)) }
+  private ragCols = clone(RAG_COLLECTIONS)
+  private ragDocs = clone(RAG_DOCUMENTS)
+  private ragLinks: RagFixtureLink[] = clone(RAG_LINKS)
+  private ragJobs = clone(RAG_JOBS)
+  listCollections(): Promise<RagCollection[]> { return this.call(null, () => clone(this.ragCols)) }
   private ragDoc(collection: string, path: string): RagFixtureDoc {
-    const d = RAG_DOCUMENTS.find((x) => x.collection === collection && x.path === path)
+    const d = this.ragDocs.find((x) => x.collection === collection && x.path === path)
     if (!d) throw new ApiError({ code: 'not_found', message: `Document ${collection}/${path} does not exist.` })
     return d
   }
   private ragRelated(self: RagRef): { out: RagRelated[]; in: RagRelated[] } {
     const same = (r: RagRef) => r.collection === self.collection && r.path === self.path
-    const row = (l: (typeof RAG_LINKS)[number], out: boolean): RagRelated => {
+    const row = (l: RagFixtureLink, out: boolean): RagRelated => {
       const other = out ? l.to : l.from
       return { relation: l.relation, out, ingest: l.ingest, collection: other.collection, path: other.path, foreign: other.collection !== self.collection }
     }
-    return { out: RAG_LINKS.filter((l) => same(l.from)).map((l) => row(l, true)), in: RAG_LINKS.filter((l) => same(l.to)).map((l) => row(l, false)) }
+    return { out: this.ragLinks.filter((l) => same(l.from)).map((l) => row(l, true)), in: this.ragLinks.filter((l) => same(l.to)).map((l) => row(l, false)) }
   }
   private ragParagraphs(d: RagFixtureDoc): { text: string; start: number; end: number }[] {
     const out: { text: string; start: number; end: number }[] = []
@@ -947,7 +955,7 @@ export class MockApi implements ConsoleApi {
     const methods = input.methods?.length ? input.methods : (['vector', 'lexical', 'graph'] as RagMethod[])
     const direct = methods.filter((m) => m !== 'graph')
     return this.call(null, () => {
-      const hits: RagHit[] = RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
+      const hits: RagHit[] = this.ragDocs.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
         const at = this.ragParagraphs(d).findIndex((p) => p.text.toLowerCase().includes(q))
         const para = this.ragParagraphs(d)[at]
         if (!para || direct.length === 0) return []
@@ -973,7 +981,7 @@ export class MockApi implements ConsoleApi {
         for (const h of [...hits]) {
           for (const r of [...h.related, ...h.more]) {
             const key = `${r.collection}/${r.path}`
-            const d = RAG_DOCUMENTS.find((x) => x.collection === r.collection && x.path === r.path)
+            const d = this.ragDocs.find((x) => x.collection === r.collection && x.path === r.path)
             if (!d || seen.has(key)) continue
             seen.add(key)
             const para = this.ragParagraphs(d)[0]!
@@ -1008,28 +1016,28 @@ export class MockApi implements ConsoleApi {
         chunk: para ? { id: chunk!, heading: paras[0]!.text.replace(/^#+\s*/, ''), text: para.text, startLine: para.start, endLine: para.end } : null,
         out: rel.out,
         in: rel.in,
-        similar: RAG_DOCUMENTS.filter((x) => x !== d && x.collection === collection).slice(0, 3).map((x) => ({ collection: x.collection, path: x.path, score: linked.has(`${x.collection}/${x.path}`) ? 0.9 : 0.6 })),
+        similar: this.ragDocs.filter((x) => x !== d && x.collection === collection).slice(0, 3).map((x) => ({ collection: x.collection, path: x.path, score: linked.has(`${x.collection}/${x.path}`) ? 0.9 : 0.6 })),
       })
     })
   }
   getRagGraph(input: RagGraphInput): Promise<RagGraph> {
     return this.call(null, () => {
-      const cols = RAG_COLLECTIONS.map((c) => c.name).sort()
+      const cols = this.ragCols.map((c) => c.name).sort()
       const slot = (c: string) => `c${cols.indexOf(c) % 8}`
       const id = (r: RagRef) => `${r.collection}/${r.path}`
       const q = input.query?.trim() ?? ''
-      let docs = RAG_DOCUMENTS.filter((d) => !input.collection || d.collection === input.collection)
+      let docs = this.ragDocs.filter((d) => !input.collection || d.collection === input.collection)
       const nodes: RagGraphNode[] = []
       const edges: RagGraphEdge[] = []
       if (q) {
         nodes.push({ id: 'query', label: q, kind: 'query', collection: '', path: '', degree: 0, slot: 'query' })
-        const hits = RAG_DOCUMENTS.filter((d) => this.ragParagraphs(d).some((p) => p.text.toLowerCase().includes(q.toLowerCase())) && docs.includes(d))
+        const hits = this.ragDocs.filter((d) => this.ragParagraphs(d).some((p) => p.text.toLowerCase().includes(q.toLowerCase())) && docs.includes(d))
         docs = hits
         for (const d of hits) edges.push({ id: `query>${id(d)}`, source: 'query', target: id(d), label: (input.methods?.length ? input.methods : ['vector', 'lexical']).join(', '), kind: 'query', dashed: false, score: 0 })
       }
       const ids = new Set(docs.map(id))
-      const links = RAG_LINKS.filter((l) => ids.has(id(l.from)) && ids.has(id(l.to)))
-      const degree = (d: RagFixtureDoc) => RAG_LINKS.filter((l) => id(l.from) === id(d) || id(l.to) === id(d)).length
+      const links = this.ragLinks.filter((l) => ids.has(id(l.from)) && ids.has(id(l.to)))
+      const degree = (d: RagFixtureDoc) => this.ragLinks.filter((l) => id(l.from) === id(d) || id(l.to) === id(d)).length
       const picked = q ? docs : [...docs].sort((a, b) => degree(b) - degree(a)).slice(0, input.limit)
       const pickedIds = new Set(picked.map(id))
       for (const d of picked) nodes.push({ id: id(d), label: d.path, kind: 'document', collection: d.collection, path: d.path, degree: degree(d), slot: slot(d.collection) })
@@ -1044,7 +1052,7 @@ export class MockApi implements ConsoleApi {
   findRagByMeta(input: RagMetaInput): Promise<RagMetaPage> {
     return this.call(null, () => {
       const from = input.cursor ? Number(input.cursor) : 0
-      const all = RAG_DOCUMENTS.filter((d) => {
+      const all = this.ragDocs.filter((d) => {
         const map = input.scope === 'internal' ? d.internal : d.meta
         return input.key in map && (input.value === undefined || input.value === '' || map[input.key] === input.value)
       })
@@ -1053,11 +1061,11 @@ export class MockApi implements ConsoleApi {
     })
   }
   listRagJobs(input: RagJobsInput = {}): Promise<RagJob[]> {
-    return this.call(null, () => clone(RAG_JOBS.filter((j) => (!input.status || j.status === input.status) && (!input.kind || j.kind === input.kind))))
+    return this.call(null, () => clone(this.ragJobs.filter((j) => (!input.status || j.status === input.status) && (!input.kind || j.kind === input.kind))))
   }
   getRagJob(id: string): Promise<RagJob> {
     return this.call(null, () => {
-      const j = RAG_JOBS.find((x) => x.id === id)
+      const j = this.ragJobs.find((x) => x.id === id)
       if (!j) throw new ApiError({ code: 'not_found', message: `Job ${id} does not exist.` })
       return clone(j)
     })
@@ -1078,5 +1086,65 @@ export class MockApi implements ConsoleApi {
   listSpecHistory(input: SpecHistoryInput = {}): Promise<SpecEvent[]> { return this.call(null, () => clone(sddHistory(this.sdd, input, HISTORY_PAGE))) }
   listSkillsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'live-test'], default: 'default' })) }
   listRagTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'archive'], default: 'default' })) }
+  private ragWrite<T>(collection: string, fn: () => T): Promise<T> {
+    return this.call(null, () => {
+      if (collection === 'decisions') throw new ApiError({ code: 'forbidden', message: 'You are not in a write group for decisions.', status: 403 })
+      return fn()
+    })
+  }
+  createRagCollection(input: RagCollectionInput): Promise<RagCollection> {
+    return this.call(null, () => {
+      if (this.ragCols.some((c) => c.name === input.name)) throw new ApiError({ code: 'conflict', message: `Collection ${input.name} already exists.` })
+      const c = { name: input.name, ftsLanguage: input.ftsLanguage || 'english', createdAt: this.core.iso() }
+      this.ragCols.push(c)
+      return clone(c)
+    })
+  }
+  deleteRagCollection(name: string): Promise<void> {
+    return this.ragWrite(name, () => {
+      this.ragCols = this.ragCols.filter((c) => c.name !== name)
+      this.ragDocs = this.ragDocs.filter((d) => d.collection !== name)
+      this.ragLinks = this.ragLinks.filter((l) => l.from.collection !== name && l.to.collection !== name)
+    })
+  }
+  uploadRagDocuments(collection: string, files: File[]): Promise<RagUpload> {
+    return this.ragWrite(collection, () => {
+      const jobIds = files.map((f) => {
+        const now = this.core.iso()
+        const id = `job-${this.ragJobs.length + 1}`
+        this.ragDocs.push({ collection, path: f.name, content: '', meta: {}, internal: {}, front: {}, updatedAt: now })
+        this.ragJobs.unshift({ id, kind: 'embed_document', status: 'queued', attempts: 0, lastError: '', createdAt: now, updatedAt: now })
+        return id
+      })
+      return { jobIds }
+    })
+  }
+  setRagMeta(collection: string, path: string, change: RagMetaChange): Promise<void> {
+    return this.ragWrite(collection, () => {
+      const d = this.ragDoc(collection, path)
+      d.meta = { ...d.meta, ...change.set }
+      for (const k of change.unset ?? []) delete d.meta[k]
+    })
+  }
+  linkRagDocuments(input: RagLinkInput): Promise<void> {
+    return this.ragWrite(input.from.collection, () => {
+      this.ragDoc(input.from.collection, input.from.path)
+      this.ragDoc(input.to.collection, input.to.path)
+      this.ragLinks.push({ from: input.from, to: input.to, relation: input.relation, ingest: false })
+    })
+  }
+  unlinkRagDocuments(input: RagLinkInput): Promise<void> {
+    return this.ragWrite(input.from.collection, () => {
+      const same = (a: RagRef, b: RagRef) => a.collection === b.collection && a.path === b.path
+      this.ragLinks = this.ragLinks.filter((l) => !(same(l.from, input.from) && same(l.to, input.to) && l.relation === input.relation))
+    })
+  }
+  deleteRagDocument(collection: string, path: string): Promise<void> {
+    return this.ragWrite(collection, () => {
+      this.ragDoc(collection, path)
+      this.ragDocs = this.ragDocs.filter((d) => !(d.collection === collection && d.path === path))
+      this.ragLinks = this.ragLinks.filter((l) => !(l.from.collection === collection && l.from.path === path) && !(l.to.collection === collection && l.to.path === path))
+    })
+  }
   listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

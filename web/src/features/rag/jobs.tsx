@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useRagJob, useRagJobs } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
@@ -12,9 +12,13 @@ const any = (label: string, values: string[]) => [{ value: "", label }, ...value
 
 export function JobsPage() {
   const navigate = useNavigate();
-  const [status, setStatus] = useState("");
+  const { searchStr } = useLocation();
+  const [status, setStatus] = useState(new URLSearchParams(searchStr).get("status") ?? "");
   const [kind, setKind] = useState("");
-  const jobs = useRagJobs({ status: status || undefined, kind: kind || undefined });
+  const jobs = useRagJobs({
+    status: status || undefined,
+    kind: kind || undefined,
+  });
   return (
     <div className="rag-page">
       <div className="rag-filters">
