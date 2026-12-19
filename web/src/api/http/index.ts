@@ -9,6 +9,7 @@ import { matrixApi, matrixEvents } from './matrix'
 import { pluginsApi } from './plugins'
 import { ragApi } from './rag'
 import { skillsApi } from './skills'
+import { specsApi } from './specs'
 import { queueApi, queueEvents } from './queue'
 import { schedulesApi, schedulesEvents } from './schedules'
 import { sessionStreamEvents, sessionsApi, sessionsEvents } from './sessions'
@@ -33,6 +34,7 @@ const api: ConsoleApi = {
   ...pluginsApi,
   ...skillsApi,
   ...ragApi,
+  ...specsApi,
 }
 
 const events: EventMappers = mergeMappers(

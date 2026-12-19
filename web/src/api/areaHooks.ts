@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -265,4 +265,29 @@ export function useRagLinks(collection: string | undefined, path: string | undef
 export function useRagChunk(id: string | undefined) {
   const api = useApi()
   return useQuery<RagChunk>({ queryKey: keys.ragChunk(id ?? ''), queryFn: () => api.getRagChunk(id!), enabled: !!id })
+}
+
+export function useSpecs(filter: SpecsFilter = {}) {
+  const api = useApi()
+  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? ''), queryFn: () => api.listSpecs(filter) })
+}
+
+export function useSpec(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecSummary>({ queryKey: keys.spec(name ?? ''), queryFn: () => api.getSpec(name!), enabled: !!name })
+}
+
+export function useSpecDoc(name: string | undefined, kind: SpecDocKind) {
+  const api = useApi()
+  return useQuery<string | null>({ queryKey: keys.specDoc(name ?? '', kind), queryFn: () => api.getSpecDoc(name!, kind), enabled: !!name })
+}
+
+export function useSpecTasks(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecTask[]>({ queryKey: keys.specTasks(name ?? ''), queryFn: () => api.listSpecTasks(name!), enabled: !!name })
+}
+
+export function useSpecDecisions(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
 }

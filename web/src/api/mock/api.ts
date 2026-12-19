@@ -35,6 +35,11 @@ import {
   type RagLink,
   type RagSearchInput,
   type SkillCategory,
+  type SpecDecision,
+  type SpecDocKind,
+  type SpecSummary,
+  type SpecsFilter,
+  type SpecTask,
   type SkillDetail,
   type SkillsFilter,
   type SkillSummary,
@@ -66,6 +71,7 @@ import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
+import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
 import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
@@ -148,7 +154,7 @@ export class MockApi implements ConsoleApi {
       modules: [
         { id: 'rag', title: 'RAG', status: 'native' },
         { id: 'skills', title: 'Skills', status: 'native' },
-        { id: 'specs', title: 'Specifications', status: 'external', url: 'https://specs.example.com' },
+        { id: 'specs', title: 'Specifications', status: 'native' },
       ],
     }))
   }
@@ -842,4 +848,21 @@ export class MockApi implements ConsoleApi {
       return { id, heading: '', text, startLine: Number(n) + 1, endLine: Number(n) + 1 }
     })
   }
+  private specRow(name: string): SpecSummary {
+    const s = SPECS.find((x) => x.name === name)
+    if (!s) throw new ApiError({ code: 'not_found', message: `Spec ${name} does not exist.` })
+    return s
+  }
+  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> {
+    return this.call(null, () => clone(SPECS.filter((s) => (!filter.status || s.status === filter.status) && (!filter.label || s.labels.includes(filter.label)))))
+  }
+  getSpec(name: string): Promise<SpecSummary> { return this.call(null, () => clone(this.specRow(name))) }
+  getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null> {
+    return this.call(null, () => {
+      this.specRow(name)
+      return SPEC_DOCS[`${name}/${kind}`] ?? null
+    })
+  }
+  listSpecTasks(name: string): Promise<SpecTask[]> { return this.call(null, () => clone(SPEC_TASKS[name] ?? [])) }
+  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => clone(SPEC_DECISIONS[name] ?? [])) }
 }

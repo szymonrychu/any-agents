@@ -7,6 +7,7 @@ import type { MatrixApi } from './http/matrix'
 import type { PluginsApi } from './http/plugins'
 import type { RagApi } from './http/rag'
 import type { SkillsApi } from './http/skills'
+import type { SpecsApi } from './http/specs'
 import type { QueueApi } from './http/queue'
 import type { SchedulesApi } from './http/schedules'
 import type { SessionsApi } from './http/sessions'
@@ -36,7 +37,8 @@ export type ConsoleApi = AccountApi &
   UsageApi &
   PluginsApi &
   SkillsApi &
-  RagApi
+  RagApi &
+  SpecsApi
 
 export interface StreamHandlers {
   onOpen(): void

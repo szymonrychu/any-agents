@@ -1019,3 +1019,45 @@ export interface RagLink {
   to: RagRef
   relation: string
 }
+
+export type SpecStatus = 'draft' | 'review' | 'approved' | 'in_progress' | 'done' | 'archived'
+export type SpecTaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'dropped'
+export type SpecDocKind = 'plan' | 'impl_plan' | 'retro'
+
+export interface SpecProgress {
+  done: number
+  total: number
+  percent: number
+}
+
+export interface SpecSummary {
+  name: string
+  title: string
+  status: SpecStatus
+  labels: string[]
+  progress: SpecProgress
+  blocked: boolean
+}
+
+export interface SpecsFilter {
+  status?: SpecStatus
+  label?: string
+}
+
+export interface SpecTask {
+  id: number
+  title: string
+  status: SpecTaskStatus
+  assignee: string
+  blocked: boolean
+}
+
+export interface SpecDecision {
+  id: number
+  question: string
+  options: string[]
+  recommended: number
+  chosen: number
+  note: string
+  state: 'open' | 'decided' | 'retired'
+}
