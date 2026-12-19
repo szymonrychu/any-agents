@@ -10,7 +10,7 @@ test.describe("rag", () => {
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
     await hitOf(page, "queue/stuck-runs.md").getByRole("heading").getByRole("link").click();
     await expect(page.getByRole("heading", { level: 1, name: "queue/stuck-runs.md" })).toBeVisible();
-    await expect(page.getByTestId("rag-document")).toContainText("check the pool quota first");
+    await expect(page.getByTestId("rag-document")).toContainText("then the queue limits");
     await page.getByTestId("rag-links").getByRole("link", { name: /queue\/quota\.md/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue/quota.md" })).toBeVisible();
     await expect(page.getByTestId("rag-document")).toContainText("A pool stops taking runs");
@@ -49,5 +49,34 @@ test.describe("rag", () => {
     await expect(preview.getByRole("list", { name: "Similar documents" })).toBeVisible();
     await preview.getByRole("link", { name: "Open document" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue/quota.md" })).toBeVisible();
+  });
+
+  test("document line view marks the chunk", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
+    await hitOf(page, "queue/stuck-runs.md").getByRole("heading").getByRole("link").click();
+    await expect(page.getByTestId("rag-hit")).toContainText("When a run waits too long");
+    await expect(page.getByTestId("rag-line-hit")).toHaveCount(1);
+    await expect(page.getByTestId("rag-line-hit")).toContainText("When a run waits too long");
+    await expect(page.getByTestId("rag-document").getByRole("listitem")).toHaveCount(6);
+    const details = page.getByTestId("rag-details");
+    await expect(details).toContainText("Version");
+    await expect(details).toContainText("ready");
+    await expect(details).toContainText("ops");
+    await expect(page.getByTestId("rag-front-matter")).toContainText("on-call");
+    await expect(page.getByRole("list", { name: "This document links to" })).toContainText("queue/quota.md");
+    await expect(page.getByRole("list", { name: "Linked from" })).toContainText("decisions/adr/0007-session-store.md");
+    await page.getByTestId("rag-meta").getByRole("link", { name: "platform" }).click();
+    await expect(page).toHaveURL(/\/rag\/meta\?key=owner&value=platform/);
+    await expect(page.getByTestId("rag-meta-results")).toContainText("runbooks/queue/quota.md");
+  });
+
+  test("jobs list and detail", async ({ page }) => {
+    await page.goto(frozen("/rag/jobs"));
+    await page.getByRole("link", { name: /job-3/ }).click();
+    const job = page.getByTestId("rag-job");
+    await expect(job).toContainText("running");
+    await expect(job).toContainText("Attempts2");
+    await expect(job).toContainText("embedding service timed out");
   });
 });

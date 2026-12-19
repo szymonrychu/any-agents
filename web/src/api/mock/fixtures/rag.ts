@@ -7,15 +7,17 @@ export interface RagFixtureDoc {
   content: string
   meta: Record<string, string>
   internal: Record<string, string>
+  front: Record<string, unknown>
   updatedAt: string
 }
 
-const doc = (collection: string, path: string, content: string, meta: Record<string, string> = {}, internal: Record<string, string> = {}): RagFixtureDoc => ({
+const doc = (collection: string, path: string, content: string, meta: Record<string, string> = {}, internal: Record<string, string> = {}, front: Record<string, unknown> = {}): RagFixtureDoc => ({
   collection,
   path,
   content,
   meta,
   internal,
+  front,
   updatedAt: '2026-12-10T09:00:00Z',
 })
 
@@ -25,7 +27,7 @@ export const RAG_COLLECTIONS = [
 ]
 
 export const RAG_DOCUMENTS: RagFixtureDoc[] = [
-  doc('runbooks', 'queue/stuck-runs.md', '# Stuck runs\n\nWhen a run waits too long, check the **pool quota** first, then the queue limits.\n\n- Cancel the run\n- Retry it once the quota resets\n', { owner: 'platform' }, { team: 'platform' }),
+  doc('runbooks', 'queue/stuck-runs.md', '# Stuck runs\n\nWhen a run waits too long, check the **pool quota** first, then the queue limits.\n\n- Cancel the run\n- Retry it once the quota resets\n', { owner: 'platform' }, { team: 'platform' }, { title: 'Stuck runs', audience: 'on-call' }),
   doc('runbooks', 'queue/quota.md', '# Pool quota\n\nA pool stops taking runs when its quota is spent. The quota resets on a schedule.\n', { owner: 'platform' }),
   doc('runbooks', 'queue/retries.md', '# Retries\n\nA failed run is retried three times with a growing wait.\n'),
   doc('runbooks', 'queue/limits.md', '# Queue limits\n\nThe queue holds at most two hundred waiting runs.\n'),
@@ -46,7 +48,7 @@ export const RAG_LINKS = [
 export const RAG_META_FIELDS: RagMetaField[] = [{ name: 'team', description: 'The owning team', pattern: '^[a-z-]+$', required: false, collections: [] }]
 
 export const RAG_JOBS: RagJob[] = [
-  { id: 'job-3', kind: 'embed_document', status: 'running', attempts: 1, lastError: '', createdAt: '2026-12-10T09:05:00Z', updatedAt: '2026-12-10T09:05:10Z' },
+  { id: 'job-3', kind: 'embed_document', status: 'running', attempts: 2, lastError: 'embedding service timed out', createdAt: '2026-12-10T09:05:00Z', updatedAt: '2026-12-10T09:05:10Z' },
   { id: 'job-2', kind: 'reembed_collection', status: 'failed', attempts: 3, lastError: 'embedding service timed out', createdAt: '2026-12-10T08:40:00Z', updatedAt: '2026-12-10T08:55:00Z' },
   { id: 'job-1', kind: 'embed_document', status: 'done', attempts: 1, lastError: '', createdAt: '2026-12-10T08:00:00Z', updatedAt: '2026-12-10T08:00:05Z' },
 ]

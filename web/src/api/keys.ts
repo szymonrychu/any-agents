@@ -55,7 +55,7 @@ export const keys = {
   ragGraph: (collection: string, limit: number, query: string, methods: string[]) => svc('rag', 'graph', collection, limit, query, methods),
   ragGraphStyle: svc('rag', 'graph-style'),
   ragMetaFields: svc('rag', 'meta-fields'),
-  ragMeta: (scope: string, key: string, value: string) => svc('rag', 'meta', scope, key, value),
+  ragMeta: (scope: string, key: string, value: string, cursor: string) => svc('rag', 'meta', scope, key, value, cursor),
   ragJobs: (status: string, kind: string) => svc('rag', 'jobs', status, kind),
   ragJob: (id: string) => svc('rag', 'job', id),
   specs: (status: string, label: string) => svc('sdd', 'list', status, label),

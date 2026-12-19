@@ -111,3 +111,45 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.rag-source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.rag-source-head h2 {
+  margin: 0;
+}
+
+.rag-lines {
+  margin: 0;
+  padding: var(--app-space-2) 0 var(--app-space-2) var(--app-space-8);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-x: auto;
+}
+
+.rag-line {
+  padding-inline: var(--app-space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rag-line code {
+  color: var(--md-sys-color-on-surface);
+}
+
+.rag-line[data-hit="true"] {
+  background: var(--md-sys-color-tertiary-container);
+}
+
+.rag-line[data-hit="true"] code {
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.rag-pager {
+  display: flex;
+  gap: var(--app-space-2);
+}

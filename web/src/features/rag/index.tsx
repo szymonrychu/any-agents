@@ -5,7 +5,10 @@ import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { Tabs } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
+import { CollectionsPage } from "./collections";
 import { GraphPage } from "./graph";
+import { JobsPage } from "./jobs";
+import { MetaPage } from "./meta";
 import { SearchPage } from "./search";
 import "./rag.css";
 
@@ -19,6 +22,9 @@ interface Section {
 const SECTIONS: Section[] = [
   { value: "search", label: "Search", to: "/rag", page: () => <SearchPage /> },
   { value: "graph", label: "Graph", to: "/rag/graph", page: () => <GraphPage /> },
+  { value: "collections", label: "Collections", to: "/rag/collections", page: () => <CollectionsPage /> },
+  { value: "meta", label: "Meta", to: "/rag/meta", page: () => <MetaPage /> },
+  { value: "jobs", label: "Jobs", to: "/rag/jobs", page: () => <JobsPage /> },
 ];
 
 export default function Rag() {

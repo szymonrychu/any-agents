@@ -919,7 +919,7 @@ export class MockApi implements ConsoleApi {
         sizeBytes: d.content.length,
         updatedAt: d.updatedAt,
         readGroups: ['ops'],
-        frontMatter: {},
+        frontMatter: d.front,
         meta: d.meta,
         lines: d.content.replace(/\n$/, '').split('\n').map((text, i) => ({ n: i + 1, text, hit: !!para && i + 1 >= para.start && i + 1 <= para.end, first: !!para && i + 1 === para.start })),
         range: para ? { start: para.start, end: para.end } : null,

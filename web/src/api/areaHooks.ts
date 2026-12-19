@@ -1,5 +1,5 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { GraphStyle } from '@/ui'
 import { useApi, useMe } from './hooks'
@@ -286,13 +286,11 @@ export function useRagMetaFields() {
   return useQuery<RagMetaField[]>({ queryKey: keys.ragMetaFields, queryFn: () => api.listRagMetaFields() })
 }
 
-export function useRagMeta(input: Omit<RagMetaInput, 'cursor'>) {
+export function useRagMeta(input: RagMetaInput) {
   const api = useApi()
-  return useInfiniteQuery({
-    queryKey: keys.ragMeta(input.scope, input.key, input.value ?? ''),
-    queryFn: ({ pageParam }) => api.findRagByMeta({ ...input, cursor: pageParam || undefined }),
-    initialPageParam: '',
-    getNextPageParam: (page: RagMetaPage) => page.nextCursor || undefined,
+  return useQuery<RagMetaPage>({
+    queryKey: keys.ragMeta(input.scope, input.key, input.value ?? '', input.cursor ?? ''),
+    queryFn: () => api.findRagByMeta(input),
     enabled: input.key !== '',
   })
 }

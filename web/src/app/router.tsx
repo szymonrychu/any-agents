@@ -31,6 +31,11 @@ const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const ragIndex = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "/", component: () => null });
 const ragGraph = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "graph", component: () => null });
+const ragCollections = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections", component: () => null });
+const ragCollection = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections/$collection", component: lazyRouteComponent(() => import("@/features/rag/collections"), "CollectionPage") });
+const ragMeta = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "meta", component: () => null });
+const ragJobs = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "jobs", component: () => null });
+const ragJob = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "jobs/$id", component: lazyRouteComponent(() => import("@/features/rag/jobs"), "JobPage") });
 const ragDocument = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "$collection/$", component: lazyRouteComponent(() => import("@/features/rag/document")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
 const skillsIndex = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "/", component: () => null });
@@ -62,7 +67,7 @@ const routeTree = root.addChildren([
   run,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
-  rag.addChildren([ragIndex, ragGraph, ragDocument]),
+  rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
   skills.addChildren([skillsIndex, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
   specifications.addChildren([specificationsIndex, specification]),
