@@ -249,7 +249,7 @@ export function useConfigObjects(kind: string | undefined) {
 
 export function useExposedSecrets(namespace: string | undefined) {
   const api = useApi()
-  return useQuery<ExposedSecret[]>({ queryKey: keys.exposedSecrets(namespace ?? ''), queryFn: () => api.exposedSecrets(namespace!), enabled: !!namespace, staleTime: 60_000 })
+  return useQuery<ExposedSecret[]>({ queryKey: keys.exposedSecrets(namespace ?? ''), queryFn: () => api.exposedSecrets(namespace!), enabled: namespace !== undefined, staleTime: 60_000 })
 }
 
 export function useConfigObject(kind: string | undefined, namespace: string | undefined, name: string | undefined) {

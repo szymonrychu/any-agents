@@ -36,7 +36,7 @@ function useRefNames(crd: ConfigCrd): (kind: string) => string[] {
 }
 
 function useSecretShapes(namespace: string): (ns: string) => ExposedSecret[] {
-  const shapes = useExposedSecrets(namespace).data;
+  const shapes = useExposedSecrets(namespace || undefined).data;
   return useMemo(() => (ns: string) => (ns === namespace ? (shapes ?? []) : []), [namespace, shapes]);
 }
 

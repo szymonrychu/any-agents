@@ -1,12 +1,15 @@
 import { useMemo } from "react";
+import { useExposedSecrets } from "@/api";
 import type { JsonSchema, Variable } from "@/api";
 import { Button, IconButton } from "@/ui";
 import { AgentSelect } from "../triggers/AgentSelect";
-import { BoundLines, BoundSelect, BoundSwitch, BoundText } from "../triggers/FormBits";
+import { BoundLines, BoundSelect, BoundSwitch, BoundText, useFieldError } from "../triggers/FormBits";
 import { PromptField } from "../triggers/PromptField";
 import { FieldView, MoreFields } from "../settings/form/FieldGroup";
+import { SecretPicker } from "../settings/form/fields";
 import { getAt, useForm } from "../settings/form/context";
 import { describeObject } from "../settings/model/schema";
+import { pathText } from "../settings/model/path";
 import { EVENTS, PROVIDERS, SIGNATURE_BY_PROVIDER, SIGNATURE_WORDS, projectsFromLines, providerOf, retargetOps } from "./model";
 import type { Provider } from "./model";
 
@@ -25,6 +28,34 @@ const keep = (l: string[]) => l;
 /** Who may: a list of logins of the object `field`. Numeric ids stay in the spec as they are. */
 function People({ field, label }: { field: "senders" | "authors" | "commenters"; label: string }) {
   return <BoundLines<string> path={["spec", field, "logins"]} label={label} show={same} read={keep} helper="Logins, one per line. Compared exactly." />;
+}
+
+const SECRET_NAME = ["spec", "signature", "secretRef", "name"];
+const SECRET_KEY = ["spec", "signature", "secretRef", "key"];
+
+function SignatureSecret() {
+  const f = useForm();
+  const shapes = useExposedSecrets("").data ?? [];
+  const text = (p: string[]) => {
+    const v = getAt(f.js, p);
+    return typeof v === "string" ? v : "";
+  };
+  return (
+    <>
+      <SecretPicker
+        shapes={shapes}
+        name={text(SECRET_NAME)}
+        secretKey={text(SECRET_KEY)}
+        required
+        disabled={f.readOnly}
+        nameError={useFieldError(SECRET_NAME)}
+        keyError={useFieldError(SECRET_KEY)}
+        onName={(v) => f.ops.set(SECRET_NAME, v, `f:${pathText(SECRET_NAME)}`)}
+        onKey={(v) => f.ops.set(SECRET_KEY, v, `f:${pathText(SECRET_KEY)}`)}
+      />
+      <p className="type-body-small trg-muted">The Secret in the cluster that holds the shared secret. Only its name is kept here; a value is never shown or typed.</p>
+    </>
+  );
 }
 
 export function WebhookForm({ variables, schema }: WebhookFormProps) {
@@ -52,8 +83,7 @@ export function WebhookForm({ variables, schema }: WebhookFormProps) {
         <BoundSelect path={["spec", "provider"]} label="Provider" options={PROVIDERS.map((p) => ({ value: p, label: p }))} onPick={changeProvider} />
         <BoundSwitch path={["spec", "enabled"]} label="Enabled" fallback />
         <p className="type-body-small trg-muted">{SIGNATURE_WORDS[sigType] ?? `Signature method: ${sigType}.`}</p>
-        <BoundText path={["spec", "signature", "secretRef", "name"]} label="Secret name" required helper="The Secret in the cluster that holds the shared secret. Only its name is kept here; a value is never shown or typed." />
-        <BoundText path={["spec", "signature", "secretRef", "key"]} label="Key in the Secret" required />
+        <SignatureSecret />
         {provider === "GitHub" && <BoundLines<string> path={["spec", "repositories"]} label="Repositories" show={same} read={keep} helper="owner/name, one per line. A delivery from any other repository is ignored." />}
         {provider === "GitLab" && (
           <BoundLines<{ id: number; path?: string }>

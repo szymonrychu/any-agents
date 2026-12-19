@@ -633,7 +633,7 @@ export class MockApi implements ConsoleApi {
     }
   }
   exposedSecrets(namespace: string): Promise<ExposedSecret[]> {
-    return this.call('config', () => MOCK_SECRETS.filter((s) => s.exposed).map((s) => ({ name: s.name, namespace, keys: [...s.keys] })))
+    return this.call('config', () => (namespace ? MOCK_SECRETS.filter((s) => s.exposed).map((s) => ({ name: s.name, namespace, keys: [...s.keys] })) : []))
   }
   listConfigObjects(id: string): Promise<ConfigObjectSummary[]> {
     return this.call('config', () => {
