@@ -7,22 +7,22 @@ describe("rail mode", () => {
     resetRailModeCache();
   });
 
-  it("defaults to expanded and ignores junk", () => {
-    expect(parseRailMode(null)).toBe("expanded");
-    expect(parseRailMode("sideways")).toBe("expanded");
-    expect(getRailMode()).toBe("expanded");
+  it("defaults to collapsed and reads junk or a stored hidden as collapsed", () => {
+    expect(parseRailMode(null)).toBe("collapsed");
+    expect(parseRailMode("sideways")).toBe("collapsed");
+    expect(parseRailMode("hidden")).toBe("collapsed");
+    expect(getRailMode()).toBe("collapsed");
   });
 
-  it("cycles expanded, collapsed, hidden", () => {
+  it("toggles collapsed and expanded", () => {
+    expect(nextRailMode("collapsed")).toBe("expanded");
     expect(nextRailMode("expanded")).toBe("collapsed");
-    expect(nextRailMode("collapsed")).toBe("hidden");
-    expect(nextRailMode("hidden")).toBe("expanded");
   });
 
   it("is stored per device", () => {
-    setRailMode("hidden");
-    expect(localStorage.getItem(RAIL_KEY)).toBe("hidden");
+    setRailMode("expanded");
+    expect(localStorage.getItem(RAIL_KEY)).toBe("expanded");
     resetRailModeCache();
-    expect(getRailMode()).toBe("hidden");
+    expect(getRailMode()).toBe("expanded");
   });
 });

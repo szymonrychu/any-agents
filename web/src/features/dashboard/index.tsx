@@ -4,7 +4,7 @@ import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
 import { isApiError, isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
-import { usePageTitle, useShellView } from "@/app/shellContext";
+import { usePageTitle } from "@/app/shellContext";
 import { ConnectionBanner } from "@/features/agents/Connection";
 import { StartAgentDialog } from "@/features/agents/StartAgentDialog";
 import { LoadProblem } from "@/app/LoadProblem";
@@ -149,13 +149,11 @@ function SystemBlock({ data, now }: { data: DashboardData; now: number }) {
   );
 }
 
-/** The sentence is the h1. The menu button of a hidden rail sits in front of it. */
+/** The sentence is the h1. */
 function Sentence({ children }: { children: string }) {
-  const { inlineMenu } = useShellView();
   const { ref, bar } = useSentenceInBar(children);
   return (
     <div className="dash__top">
-      {inlineMenu}
       <PageHeading ref={ref} size="headline-large" className="dashboard__sentence">
         {children}
       </PageHeading>

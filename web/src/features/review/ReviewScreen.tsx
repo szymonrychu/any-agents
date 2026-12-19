@@ -26,7 +26,7 @@ import { FORGE_LINE_COMMENTS, approveLabel, forgeOffReason, forgeStateSentence, 
 import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { isTypingTarget } from "@/app/Shell";
+import { isTypingTarget } from "@/app/keyboard";
 import { Button, Checkbox, Dialog, IconButton, Isolate, useSnackbar } from "@/ui";
 import { DisplayOptions } from "./DisplayOptions";
 import { DiffView, fileAnchor, lfsWords, parsePatch, refKey } from "./diff";
@@ -551,7 +551,7 @@ export function ReviewScreen({ sessionId, initial, forge }: { sessionId: string 
     ) : null;
 
   const paneInfo = useMemo(
-    () => ({ role: "detail" as const, level: "h1" as const, active: true, first: false, scrolled, onBack: () => leave(navigate, sessionId), backLabel }),
+    () => ({ role: "detail" as const, level: "h1" as const, active: true, scrolled, onBack: () => leave(navigate, sessionId), backLabel }),
     [scrolled, navigate, sessionId, backLabel],
   );
 

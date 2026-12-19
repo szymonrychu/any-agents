@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PageHeading } from "./PageHeading";
 import { useNavigate } from "@tanstack/react-router";
 import { PaneContext, PaneHeader, usePane } from "./PaneHeader";
-import { usePageTitle, useShellView } from "./shellContext";
+import { usePageTitle } from "./shellContext";
 
 export interface PageProps {
   /** Tab title and heading. */
@@ -39,10 +39,8 @@ export function Page({ title, subtitle, actions, sentence, back, children }: Pag
 
 function SentenceTitle({ title, sentence }: { title: string; sentence: ReactNode }) {
   usePageTitle(title);
-  const { inlineMenu } = useShellView();
   return (
     <div className="page page--sentence">
-      {inlineMenu}
       <PageHeading>{sentence}</PageHeading>
     </div>
   );
