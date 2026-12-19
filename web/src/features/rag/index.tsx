@@ -27,6 +27,8 @@ const SECTIONS: Section[] = [
   { value: "jobs", label: "Jobs", to: "/rag/jobs", page: () => <JobsPage /> },
 ];
 
+const TABS = SECTIONS.map((s) => ({ value: `area-${s.value}`, label: s.label }));
+
 export default function Rag() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -41,8 +43,10 @@ export default function Rag() {
       content: (
         <div className="list-pane">
           <PaneHeader title="RAG" actions={<TenantPicker service="rag" />} />
-          <Tabs label="RAG sections" tabs={SECTIONS} value={section.value} onChange={(v) => void navigate({ to: SECTIONS.find((s) => s.value === v)!.to })} />
-          {section.page()}
+          <Tabs label="RAG sections" tabs={TABS} value={`area-${section.value}`} onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })} />
+          <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
+            {section.page()}
+          </div>
         </div>
       ),
     },
