@@ -1,5 +1,5 @@
 .shell {
-  --app-rail-top: 2.75rem;
+  --app-rail-top: 0.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
@@ -163,10 +163,10 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   display: none;
 }
 
-/* Rail text and sizes from the Material spec: expanded label-large and 56 high, collapsed label-medium and 64 high. */
+/* Rail text and sizes from the Material spec: expanded label-large and 40 high, collapsed label-medium and 64 high. */
 .shell m3e-nav-rail {
   --m3e-nav-rail-top-space: var(--app-rail-top);
-  --m3e-nav-rail-expanded-item-height: 3.5rem;
+  --m3e-nav-rail-expanded-item-height: 2.5rem;
   --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-large-font-size);
   --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-large-line-height);
   --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-large-font-weight);
@@ -290,6 +290,7 @@ h1[data-page-heading]:focus-visible {
 }
 
 .shell__top m3e-app-bar {
+  --m3e-app-bar-small-container-height: var(--app-app-bar-height);
   --m3e-app-bar-padding-left: var(--app-margin);
   --m3e-app-bar-padding-right: var(--app-margin);
 }

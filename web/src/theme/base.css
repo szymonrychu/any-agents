@@ -21,9 +21,9 @@ body {
   background: var(--md-sys-color-surface, Canvas);
   color: var(--md-sys-color-on-surface, CanvasText);
   font-family: var(--app-font-sans);
-  font-size: var(--md-sys-typescale-body-large-font-size);
-  line-height: var(--md-sys-typescale-body-large-line-height);
-  letter-spacing: var(--md-sys-typescale-body-large-tracking);
+  font-size: var(--md-sys-typescale-body-medium-font-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
   font-variation-settings: "ROND" 0;
   -webkit-font-smoothing: antialiased;
 }
