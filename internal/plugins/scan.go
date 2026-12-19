@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 
 const (
 	githubAPI   = "https://api.github.com"
+	githubRaw   = "https://raw.githubusercontent.com"
 	githubHost  = "https://github.com/"
 	maxSkills   = 50
 	scanTimeout = 10 * time.Second
@@ -27,8 +29,11 @@ const (
 	maxFile     = 1 << 20
 )
 
+var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 type Scanner struct {
 	BaseURL string
+	RawURL  string
 	Client  *http.Client
 }
 
@@ -48,20 +53,23 @@ func (s *Scanner) Scan(ctx context.Context, repo, ref, path string) (Scanned, er
 		return Scanned{}, ops.Invalid("repo must be the https URL of a GitHub repository, like https://github.com/owner/name")
 	}
 	path = strings.Trim(path, "/")
-	if ref == "" || strings.ContainsAny(ref, " \t\r\n") || slices.Contains(strings.Split(path, "/"), "..") {
-		return Scanned{}, ops.Invalid("ref is required and path must stay inside the repository")
+	if ref == "" || strings.ContainsAny(ref, " \t\r\n") || slices.Contains(strings.Split(ref, "/"), "..") || slices.Contains(strings.Split(path, "/"), "..") {
+		return Scanned{}, ops.Invalid("ref is required and ref and path must stay inside the repository")
 	}
 	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
 	g := &github{scanner: s, repo: slug}
 	out := Scanned{Repo: full, Ref: ref, Path: path}
-	sha, err := g.get(ctx, "/commits/"+escape(ref), "application/vnd.github.sha")
+	sha, err := g.get(ctx, g.api()+"/repos/"+slug+"/commits/"+escape(ref), "application/vnd.github.sha")
 	if err != nil {
 		return Scanned{}, err
 	}
 	out.Commit = strings.TrimSpace(string(sha))
+	if !commitRE.MatchString(out.Commit) {
+		return Scanned{}, ops.Unavailable("GitHub did not answer with a commit")
+	}
 	g.commit = out.Commit
-	manifest, err := g.get(ctx, g.contents(path, ".claude-plugin/plugin.json"), "application/vnd.github.raw+json")
+	manifest, err := g.raw(ctx, path, ".claude-plugin/plugin.json")
 	if err != nil {
 		return Scanned{}, err
 	}
@@ -91,28 +99,37 @@ func escape(p string) string {
 	return strings.Join(parts, "/")
 }
 
-func (g *github) contents(dir, file string) string {
+func (g *github) api() string {
+	if g.scanner.BaseURL != "" {
+		return g.scanner.BaseURL
+	}
+	return githubAPI
+}
+
+func (g *github) raw(ctx context.Context, dir, file string) ([]byte, error) {
+	base := g.scanner.RawURL
+	if base == "" {
+		base = githubRaw
+	}
 	p := file
 	if dir != "" {
 		p = dir + "/" + file
 	}
-	return "/contents/" + escape(p) + "?ref=" + g.commit
+	return g.get(ctx, base+"/"+g.repo+"/"+g.commit+"/"+escape(p), "")
 }
 
-func (g *github) get(ctx context.Context, rest, accept string) ([]byte, error) {
-	base := g.scanner.BaseURL
-	if base == "" {
-		base = githubAPI
-	}
+func (g *github) get(ctx context.Context, target, accept string) ([]byte, error) {
 	client := g.scanner.Client
 	if client == nil {
 		client = http.DefaultClient
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+g.repo+rest, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, ops.Internal()
 	}
-	req.Header.Set("Accept", accept)
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, ops.Unavailable("GitHub did not answer in time")
@@ -120,7 +137,7 @@ func (g *github) get(ctx context.Context, rest, accept string) ([]byte, error) {
 	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, ops.NotFound("%s not found in %s", strings.SplitN(rest, "?", 2)[0], g.repo)
+		return nil, ops.NotFound("not found in %s at that ref and path", g.repo)
 	case resp.StatusCode == http.StatusUnprocessableEntity:
 		return nil, ops.NotFound("that ref does not exist in %s", g.repo)
 	case resp.StatusCode != http.StatusOK:
@@ -134,23 +151,32 @@ func (g *github) get(ctx context.Context, rest, accept string) ([]byte, error) {
 }
 
 func (g *github) skills(ctx context.Context, path string) ([]string, error) {
-	raw, err := g.get(ctx, g.contents(path, "skills"), "application/vnd.github+json")
-	if ne, ok := err.(*ops.Error); ok && ne.Code == ops.CodeNotFound {
-		return []string{}, nil
-	} else if err != nil {
+	raw, err := g.get(ctx, g.api()+"/repos/"+g.repo+"/git/trees/"+g.commit+"?recursive=1", "application/vnd.github+json")
+	if err != nil {
 		return nil, err
 	}
-	var entries []struct {
-		Name string `json:"name"`
-		Type string `json:"type"`
+	var tree struct {
+		Truncated bool `json:"truncated"`
+		Tree      []struct {
+			Path string `json:"path"`
+			Type string `json:"type"`
+		} `json:"tree"`
 	}
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return nil, ops.Unavailable("GitHub answered with something else than a directory listing")
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, ops.Unavailable("GitHub answered with something else than a file tree")
+	}
+	if tree.Truncated {
+		return nil, ops.Invalid("the repository is too large to scan")
+	}
+	prefix := "skills/"
+	if path != "" {
+		prefix = path + "/skills/"
 	}
 	var dirs []string
-	for _, e := range entries {
-		if e.Type == "dir" {
-			dirs = append(dirs, e.Name)
+	for _, e := range tree.Tree {
+		rest, ok := strings.CutPrefix(e.Path, prefix)
+		if dir, file, found := strings.Cut(rest, "/"); ok && found && e.Type == "blob" && file == "SKILL.md" {
+			dirs = append(dirs, dir)
 		}
 	}
 	if len(dirs) > maxSkills {
@@ -161,10 +187,8 @@ func (g *github) skills(ctx context.Context, path string) ([]string, error) {
 	group.SetLimit(scanWorkers)
 	for i, d := range dirs {
 		group.Go(func() error {
-			doc, err := g.get(ctx, g.contents(path, "skills/"+d+"/SKILL.md"), "application/vnd.github.raw+json")
-			if ne, ok := err.(*ops.Error); ok && ne.Code == ops.CodeNotFound {
-				return nil
-			} else if err != nil {
+			doc, err := g.raw(ctx, path, "skills/"+d+"/SKILL.md")
+			if err != nil {
 				return err
 			}
 			names[i] = skillName(doc, d)
@@ -174,13 +198,7 @@ func (g *github) skills(ctx context.Context, path string) ([]string, error) {
 	if err := group.Wait(); err != nil {
 		return nil, err
 	}
-	out := []string{}
-	for _, n := range names {
-		if n != "" {
-			out = append(out, n)
-		}
-	}
-	return out, nil
+	return append([]string{}, names...), nil
 }
 
 func skillName(doc []byte, dir string) string {

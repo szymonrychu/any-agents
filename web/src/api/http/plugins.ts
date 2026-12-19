@@ -6,11 +6,8 @@ import { allPages, ok } from './core'
 export interface PluginsApi {
   listPlugins(): Promise<Plugin[]>
   getPlugin(id: string): Promise<Plugin>
-  /** reads the repository at the ref and stores nothing */
   scanPlugin(source: PluginSource): Promise<PluginScan>
-  /** a plugin already in the catalogue at the same repository, commit and path is a conflict */
   addPlugin(source: PluginSource): Promise<Plugin>
-  /** refused with precondition_failed while a template or agent uses it */
   deletePlugin(id: string): Promise<void>
   getPluginUsage(id: string): Promise<PluginUsage>
 }

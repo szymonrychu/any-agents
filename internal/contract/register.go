@@ -224,7 +224,7 @@ func registerAlerts(r *ops.Registry, s Alerts) {
 func registerPlugins(r *ops.Registry, s Plugins) {
 	const tag = "plugins"
 	ops.Add(r, ops.Op{Name: "plugin_scan", Summary: "Scan a plugin repository", Description: "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
-		Method: post, Path: "/plugins/scan", Kind: read, Role: viewer, Tag: tag}, s.PluginScan)
+		Method: post, Path: "/plugins/scan", Kind: read, Role: oper, Tag: tag}, s.PluginScan)
 	ops.Add(r, ops.Op{Name: "plugin_add", Summary: "Add a plugin to the catalogue", Description: "Scans the repository at the ref and stores the plugin pinned to the resolved commit. The same repository, commit and path twice is a conflict.",
 		Method: post, Path: "/plugins", Kind: write, Role: admin, Tag: tag}, s.PluginAdd)
 	ops.Add(r, ops.Op{Name: "plugin_list", Summary: "List the catalogued plugins", Description: "Newest first.",

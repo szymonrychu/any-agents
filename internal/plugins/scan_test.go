@@ -23,25 +23,25 @@ func fixture(t *testing.T, name string) []byte {
 	return b
 }
 
-func fakeGitHub(t *testing.T, dirs []string) *httptest.Server {
+func fakeGitHub(t *testing.T, dirs []string, sha string) *httptest.Server {
 	t.Helper()
 	files := map[string][]byte{
-		"/repos/o/r/contents/.claude-plugin/plugin.json":     fixture(t, "plugin.json"),
-		"/repos/o/r/contents/skills/alpha/SKILL.md":          fixture(t, "alpha.md"),
-		"/repos/o/r/contents/skills/beta/SKILL.md":           fixture(t, "beta.md"),
-		"/repos/o/r/contents/sub/.claude-plugin/plugin.json": fixture(t, "plugin.json"),
+		"/raw/o/r/" + commit + "/.claude-plugin/plugin.json":     fixture(t, "plugin.json"),
+		"/raw/o/r/" + commit + "/skills/alpha/SKILL.md":          fixture(t, "alpha.md"),
+		"/raw/o/r/" + commit + "/skills/beta/SKILL.md":           fixture(t, "beta.md"),
+		"/raw/o/r/" + commit + "/sub/.claude-plugin/plugin.json": fixture(t, "plugin.json"),
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/repos/o/r/commits/main":
-			_, _ = fmt.Fprint(w, commit)
-		case r.URL.Path == "/repos/o/r/contents/skills" && r.URL.Query().Get("ref") == commit:
+			_, _ = fmt.Fprint(w, sha)
+		case r.URL.Path == "/repos/o/r/git/trees/"+commit && r.URL.Query().Get("recursive") == "1":
 			var entries []string
 			for _, d := range dirs {
-				entries = append(entries, fmt.Sprintf(`{"name":%q,"type":"dir"}`, d))
+				entries = append(entries, fmt.Sprintf(`{"path":"skills/%s/SKILL.md","type":"blob"}`, d))
 			}
-			_, _ = fmt.Fprintf(w, "[%s]", strings.Join(entries, ","))
-		case files[r.URL.Path] != nil && r.URL.Query().Get("ref") == commit:
+			_, _ = fmt.Fprintf(w, `{"truncated":false,"tree":[%s]}`, strings.Join(entries, ","))
+		case files[r.URL.Path] != nil:
 			_, _ = w.Write(files[r.URL.Path])
 		default:
 			http.NotFound(w, r)
@@ -51,9 +51,13 @@ func fakeGitHub(t *testing.T, dirs []string) *httptest.Server {
 	return srv
 }
 
+func scanner(srv *httptest.Server) *Scanner {
+	return &Scanner{BaseURL: srv.URL, RawURL: srv.URL + "/raw"}
+}
+
 func TestScanReadsThePluginAtTheResolvedCommit(t *testing.T) {
-	srv := fakeGitHub(t, []string{"alpha", "beta"})
-	got, err := (&Scanner{BaseURL: srv.URL}).Scan(t.Context(), "https://github.com/o/r", "main", "")
+	srv := fakeGitHub(t, []string{"alpha", "beta"}, commit)
+	got, err := scanner(srv).Scan(t.Context(), "https://github.com/o/r", "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,8 +70,8 @@ func TestScanReadsThePluginAtTheResolvedCommit(t *testing.T) {
 }
 
 func TestScanReadsAPluginInASubdirectory(t *testing.T) {
-	srv := fakeGitHub(t, nil)
-	got, err := (&Scanner{BaseURL: srv.URL}).Scan(t.Context(), "https://github.com/o/r", "main", "sub")
+	srv := fakeGitHub(t, nil, commit)
+	got, err := scanner(srv).Scan(t.Context(), "https://github.com/o/r", "main", "sub")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +85,17 @@ func TestScanRefusesMoreThanFiftySkills(t *testing.T) {
 	for i := range 51 {
 		dirs = append(dirs, fmt.Sprintf("s%d", i))
 	}
-	srv := fakeGitHub(t, dirs)
-	_, err := (&Scanner{BaseURL: srv.URL}).Scan(t.Context(), "https://github.com/o/r", "main", "")
+	srv := fakeGitHub(t, dirs, commit)
+	_, err := scanner(srv).Scan(t.Context(), "https://github.com/o/r", "main", "")
 	if oe, ok := err.(*ops.Error); !ok || oe.Code != ops.CodeInvalid {
 		t.Fatalf("err = %v, want invalid", err)
+	}
+}
+
+func TestScanRefusesACommitThatIsNotHex(t *testing.T) {
+	srv := fakeGitHub(t, nil, "../../etc/passwd")
+	_, err := scanner(srv).Scan(t.Context(), "https://github.com/o/r", "main", "")
+	if err == nil {
+		t.Fatal("a resolved commit that is not 40 hex characters was accepted")
 	}
 }

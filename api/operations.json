@@ -15293,7 +15293,7 @@
       "type": "object"
     },
     "path": "/api/v1/plugins/scan",
-    "role": "viewer",
+    "role": "operator",
     "summary": "Scan a plugin repository",
     "tag": "plugins"
   },

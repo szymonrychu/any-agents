@@ -692,7 +692,6 @@ export class MockApi implements ConsoleApi {
   runScheduleNow(name: string) { return this.triggers.runScheduleNow(name) }
   previewSchedule(cron: string, timeZone: string, count: number) { return this.triggers.previewSchedule(cron, timeZone, count) }
 
-  // ----- plugins -----
   private plugins: Plugin[]
   private scan(source: PluginSource): PluginScan {
     const found = SCANNABLE.find((p) => p.repo === source.repo && p.path === source.path)

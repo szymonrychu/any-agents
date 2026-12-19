@@ -9145,7 +9145,7 @@
         "x-allow-agent": false,
         "x-kind": "read",
         "x-mcp-tool": "plugin_scan",
-        "x-role": "viewer"
+        "x-role": "operator"
       }
     },
     "/api/v1/plugins/{id}": {

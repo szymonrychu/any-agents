@@ -808,17 +808,13 @@ export type SaveConfigResult =
   /** the server did not accept it: the errors say where */
   | { ok: false; fieldErrors: FieldError[]; object: null }
 
-// ---------- plugins ----------
 
 export interface PluginScan {
   name: string
   description: string
-  /** canonical https URL of the repository */
   repo: string
   ref: string
-  /** the full commit the ref resolved to */
   commit: string
-  /** directory of the plugin in the repository; empty for its root */
   path: string
   skills: string[]
 }
