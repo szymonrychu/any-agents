@@ -4768,7 +4768,7 @@
     "tag": "queue"
   },
   {
-    "allow_agent": false,
+    "allow_agent": true,
     "description": "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
     "input": {
       "additionalProperties": false,
@@ -6020,7 +6020,7 @@
     "tag": "sessions"
   },
   {
-    "allow_agent": false,
+    "allow_agent": true,
     "description": "Delivered now, after the current turn, or queued as a new run; the answer says which.",
     "input": {
       "additionalProperties": false,

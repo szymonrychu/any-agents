@@ -3387,7 +3387,7 @@
         "tags": [
           "agents"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "agent_list",
         "x-role": "viewer"
@@ -13941,7 +13941,7 @@
         "tags": [
           "sessions"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "write",
         "x-mcp-tool": "session_send",
         "x-role": "operator"

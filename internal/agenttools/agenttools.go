@@ -2,7 +2,7 @@
 // and answers the registry's gate (ops.AgentGate).
 //
 // New(Options) returns the Service. Pool is the database; Operations lists the registry's operations, only
-// the AllowAgent ones can be in the set. Without a saved set the default is read-only plus run_create.
+// the AllowAgent ones can be in the set. Without a saved set the default is read-only plus run_create and session_send.
 // The set is cached in memory: AgentToolsPut replaces it, and a short TTL covers a second replica.
 package agenttools
 
@@ -24,7 +24,7 @@ import (
 )
 
 // Default is the set of operations agents may call until someone saves another.
-var Default = []string{"run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search"}
+var Default = []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send"}
 
 const cacheTTL = 15 * time.Second
 
