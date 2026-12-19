@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { createElement, useId, useState } from "react";
 import { Button } from "@/ui";
+import { fieldWidgetFor } from "../model/schema";
 import type { FieldDesc } from "../model/schema";
 import { shownByDefault } from "../model/placement";
 import { pathText } from "../model/path";
@@ -28,6 +29,8 @@ const longValue = (desc: FieldDesc, v: unknown): boolean => typeof v === "string
 export function FieldView({ desc, path, bare = false }: { desc: FieldDesc; path: Path; bare?: boolean }) {
   const full = useFullScreen();
   const f = useForm();
+  const custom = fieldWidgetFor(f.kind, path);
+  if (custom) return createElement(custom, { desc, path });
   switch (desc.kind) {
     case "string":
       return longValue(desc, getAt(f.js, path)) ? <LongTextWidget desc={desc} path={path} onFullScreen={full} /> : <TextWidget desc={desc} path={path} />;
