@@ -7,16 +7,17 @@ export interface Destination extends NavDestination {
   also?: readonly string[];
 }
 
-/** The 8 entries of the ribbon, in the owner's order. The first four sit in the compact bar. */
+/** The 9 entries of the ribbon, in the owner's order. The first four sit in the compact bar. */
 export const DESTINATIONS: readonly Destination[] = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard", href: "/", prefix: "/" },
   { id: "agents", label: "Agents", icon: "smart_toy", href: "/agents", prefix: "/agents" },
+  { id: "queue", label: "Queue", icon: "queue", href: "/queue", prefix: "/queue" },
   { id: "webhooks", label: "Webhooks", icon: "webhook", href: "/webhooks", prefix: "/webhooks" },
   { id: "schedules", label: "Schedules", icon: "schedule", href: "/schedules", prefix: "/schedules" },
   { id: "rag", label: "RAG", icon: "menu_book", href: "/rag", prefix: "/rag" },
   { id: "skills", label: "Skills", icon: "psychology", href: "/skills", prefix: "/skills" },
   { id: "specifications", label: "Specifications", icon: "description", href: "/specifications", prefix: "/specifications" },
-  { id: "settings", label: "Settings", icon: "settings", href: "/settings", prefix: "/settings", also: ["/queue", "/activity"] },
+  { id: "settings", label: "Settings", icon: "settings", href: "/settings", prefix: "/settings" },
 ];
 
 export const BAR_DESTINATIONS = DESTINATIONS.slice(0, 4);

@@ -39,7 +39,7 @@ All are controlled from React and take `ref` (focus()). Icon-only controls requi
 ## App
 
 - `useBreakpoint()`: compact under 600, medium 600, expanded 840, large 1200, extra large 1600.
-- Compact: bar of four plus a menu button that opens the modal rail with all eight. Medium: collapsed rail. Expanded and up: rail
+- Compact: bar of four plus a menu button that opens the modal rail with all nine. Medium: collapsed rail. Expanded and up: rail
   expanded, collapsed or hidden, stored per device; hidden puts a menu button inline in the first pane header.
 - Shortcut `[` cycles expanded, collapsed, hidden (opens the menu on a phone). Not active in text fields. Listed in Settings, Appearance.
 - `PaneHeader` (title, subtitle, leading, actions, scrolled): compact and medium render it into the top app bar as the h1 (with a back

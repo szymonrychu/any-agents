@@ -4,6 +4,7 @@ export const iconNames = [
   "smart_toy",
   "webhook",
   "schedule",
+  "queue",
   "menu_book",
   "psychology",
   "description",

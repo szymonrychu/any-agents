@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
 
 describe("destinations", () => {
-  it("has the 8 entries in the owner's order and 4 in the bar", () => {
+  it("has the 9 entries in the owner's order and 4 in the bar", () => {
     expect(DESTINATIONS.map((d) => d.label)).toEqual([
-      "Dashboard", "Agents", "Webhooks", "Schedules", "RAG", "Skills", "Specifications", "Settings",
+      "Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Specifications", "Settings",
     ]);
-    expect(BAR_DESTINATIONS.map((d) => d.label)).toEqual(["Dashboard", "Agents", "Webhooks", "Schedules"]);
+    expect(BAR_DESTINATIONS.map((d) => d.label)).toEqual(["Dashboard", "Agents", "Queue", "Webhooks"]);
   });
 
   it("maps paths to entries", () => {
