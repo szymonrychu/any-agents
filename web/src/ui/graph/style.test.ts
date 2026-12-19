@@ -22,4 +22,12 @@ describe("graph-style", () => {
     expect(slotTone(style, "status-done", tokens)).toEqual({ fill: "T", border: "O" });
     expect(styleRoles(style)).toEqual(expect.arrayContaining(["primary", "surface", "tertiary", "outline", "error", "primary-container"]));
   });
+
+  it("colours card labels by the fill they sit on", () => {
+    const cards: GraphStyle = { ...style, slots: { ...style.slots, todo: { fill: "surface-container-high", border: "outline" } } };
+    const sheet = stylesheet(cards, { ...tokens, "on-tertiary": "OT", "on-surface": "OS" }, "LR", []);
+    expect(sheet).toContainEqual({ selector: 'node[slot = "status-done"]', style: { color: "OT" } });
+    expect(sheet).toContainEqual({ selector: 'node[slot = "todo"]', style: { color: "OS" } });
+    expect(styleRoles(cards)).toEqual(expect.arrayContaining(["on-tertiary", "on-surface"]));
+  });
 });

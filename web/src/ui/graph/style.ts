@@ -18,15 +18,20 @@ const BASE_ROLES = ["surface", "on-surface", "on-surface-variant", "outline-vari
 
 const isColourKey = (k: string) => k === "color" || k.endsWith("-color");
 
+const onRole = (fill: string): string => (/^(surface|outline|background)/.test(fill) ? "on-surface" : `on-${fill}`);
+
 export function styleRoles(style: GraphStyle): string[] {
   const roles = new Set<string>(BASE_ROLES);
   for (const { fill, border } of Object.values(style.slots)) {
     roles.add(fill);
     roles.add(border);
+    roles.add(onRole(fill));
   }
   if (style.progress) roles.add(style.progress.done);
   for (const rule of style.selectors) {
     for (const [k, v] of Object.entries(rule.style)) if (isColourKey(k) && typeof v === "string") roles.add(v);
+    const bg = rule.style["background-color"];
+    if (typeof bg === "string") roles.add(onRole(bg));
   }
   return [...roles];
 }
@@ -113,6 +118,12 @@ export function stylesheet(style: GraphStyle, tokens: Tokens, rankDir: RankDir, 
     style: { "background-color": t(slot.fill), "border-color": t(slot.border) },
   }));
   const given: StylesheetJson = style.selectors.map((rule) => ({ selector: rule.selector, style: resolved(rule.style, tokens) }));
+  const onFill: StylesheetJson = card
+    ? [
+        ...Object.entries(style.slots).map(([name, slot]) => ({ selector: `node[slot = "${name.replace(/["\\]/g, "\\$&")}"]`, style: { color: t(onRole(slot.fill)) } })),
+        ...style.selectors.flatMap((rule) => (typeof rule.style["background-color"] === "string" ? [{ selector: rule.selector, style: { color: t(onRole(rule.style["background-color"])) } }] : [])),
+      ]
+    : [];
   const interaction: StylesheetJson = [
     {
       selector: "edge.hl, edge.hov",
@@ -136,5 +147,5 @@ export function stylesheet(style: GraphStyle, tokens: Tokens, rankDir: RankDir, 
       },
     }),
   );
-  return [...base, ...slots, ...given, ...interaction, ...cardSize, ...progress];
+  return [...base, ...slots, ...given, ...onFill, ...interaction, ...cardSize, ...progress];
 }
