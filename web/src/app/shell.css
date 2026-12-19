@@ -124,7 +124,7 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 /* Pages */
 .page {
   max-width: 60rem;
-  padding: var(--app-space-2) var(--app-margin) var(--app-space-8);
+  padding: var(--app-space-1) var(--app-margin) var(--app-space-6);
 }
 
 .page--sentence {
@@ -199,7 +199,7 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   flex-direction: column;
   gap: var(--app-space-4);
   max-width: var(--app-measure);
-  margin-top: var(--app-space-4);
+  margin-top: var(--app-space-2);
 }
 
 .page__actions {
