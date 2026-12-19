@@ -39,9 +39,11 @@ export default function Skills() {
             <PaneHeader
               title="Skills"
               actions={
-                <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                  Import
-                </Button>
+                canTemplate && (
+                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+                    Import
+                  </Button>
+                )
               }
             />
             <div className="skl-filters">
