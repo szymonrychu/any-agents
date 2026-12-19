@@ -41,6 +41,21 @@ test.describe("settings frame", () => {
   });
 });
 
+test.describe("queue and activity under settings", () => {
+  test("Queue and Activity open as subspaces of Settings", async ({ page }) => {
+    const wide = (page.viewportSize()?.width ?? 0) >= 840;
+    await page.goto(`/settings${Q}`);
+    await page.locator(".list-detail__list").getByRole("link", { name: /^Queue/ }).click();
+    await expect(page).toHaveURL(/\/settings\/queue/);
+    await expect(page.getByRole("region", { name: "Limits" })).toBeVisible();
+    if (wide) await expect(page.locator(".list-detail__list").getByRole("link", { name: /^Activity/ })).toBeVisible();
+    await page.goto(`/settings${Q}`);
+    await page.locator(".list-detail__list").getByRole("link", { name: /^Activity/ }).click();
+    await expect(page).toHaveURL(/\/settings\/activity/);
+    await expect(page.getByRole("heading", { level: 1, name: "Activity" })).toBeVisible();
+  });
+});
+
 test("a focused form field draws one ring, not two", async ({ page }) => {
   await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
   const model = page.getByRole("textbox", { name: /^Model/ });

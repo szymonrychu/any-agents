@@ -37,11 +37,12 @@ const settingsIndex = createRoute({ getParentRoute: () => settings, errorCompone
 const appearance = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "appearance", component: lazyRouteComponent(() => import("@/features/appearance")) });
 const settingsKind = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "$kind", component: lazyRouteComponent(() => import("@/features/settings/kind")) });
 const alerts = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "alerts", component: lazyRouteComponent(() => import("@/features/settings/alerts")) });
+const queueSettings = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "queue", component: lazyRouteComponent(() => import("@/features/queue/settings")) });
+const activity = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "activity", component: lazyRouteComponent(() => import("@/features/queue/activity")) });
 const matrix = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "matrix", component: lazyRouteComponent(() => import("@/features/matrix")) });
 const settingsObject = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "$kind/$namespace/$name", component: lazyRouteComponent(() => import("@/features/settings/object")) });
 
 const queue = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "queue", component: lazyRouteComponent(() => import("@/features/queue")) });
-const activity = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "activity", component: lazyRouteComponent(() => import("@/features/queue/activity")) });
 
 const routeTree = root.addChildren([
   dashboard,
@@ -54,9 +55,8 @@ const routeTree = root.addChildren([
   rag,
   skills,
   specifications,
-  settings.addChildren([settingsIndex, appearance, alerts, matrix, settingsKind, settingsObject]),
+  settings.addChildren([settingsIndex, appearance, alerts, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
-  activity,
 ]);
 
 export const router = createRouter({

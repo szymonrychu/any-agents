@@ -43,8 +43,8 @@ interface PageEntry {
 const PAGE_ENTRIES: PageEntry[] = [
   { to: "/settings/alerts", slug: "alerts", title: PAGE_TITLES.alerts!, blurb: "When a message tells you that something needs you" },
   { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix!, blurb: "Who may talk to the agents, and what agents ask for" },
-  { to: "/queue", slug: "queue", title: "Queue", blurb: "What runs and waits, and why" },
-  { to: "/activity", slug: "activity", title: "Activity", blurb: "Who did what" },
+  { to: "/settings/queue", slug: "queue", title: "Queue", blurb: "What runs and waits, and why" },
+  { to: "/settings/activity", slug: "activity", title: "Activity", blurb: "Who did what" },
   { to: "/settings/appearance", slug: "appearance", title: PAGE_TITLES.appearance!, blurb: "Theme, color, navigation" },
 ];
 
