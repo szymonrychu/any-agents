@@ -41,11 +41,12 @@ func UsageOf(ev a2a.Event) []Usage {
 	rest := usageOfCounts("", u.TokenCounts)
 	var out []Usage
 	for _, m := range u.Models {
-		out = append(out, usageOfCounts(m.Model, m.TokenCounts))
-		rest.Input -= m.InputTokens
-		rest.Output -= m.OutputTokens
-		rest.Reasoning -= m.ReasoningTokens
-		rest.CachedInput -= m.CachedInputTokens
+		mu := usageOfCounts(m.Model, m.TokenCounts)
+		out = append(out, mu)
+		rest.Input -= mu.Input
+		rest.Output -= mu.Output
+		rest.Reasoning -= mu.Reasoning
+		rest.CachedInput -= mu.CachedInput
 	}
 	if len(out) == 0 || rest.Input > 0 || rest.Output > 0 || rest.Reasoning > 0 || rest.CachedInput > 0 {
 		out = append(out, rest)
