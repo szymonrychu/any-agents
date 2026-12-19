@@ -12,7 +12,12 @@ import { METHODS } from "./search";
 
 const LIMITS = ["50", "100", "200"];
 const DEBOUNCE_MS = 300;
-const PREVIEW_LINES = 20;
+const PREVIEW_BYTES = 8192;
+
+const previewOf = (lines: { text: string }[]): string => {
+  const bytes = new TextEncoder().encode(lines.map((l) => l.text).join("\n"));
+  return new TextDecoder().decode(bytes.slice(0, PREVIEW_BYTES)).replace(/\uFFFD$/, "");
+};
 
 export const graphNodes = (g: RagGraph): GraphNode[] =>
   g.nodes.map((n) => ({
@@ -45,7 +50,7 @@ function Preview({ collection, path }: { collection: string; path: string }) {
             <h2 className="type-title-medium">
               <Isolate>{`${d.collection}/${d.path}`}</Isolate>
             </h2>
-            <Markdown text={d.lines.slice(0, PREVIEW_LINES).map((l) => l.text).join("\n")} />
+            <Markdown text={previewOf(d.lines)} />
             {Object.keys(d.meta).length > 0 && (
               <dl className="rag-facts type-body-medium">
                 {Object.entries(d.meta).map(([k, v]) => (
