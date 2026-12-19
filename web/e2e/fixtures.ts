@@ -50,7 +50,8 @@ export const ROUTES = [
   "/settings/alerts",
   "/settings/matrix",
   "/queue",
-  "/activity",
+  "/settings/queue",
+  "/settings/activity",
   "/settings/appearance",
 ];
 
