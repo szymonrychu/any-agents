@@ -24,6 +24,60 @@ test.describe("skills", () => {
     await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
   });
 
+  test("picks a tenant when several are granted", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    await expect(page.getByRole("combobox", { name: "Tenant" })).toContainText("default");
+    await expect(page.getByRole("link", { name: "review-diff" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Tenant" }).click();
+    await page.getByRole("option", { name: "live-test" }).click();
+    await expect(page.getByRole("link", { name: "live-probe" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
+  });
+
+  test("home, skill tabs and graph", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    await page.getByRole("combobox", { name: "Category" }).click();
+    await expect(page.getByRole("option", { name: "review (2)" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "ops (2)" })).toBeVisible();
+    await page.getByRole("option", { name: "ops (2)" }).click();
+    await expect(page.getByRole("link", { name: "write-runbook" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "bump-chart" })).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "Search skills" }).fill("runbook");
+    await expect(page.getByRole("link", { name: "write-runbook" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Latest publishes" })).toContainText("review-diff");
+    await page.goto(frozen("/skills/review-diff"));
+    await expect(page.getByRole("heading", { level: 1, name: "review-diff" }).first()).toBeVisible();
+    await expect(page.getByTestId("skill-markdown")).toContainText("Read the request");
+    await page.getByRole("tab", { name: "Files" }).click();
+    await page.getByRole("button", { name: "scripts/diff-stats.sh" }).click();
+    await expect(page.getByTestId("skill-file")).toContainText("git diff --stat");
+    await page.getByRole("tab", { name: "Versions" }).click();
+    await page.getByRole("button", { name: "Open version 1" }).click();
+    await expect(page.getByTestId("skill-version")).toContainText("Read the request");
+    await page.goto(frozen("/skills/graph"));
+    await expect(page.getByRole("img", { name: "Skills graph" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /review/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /ops/ })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Find in graph" }).fill("triage-alert");
+    await page.getByRole("searchbox", { name: "Find in graph" }).press("Enter");
+    const preview = page.getByTestId("skills-graph-preview");
+    await expect(preview.getByRole("heading", { name: "triage-alert" })).toBeVisible();
+    await preview.getByRole("link", { name: "Open skill" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "triage-alert" }).first()).toBeVisible();
+  });
+
+  test("history pages backwards", async ({ page }) => {
+    await page.goto(frozen("/skills/history"));
+    const rows = page.getByRole("list", { name: "History" }).getByRole("listitem");
+    await expect(rows).toHaveCount(20);
+    await page.getByRole("button", { name: "Older" }).click();
+    await expect(rows).toHaveCount(5);
+    await expect(page.getByRole("button", { name: "Older" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Newest" }).click();
+    await expect(rows).toHaveCount(20);
+  });
+
   test("SKILL.md is rendered as markdown with its diagram @main", async ({ page }) => {
     await page.goto(frozen("/skills"));
     await page.getByRole("link", { name: "review-diff" }).click();

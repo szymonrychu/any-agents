@@ -1,50 +1,412 @@
-import type { SpecDecision, SpecSummary, SpecTask } from '../../types'
+import type { GraphStyle } from '@/ui'
+import { ApiError } from '../../types'
+import type {
+  SpecAction,
+  SpecApproval,
+  SpecBoardColumn,
+  SpecCard,
+  SpecDecision,
+  SpecDocGroup,
+  SpecDocRow,
+  SpecDocument,
+  SpecDocVersion,
+  SpecEvent,
+  SpecGraphEdge,
+  SpecGraphNode,
+  SpecLink,
+  SpecNodeRow,
+  SpecPage,
+  SpecProgress,
+  SpecStatus,
+  SpecSummary,
+  SpecTask,
+  SpecTaskDetail,
+  SpecTaskStatus,
+} from '../../types'
 
-const spec = (name: string, title: string, status: SpecSummary['status'], done: number, total: number, labels: string[] = []): SpecSummary => ({
+interface Version {
+  topic?: string
+  note: string
+  body: string
+}
+
+interface Tree {
+  kind: string
+  topic: string
+  cards: SpecCard[]
+}
+
+interface SddSpec {
+  id: number
+  name: string
+  title: string
+  status: SpecStatus
+  labels: string[]
+  externalRef: string
+  versions: Record<string, Version[]>
+  trees: Tree[]
+}
+
+interface SddTask {
+  id: number
+  spec: string
+  title: string
+  status: SpecTaskStatus
+  assignee: string
+  labels: string[]
+  kind: string
+  body: string
+  partOf: number
+  dependsOn: string[]
+}
+
+export interface SddState {
+  specs: SddSpec[]
+  tasks: SddTask[]
+  decisions: { spec: string; decision: SpecDecision }[]
+  approvals: Record<string, SpecApproval[]>
+  events: SpecEvent[]
+}
+
+const card = (id: number, title: string, body: string, children: SpecCard[] = []): SpecCard => ({ id, title, body, children })
+
+const spec = (id: number, name: string, title: string, status: SpecStatus, labels: string[], externalRef: string, versions: Record<string, Version[]>, trees: Tree[] = []): SddSpec => ({
+  id,
   name,
   title,
   status,
   labels,
-  progress: { done, total, percent: total ? Math.round((done * 100) / total) : 0 },
-  blocked: false,
+  externalRef,
+  versions,
+  trees,
 })
 
-export const SPECS: SpecSummary[] = [
-  spec('queue-limits', 'Queue limits per pool', 'in_progress', 2, 5, ['queue']),
-  spec('session-store', 'Keep session usage in the store', 'done', 3, 3, ['usage']),
-  spec('plugin-catalogue', 'Plugin catalogue', 'draft', 0, 0),
-]
+const task = (id: number, specName: string, title: string, status: SpecTaskStatus, extra: Partial<SddTask> = {}): SddTask => ({
+  id,
+  spec: specName,
+  title,
+  status,
+  assignee: '',
+  labels: [],
+  kind: 'task',
+  body: '',
+  partOf: 0,
+  dependsOn: [],
+  ...extra,
+})
 
-export const SPEC_DOCS: Record<string, string> = {
-  'queue-limits/plan': '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n\n```mermaid\nflowchart TD\n  A-->B\n```\n',
-  'queue-limits/impl_plan': '# Implementation\n\n1. Add the limit to the pool.\n2. Enforce it in the queue.\n',
-  'session-store/plan': '# Session store\n\nKeep usage in the any-agents store.\n',
-  'session-store/retro': '# Retro\n\nThe store migration went smoothly.\n',
-}
-
-const task = (id: number, title: string, status: SpecTask['status'], assignee = ''): SpecTask => ({ id, title, status, assignee, blocked: false })
-
-export const SPEC_TASKS: Record<string, SpecTask[]> = {
-  'queue-limits': [
-    task(1, 'Add the pool limit field', 'done', 'agent'),
-    task(2, 'Enforce the limit in the queue', 'in_progress', 'agent'),
-    task(3, 'Show the limit in settings', 'todo'),
-    task(4, 'Write the migration', 'todo'),
-    task(5, 'Document the limit', 'done'),
-  ],
-  'session-store': [task(6, 'Move usage rows', 'done'), task(7, 'Drop the old table', 'done'), task(8, 'Verify the totals', 'done')],
-}
-
-const decision = (id: number, question: string, chosen: number, state: SpecDecision['state']): SpecDecision => ({
+const decision = (id: number, question: string, chosen: number): SpecDecision => ({
   id,
   question,
   options: ['Per pool', 'Global'],
   recommended: 0,
   chosen,
   note: '',
-  state,
+  state: chosen < 0 ? 'open' : 'decided',
 })
 
-export const SPEC_DECISIONS: Record<string, SpecDecision[]> = {
-  'queue-limits': [decision(12, 'Where does the limit apply?', -1, 'open'), decision(9, 'Count queued runs too?', 0, 'decided')],
+const QUEUE_PLAN_V2 = '# Queue limits\n\nCap how many runs a pool takes at once so one template cannot starve the rest.\n\n```mermaid\nflowchart TD\n  A-->B\n```\n'
+
+const seed = (): SddState => ({
+  specs: [
+    spec(1, 'queue-limits', 'Queue limits per pool', 'in_progress', ['queue'], '', {
+      plan: [{ note: 'first draft', body: '# Queue limits\n\nDraft: limit the runs of a pool.\n' }, { note: 'agreed', body: QUEUE_PLAN_V2 }],
+      impl_plan: [{ note: 'steps', body: '# Implementation\n\n1. Add the limit to the pool.\n2. Enforce it in the queue.\n' }],
+      research: [{ topic: 'prior-art', note: 'survey', body: '# Prior art\n\nToken buckets smooth bursts.\n' }, { topic: 'prior-art', note: 'adds leaky buckets', body: '# Prior art\n\nToken buckets smooth bursts. Leaky buckets cap the rate.\n' }],
+    }, [
+      { kind: 'plan', topic: '', cards: [card(1, 'Queue limits', 'Cap how many runs a pool takes at once.', [card(2, 'Problem', 'One template can starve the rest.'), card(3, 'Approach', 'A limit per pool.', [card(4, 'Per pool', 'Each pool carries its own limit.')])])] },
+      { kind: 'impl_plan', topic: '', cards: [card(5, 'Implementation', 'Two steps.', [card(6, 'Add the limit', 'A field on the pool.'), card(7, 'Enforce it', 'The queue checks the limit.')])] },
+      { kind: 'research', topic: 'prior-art', cards: [card(8, 'Prior art', 'How other queues cap work.', [card(9, 'Token buckets', 'Smooth bursts.')])] },
+    ]),
+    spec(2, 'session-store', 'Keep session usage in the store', 'done', ['usage'], '', {
+      plan: [{ note: 'agreed', body: '# Session store\n\nKeep usage in the any-agents store.\n' }],
+      retro: [{ note: 'done', body: '# Retro\n\nThe store migration went smoothly.\n' }],
+    }),
+    spec(3, 'plugin-catalogue', 'Plugin catalogue', 'draft', [], '', {}),
+    spec(4, 'audit-export', 'Export the audit trail', 'review', ['audit'], 'JIRA-77', {
+      plan: [{ note: 'ready for review', body: '# Audit export\n\nExport every audit event as a CSV file.\n' }],
+      impl_plan: [{ note: 'ready for review', body: '# Implementation\n\nStream rows from the store.\n' }],
+    }),
+    spec(5, 'retention-policy', 'Retention policy', 'approved', [], '', { plan: [{ note: 'approved', body: '# Retention\n\nKeep sessions for ninety days.\n' }] }),
+    spec(6, 'old-experiment', 'An old experiment', 'archived', [], '', {}),
+  ],
+  tasks: [
+    task(1, 'queue-limits', 'Add the pool limit field', 'done', { assignee: 'agent' }),
+    task(2, 'queue-limits', 'Enforce the limit in the queue', 'in_progress', { assignee: 'agent', body: 'The queue refuses a run once the pool is at its limit.' }),
+    task(3, 'queue-limits', 'Show the limit in settings', 'todo', { partOf: 12, dependsOn: ['T-1', 'T-9'], labels: ['ui'] }),
+    task(4, 'queue-limits', 'Write the migration', 'todo', { dependsOn: ['T-3'], labels: ['db'] }),
+    task(5, 'queue-limits', 'Document the limit', 'done', { dependsOn: ['S-2'] }),
+    task(9, 'queue-limits', 'Design sign-off', 'todo', { kind: 'blocker' }),
+    task(10, 'queue-limits', 'Add the limit field to the form', 'todo', { partOf: 3 }),
+    task(12, 'queue-limits', 'Pool settings page', 'in_progress'),
+    task(6, 'session-store', 'Move usage rows', 'done'),
+    task(7, 'session-store', 'Drop the old table', 'done'),
+    task(8, 'session-store', 'Verify the totals', 'done'),
+    task(11, 'audit-export', 'Stream the rows', 'todo', { assignee: 'sam' }),
+  ],
+  decisions: [
+    { spec: 'queue-limits', decision: decision(12, 'Where does the limit apply?', -1) },
+    { spec: 'queue-limits', decision: decision(9, 'Count queued runs too?', 0) },
+    { spec: 'audit-export', decision: decision(14, 'Which events are exported?', -1) },
+    { spec: 'audit-export', decision: decision(13, 'Which file format?', 1) },
+  ],
+  approvals: {
+    'retention-policy': [{ id: 1, verdict: 'approve', note: 'Looks right.', by: 'sam', at: '2026-12-09T10:00:00Z', versions: { plan: 1 } }],
+  },
+  events: events(),
+})
+
+function events(): SpecEvent[] {
+  const out: SpecEvent[] = []
+  const add = (spec: string, entity: string, kind: string, detail: Record<string, string> = {}) =>
+    out.push({ seq: out.length + 1, spec, entity, kind, actor: 'agent', at: new Date(Date.UTC(2026, 11, 1, 9, 0, 0) + out.length * 600000).toISOString(), detail })
+  add('queue-limits', 'S-1', 'spec_created')
+  add('queue-limits', 'S-1', 'spec_status', { from: 'draft', to: 'in_progress' })
+  for (const id of [1, 2, 3, 4, 5, 9, 10, 12]) add('queue-limits', `T-${id}`, 'task_created')
+  for (let i = 0; i < 45; i++) add('queue-limits', 'T-2', 'comment_added', { note: `Progress note ${i + 1}` })
+  add('queue-limits', 'T-1', 'task_status', { from: 'todo', to: 'done' })
+  add('session-store', 'S-2', 'spec_created')
+  add('session-store', 'S-2', 'spec_status', { from: 'in_progress', to: 'done' })
+  add('audit-export', 'S-4', 'spec_created')
+  add('audit-export', 'S-4', 'spec_status', { from: 'draft', to: 'review' })
+  return out
+}
+
+export const seedSdd = seed
+
+const byName = (s: SddState, name: string): SddSpec => {
+  const found = s.specs.find((x) => x.name === name || `S-${x.id}` === name)
+  if (!found) throw new ApiError({ code: 'not_found', message: `Spec ${name} does not exist.` })
+  return found
+}
+
+const taskRef = (id: number) => `T-${id}`
+const SPEC_ORDER: SpecStatus[] = ['draft', 'review', 'approved', 'in_progress', 'done', 'archived']
+
+const satisfied = (s: SddState, ref: string): boolean => {
+  const id = Number(ref.slice(2))
+  if (ref.startsWith('S-')) return ['done', 'archived'].includes(s.specs.find((x) => x.id === id)?.status ?? '')
+  return ['done', 'dropped'].includes(s.tasks.find((t) => t.id === id)?.status ?? '')
+}
+
+const unmet = (s: SddState, t: SddTask): string[] => t.dependsOn.filter((r) => !satisfied(s, r))
+
+const leaves = (s: SddState, root: number, specName: string): SddTask[] => {
+  const all = s.tasks.filter((t) => t.spec === specName)
+  const under = (id: number): SddTask[] => {
+    const kids = all.filter((t) => t.partOf === id)
+    return kids.length === 0 ? all.filter((t) => t.id === id) : kids.flatMap((k) => under(k.id))
+  }
+  return root === 0 ? all.filter((t) => !all.some((k) => k.partOf === t.id)) : under(root)
+}
+
+const rollup = (ts: SddTask[]): SpecProgress => {
+  const counted = ts.filter((t) => t.status !== 'dropped')
+  const done = counted.filter((t) => t.status === 'done').length
+  return { done, total: counted.length, percent: counted.length ? Math.round((done * 100) / counted.length) : 0 }
+}
+
+const summary = (s: SddState, sp: SddSpec): SpecSummary => ({
+  name: sp.name,
+  title: sp.title,
+  status: sp.status,
+  labels: [...sp.labels],
+  progress: rollup(leaves(s, 0, sp.name)),
+  blocked: false,
+  externalRef: sp.externalRef,
+})
+
+export const sddSpecs = (s: SddState, f: { status?: string; label?: string; externalRef?: string }): SpecSummary[] =>
+  s.specs.filter((x) => (!f.status || x.status === f.status) && (!f.label || x.labels.includes(f.label)) && (!f.externalRef || x.externalRef === f.externalRef)).map((x) => summary(s, x))
+
+const MANUAL: Record<string, SpecStatus[]> = {
+  draft: ['review', 'archived'],
+  review: ['draft', 'archived'],
+  approved: ['in_progress', 'archived'],
+  in_progress: ['done', 'archived'],
+  done: ['in_progress', 'archived'],
+  archived: [],
+}
+
+const LABELS: Record<string, string> = { draft: 'Back to draft', review: 'Move to review', in_progress: 'Start (in_progress)', done: 'Mark done', archived: 'Archive' }
+
+const actionsOf = (from: SpecStatus): SpecAction[] =>
+  MANUAL[from]!.map((status) => ({ status, label: from === 'done' && status === 'in_progress' ? 'Reopen' : LABELS[status]!, class: status === 'archived' ? 'secondary' : status === 'draft' ? '' : 'primary' }))
+
+export const sddBoard = (s: SddState, label?: string): SpecBoardColumn[] =>
+  SPEC_ORDER.map((status) => ({
+    status,
+    specs: s.specs
+      .filter((x) => x.status === status && (!label || x.labels.includes(label)))
+      .map((x) => ({ ...summary(s, x), actions: actionsOf(status), moves: [...MANUAL[status]!, ...(status === 'review' ? (['approved'] as SpecStatus[]) : [])] })),
+  }))
+
+const docRows = (sp: SddSpec): SpecDocRow[] => {
+  const rows: SpecDocRow[] = ['plan', 'impl_plan', 'retro'].map((kind) => ({ kind, topic: '', version: sp.versions[kind]?.length ?? 0, note: sp.versions[kind]?.at(-1)?.note ?? '' }))
+  for (const t of sp.trees) if (!rows.some((r) => r.kind === t.kind && r.topic === t.topic)) rows.push({ kind: t.kind, topic: t.topic, version: 0, note: '' })
+  return rows
+}
+
+const docGroups = (sp: SddSpec): SpecDocGroup[] => {
+  const groups: SpecDocGroup[] = []
+  for (const kind of Object.keys(sp.versions)) {
+    sp.versions[kind]!.forEach((_, i) => {
+      const v = docMeta(sp, kind, i + 1)
+      const g = groups.find((x) => x.kind === kind && x.topic === v.topic)
+      if (g) g.versions.unshift(v)
+      else groups.push({ kind, topic: v.topic, versions: [v] })
+    })
+  }
+  return groups
+}
+
+const slotOf = (t: SddTask) => (t.kind === 'blocker' ? 'blocker' : t.status)
+
+const graphOf = (s: SddState, sp: SddSpec): { nodes: SpecGraphNode[]; edges: SpecGraphEdge[]; rows: SpecNodeRow[] } => {
+  const own = s.tasks.filter((t) => t.spec === sp.name)
+  const nodes: SpecGraphNode[] = []
+  const rows: SpecNodeRow[] = []
+  const edges: SpecGraphEdge[] = []
+  const progress = rollup(leaves(s, 0, sp.name))
+  nodes.push({ id: `S-${sp.id}`, label: `S-${sp.id} ${sp.title}`, title: sp.title, status: sp.status, slot: sp.status, classes: [sp.status, 'spec'], kind: '', done: progress.done, total: progress.total, external: false, blockedBy: [], url: `/specs/${sp.name}` })
+  rows.push({ ref: `S-${sp.id}`, title: sp.title, kind: '', status: sp.status, blocked: false, done: progress.done, total: progress.total, external: false, blockedBy: [] })
+  for (const t of own) {
+    const p = rollup(leaves(s, t.id, sp.name))
+    const blockedBy = unmet(s, t)
+    const classes = [t.status, ...(blockedBy.length ? ['blocked'] : []), ...(t.kind === 'blocker' ? ['blocker'] : [])]
+    nodes.push({ id: taskRef(t.id), label: `${taskRef(t.id)} ${t.title}`, title: t.title, status: t.status, slot: slotOf(t), classes, kind: t.kind, done: p.done, total: p.total, external: false, blockedBy, url: `/tasks/${t.id}` })
+    rows.push({ ref: taskRef(t.id), title: t.title, kind: t.kind, status: t.status, blocked: blockedBy.length > 0, done: p.done, total: p.total, external: false, blockedBy })
+    if (t.partOf) edges.push({ id: `${taskRef(t.id)}>part_of>${taskRef(t.partOf)}`, source: taskRef(t.id), target: taskRef(t.partOf), label: 'part_of', open: false })
+    for (const r of t.dependsOn) {
+      edges.push({ id: `${taskRef(t.id)}>depends_on>${r}`, source: taskRef(t.id), target: r, label: 'depends_on', open: !satisfied(s, r) })
+      if (r.startsWith('S-') && !nodes.some((n) => n.id === r)) {
+        const other = s.specs.find((x) => x.id === Number(r.slice(2)))!
+        nodes.push({ id: r, label: `${r} ${other.title}`, title: other.title, status: other.status, slot: other.status, classes: [other.status, 'external'], kind: '', done: 0, total: 0, external: true, blockedBy: [], url: `/specs/${r}` })
+        rows.push({ ref: r, title: other.title, kind: '', status: other.status, blocked: false, done: 0, total: 0, external: true, blockedBy: [] })
+      }
+    }
+  }
+  for (const t of own.filter((x) => !x.partOf)) edges.push({ id: `S-${sp.id}>contains>${taskRef(t.id)}`, source: `S-${sp.id}`, target: taskRef(t.id), label: 'contains', open: false })
+  return { nodes, edges, rows }
+}
+
+const latest = (s: SddState, name: string): SpecApproval | null => s.approvals[name]?.at(-1) ?? null
+
+export const sddPage = (s: SddState, name: string): SpecPage => {
+  const sp = byName(s, name)
+  const g = graphOf(s, sp)
+  const own = leaves(s, 0, sp.name)
+  const byStatus: Record<string, number> = {}
+  for (const t of own) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
+  const lifecycle = sp.status === 'archived' ? SPEC_ORDER : SPEC_ORDER.slice(0, -1)
+  const now = lifecycle.indexOf(sp.status)
+  return {
+    spec: summary(s, sp),
+    byStatus,
+    docs: docRows(sp),
+    documents: docGroups(sp),
+    blockedBy: [],
+    approval: latest(s, sp.name),
+    steps: lifecycle.map((status, i) => ({ status, class: i < now ? 'past' : i === now ? 'now' : '' })),
+    actions: actionsOf(sp.status),
+    openDecisions: s.decisions.filter((d) => d.spec === sp.name && d.decision.state === 'open').length,
+    nodes: g.rows,
+    graph: { nodes: g.nodes, edges: g.edges },
+  }
+}
+
+const docMeta = (sp: SddSpec, kind: string, v: number): SpecDocVersion => ({ kind, topic: sp.versions[kind]![v - 1]!.topic ?? '', version: v, note: sp.versions[kind]![v - 1]!.note, by: 'agent', at: `2026-12-0${v}T09:00:00Z` })
+
+export const sddDoc = (s: SddState, name: string, kind: string, version?: number): SpecDocument | null => {
+  const sp = byName(s, name)
+  const list = sp.versions[kind]
+  const v = version ?? list?.length ?? 0
+  if (!list || !list[v - 1]) return null
+  return { ...docMeta(sp, kind, v), body: list[v - 1]!.body }
+}
+
+export const sddOutline = (s: SddState, name: string, kind: string, topic = ''): SpecCard[] => byName(s, name).trees.find((t) => t.kind === kind && t.topic === topic)?.cards ?? []
+
+export const sddApprovals = (s: SddState, name: string): SpecApproval[] => [...(s.approvals[byName(s, name).name] ?? [])].reverse()
+
+export const sddApprove = (s: SddState, name: string, verdict: SpecApproval['verdict'], note: string): SpecApproval => {
+  const sp = byName(s, name)
+  const versions = Object.fromEntries(Object.entries(sp.versions).map(([k, v]) => [k, v.length]))
+  const list = (s.approvals[sp.name] ??= [])
+  const a: SpecApproval = { id: list.length + 1, verdict, note, by: 'you', at: new Date().toISOString(), versions }
+  list.push(a)
+  const to: SpecStatus = verdict === 'approve' ? 'approved' : 'draft'
+  s.events.push({ seq: s.events.length + 1, spec: sp.name, entity: `S-${sp.id}`, kind: 'approval', actor: 'you', at: a.at, detail: { verdict } })
+  s.events.push({ seq: s.events.length + 1, spec: sp.name, entity: `S-${sp.id}`, kind: 'spec_status', actor: 'you', at: a.at, detail: { from: sp.status, to } })
+  sp.status = to
+  return a
+}
+
+export const sddDecisions = (s: SddState, name: string): SpecDecision[] => s.decisions.filter((d) => d.spec === byName(s, name).name).map((d) => d.decision)
+
+export const sddDecide = (s: SddState, id: number, chosen: number, note: string): SpecDecision => {
+  const found = s.decisions.find((d) => d.decision.id === id)
+  if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${id} does not exist.` })
+  Object.assign(found.decision, { chosen, note, state: 'decided' })
+  return found.decision
+}
+
+const taskRow = (t: SddTask, s: SddState): SpecTask => ({ id: t.id, spec: t.spec, title: t.title, status: t.status, assignee: t.assignee, labels: [...t.labels], blocked: unmet(s, t).length > 0 })
+
+export const sddTasks = (s: SddState, f: { spec?: string; status?: string; assignee?: string; blocked?: boolean; label?: string }): SpecTask[] =>
+  s.tasks
+    .map((t) => taskRow(t, s))
+    .filter((t) => (!f.spec || t.spec === f.spec) && (!f.status || t.status === f.status) && (!f.assignee || t.assignee === f.assignee) && (f.blocked === undefined || t.blocked === f.blocked) && (!f.label || t.labels.includes(f.label)))
+    .sort((a, b) => a.id - b.id)
+
+export const sddTask = (s: SddState, id: number): SpecTaskDetail => {
+  const t = s.tasks.find((x) => x.id === id)
+  if (!t) throw new ApiError({ code: 'not_found', message: `Task ${id} does not exist.` })
+  const link = (ref: string): SpecLink => {
+    const other = ref.startsWith('S-') ? s.specs.find((x) => x.id === Number(ref.slice(2))) : s.tasks.find((x) => x.id === Number(ref.slice(2)))
+    return { ref, title: other?.title ?? '', status: other?.status ?? '' }
+  }
+  const open = unmet(s, t)
+  const ref = taskRef(id)
+  return {
+    ...taskRow(t, s),
+    kind: t.kind,
+    body: t.body,
+    blockedBy: open.map(link),
+    dependsOn: t.dependsOn.filter((r) => !open.includes(r)).map(link),
+    requiredBy: s.tasks.filter((x) => x.dependsOn.includes(ref)).map((x) => link(taskRef(x.id))),
+    partOf: t.partOf ? [link(taskRef(t.partOf))] : [],
+    children: s.tasks.filter((x) => x.partOf === id).map((x) => link(taskRef(x.id))),
+  }
+}
+
+export const sddHistory = (s: SddState, f: { spec?: string; task?: number; after?: number }, limit: number): SpecEvent[] =>
+  s.events.filter((e) => (!f.spec || e.spec === f.spec) && (!f.task || e.entity === taskRef(f.task)) && e.seq > (f.after ?? 0)).slice(0, limit)
+
+export const SDD_GRAPH_STYLE: GraphStyle = {
+  layout: { name: 'dagre', rankDir: 'LR', nodeSep: 12, rankSep: 56, edgeSep: 8 },
+  slots: {
+    draft: { fill: 'surface-container-high', border: 'outline' },
+    todo: { fill: 'surface-container-high', border: 'outline' },
+    in_progress: { fill: 'tertiary-container', border: 'tertiary' },
+    review: { fill: 'secondary-container', border: 'secondary' },
+    approved: { fill: 'primary-container', border: 'primary' },
+    done: { fill: 'primary-container', border: 'primary' },
+    dropped: { fill: 'surface-container-high', border: 'outline-variant' },
+    archived: { fill: 'surface-container-high', border: 'outline-variant' },
+    blocker: { fill: 'error-container', border: 'error' },
+  },
+  progress: { direction: 'to-right', done: 'primary-container' },
+  selectors: [
+    { selector: 'node', style: { shape: 'round-rectangle', 'corner-radius': 6, width: 232, height: 30, 'border-width': 1.5, color: 'on-surface', 'font-size': 11, 'text-wrap': 'wrap', 'text-valign': 'center', 'text-halign': 'center' } },
+    { selector: 'node.spec', style: { width: 264, 'font-size': 12, 'font-weight': 600, 'border-width': 2 } },
+    { selector: 'node.blocked', style: { 'border-color': 'error', 'border-style': 'dashed', 'border-width': 2, 'background-color': 'error-container' } },
+    { selector: 'node.external', style: { 'border-style': 'dotted', opacity: 0.85 } },
+    { selector: 'edge', style: { width: 1.25, 'line-color': 'outline-variant', 'curve-style': 'taxi', 'taxi-direction': 'rightward', 'taxi-turn': 18, 'taxi-radius': 6 } },
+    { selector: 'edge.dep', style: { 'curve-style': 'bezier', 'line-style': 'dashed', width: 1.5, 'target-arrow-shape': 'triangle', 'target-arrow-color': 'outline-variant', 'arrow-scale': 0.8 } },
+    { selector: 'edge.dep.open', style: { 'line-color': 'error', 'target-arrow-color': 'error' } },
+    { selector: 'node.match', style: { 'border-color': 'tertiary', 'border-width': 3 } },
+    { selector: 'node:selected', style: { 'border-color': 'primary', 'border-width': 3, 'border-style': 'solid' } },
+    { selector: '.faded', style: { opacity: 0.15 } },
+  ],
 }

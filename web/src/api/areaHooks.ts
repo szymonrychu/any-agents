@@ -1,9 +1,13 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { GraphStyle } from '@/ui'
 import { useApi, useMe } from './hooks'
-import { keys } from './keys'
+import { getTenant, setTenant, subscribeTenant } from './http/tenants'
+import { keys, serviceRoot } from './keys'
+import type { ServiceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -223,14 +227,50 @@ export function useSkills(filter: SkillsFilter = {}) {
   return useQuery<SkillSummary[]>({ queryKey: keys.skills(filter.category ?? '', filter.q ?? ''), queryFn: () => api.listSkills(filter) })
 }
 
-export function useSkill(name: string | undefined) {
+export function useSkillsHome(filter: SkillsFilter = {}) {
   const api = useApi()
-  return useQuery<SkillDetail>({ queryKey: keys.skill(name ?? ''), queryFn: () => api.getSkill(name!), enabled: !!name })
+  return useQuery<SkillsHome>({ queryKey: keys.skillsHome(filter.category ?? '', filter.q ?? ''), queryFn: () => api.getSkillsHome(filter) })
 }
 
-export function useSkillVersions(name: string | undefined) {
+export function useSkillText(name: string | undefined, version = 0) {
   const api = useApi()
-  return useQuery<SkillVersion[]>({ queryKey: keys.skillVersions(name ?? ''), queryFn: () => api.listSkillVersions(name!), enabled: !!name })
+  return useQuery<SkillDetail>({ queryKey: keys.skillVersion(name ?? '', version), queryFn: () => api.getSkill(name!, version || undefined), enabled: !!name })
+}
+
+export function useSkillFile(name: string, path: string | null, version = 0) {
+  const api = useApi()
+  return useQuery<string>({ queryKey: keys.skillFile(name, path ?? '', version), queryFn: () => api.getSkillFile(name, path!, version || undefined), enabled: path !== null })
+}
+
+export function useSkillView(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillView>({ queryKey: keys.skillView(name ?? ''), queryFn: () => api.getSkillView(name!), enabled: !!name })
+}
+
+export function useSkillsGraph(drafts: boolean) {
+  const api = useApi()
+  return useQuery<SkillGraph>({ queryKey: keys.skillsGraph(drafts), queryFn: () => api.getSkillsGraph(drafts) })
+}
+
+export function useSkillsGraphStyle() {
+  const api = useApi()
+  return useQuery<GraphStyle>({ queryKey: keys.skillsGraphStyle, queryFn: () => api.getSkillsGraphStyle(), staleTime: Infinity })
+}
+
+export function useSkillsRoles() {
+  const api = useApi()
+  const roles = useQuery<string[]>({ queryKey: keys.skillsRoles, queryFn: () => api.getSkillsRoles() }).data ?? []
+  return { write: roles.includes('writer') }
+}
+
+export function useSkillsHistory(before = 0) {
+  const api = useApi()
+  return useQuery<SkillEvent[]>({ queryKey: keys.skillsHistory(before), queryFn: () => api.listSkillsHistory(before || undefined) })
+}
+
+export function useDeletedSkills(enabled = true) {
+  const api = useApi()
+  return useQuery<DeletedSkill[]>({ queryKey: keys.skillsDeleted, queryFn: () => api.listDeletedSkills(), enabled })
 }
 
 export function useScanSkillRepo() {
@@ -244,10 +284,7 @@ export function useImportSkills() {
   return useMutation<RepoImport, Error, RepoImportInput>({
     mutationFn: (v) => api.importSkills(v),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.skillCategories })
-      void qc.invalidateQueries({ queryKey: ['skills'] })
-      void qc.invalidateQueries({ queryKey: ['skill'] })
-      void qc.invalidateQueries({ queryKey: ['skill-versions'] })
+      void qc.invalidateQueries({ queryKey: serviceRoot('skills') })
     },
   })
 }
@@ -260,45 +297,212 @@ export function useRagCollections() {
 export function useRagSearch(input: RagSearchInput) {
   const api = useApi()
   const query = input.query.trim()
-  return useQuery<RagHit[]>({ queryKey: keys.ragSearch(query, input.collections ?? []), queryFn: () => api.searchRag({ ...input, query }), enabled: query !== '' })
+  const methods = input.methods ?? []
+  return useQuery<RagHit[]>({
+    queryKey: keys.ragSearch(query, input.collections ?? [], methods),
+    queryFn: () => api.searchRag({ ...input, query }),
+    enabled: query !== '',
+  })
 }
 
-export function useRagDocument(collection: string | undefined, path: string | undefined) {
+export function useRagDocument(collection: string | undefined, path: string | undefined, chunk?: string) {
   const api = useApi()
-  return useQuery<RagDocument>({ queryKey: keys.ragDocument(collection ?? '', path ?? ''), queryFn: () => api.getRagDocument(collection!, path!), enabled: !!collection && !!path })
+  return useQuery<RagDocument>({
+    queryKey: keys.ragDocument(collection ?? '', path ?? '', chunk ?? ''),
+    queryFn: () => api.getRagDocument(collection!, path!, chunk),
+    enabled: !!collection && !!path,
+  })
 }
 
-export function useRagLinks(collection: string | undefined, path: string | undefined) {
+export function useRagGraph(input: RagGraphInput) {
   const api = useApi()
-  return useQuery<RagLink[]>({ queryKey: keys.ragLinks(collection ?? '', path ?? ''), queryFn: () => api.listRagLinks(collection!, path!), enabled: !!collection && !!path })
+  const query = input.query?.trim() ?? ''
+  return useQuery<RagGraph>({
+    queryKey: keys.ragGraph(input.collection ?? '', input.limit, query, input.methods ?? []),
+    queryFn: () => api.getRagGraph({ ...input, query }),
+  })
 }
 
-export function useRagChunk(id: string | undefined) {
+export function useRagGraphStyle() {
   const api = useApi()
-  return useQuery<RagChunk>({ queryKey: keys.ragChunk(id ?? ''), queryFn: () => api.getRagChunk(id!), enabled: !!id })
+  return useQuery<GraphStyle>({ queryKey: keys.ragGraphStyle, queryFn: () => api.getRagGraphStyle(), staleTime: Infinity })
+}
+
+export function useRagMetaFields() {
+  const api = useApi()
+  return useQuery<RagMetaField[]>({ queryKey: keys.ragMetaFields, queryFn: () => api.listRagMetaFields() })
+}
+
+export function useRagMeta(input: RagMetaInput) {
+  const api = useApi()
+  return useQuery<RagMetaPage>({
+    queryKey: keys.ragMeta(input.scope, input.key, input.value ?? '', input.cursor ?? ''),
+    queryFn: () => api.findRagByMeta(input),
+    enabled: input.key !== '',
+  })
+}
+
+export function useRagJobs(input: RagJobsInput = {}) {
+  const api = useApi()
+  return useQuery<RagJob[]>({ queryKey: keys.ragJobs(input.status ?? '', input.kind ?? ''), queryFn: () => api.listRagJobs(input) })
+}
+
+export function useRagJob(id: string | undefined) {
+  const api = useApi()
+  return useQuery<RagJob>({
+    queryKey: keys.ragJob(id ?? ''),
+    queryFn: () => api.getRagJob(id!),
+    enabled: !!id,
+    refetchInterval: (q) => (q.state.data?.status === 'queued' || q.state.data?.status === 'running' ? 2000 : false),
+  })
+}
+
+function useRagWrite<V, R = void>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation<R, Error, V>({
+    mutationFn: fn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('rag') })
+    },
+  })
+}
+
+export function useCreateRagCollection() {
+  const api = useApi()
+  return useRagWrite<RagCollectionInput, RagCollection>((v) => api.createRagCollection(v))
+}
+
+export function useDeleteRagCollection() {
+  const api = useApi()
+  return useRagWrite<string>((name) => api.deleteRagCollection(name))
+}
+
+export function useUploadRagDocuments(collection: string) {
+  const api = useApi()
+  return useRagWrite<File[], RagUpload>((files) => api.uploadRagDocuments(collection, files))
+}
+
+export function useSetRagMeta(collection: string, path: string) {
+  const api = useApi()
+  return useRagWrite<RagMetaChange>((change) => api.setRagMeta(collection, path, change))
+}
+
+export function useLinkRagDocuments() {
+  const api = useApi()
+  return useRagWrite<RagLinkInput>((v) => api.linkRagDocuments(v))
+}
+
+export function useUnlinkRagDocuments() {
+  const api = useApi()
+  return useRagWrite<RagLinkInput>((v) => api.unlinkRagDocuments(v))
+}
+
+export function useDeleteRagDocument(collection: string, path: string) {
+  const api = useApi()
+  return useRagWrite<void>(() => api.deleteRagDocument(collection, path))
 }
 
 export function useSpecs(filter: SpecsFilter = {}) {
   const api = useApi()
-  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? ''), queryFn: () => api.listSpecs(filter) })
+  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? '', filter.externalRef ?? ''), queryFn: () => api.listSpecs(filter) })
 }
 
-export function useSpec(name: string | undefined) {
+export function useSpecBoard(label = '') {
   const api = useApi()
-  return useQuery<SpecSummary>({ queryKey: keys.spec(name ?? ''), queryFn: () => api.getSpec(name!), enabled: !!name })
+  return useQuery<SpecBoardColumn[]>({ queryKey: keys.specBoard(label), queryFn: () => api.getSpecBoard(label || undefined) })
 }
 
-export function useSpecDoc(name: string | undefined, kind: SpecDocKind) {
+export function useSpecPage(name: string | undefined) {
   const api = useApi()
-  return useQuery<string | null>({ queryKey: keys.specDoc(name ?? '', kind), queryFn: () => api.getSpecDoc(name!, kind), enabled: !!name })
+  return useQuery<SpecPage>({ queryKey: keys.specPage(name ?? ''), queryFn: () => api.getSpecPage(name!), enabled: !!name })
 }
 
-export function useSpecTasks(name: string | undefined) {
+export function useSpecGraphStyle() {
   const api = useApi()
-  return useQuery<SpecTask[]>({ queryKey: keys.specTasks(name ?? ''), queryFn: () => api.listSpecTasks(name!), enabled: !!name })
+  return useQuery<GraphStyle>({ queryKey: keys.specGraphStyle, queryFn: () => api.getSpecGraphStyle(), staleTime: Infinity })
+}
+
+export function useSpecDoc(name: string | undefined, kind: SpecDocKind, version = 0) {
+  const api = useApi()
+  return useQuery<SpecDocument | null>({ queryKey: keys.specDoc(name ?? '', kind, version), queryFn: () => api.getSpecDoc(name!, kind, version || undefined), enabled: !!name })
+}
+
+export function useSpecOutline(name: string | undefined, kind: SpecDocKind, topic = '') {
+  const api = useApi()
+  return useQuery<SpecCard[]>({ queryKey: keys.specOutline(name ?? '', kind, topic), queryFn: () => api.getSpecOutline(name!, kind, topic || undefined), enabled: !!name })
+}
+
+export function useSpecApprovals(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecApproval[]>({ queryKey: keys.specApprovals(name ?? ''), queryFn: () => api.listSpecApprovals(name!), enabled: !!name })
+}
+
+export function useApproveSpec(name: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<SpecApproval, Error, SpecApprovalInput>({
+    mutationFn: (v) => api.approveSpec(name, v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('sdd') })
+    },
+  })
 }
 
 export function useSpecDecisions(name: string | undefined) {
   const api = useApi()
   return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
+}
+
+export function useDecideSpec() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<SpecDecision, Error, SpecDecideInput>({
+    mutationFn: (v) => api.decideSpec(v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('sdd') })
+    },
+  })
+}
+
+export function useSpecTasks(filter: SpecTasksFilter = {}) {
+  const api = useApi()
+  const blocked = filter.blocked === undefined ? '' : String(filter.blocked)
+  return useQuery<SpecTask[]>({
+    queryKey: keys.specTasks(filter.spec ?? '', filter.status ?? '', filter.assignee ?? '', blocked, filter.label ?? ''),
+    queryFn: () => api.listSpecTasks(filter),
+  })
+}
+
+export function useSpecTask(id: number | undefined) {
+  const api = useApi()
+  return useQuery<SpecTaskDetail>({ queryKey: keys.specTask(id ?? 0), queryFn: () => api.getSpecTask(id!), enabled: !!id })
+}
+
+export function useSpecHistory(input: SpecHistoryInput = {}) {
+  const api = useApi()
+  return useQuery<SpecEvent[]>({ queryKey: keys.specHistory(input.spec ?? '', input.task ?? 0, input.after ?? 0), queryFn: () => api.listSpecHistory(input) })
+}
+
+export function useTenants(service: ServiceRoot) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const query = useQuery<TenantList>({
+    queryKey: keys.tenants(service),
+    queryFn: () => (service === 'rag' ? api.listRagTenants() : service === 'skills' ? api.listSkillsTenants() : api.listSpecsTenants()),
+  })
+  const subscribe = useCallback((notify: () => void) => subscribeTenant((s) => s === service && notify()), [service])
+  const stored = useSyncExternalStore(subscribe, () => getTenant(service))
+  const tenants = query.data?.tenants ?? []
+  const chosen = tenants.includes(stored) ? stored : tenants.includes(query.data?.default ?? '') ? query.data!.default : (tenants[0] ?? '')
+  const choose = useCallback(
+    (tenant: string) => {
+      setTenant(service, tenant)
+      void qc.resetQueries({ queryKey: serviceRoot(service) })
+    },
+    [qc, service],
+  )
+  useEffect(() => {
+    if (chosen && chosen !== stored) choose(chosen)
+  }, [chosen, stored, choose])
+  return { tenants, chosen, choose }
 }

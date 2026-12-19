@@ -97,7 +97,10 @@ app.kubernetes.io/component: {{ .component }}
   "ANY_AGENTS_MATRIX_AGENTS" (join "," $v.matrix.agents)
   "ANY_AGENTS_UPSTREAMS_RAG" $v.upstreams.rag
   "ANY_AGENTS_UPSTREAMS_SDD" $v.upstreams.sdd
-  "ANY_AGENTS_UPSTREAMS_SKILLS" $v.upstreams.skills -}}
+  "ANY_AGENTS_UPSTREAMS_SKILLS" $v.upstreams.skills
+  "ANY_AGENTS_UPSTREAM_VIEWS_RAG" $v.upstreamViews.rag
+  "ANY_AGENTS_UPSTREAM_VIEWS_SDD" $v.upstreamViews.sdd
+  "ANY_AGENTS_UPSTREAM_VIEWS_SKILLS" $v.upstreamViews.skills -}}
 {{- if $v.matrix.url }}
 {{- $_ := set $opt "ANY_AGENTS_MATRIX_TOKEN_FILE" "/var/run/secrets/matrix-connector/token" }}
 {{- end }}

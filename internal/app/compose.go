@@ -135,9 +135,10 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Services.AgentToolSettings = a.AgentTools
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
 
-	up := a.Config.Upstreams
+	up, views := a.Config.Upstreams, a.Config.UpstreamViews
 	if up != (config.Upstreams{}) {
 		if a.Upstream, err = upstream.New(upstream.Options{Services: map[string]string{"rag": up.RAG, "sdd": up.SDD, "skills": up.Skills},
+			Views:     map[string]string{"rag": views.RAG, "sdd": views.SDD, "skills": views.Skills},
 			PublicURL: a.Config.PublicURL, Issuer: a.Config.Auth.Issuer, Log: a.Log}); err != nil {
 			return err
 		}

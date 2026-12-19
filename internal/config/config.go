@@ -48,6 +48,7 @@ type Config struct {
 	Webhook                   Webhook   `koanf:"webhook"`
 	Matrix                    Matrix    `koanf:"matrix"`
 	Upstreams                 Upstreams `koanf:"upstreams"`
+	UpstreamViews             Upstreams `koanf:"upstream_views"`
 	StartPaused               bool      `koanf:"start_paused"`
 	Gate                      Gate      `koanf:"gate"`
 	Forge                     Forge     `koanf:"forge"`

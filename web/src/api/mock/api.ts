@@ -29,22 +29,52 @@ import {
   type RepoImportInput,
   type RepoScan,
   type RepoScanInput,
-  type RagChunk,
   type RagCollection,
+  type RagCollectionInput,
+  type RagLinkInput,
+  type RagMetaChange,
+  type RagUpload,
   type RagDocument,
+  type RagGraph,
+  type RagGraphEdge,
+  type RagGraphInput,
+  type RagGraphNode,
   type RagHit,
-  type RagLink,
+  type RagJob,
+  type RagJobsInput,
+  type RagMetaField,
+  type RagMetaInput,
+  type RagMetaPage,
+  type RagMethod,
+  type RagRef,
+  type RagRelated,
   type RagSearchInput,
+  type TenantList,
   type SkillCategory,
+  type SpecApproval,
+  type SpecApprovalInput,
+  type SpecBoardColumn,
+  type SpecCard,
+  type SpecDecideInput,
   type SpecDecision,
   type SpecDocKind,
+  type SpecDocument,
+  type SpecEvent,
+  type SpecHistoryInput,
+  type SpecPage,
   type SpecSummary,
   type SpecsFilter,
   type SpecTask,
+  type SpecTaskDetail,
+  type SpecTasksFilter,
   type SkillDetail,
   type SkillsFilter,
+  type SkillsHome,
   type SkillSummary,
-  type SkillVersion,
+  type SkillEvent,
+  type SkillGraph,
+  type SkillView,
+  type DeletedSkill,
   type Person,
   type Review,
   type ReviewComment,
@@ -71,9 +101,14 @@ import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
-import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
-import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
-import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
+import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
+import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
+import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
+import { HISTORY_PAGE, sortDecisions } from '../http/specs'
+import type { GraphStyle } from '@/ui'
+import { getTenant } from '../http/tenants'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -88,6 +123,7 @@ const MOCK_SECRETS = [
 ]
 
 const clone = <T>(v: T): T => structuredClone(v)
+const META_PAGE = 50
 
 function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
@@ -788,7 +824,9 @@ export class MockApi implements ConsoleApi {
     })
   }
   getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
-  private skillRows: SkillDetail[] = clone(SKILL_SEED)
+  private sdd = seedSdd()
+  private skillsByTenant: Record<string, SkillDetail[]> = { default: clone(SKILL_SEED), 'live-test': clone(LIVE_TEST_SEED) }
+  private get skillRows(): SkillDetail[] { return this.skillsByTenant[getTenant('skills') || 'default'] ?? [] }
   private skillOf(name: string): SkillDetail {
     const s = this.skillRows.find((x) => x.name === name)
     if (!s) throw new ApiError({ code: 'not_found', message: `Skill ${name} does not exist.` })
@@ -802,11 +840,89 @@ export class MockApi implements ConsoleApi {
     return this.call(null, () =>
       this.skillRows
         .filter((s) => (q ? `${s.name} ${s.description}`.toLowerCase().includes(q) : !filter.category || s.category === filter.category))
-        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, source: clone(s.source) })),
+        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })),
     )
   }
-  getSkill(name: string): Promise<SkillDetail> { return this.call(null, () => clone(this.skillOf(name))) }
-  listSkillVersions(name: string): Promise<SkillVersion[]> { return this.call(null, () => SKILL_VERSIONS(this.skillOf(name).source)) }
+  getSkillsHome(filter: SkillsFilter = {}): Promise<SkillsHome> {
+    const q = filter.q?.toLowerCase()
+    const sum = (s: SkillDetail): SkillSummary => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })
+    return this.call(null, () => {
+      const names = [...new Set(this.skillRows.map((s) => s.category))].sort()
+      const only = q ? '' : filter.category
+      return {
+        groups: q ? [] : names.filter((n) => !only || n === only).map((name) => {
+          const skills = this.skillRows.filter((s) => s.category === name).map(sum)
+          return { category: { name, skills: skills.length }, skills }
+        }),
+        found: q ? this.skillRows.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)).map(sum) : [],
+        latest: only ? [] : [...this.skillRows].filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10).map(sum),
+        deleted: DELETED_SKILLS.length,
+      }
+    })
+  }
+  getSkill(name: string, version?: number): Promise<SkillDetail> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      if (version && version > s.version) throw new ApiError({ code: 'not_found', message: `Skill ${name} has no version ${version}.` })
+      return clone(s)
+    })
+  }
+  getSkillFile(name: string, path: string): Promise<string> {
+    return this.call(null, () => {
+      const text = SKILL_FILES[this.skillOf(name).name]?.[path]
+      if (text === undefined) throw new ApiError({ code: 'not_found', message: `File ${path} does not exist.` })
+      return text
+    })
+  }
+  getSkillView(name: string): Promise<SkillView> {
+    return this.call(null, () => {
+      const s = this.skillOf(name)
+      const edges = this.skillEdges()
+      return {
+        name: s.name,
+        category: s.category,
+        description: s.description,
+        trigger: s.description,
+        version: s.version,
+        changed: SKILL_WRITER_DRAFTS.includes(s.name),
+        mentionsOut: edges.filter((e) => e.source === name).map((e) => e.target).sort(),
+        mentionsIn: edges.filter((e) => e.target === name).map((e) => e.source).sort(),
+        versions: SKILL_VERSIONS(s.source),
+        history: clone(SKILL_EVENTS.filter((e) => e.skill === name)),
+      }
+    })
+  }
+  private skillEdges() {
+    const names = new Set(this.skillRows.map((s) => s.name))
+    return this.skillRows.flatMap((s) => (SKILL_MENTIONS[s.name] ?? []).filter((t) => names.has(t)).map((t) => ({ source: s.name, target: t })))
+  }
+  getSkillsGraph(drafts: boolean): Promise<SkillGraph> {
+    return this.call(null, () => {
+      const edges = this.skillEdges().map((e, i) => ({ id: `e${i}`, ...e }))
+      const counts: Record<string, number> = {}
+      for (const s of this.skillRows) counts[s.category] = (counts[s.category] ?? 0) + 1
+      const slots = categorySlots(counts)
+      return {
+        nodes: this.skillRows.map((s) => ({
+          id: s.name,
+          label: s.name,
+          category: s.category,
+          description: s.description,
+          links: edges.filter((e) => e.source === s.name || e.target === s.name).length,
+          published: !drafts || !SKILL_WRITER_DRAFTS.includes(s.name),
+          changed: drafts && SKILL_WRITER_DRAFTS.includes(s.name),
+          slot: slots[s.category]!,
+        })),
+        edges,
+      }
+    })
+  }
+  getSkillsGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SKILLS_GRAPH_STYLE)) }
+  getSkillsRoles(): Promise<string[]> { return this.call(null, () => [...SKILL_ROLES]) }
+  listSkillsHistory(before?: number): Promise<SkillEvent[]> {
+    return this.call(null, () => clone(SKILL_EVENTS.filter((e) => !before || e.seq < before).slice(0, SKILLS_HISTORY_PAGE)))
+  }
+  listDeletedSkills(): Promise<DeletedSkill[]> { return this.call(null, () => clone(DELETED_SKILLS)) }
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
     return this.call(null, () => {
       if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
@@ -819,7 +935,7 @@ export class MockApi implements ConsoleApi {
         const found = SCANNABLE_REPO.skills.find((x) => x.path === pick.path)
         if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
         const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
-        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
+        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, publishedAt: '2026-12-06T10:00:00Z', publishedBy: 'ada', source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
         const at = this.skillRows.findIndex((x) => x.name === found.name)
         if (at >= 0) this.skillRows[at] = row
         else this.skillRows.push(row)
@@ -828,55 +944,235 @@ export class MockApi implements ConsoleApi {
       return { sha: input.sha, results }
     })
   }
-  listCollections(): Promise<RagCollection[]> { return this.call(null, () => RAG_COLLECTIONS.map((name) => ({ name }))) }
-  private ragDoc(collection: string, path: string): RagDocument {
-    const d = RAG_DOCUMENTS.find((x) => x.collection === collection && x.path === path)
+  private ragCols = clone(RAG_COLLECTIONS)
+  private ragDocs = clone(RAG_DOCUMENTS)
+  private ragLinks: RagFixtureLink[] = clone(RAG_LINKS)
+  private ragJobs = clone(RAG_JOBS)
+  listCollections(): Promise<RagCollection[]> { return this.call(null, () => clone(this.ragCols)) }
+  private ragDoc(collection: string, path: string): RagFixtureDoc {
+    const d = this.ragDocs.find((x) => x.collection === collection && x.path === path)
     if (!d) throw new ApiError({ code: 'not_found', message: `Document ${collection}/${path} does not exist.` })
     return d
   }
+  private ragRelated(self: RagRef): { out: RagRelated[]; in: RagRelated[] } {
+    const same = (r: RagRef) => r.collection === self.collection && r.path === self.path
+    const row = (l: RagFixtureLink, out: boolean): RagRelated => {
+      const other = out ? l.to : l.from
+      return { relation: l.relation, out, ingest: l.ingest, collection: other.collection, path: other.path, foreign: other.collection !== self.collection }
+    }
+    return { out: this.ragLinks.filter((l) => same(l.from)).map((l) => row(l, true)), in: this.ragLinks.filter((l) => same(l.to)).map((l) => row(l, false)) }
+  }
+  private ragParagraphs(d: RagFixtureDoc): { text: string; start: number; end: number }[] {
+    const out: { text: string; start: number; end: number }[] = []
+    let cur: { text: string[]; start: number } | null = null
+    d.content.replace(/\n$/, '').split('\n').forEach((line, i) => {
+      if (line.trim() === '') {
+        if (cur) out.push({ text: cur.text.join('\n'), start: cur.start, end: i })
+        cur = null
+      } else if (cur) cur.text.push(line)
+      else cur = { text: [line], start: i + 1 }
+    })
+    if (cur) {
+      const c: { text: string[]; start: number } = cur
+      out.push({ text: c.text.join('\n'), start: c.start, end: c.start + c.text.length - 1 })
+    }
+    return out
+  }
   searchRag(input: RagSearchInput): Promise<RagHit[]> {
     const q = input.query.toLowerCase()
-    return this.call(null, () =>
-      RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
-        const paras = d.content.split('\n\n')
-        const at = paras.findIndex((p) => p.toLowerCase().includes(q))
-        if (at < 0) return []
-        const chunk: RagChunk = { id: `${d.collection}/${d.path}#${at}`, heading: paras[0]!.replace(/^#+\s*/, ''), text: paras[at]!, startLine: at + 1, endLine: at + 1 }
-        return [{ collection: d.collection, path: d.path, score: 1, snippet: paras[at]!, chunk }]
-      }).slice(0, input.limit),
-    )
-  }
-  getRagDocument(collection: string, path: string): Promise<RagDocument> { return this.call(null, () => clone(this.ragDoc(collection, path))) }
-  listRagLinks(collection: string, path: string): Promise<RagLink[]> {
+    const methods = input.methods?.length ? input.methods : (['vector', 'lexical', 'graph'] as RagMethod[])
+    const direct = methods.filter((m) => m !== 'graph')
     return this.call(null, () => {
+      const hits: RagHit[] = this.ragDocs.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
+        const at = this.ragParagraphs(d).findIndex((p) => p.text.toLowerCase().includes(q))
+        const para = this.ragParagraphs(d)[at]
+        if (!para || direct.length === 0) return []
+        const rel = this.ragRelated(d)
+        const all = [...rel.out, ...rel.in]
+        const lower = para.text.toLowerCase()
+        const start = lower.indexOf(q)
+        return [{
+          collection: d.collection,
+          path: d.path,
+          chunkId: `${d.collection}/${d.path}#${at}`,
+          heading: this.ragParagraphs(d)[0]!.text.replace(/^#+\s*/, ''),
+          score: 0.9,
+          snippet: para.text,
+          highlights: [{ start, end: start + q.length }],
+          via: { methods: direct, relation: '', seed: '' },
+          related: all.slice(0, 4),
+          more: all.slice(4),
+        }]
+      })
+      const seen = new Set(hits.map((h) => `${h.collection}/${h.path}`))
+      if (methods.includes('graph')) {
+        for (const h of [...hits]) {
+          for (const r of [...h.related, ...h.more]) {
+            const key = `${r.collection}/${r.path}`
+            const d = this.ragDocs.find((x) => x.collection === r.collection && x.path === r.path)
+            if (!d || seen.has(key)) continue
+            seen.add(key)
+            const para = this.ragParagraphs(d)[0]!
+            hits.push({ collection: d.collection, path: d.path, chunkId: `${key}#0`, heading: para.text.replace(/^#+\s*/, ''), score: 0.5, snippet: para.text, highlights: [], via: { methods: ['graph'], relation: r.relation, seed: `${h.collection}/${h.path}` }, related: [], more: [] })
+          }
+        }
+      }
+      return hits.slice(0, input.limit)
+    })
+  }
+  getRagDocument(collection: string, path: string, chunk?: string): Promise<RagDocument> {
+    return this.call(null, () => {
+      const d = this.ragDoc(collection, path)
+      const paras = this.ragParagraphs(d)
+      const at = chunk?.startsWith(`${collection}/${path}#`) ? Number(chunk.split('#')[1]) : -1
+      const para = paras[at]
+      const rel = this.ragRelated(d)
+      const linked = new Set([...rel.out, ...rel.in].map((r) => `${r.collection}/${r.path}`))
+      return clone({
+        collection,
+        path,
+        status: 'ready',
+        deleted: false,
+        version: 1,
+        sizeBytes: d.content.length,
+        updatedAt: d.updatedAt,
+        readGroups: ['ops'],
+        writeGroups: ['ops-admin'],
+        frontMatter: d.front,
+        meta: d.meta,
+        lines: d.content.replace(/\n$/, '').split('\n').map((text, i) => ({ n: i + 1, text, hit: !!para && i + 1 >= para.start && i + 1 <= para.end, first: !!para && i + 1 === para.start })),
+        range: para ? { start: para.start, end: para.end } : null,
+        chunk: para ? { id: chunk!, heading: paras[0]!.text.replace(/^#+\s*/, ''), text: para.text, startLine: para.start, endLine: para.end } : null,
+        out: rel.out,
+        in: rel.in,
+        similar: this.ragDocs.filter((x) => x !== d && x.collection === collection).slice(0, 3).map((x) => ({ collection: x.collection, path: x.path, score: linked.has(`${x.collection}/${x.path}`) ? 0.9 : 0.6 })),
+      })
+    })
+  }
+  getRagGraph(input: RagGraphInput): Promise<RagGraph> {
+    return this.call(null, () => {
+      const cols = this.ragCols.map((c) => c.name).sort()
+      const slot = (c: string) => `c${cols.indexOf(c) % 8}`
+      const id = (r: RagRef) => `${r.collection}/${r.path}`
+      const q = input.query?.trim() ?? ''
+      let docs = this.ragDocs.filter((d) => !input.collection || d.collection === input.collection)
+      const nodes: RagGraphNode[] = []
+      const edges: RagGraphEdge[] = []
+      if (q) {
+        nodes.push({ id: 'query', label: q, kind: 'query', collection: '', path: '', degree: 0, slot: 'query' })
+        const hits = this.ragDocs.filter((d) => this.ragParagraphs(d).some((p) => p.text.toLowerCase().includes(q.toLowerCase())) && docs.includes(d))
+        docs = hits
+        for (const d of hits) edges.push({ id: `query>${id(d)}`, source: 'query', target: id(d), label: (input.methods?.length ? input.methods : ['vector', 'lexical']).join(', '), kind: 'query', dashed: false, score: 0 })
+      }
+      const ids = new Set(docs.map(id))
+      const links = this.ragLinks.filter((l) => ids.has(id(l.from)) && ids.has(id(l.to)))
+      const degree = (d: RagFixtureDoc) => this.ragLinks.filter((l) => id(l.from) === id(d) || id(l.to) === id(d)).length
+      const picked = q ? docs : [...docs].sort((a, b) => degree(b) - degree(a)).slice(0, input.limit)
+      const pickedIds = new Set(picked.map(id))
+      for (const d of picked) nodes.push({ id: id(d), label: d.path, kind: 'document', collection: d.collection, path: d.path, degree: degree(d), slot: slot(d.collection) })
+      for (const l of links.filter((x) => pickedIds.has(id(x.from)) && pickedIds.has(id(x.to)))) edges.push({ id: `${id(l.from)}>${id(l.to)}>${l.relation}`, source: id(l.from), target: id(l.to), label: l.relation, kind: 'link', dashed: l.ingest, score: 0 })
+      const first = picked.filter((d) => d.collection === 'runbooks')
+      if (first.length > 1) edges.push({ id: `sim:${id(first[0]!)}>${id(first[1]!)}`, source: id(first[0]!), target: id(first[1]!), label: 'similar', kind: 'similar', dashed: false, score: 0.8 })
+      return { mode: q ? 'search' : 'map', nodes, edges }
+    })
+  }
+  getRagGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(RAG_GRAPH_STYLE)) }
+  listRagMetaFields(): Promise<RagMetaField[]> { return this.call(null, () => clone(RAG_META_FIELDS)) }
+  findRagByMeta(input: RagMetaInput): Promise<RagMetaPage> {
+    return this.call(null, () => {
+      const from = input.cursor ? Number(input.cursor) : 0
+      const all = this.ragDocs.filter((d) => {
+        const map = input.scope === 'internal' ? d.internal : d.meta
+        return input.key in map && (input.value === undefined || input.value === '' || map[input.key] === input.value)
+      })
+      const page = all.slice(from, from + META_PAGE)
+      return { documents: page.map((d) => ({ collection: d.collection, path: d.path })), nextCursor: from + META_PAGE < all.length ? String(from + META_PAGE) : '' }
+    })
+  }
+  listRagJobs(input: RagJobsInput = {}): Promise<RagJob[]> {
+    return this.call(null, () => clone(this.ragJobs.filter((j) => (!input.status || j.status === input.status) && (!input.kind || j.kind === input.kind))))
+  }
+  getRagJob(id: string): Promise<RagJob> {
+    return this.call(null, () => {
+      const j = this.ragJobs.find((x) => x.id === id)
+      if (!j) throw new ApiError({ code: 'not_found', message: `Job ${id} does not exist.` })
+      return clone(j)
+    })
+  }
+  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> { return this.call(null, () => sddSpecs(this.sdd, filter)) }
+  getSpecBoard(label?: string): Promise<SpecBoardColumn[]> { return this.call(null, () => sddBoard(this.sdd, label)) }
+  getSpecPage(name: string): Promise<SpecPage> { return this.call(null, () => sddPage(this.sdd, name)) }
+  getSpecGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SDD_GRAPH_STYLE)) }
+  getSpecDoc(name: string, kind: SpecDocKind, version?: number): Promise<SpecDocument | null> { return this.call(null, () => sddDoc(this.sdd, name, kind, version)) }
+  getSpecOutline(name: string, kind: SpecDocKind, topic?: string): Promise<SpecCard[]> { return this.call(null, () => clone(sddOutline(this.sdd, name, kind, topic))) }
+  listSpecApprovals(name: string): Promise<SpecApproval[]> { return this.call(null, () => clone(sddApprovals(this.sdd, name))) }
+  approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval> { return this.call(null, () => clone(sddApprove(this.sdd, name, input.verdict, input.note))) }
+  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => sortDecisions(clone(sddDecisions(this.sdd, name)))) }
+  decideSpec(input: SpecDecideInput): Promise<SpecDecision> { return this.call(null, () => clone(sddDecide(this.sdd, input.id, input.chosen, input.note))) }
+  listSpecTasks(filter: SpecTasksFilter = {}): Promise<SpecTask[]> { return this.call(null, () => sddTasks(this.sdd, filter)) }
+  getSpecTask(id: number): Promise<SpecTaskDetail> { return this.call(null, () => sddTask(this.sdd, id)) }
+  listSpecHistory(input: SpecHistoryInput = {}): Promise<SpecEvent[]> { return this.call(null, () => clone(sddHistory(this.sdd, input, HISTORY_PAGE))) }
+  listSkillsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'live-test'], default: 'default' })) }
+  listRagTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'archive'], default: 'default' })) }
+  private ragWrite<T>(collection: string, fn: () => T): Promise<T> {
+    return this.call(null, () => {
+      if (collection === 'decisions') throw new ApiError({ code: 'forbidden', message: 'You are not in a write group for decisions.', status: 403 })
+      return fn()
+    })
+  }
+  createRagCollection(input: RagCollectionInput): Promise<RagCollection> {
+    return this.call(null, () => {
+      if (this.ragCols.some((c) => c.name === input.name)) throw new ApiError({ code: 'conflict', message: `Collection ${input.name} already exists.` })
+      const c = { name: input.name, ftsLanguage: input.ftsLanguage || 'english', createdAt: this.core.iso() }
+      this.ragCols.push(c)
+      return clone(c)
+    })
+  }
+  deleteRagCollection(name: string): Promise<void> {
+    return this.ragWrite(name, () => {
+      this.ragCols = this.ragCols.filter((c) => c.name !== name)
+      this.ragDocs = this.ragDocs.filter((d) => d.collection !== name)
+      this.ragLinks = this.ragLinks.filter((l) => l.from.collection !== name && l.to.collection !== name)
+    })
+  }
+  uploadRagDocuments(collection: string, files: File[]): Promise<RagUpload> {
+    return this.ragWrite(collection, () => {
+      const jobIds = files.map((f) => {
+        const now = this.core.iso()
+        const id = `job-${this.ragJobs.length + 1}`
+        this.ragDocs.push({ collection, path: f.name, content: '', meta: {}, internal: {}, front: {}, updatedAt: now })
+        this.ragJobs.unshift({ id, kind: 'embed_document', status: 'queued', attempts: 0, lastError: '', createdAt: now, updatedAt: now })
+        return id
+      })
+      return { jobIds }
+    })
+  }
+  setRagMeta(collection: string, path: string, change: RagMetaChange): Promise<void> {
+    return this.ragWrite(collection, () => {
+      const d = this.ragDoc(collection, path)
+      d.meta = { ...d.meta, ...change.set }
+      for (const k of change.unset ?? []) delete d.meta[k]
+    })
+  }
+  linkRagDocuments(input: RagLinkInput): Promise<void> {
+    return this.ragWrite(input.from.collection, () => {
+      this.ragDoc(input.from.collection, input.from.path)
+      this.ragDoc(input.to.collection, input.to.path)
+      this.ragLinks.push({ from: input.from, to: input.to, relation: input.relation, ingest: false })
+    })
+  }
+  unlinkRagDocuments(input: RagLinkInput): Promise<void> {
+    return this.ragWrite(input.from.collection, () => {
+      const same = (a: RagRef, b: RagRef) => a.collection === b.collection && a.path === b.path
+      this.ragLinks = this.ragLinks.filter((l) => !(same(l.from, input.from) && same(l.to, input.to) && l.relation === input.relation))
+    })
+  }
+  deleteRagDocument(collection: string, path: string): Promise<void> {
+    return this.ragWrite(collection, () => {
       this.ragDoc(collection, path)
-      return clone(RAG_LINKS.filter((l) => [l.from, l.to].some((r) => r.collection === collection && r.path === path)))
+      this.ragDocs = this.ragDocs.filter((d) => !(d.collection === collection && d.path === path))
+      this.ragLinks = this.ragLinks.filter((l) => !(l.from.collection === collection && l.from.path === path) && !(l.to.collection === collection && l.to.path === path))
     })
   }
-  getRagChunk(id: string): Promise<RagChunk> {
-    return this.call(null, () => {
-      const [ref, n] = id.split('#')
-      const d = RAG_DOCUMENTS.find((x) => `${x.collection}/${x.path}` === ref)
-      const text = d?.content.split('\n\n')[Number(n)]
-      if (!d || text === undefined) throw new ApiError({ code: 'not_found', message: `Chunk ${id} does not exist.` })
-      return { id, heading: '', text, startLine: Number(n) + 1, endLine: Number(n) + 1 }
-    })
-  }
-  private specRow(name: string): SpecSummary {
-    const s = SPECS.find((x) => x.name === name)
-    if (!s) throw new ApiError({ code: 'not_found', message: `Spec ${name} does not exist.` })
-    return s
-  }
-  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> {
-    return this.call(null, () => clone(SPECS.filter((s) => (!filter.status || s.status === filter.status) && (!filter.label || s.labels.includes(filter.label)))))
-  }
-  getSpec(name: string): Promise<SpecSummary> { return this.call(null, () => clone(this.specRow(name))) }
-  getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null> {
-    return this.call(null, () => {
-      this.specRow(name)
-      return SPEC_DOCS[`${name}/${kind}`] ?? null
-    })
-  }
-  listSpecTasks(name: string): Promise<SpecTask[]> { return this.call(null, () => clone(SPEC_TASKS[name] ?? [])) }
-  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => clone(SPEC_DECISIONS[name] ?? [])) }
+  listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

@@ -30,16 +30,31 @@ const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: 
 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const ragIndex = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "/", component: () => null });
+const ragGraph = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "graph", component: () => null });
+const ragCollections = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections", component: () => null });
+const ragCollection = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections/$collection", component: lazyRouteComponent(() => import("@/features/rag/collections"), "CollectionPage") });
+const ragMeta = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "meta", component: () => null });
+const ragJobs = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "jobs", component: () => null });
+const ragJob = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "jobs/$id", component: lazyRouteComponent(() => import("@/features/rag/jobs"), "JobPage") });
 const ragDocument = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "$collection/$", component: lazyRouteComponent(() => import("@/features/rag/document")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
 const skillsIndex = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "/", component: () => null });
-const skill = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/skills"), "SkillPage") });
+const skillsGraph = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "graph", component: () => null });
+const skillsHistory = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "history", component: () => null });
+const skillsDeleted = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "deleted", component: () => null });
+const skill = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/skills/skill")) });
 const plugins = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "plugins", component: lazyRouteComponent(() => import("@/features/plugins")) });
 const pluginsIndex = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "/", component: () => null });
 const plugin = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/plugins"), "PluginDetail") });
 const specifications = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "specifications", component: lazyRouteComponent(() => import("@/features/specifications")) });
 const specificationsIndex = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "/", component: () => null });
+const specificationsList = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "list", component: () => null });
+const specificationsTasks = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "tasks", component: () => null });
+const specificationsTask = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "tasks/$id", component: lazyRouteComponent(() => import("@/features/specifications/tasks"), "TaskPage") });
+const specificationsHistory = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "history", component: () => null });
 const specification = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec", component: lazyRouteComponent(() => import("@/features/specifications/spec")) });
+const specificationDoc = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/docs/$kind", component: lazyRouteComponent(() => import("@/features/specifications/outline")) });
+const specificationApprovals = createRoute({ getParentRoute: () => specifications, errorComponent: RouteError, path: "$spec/approvals", component: lazyRouteComponent(() => import("@/features/specifications/approvals")) });
 
 const settings = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "settings", component: lazyRouteComponent(() => import("@/features/settings")) });
 const settingsIndex = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "/", component: () => null });
@@ -62,10 +77,10 @@ const routeTree = root.addChildren([
   run,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
-  rag.addChildren([ragIndex, ragDocument]),
-  skills.addChildren([skillsIndex, skill]),
+  rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
+  skills.addChildren([skillsIndex, skillsGraph, skillsHistory, skillsDeleted, skill]),
   plugins.addChildren([pluginsIndex, plugin]),
-  specifications.addChildren([specificationsIndex, specification]),
+  specifications.addChildren([specificationsIndex, specificationsList, specificationsTasks, specificationsTask, specificationsHistory, specification, specificationApprovals, specificationDoc]),
   settings.addChildren([settingsIndex, appearance, alerts, agentTools, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
 ]);

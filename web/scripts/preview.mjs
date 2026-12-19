@@ -26,6 +26,10 @@ const clickTab = (name) => async (p) => {
   await p.getByRole("tab", { name, exact: true }).click();
   await p.waitForTimeout(400);
 };
+const goOffline = async (p) => {
+  await p.evaluate("window.__anyAgentsMock.setOffline(true)");
+  await p.waitForSelector("[data-testid=connection-banner]");
+};
 const openPhoneMenu = async (p) => {
   await p.getByRole("button", { name: "Open navigation" }).click();
   await p.waitForTimeout(600);
@@ -36,9 +40,9 @@ const SCREENS = [
   { id: "dashboard", title: "Dashboard", look: "The first row is the one to do next; the quiet rows below are one link each.", path: `/?${Q}` },
   { id: "agents", title: "Agents with a session", look: "The decision sits above the message field, and the list keeps its place beside the session.", path: `/agents/s-registry?${Q}` },
   { id: "review", title: "Review changes", look: "Files fold when viewed, and the bar at the bottom holds the one filled button.", path: `/agents/s-registry/review?${Q}`, ready: ".review__scroll table" },
-  { id: "settings-form", title: "Settings, editable object in the form", look: "Each field says what it does, and the real path is under it in small type.", path: `/settings/models/llama-local?${Q}` },
-  { id: "settings-yaml", title: "Settings, the YAML view", look: "The same object as text, with the tabs switching between the two views.", path: `/settings/models/llama-local?${Q}`, steps: clickTab("YAML") },
-  { id: "settings-git", title: "Settings, object managed from git", look: "It is read only here, and the page says where it is managed.", path: `/settings/models/claude-opus-5-5?${Q}` },
+  { id: "settings-form", title: "Settings, editable object in the form", look: "Each field says what it does, and the real path is under it in small type.", path: `/settings/modelconfigs/kagent/llama-local?${Q}` },
+  { id: "settings-yaml", title: "Settings, the YAML view", look: "The same object as text, with the tabs switching between the two views.", path: `/settings/modelconfigs/kagent/llama-local?${Q}`, steps: clickTab("YAML") },
+  { id: "settings-git", title: "Settings, object managed from git", look: "It is read only here, and the page says where it is managed.", path: `/settings/modelconfigs/kagent/claude-opus?${Q}` },
   { id: "webhook", title: "Webhook", look: "The address, the rules and the latest runs of one webhook.", path: `/webhooks/wh-github?${Q}` },
   { id: "schedule", title: "Schedule", look: "When it runs, what it asks the agent, and the latest runs.", path: `/schedules/sc-rotation?${Q}` },
 ];
@@ -53,7 +57,7 @@ const NAV = [
 
 const STATES = [
   { id: "state-calm", title: "Nothing needs you", look: "The sentence stands alone and no color asks for attention.", path: `/?${Q}&scenario=calm` },
-  { id: "state-offline", title: "Lost connection", look: "A calm banner says what still works and when it tries again.", path: `/?${Q}&scenario=offline`, ready: "[data-testid=connection-banner]" },
+  { id: "state-offline", title: "Lost connection", look: "A calm banner says what still works and when it tries again.", path: `/?${Q}`, steps: goOffline },
   { id: "state-empty", title: "Empty", look: "A new installation has one button and one sentence.", path: `/?${Q}&scenario=empty` },
   { id: "state-long", title: "Long names", look: "Long titles wrap or end in an ellipsis, never through a letter.", path: `/agents?${Q}&scenario=long` },
 ];

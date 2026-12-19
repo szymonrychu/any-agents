@@ -1,11 +1,16 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSpec, useSpecDecisions, useSpecDoc, useSpecTasks } from "@/api";
-import type { SpecDocKind, SpecStatus, SpecTaskStatus } from "@/api";
+import { useSpecDecisions, useSpecPage, useSpecTasks } from "@/api";
+import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Markdown } from "@/features/agents/Markdown";
-import { Isolate, Tabs } from "@/ui";
+import { Anchor } from "@/features/rag/Related";
+import { Isolate, Progress, Tabs } from "@/ui";
+import { specHref } from "./board";
+import { SpecGraph } from "./graph";
+import { HistoryList } from "./history";
+import { OutlineDoc } from "./outline";
+import { taskHref } from "./tasks";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -25,50 +30,128 @@ const TASK_ORDER: [SpecTaskStatus, string][] = [
   ["dropped", "Dropped"],
 ];
 
-const DOCS: { value: SpecDocKind; label: string }[] = [
+const DOC_TABS = [
   { value: "plan", label: "Plan" },
   { value: "impl_plan", label: "Implementation" },
   { value: "retro", label: "Retro" },
 ];
 
-const TABS = [...DOCS, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }];
+const BUILT_IN = DOC_TABS.map((t) => t.value);
 
-export default function SpecPage() {
+const topicLabel = (d: SpecDocRow) => `${d.kind === "research" ? "Research" : d.kind}: ${d.topic}`;
+
+const docTabs = (page: SpecPage) => [
+  ...DOC_TABS,
+  ...page.docs.filter((d) => !BUILT_IN.includes(d.kind)).map((d) => ({ value: `doc:${d.kind}:${d.topic}`, label: topicLabel(d) })),
+];
+
+export default function SpecRoute() {
   const { spec } = useParams({ strict: false });
-  const q = useSpec(spec);
+  const q = useSpecPage(spec);
   return (
     <>
-      <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.title}, ${STATUS_LABEL[q.data.status]}` : undefined} />
+      <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.spec.title}, ${STATUS_LABEL[q.data.spec.status]}` : undefined} />
       <QueryGate query={q} what="The specification did not load">
-        {(s) => <SpecBody key={s.name} name={s.name} />}
+        {(p) => <SpecBody key={p.spec.name} page={p} />}
       </QueryGate>
     </>
   );
 }
 
-function SpecBody({ name }: { name: string }) {
-  const [tab, setTab] = useState("plan");
+function SpecBody({ page }: { page: SpecPage }) {
+  const [tab, setTab] = useState("overview");
+  const name = page.spec.name;
+  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "history", label: "History" }];
+  const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
-      <Tabs label="Specification sections" tabs={TABS} value={tab} onChange={setTab} />
+      <Tabs label="Specification sections" tabs={tabs} value={tab} onChange={setTab} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="spc-panel">
-        {tab === "tasks" ? <Tasks name={name} /> : tab === "decisions" ? <Decisions name={name} /> : <Doc key={tab} name={name} kind={tab as SpecDocKind} />}
+        {tab === "overview" ? (
+          <Overview page={page} />
+        ) : tab === "graph" ? (
+          <SpecGraph page={page} />
+        ) : tab === "tasks" ? (
+          <Tasks name={name} />
+        ) : tab === "decisions" ? (
+          <Decisions name={name} />
+        ) : tab === "history" ? (
+          <HistoryList spec={name} />
+        ) : tab.startsWith("doc:") ? (
+          <OutlineDoc key={tab} name={name} kind={kind!} topic={topic} />
+        ) : (
+          <OutlineDoc key={tab} name={name} kind={tab} />
+        )}
       </div>
     </div>
   );
 }
 
-function Doc({ name, kind }: { name: string; kind: SpecDocKind }) {
-  const q = useSpecDoc(name, kind);
+function Overview({ page }: { page: SpecPage }) {
+  const { spec, approval } = page;
+  const href = specHref(spec.name);
   return (
-    <QueryGate query={q} what="The document did not load">
-      {(body) => (body === null ? <p className="type-body-large spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={body} /></div>)}
-    </QueryGate>
+    <div className="spc-overview" data-testid="spec-overview">
+      <ol className="spc-steps type-label-large" aria-label="Lifecycle">
+        {page.steps.map((s) => (
+          <li key={s.status} aria-current={s.class === "now" ? "step" : undefined} className={s.class ? `spc-step spc-step--${s.class}` : "spc-step"}>
+            {STATUS_LABEL[s.status]}
+          </li>
+        ))}
+      </ol>
+      <section aria-labelledby="spc-next-title">
+        <h2 id="spc-next-title" className="type-title-medium">
+          Next step
+        </h2>
+        {spec.status === "review" && <Anchor to={`${href}/approvals`}>Review and approve</Anchor>}
+        <p className="type-body-medium">{page.actions.length === 0 ? `No further moves from ${STATUS_LABEL[spec.status]}.` : `Moves: ${page.actions.map((a) => a.label).join(", ")}`}</p>
+        {page.openDecisions > 0 && (
+          <p className="type-body-medium">
+            <Anchor to={`${href}/approvals`}>{`${page.openDecisions} open decisions`}</Anchor>
+          </p>
+        )}
+      </section>
+      <section aria-labelledby="spc-progress-title">
+        <h2 id="spc-progress-title" className="type-title-medium">
+          Progress
+        </h2>
+        <p className="type-body-medium">{`${spec.progress.done} of ${spec.progress.total} tasks done, ${spec.progress.percent}%`}</p>
+        <Progress value={spec.progress.percent} label="Progress" />
+        <p className="type-body-small spc-muted">{Object.entries(page.byStatus).map(([k, n]) => `${k}: ${n}`).join(", ") || "No tasks"}</p>
+      </section>
+      <section aria-labelledby="spc-blockers-title">
+        <h2 id="spc-blockers-title" className="type-title-medium">
+          Blockers
+        </h2>
+        {page.blockedBy.length === 0 ? <p className="type-body-medium spc-muted">None</p> : <ul className="spc-rows type-body-medium">{page.blockedBy.map((b) => <li key={b}>{b}</li>)}</ul>}
+      </section>
+      <section aria-labelledby="spc-approval-title">
+        <h2 id="spc-approval-title" className="type-title-medium">
+          Approval
+        </h2>
+        <p className="type-body-medium">
+          {approval ? `${approval.verdict === "approve" ? "Approved" : "Rejected"} by ${approval.by}${approval.note ? `, ${approval.note}` : ""}` : "No approval yet"}
+        </p>
+      </section>
+      <section aria-labelledby="spc-docs-title">
+        <h2 id="spc-docs-title" className="type-title-medium">
+          Documents
+        </h2>
+        <ul className="spc-rows type-body-medium">
+          {page.docs.map((d) => (
+            <li key={`${d.kind}/${d.topic}`}>
+              <Anchor to={`${href}/docs/${encodeURIComponent(d.kind)}${d.topic ? `?topic=${encodeURIComponent(d.topic)}` : ""}`}>{d.topic ? `${d.kind} ${d.topic}` : d.kind}</Anchor>
+              <span className="spc-muted">{d.version > 0 ? `, version ${d.version}` : ", not published"}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
 function Tasks({ name }: { name: string }) {
-  const q = useSpecTasks(name);
+  const q = useSpecTasks({ spec: name });
   return (
     <QueryGate query={q} what="The tasks did not load">
       {(tasks) =>
@@ -84,7 +167,9 @@ function Tasks({ name }: { name: string }) {
                   <ul className="spc-rows type-body-medium">
                     {rows.map((t) => (
                       <li key={t.id}>
-                        <Isolate>{t.title}</Isolate>
+                        <Anchor to={taskHref(t.id)}>
+                          <Isolate>{t.title}</Isolate>
+                        </Anchor>
                         {t.assignee && <span className="spc-muted">{`, ${t.assignee}`}</span>}
                         {t.blocked && <span className="spc-muted">, blocked</span>}
                       </li>

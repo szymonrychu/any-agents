@@ -76,6 +76,43 @@ func TestAPersonReachesTheUpstreamWithOnlyTheirToken(t *testing.T) {
 	}
 }
 
+func TestViewsMountForwardsToken(t *testing.T) {
+	var views, rest *http.Request
+	vs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { views = r }))
+	defer vs.Close()
+	rs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { rest = r }))
+	defer rs.Close()
+	p, err := upstream.New(upstream.Options{Services: map[string]string{"rag": rs.URL}, Views: map[string]string{"rag": vs.URL}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := httpapi.NewMux()
+	p.Mount(m, asActor(person("access-token")))
+	s := httptest.NewServer(m)
+	defer s.Close()
+	get := func(path string) {
+		req, _ := http.NewRequest(http.MethodGet, s.URL+path, nil)
+		req.Header.Set("Cookie", "any-agents_session=secret")
+		req.Header.Set("X-Any-Rag-Tenant", "t")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	get("/api/rag/views/graph?limit=50")
+	get("/api/rag/v1/search?q=x")
+	if views == nil || views.RequestURI != "/views/graph?limit=50" {
+		t.Fatalf("views target saw %v", views)
+	}
+	if views.Header.Get("Authorization") != "Bearer access-token" || views.Header.Get("X-Any-Rag-Tenant") != "t" || views.Header.Get("Cookie") != "" {
+		t.Fatalf("views headers = %v", views.Header)
+	}
+	if rest == nil || rest.RequestURI != "/api/v1/search?q=x" {
+		t.Fatalf("rest target saw %v", rest)
+	}
+}
+
 func TestAStreamIsFlushedBeforeItEnds(t *testing.T) {
 	release := make(chan struct{})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

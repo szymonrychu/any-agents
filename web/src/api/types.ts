@@ -864,6 +864,8 @@ export interface SkillSummary {
   category: string
   version: number
   manualOnly: boolean
+  publishedAt: string
+  publishedBy: string
   source: SkillProvenance | null
 }
 
@@ -882,12 +884,77 @@ export interface SkillVersion {
   note: string
   by: string
   at: string
-  source: SkillProvenance | null
+  override: boolean
+}
+
+export interface SkillEvent {
+  seq: number
+  skill: string
+  what: string
+  by: string
+  at: string
+  detail: string
+}
+
+export interface SkillView {
+  name: string
+  category: string
+  description: string
+  trigger: string
+  version: number
+  changed: boolean
+  mentionsOut: string[]
+  mentionsIn: string[]
+  versions: SkillVersion[]
+  history: SkillEvent[]
+}
+
+export interface SkillGraphNode {
+  id: string
+  label: string
+  category: string
+  description: string
+  links: number
+  published: boolean
+  changed: boolean
+  slot: string
+}
+
+export interface SkillGraphEdge {
+  id: string
+  source: string
+  target: string
+}
+
+export interface SkillGraph {
+  nodes: SkillGraphNode[]
+  edges: SkillGraphEdge[]
+}
+
+export interface DeletedSkill {
+  id: number
+  name: string
+  category: string
+  version: number
+  deletedAt: string
+  by: string
 }
 
 export interface SkillCategory {
   name: string
   skills: number
+}
+
+export interface TenantList {
+  tenants: string[]
+  default: string
+}
+
+export interface SkillsHome {
+  groups: { category: SkillCategory; skills: SkillSummary[] }[]
+  found: SkillSummary[]
+  latest: SkillSummary[]
+  deleted: number | null
 }
 
 export interface SkillsFilter {
@@ -987,6 +1054,8 @@ export type ConnectionState =
 
 export interface RagCollection {
   name: string
+  ftsLanguage: string
+  createdAt: string
 }
 
 export interface RagRef {
@@ -1002,34 +1071,167 @@ export interface RagChunk {
   endLine: number
 }
 
+export type RagMethod = 'vector' | 'lexical' | 'graph'
+
+export interface RagRelated extends RagRef {
+  relation: string
+  out: boolean
+  ingest: boolean
+  foreign: boolean
+}
+
+export interface RagVia {
+  methods: string[]
+  relation: string
+  seed: string
+}
+
+export interface RagSpan {
+  start: number
+  end: number
+}
+
 export interface RagHit extends RagRef {
+  chunkId: string
+  heading: string
   score: number
   snippet: string
-  chunk: RagChunk
+  highlights: RagSpan[]
+  via: RagVia
+  related: RagRelated[]
+  more: RagRelated[]
 }
 
 export interface RagSearchInput {
   query: string
   collections?: string[]
+  methods?: RagMethod[]
   limit: number
 }
 
-export interface RagDocument extends RagRef {
-  version: number
-  updatedAt: string
-  meta: Record<string, string>
-  content: string
+export interface RagSourceLine {
+  n: number
+  text: string
+  hit: boolean
+  first: boolean
 }
 
-export interface RagLink {
+export interface RagSimilar extends RagRef {
+  score: number
+}
+
+export interface RagDocument extends RagRef {
+  status: string
+  deleted: boolean
+  version: number
+  sizeBytes: number
+  updatedAt: string
+  readGroups: string[]
+  writeGroups: string[]
+  frontMatter: Record<string, unknown>
+  meta: Record<string, string>
+  lines: RagSourceLine[]
+  range: RagSpan | null
+  chunk: RagChunk | null
+  out: RagRelated[]
+  in: RagRelated[]
+  similar: RagSimilar[]
+}
+
+export interface RagGraphNode extends RagRef {
+  id: string
+  label: string
+  kind: 'document' | 'query'
+  degree: number
+  slot: string
+}
+
+export interface RagGraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  kind: 'link' | 'query' | 'similar'
+  dashed: boolean
+  score: number
+}
+
+export interface RagGraph {
+  mode: 'map' | 'search'
+  nodes: RagGraphNode[]
+  edges: RagGraphEdge[]
+}
+
+export interface RagGraphInput {
+  collection?: string
+  limit: number
+  query?: string
+  methods?: RagMethod[]
+}
+
+export interface RagMetaField {
+  name: string
+  description: string
+  pattern: string
+  required: boolean
+  collections: string[]
+}
+
+export type RagMetaScope = 'meta' | 'internal'
+
+export interface RagMetaInput {
+  scope: RagMetaScope
+  key: string
+  value?: string
+  cursor?: string
+}
+
+export interface RagMetaPage {
+  documents: RagRef[]
+  nextCursor: string
+}
+
+export type RagJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'dead'
+
+export interface RagJob {
+  id: string
+  kind: string
+  status: RagJobStatus
+  attempts: number
+  lastError: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RagCollectionInput {
+  name: string
+  embedder: string
+  ftsLanguage?: string
+}
+
+export interface RagUpload {
+  jobIds: string[]
+}
+
+export interface RagMetaChange {
+  set?: Record<string, string>
+  unset?: string[]
+}
+
+export interface RagLinkInput {
   from: RagRef
   to: RagRef
   relation: string
 }
 
+export interface RagJobsInput {
+  status?: string
+  kind?: string
+}
+
 export type SpecStatus = 'draft' | 'review' | 'approved' | 'in_progress' | 'done' | 'archived'
 export type SpecTaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'dropped'
-export type SpecDocKind = 'plan' | 'impl_plan' | 'retro'
+export type SpecDocKind = string
 
 export interface SpecProgress {
   done: number
@@ -1044,19 +1246,186 @@ export interface SpecSummary {
   labels: string[]
   progress: SpecProgress
   blocked: boolean
+  externalRef: string
 }
 
 export interface SpecsFilter {
   status?: SpecStatus
   label?: string
+  externalRef?: string
+}
+
+export interface SpecAction {
+  status: SpecStatus
+  label: string
+  class: string
+}
+
+export interface SpecBoardCard extends SpecSummary {
+  actions: SpecAction[]
+  moves: SpecStatus[]
+}
+
+export interface SpecBoardColumn {
+  status: SpecStatus
+  specs: SpecBoardCard[]
+}
+
+export interface SpecApproval {
+  id: number
+  verdict: 'approve' | 'reject'
+  note: string
+  by: string
+  at: string
+  versions: Record<string, number>
+}
+
+export interface SpecApprovalInput {
+  verdict: 'approve' | 'reject'
+  note: string
+}
+
+export interface SpecDocRow {
+  kind: SpecDocKind
+  topic: string
+  version: number
+  note: string
+}
+
+export interface SpecStep {
+  status: SpecStatus
+  class: string
+}
+
+export interface SpecGraphNode {
+  id: string
+  label: string
+  title: string
+  status: string
+  slot: string
+  classes: string[]
+  kind: string
+  done: number
+  total: number
+  external: boolean
+  blockedBy: string[]
+  url: string
+}
+
+export interface SpecGraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  open: boolean
+}
+
+export interface SpecNodeRow {
+  ref: string
+  title: string
+  kind: string
+  status: string
+  blocked: boolean
+  done: number
+  total: number
+  external: boolean
+  blockedBy: string[]
+}
+
+export interface SpecDocGroup {
+  kind: SpecDocKind
+  topic: string
+  versions: SpecDocVersion[]
+}
+
+export interface SpecPage {
+  spec: SpecSummary
+  byStatus: Record<string, number>
+  docs: SpecDocRow[]
+  documents: SpecDocGroup[]
+  blockedBy: string[]
+  approval: SpecApproval | null
+  steps: SpecStep[]
+  actions: SpecAction[]
+  openDecisions: number
+  nodes: SpecNodeRow[]
+  graph: { nodes: SpecGraphNode[]; edges: SpecGraphEdge[] }
+}
+
+export interface SpecDocVersion {
+  kind: SpecDocKind
+  topic: string
+  version: number
+  note: string
+  by: string
+  at: string
+}
+
+export interface SpecDocument extends SpecDocVersion {
+  body: string
+}
+
+export interface SpecCard {
+  id: number
+  title: string
+  body: string
+  children: SpecCard[]
 }
 
 export interface SpecTask {
   id: number
+  spec: string
   title: string
   status: SpecTaskStatus
   assignee: string
+  labels: string[]
   blocked: boolean
+}
+
+export interface SpecTasksFilter {
+  spec?: string
+  status?: SpecTaskStatus
+  assignee?: string
+  blocked?: boolean
+  label?: string
+}
+
+export interface SpecLink {
+  ref: string
+  title: string
+  status: string
+}
+
+export interface SpecTaskDetail extends SpecTask {
+  kind: string
+  body: string
+  blockedBy: SpecLink[]
+  dependsOn: SpecLink[]
+  requiredBy: SpecLink[]
+  partOf: SpecLink[]
+  children: SpecLink[]
+}
+
+export interface SpecEvent {
+  seq: number
+  spec: string
+  entity: string
+  kind: string
+  actor: string
+  at: string
+  detail: Record<string, string>
+}
+
+export interface SpecHistoryInput {
+  spec?: string
+  task?: number
+  after?: number
+}
+
+export interface SpecDecideInput {
+  id: number
+  chosen: number
+  note: string
 }
 
 export interface SpecDecision {
