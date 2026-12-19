@@ -60,12 +60,12 @@ func (a *Auth) identifyCookie(r *http.Request, renew bool) (identity, error) {
 		return identity{}, ops.Unauthenticated("the login is over, sign in again")
 	}
 	// the ID token comes from Current only; it may be past its end by the skew
-	cred := actorcred.New(s.IDToken())
+	cred, access := actorcred.New(s.IDToken()), actorcred.New(s.AccessToken())
 	if !a.now().Before(s.ExpiresAt) {
-		cred = cred.Stale()
+		cred, access = cred.Stale(), access.Stale()
 	}
 	return identity{expires: s.ExpiresAt, actor: ops.Actor{Subject: p.Subject, Name: p.Name, Kind: ops.ActorPerson, Via: ops.ViaWeb,
-		Client: p.Client, Roles: p.Roles, Credential: cred}}, nil
+		Client: p.Client, Roles: p.Roles, Credential: cred, Access: access}}, nil
 }
 
 func safeMethod(m string) bool {

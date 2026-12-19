@@ -61,6 +61,8 @@ type Actor struct {
 	Roles   []Role    `json:"-"`
 	// Credential is the token the actor used for this call. It lives as long as the call and only the Matrix client reads it.
 	Credential actorcred.Credential `json:"-"`
+	// Access is the caller's access token, read only by internal/upstream.
+	Access actorcred.Credential `json:"-"`
 }
 
 // Allows reports whether the actor may call the operation. An agent may call

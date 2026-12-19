@@ -241,7 +241,7 @@ func (a *Auth) identifyBearer(r *http.Request, tok string) (identity, error) {
 		exp = time.Unix(int64(f), 0)
 	}
 	return identity{expires: exp, actor: ops.Actor{Subject: p.Subject, Name: p.Name, Kind: kind, Via: via, Client: p.Client,
-		Roles: p.Roles, Credential: actorcred.New(tok)}}, nil
+		Roles: p.Roles, Credential: actorcred.New(tok), Access: actorcred.New(tok)}}, nil
 }
 
 // Authenticate implements httpapi.Authenticator.
