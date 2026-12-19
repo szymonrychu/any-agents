@@ -842,6 +842,99 @@ export interface PluginUsage {
   agents: UsedBy[]
 }
 
+export interface SkillProvenance {
+  repo: string
+  path: string
+  version: string
+  sha: string
+  modified: boolean
+  url: string
+}
+
+export interface SkillSummary {
+  name: string
+  description: string
+  category: string
+  version: number
+  manualOnly: boolean
+  source: SkillProvenance | null
+}
+
+export interface SkillFile {
+  path: string
+  size: number
+}
+
+export interface SkillDetail extends SkillSummary {
+  markdown: string
+  files: SkillFile[]
+}
+
+export interface SkillVersion {
+  version: number
+  note: string
+  by: string
+  at: string
+  source: SkillProvenance | null
+}
+
+export interface SkillCategory {
+  name: string
+  skills: number
+}
+
+export interface SkillsFilter {
+  category?: string
+  q?: string
+}
+
+export interface RepoScanInput {
+  repo: string
+  version: string
+  folder: string
+}
+
+export type RepoSkillStatus = 'new' | 'unchanged' | 'update' | 'edited' | 'taken' | 'blocked'
+
+export interface RepoSkill {
+  path: string
+  name: string
+  description: string
+  category: string
+  status: RepoSkillStatus
+  skill: string
+  problems: string[]
+}
+
+export interface RepoScan {
+  repo: string
+  version: string
+  sha: string
+  folder: string
+  skills: RepoSkill[]
+  problems: string[]
+}
+
+export interface RepoImportInput {
+  repo: string
+  version: string
+  sha: string
+  category: string
+  skills: { path: string; name: string; category: string; overwrite: boolean }[]
+}
+
+export interface RepoImportResult {
+  path: string
+  skill: string
+  result: 'imported' | 'updated' | 'unchanged' | 'refused'
+  reason: string
+}
+
+export interface RepoImport {
+  sha: string
+  results: RepoImportResult[]
+}
+
 // ---------- event stream ----------
 
 export interface EventBase {

@@ -24,6 +24,15 @@ import {
   type PluginScan,
   type PluginSource,
   type PluginUsage,
+  type RepoImport,
+  type RepoImportInput,
+  type RepoScan,
+  type RepoScanInput,
+  type SkillCategory,
+  type SkillDetail,
+  type SkillsFilter,
+  type SkillSummary,
+  type SkillVersion,
   type Person,
   type Review,
   type ReviewComment,
@@ -50,6 +59,7 @@ import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
+import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
@@ -751,4 +761,44 @@ export class MockApi implements ConsoleApi {
     })
   }
   getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
+  private skillRows: SkillDetail[] = clone(SKILL_SEED)
+  private skillOf(name: string): SkillDetail {
+    const s = this.skillRows.find((x) => x.name === name)
+    if (!s) throw new ApiError({ code: 'not_found', message: `Skill ${name} does not exist.` })
+    return s
+  }
+  listSkillCategories(): Promise<SkillCategory[]> {
+    return this.call(null, () => [...new Set(this.skillRows.map((s) => s.category))].sort().map((name) => ({ name, skills: this.skillRows.filter((s) => s.category === name).length })))
+  }
+  listSkills(filter: SkillsFilter = {}): Promise<SkillSummary[]> {
+    const q = filter.q?.toLowerCase()
+    return this.call(null, () =>
+      this.skillRows
+        .filter((s) => (q ? `${s.name} ${s.description}`.toLowerCase().includes(q) : !filter.category || s.category === filter.category))
+        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, source: clone(s.source) })),
+    )
+  }
+  getSkill(name: string): Promise<SkillDetail> { return this.call(null, () => clone(this.skillOf(name))) }
+  listSkillVersions(name: string): Promise<SkillVersion[]> { return this.call(null, () => SKILL_VERSIONS(this.skillOf(name).source)) }
+  scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
+    return this.call(null, () => {
+      if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
+      return clone({ ...SCANNABLE_REPO, version: input.version || SCANNABLE_REPO.version })
+    })
+  }
+  importSkills(input: RepoImportInput): Promise<RepoImport> {
+    return this.call(null, () => {
+      const results = input.skills.map((pick) => {
+        const found = SCANNABLE_REPO.skills.find((x) => x.path === pick.path)
+        if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
+        const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
+        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
+        const at = this.skillRows.findIndex((x) => x.name === found.name)
+        if (at >= 0) this.skillRows[at] = row
+        else this.skillRows.push(row)
+        return { path: pick.path, skill: found.name, result: at >= 0 ? ('updated' as const) : ('imported' as const), reason: '' }
+      })
+      return { sha: input.sha, results }
+    })
+  }
 }

@@ -7,6 +7,7 @@ import { dashboardApi, dashboardEvents } from './dashboard'
 import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
 import { pluginsApi } from './plugins'
+import { skillsApi } from './skills'
 import { queueApi, queueEvents } from './queue'
 import { schedulesApi, schedulesEvents } from './schedules'
 import { sessionStreamEvents, sessionsApi, sessionsEvents } from './sessions'
@@ -29,6 +30,7 @@ const api: ConsoleApi = {
   ...queueApi,
   ...usageApi,
   ...pluginsApi,
+  ...skillsApi,
 }
 
 const events: EventMappers = mergeMappers(

@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { Plugin, PluginScan, PluginSource, PluginUsage } from './types'
+import type { Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -198,6 +198,45 @@ export function useDeletePlugin(id: string) {
       qc.setQueryData<Plugin[]>(keys.plugins, (l) => l?.filter((p) => p.id !== id))
       qc.removeQueries({ queryKey: keys.plugin(id) })
       qc.removeQueries({ queryKey: keys.pluginUsage(id) })
+    },
+  })
+}
+
+export function useSkillCategories() {
+  const api = useApi()
+  return useQuery<SkillCategory[]>({ queryKey: keys.skillCategories, queryFn: () => api.listSkillCategories() })
+}
+
+export function useSkills(filter: SkillsFilter = {}) {
+  const api = useApi()
+  return useQuery<SkillSummary[]>({ queryKey: keys.skills(filter.category ?? '', filter.q ?? ''), queryFn: () => api.listSkills(filter) })
+}
+
+export function useSkill(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillDetail>({ queryKey: keys.skill(name ?? ''), queryFn: () => api.getSkill(name!), enabled: !!name })
+}
+
+export function useSkillVersions(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SkillVersion[]>({ queryKey: keys.skillVersions(name ?? ''), queryFn: () => api.listSkillVersions(name!), enabled: !!name })
+}
+
+export function useScanSkillRepo() {
+  const api = useApi()
+  return useMutation<RepoScan, Error, RepoScanInput>({ mutationFn: (v) => api.scanSkillRepo(v) })
+}
+
+export function useImportSkills() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<RepoImport, Error, RepoImportInput>({
+    mutationFn: (v) => api.importSkills(v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.skillCategories })
+      void qc.invalidateQueries({ queryKey: ['skills'] })
+      void qc.invalidateQueries({ queryKey: ['skill'] })
+      void qc.invalidateQueries({ queryKey: ['skill-versions'] })
     },
   })
 }
