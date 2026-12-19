@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { resolve } from "./apply";
-import { useThemePrefs } from "./prefs";
+import { getPrefs, useThemePrefs } from "./prefs";
 
 const MORE = "(prefers-contrast: more)";
 
@@ -13,8 +13,21 @@ function subscribeMore(fn: () => void): () => void {
 const snapshotMore = () => (typeof matchMedia === "function" ? matchMedia(MORE).matches : false);
 
 /** True while the resolved contrast is e-paper. */
+export function isEpaper(): boolean {
+  return resolve(getPrefs(), false, snapshotMore()).contrast === "epaper";
+}
+
 export function useEpaper(): boolean {
-  const prefs = useThemePrefs();
-  const more = useSyncExternalStore(subscribeMore, snapshotMore, () => false);
-  return resolve(prefs, false, more).contrast === "epaper";
+  useThemePrefs();
+  useSyncExternalStore(subscribeMore, snapshotMore, () => false);
+  return isEpaper();
+}
+
+/** "at 19 Dec, 14:05": what a relative time becomes where nothing ticks. */
+export function epaperTime(ms: number): string {
+  const d = new Date(ms);
+  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `at ${date}, ${hh}:${mm}`;
 }

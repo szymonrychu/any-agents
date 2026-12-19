@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StreamHandlers, StreamTransport } from './client'
 import { keys } from './keys'
+import { resetPrefsCache, setPrefs } from '@/theme/prefs'
 import { StreamController, applyEvent } from './stream'
 import type { Dashboard, ServerEvent, Session, TranscriptPage } from './types'
 
@@ -281,5 +282,45 @@ describe('StreamController connection', () => {
     tr.handlers!.onOpen()
     tr.handlers!.onError('network')
     expect(seen).toEqual(['live', 'reconnecting'])
+  })
+})
+
+describe('StreamController in e-paper', () => {
+  let qc: QueryClient
+  let tr: FakeTransport
+  let ctl: StreamController
+  const body = () => (qc.getQueryData<TranscriptPage>(keys.transcript('s1'))!.items[0] as { text: string }).text
+  beforeEach(() => {
+    vi.useFakeTimers()
+    localStorage.clear()
+    resetPrefsCache()
+    qc = new QueryClient()
+    qc.setQueryData(keys.transcript('s1'), page())
+    tr = new FakeTransport()
+    ctl = new StreamController({ transport: tr, queryClient: qc })
+    ctl.start()
+    tr.handlers!.onOpen()
+  })
+  afterEach(() => {
+    ctl.stop()
+    vi.useRealTimers()
+    localStorage.clear()
+    resetPrefsCache()
+  })
+
+  it('applies every event at once in the standard contrast', () => {
+    tr.handlers!.onEvent(text(1, ' a'), null)
+    expect(body()).toBe('Hello a')
+  })
+
+  it('holds ten events within 900 ms and applies them together after 1 s', () => {
+    setPrefs({ contrast: 'epaper' })
+    for (let i = 0; i < 10; i++) {
+      tr.handlers!.onEvent(text(i + 1, '.'), null)
+      vi.advanceTimersByTime(90)
+    }
+    expect(body()).toBe('Hello')
+    vi.advanceTimersByTime(100)
+    expect(body()).toBe('Hello..........')
   })
 })
