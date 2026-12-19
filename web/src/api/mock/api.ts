@@ -46,11 +46,23 @@ import {
   type RagSearchInput,
   type TenantList,
   type SkillCategory,
+  type SpecApproval,
+  type SpecApprovalInput,
+  type SpecBoardColumn,
+  type SpecCard,
+  type SpecDecideInput,
   type SpecDecision,
   type SpecDocKind,
+  type SpecDocument,
+  type SpecDocVersion,
+  type SpecEvent,
+  type SpecHistoryInput,
+  type SpecPage,
   type SpecSummary,
   type SpecsFilter,
   type SpecTask,
+  type SpecTaskDetail,
+  type SpecTasksFilter,
   type SkillDetail,
   type SkillsFilter,
   type SkillSummary,
@@ -83,7 +95,8 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc } from './fixtures/rag'
-import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddDecide, sddDecisions, sddDoc, sddDocVersions, sddHistory, sddOutline, sddPage, sddSpecs, sddTask, sddTasks, seedSdd } from './fixtures/specs'
+import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
 import { LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
@@ -789,6 +802,7 @@ export class MockApi implements ConsoleApi {
     })
   }
   getPluginUsage(id: string): Promise<PluginUsage> { return this.call(null, () => this.usageOf(this.plugin(id))) }
+  private sdd = seedSdd()
   private skillsByTenant: Record<string, SkillDetail[]> = { default: clone(SKILL_SEED), 'live-test': clone(LIVE_TEST_SEED) }
   private get skillRows(): SkillDetail[] { return this.skillsByTenant[getTenant('skills') || 'default'] ?? [] }
   private skillOf(name: string): SkillDetail {
@@ -980,23 +994,20 @@ export class MockApi implements ConsoleApi {
       return clone(j)
     })
   }
-  private specRow(name: string): SpecSummary {
-    const s = SPECS.find((x) => x.name === name)
-    if (!s) throw new ApiError({ code: 'not_found', message: `Spec ${name} does not exist.` })
-    return s
-  }
-  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> {
-    return this.call(null, () => clone(SPECS.filter((s) => (!filter.status || s.status === filter.status) && (!filter.label || s.labels.includes(filter.label)))))
-  }
-  getSpec(name: string): Promise<SpecSummary> { return this.call(null, () => clone(this.specRow(name))) }
-  getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null> {
-    return this.call(null, () => {
-      this.specRow(name)
-      return SPEC_DOCS[`${name}/${kind}`] ?? null
-    })
-  }
-  listSpecTasks(name: string): Promise<SpecTask[]> { return this.call(null, () => clone(SPEC_TASKS[name] ?? [])) }
-  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => clone(SPEC_DECISIONS[name] ?? [])) }
+  listSpecs(filter: SpecsFilter = {}): Promise<SpecSummary[]> { return this.call(null, () => sddSpecs(this.sdd, filter)) }
+  getSpecBoard(label?: string): Promise<SpecBoardColumn[]> { return this.call(null, () => sddBoard(this.sdd, label)) }
+  getSpecPage(name: string): Promise<SpecPage> { return this.call(null, () => sddPage(this.sdd, name)) }
+  getSpecGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(SDD_GRAPH_STYLE)) }
+  getSpecDoc(name: string, kind: SpecDocKind, version?: number): Promise<SpecDocument | null> { return this.call(null, () => sddDoc(this.sdd, name, kind, version)) }
+  listSpecDocVersions(name: string, kind: SpecDocKind): Promise<SpecDocVersion[]> { return this.call(null, () => sddDocVersions(this.sdd, name, kind)) }
+  getSpecOutline(name: string, kind: SpecDocKind, topic?: string): Promise<SpecCard[]> { return this.call(null, () => clone(sddOutline(this.sdd, name, kind, topic))) }
+  listSpecApprovals(name: string): Promise<SpecApproval[]> { return this.call(null, () => clone(sddApprovals(this.sdd, name))) }
+  approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval> { return this.call(null, () => clone(sddApprove(this.sdd, name, input.verdict, input.note))) }
+  listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => sortDecisions(clone(sddDecisions(this.sdd, name)))) }
+  decideSpec(input: SpecDecideInput): Promise<SpecDecision> { return this.call(null, () => clone(sddDecide(this.sdd, input.id, input.chosen, input.note))) }
+  listSpecTasks(filter: SpecTasksFilter = {}): Promise<SpecTask[]> { return this.call(null, () => sddTasks(this.sdd, filter)) }
+  getSpecTask(id: number): Promise<SpecTaskDetail> { return this.call(null, () => sddTask(this.sdd, id)) }
+  listSpecHistory(input: SpecHistoryInput = {}): Promise<SpecEvent[]> { return this.call(null, () => clone(sddHistory(this.sdd, input, HISTORY_PAGE))) }
   listSkillsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'live-test'], default: 'default' })) }
   listRagTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'archive'], default: 'default' })) }
   listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }

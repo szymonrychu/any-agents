@@ -1,6 +1,6 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSpec, useSpecDecisions, useSpecDoc, useSpecTasks } from "@/api";
+import { useSpecPage, useSpecDecisions, useSpecDoc, useSpecTasks } from "@/api";
 import type { SpecDocKind, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -35,12 +35,12 @@ const TABS = [...DOCS, { value: "tasks", label: "Tasks" }, { value: "decisions",
 
 export default function SpecPage() {
   const { spec } = useParams({ strict: false });
-  const q = useSpec(spec);
+  const q = useSpecPage(spec);
   return (
     <>
-      <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.title}, ${STATUS_LABEL[q.data.status]}` : undefined} />
+      <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.spec.title}, ${STATUS_LABEL[q.data.spec.status]}` : undefined} />
       <QueryGate query={q} what="The specification did not load">
-        {(s) => <SpecBody key={s.name} name={s.name} />}
+        {(s) => <SpecBody key={s.spec.name} name={s.spec.name} />}
       </QueryGate>
     </>
   );
@@ -62,13 +62,13 @@ function Doc({ name, kind }: { name: string; kind: SpecDocKind }) {
   const q = useSpecDoc(name, kind);
   return (
     <QueryGate query={q} what="The document did not load">
-      {(body) => (body === null ? <p className="type-body-large spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={body} /></div>)}
+      {(body) => (body === null ? <p className="type-body-large spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={body.body} /></div>)}
     </QueryGate>
   );
 }
 
 function Tasks({ name }: { name: string }) {
-  const q = useSpecTasks(name);
+  const q = useSpecTasks({ spec: name });
   return (
     <QueryGate query={q} what="The tasks did not load">
       {(tasks) =>

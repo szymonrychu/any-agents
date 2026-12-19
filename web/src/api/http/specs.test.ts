@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SpecDecision } from '../types'
-import { sortDecisions, specsApi } from './specs'
+import { boardOf, sortDecisions, specPageOf, specsApi } from './specs'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -20,5 +20,70 @@ describe('sortDecisions', () => {
   it('puts open first, then by id', () => {
     const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, note: '', state })
     expect(sortDecisions([d(1, 'decided'), d(3, 'open'), d(2, 'retired'), d(4, 'open')]).map((x) => x.id)).toEqual([3, 4, 1, 2])
+  })
+})
+
+const spec = { id: 5, name: 'alpha', title: 'Alpha', status: 'review' as const, labels: ['queue'], external_ref: 'JIRA-7', created_by: 'me', created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' }
+
+describe('spec views', () => {
+  it('maps the board and spec views', () => {
+    const board = boardOf({
+      columns: [
+        { status: 'draft', specs: [] },
+        {
+          status: 'review',
+          specs: [
+            {
+              spec: { ...spec, labels: null },
+              blocked: true,
+              progress: { done: 1, total: 4, percent: 25, by_status: { done: 1, todo: 3 }, blocked: [] },
+              actions: [{ status: 'draft', label: 'Back to draft', class: '' }],
+              moves: 'draft archived approved',
+            },
+          ],
+        },
+      ],
+    })
+    expect(board.map((c) => c.status)).toEqual(['draft', 'review'])
+    expect(board[1]!.specs[0]).toMatchObject({ name: 'alpha', labels: [], blocked: true, externalRef: 'JIRA-7', progress: { done: 1, total: 4, percent: 25 }, moves: ['draft', 'archived', 'approved'] })
+    expect(board[1]!.specs[0]!.actions).toEqual([{ status: 'draft', label: 'Back to draft', class: '' }])
+
+    const page = specPageOf({
+      view: {
+        spec,
+        progress: { done: 1, total: 2, percent: 50, by_status: { done: 1, todo: 1 }, blocked: [] },
+        blocked_by: ['S-9'],
+        approval: { id: 3, spec: 'alpha', verdict: 'reject', note: 'needs more', by: 'sam', at: '2026-12-03T00:00:00Z', versions: { plan: 2 } },
+      },
+      docs: [
+        { kind: 'plan', topic: '', meta: { spec: 'alpha', kind: 'plan', version: 2, note: 'second', created_by: 'me', created_at: '2026-12-02T00:00:00Z' } },
+        { kind: 'research', topic: 'prior-art', meta: null },
+      ],
+      steps: [{ status: 'draft', class: 'past' }, { status: 'review', class: 'now' }],
+      actions: [{ status: 'draft', label: 'Back to draft', class: '' }],
+      open_decisions: 2,
+      graph: {
+        nodes: [
+          { id: 'S-5', label: 'S-5 Alpha', title: 'Alpha', status: 'review', slot: 'review', class: 'review', kind: '', done: 1, total: 2, parent: true, url: '/specs/alpha' },
+          { id: 'T-2', label: 'T-2 Wait', title: 'Wait', status: 'todo', slot: 'blocker', class: 'todo blocked blocker', kind: 'blocker', done: 0, total: 1, external: false, blocked_by: ['S-9'], url: '/tasks/2' },
+        ],
+        edges: [{ id: 'T-2>depends_on>S-9', source: 'T-2', target: 'S-9', label: 'depends_on', open: true }, { id: 'S-5>contains>T-2', source: 'S-5', target: 'T-2', label: 'contains' }],
+      },
+      nodes: [
+        { ref: 'S-5', title: 'Alpha', status: 'review', blocked: false, done: 1, total: 2, url: '/specs/alpha' },
+        { ref: 'T-2', title: 'Wait', status: 'todo', kind: 'blocker', blocked: true, done: 0, total: 1, url: '/tasks/2' },
+      ],
+    })
+    expect(page.spec).toMatchObject({ name: 'alpha', blocked: true, progress: { done: 1, total: 2, percent: 50 } })
+    expect(page.byStatus).toEqual({ done: 1, todo: 1 })
+    expect(page.docs).toEqual([
+      { kind: 'plan', topic: '', version: 2, note: 'second' },
+      { kind: 'research', topic: 'prior-art', version: 0, note: '' },
+    ])
+    expect(page.approval).toMatchObject({ verdict: 'reject', by: 'sam', versions: { plan: 2 } })
+    expect(page.openDecisions).toBe(2)
+    expect(page.graph.nodes[1]).toMatchObject({ id: 'T-2', slot: 'blocker', classes: ['todo', 'blocked', 'blocker'], blockedBy: ['S-9'], external: false })
+    expect(page.graph.edges.map((e) => [e.label, e.open])).toEqual([['depends_on', true], ['contains', false]])
+    expect(page.nodes.map((n) => [n.ref, n.blockedBy])).toEqual([['S-5', []], ['T-2', ['S-9']]])
   })
 })

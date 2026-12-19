@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecDocVersion, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -312,27 +312,88 @@ export function useRagJob(id: string | undefined) {
 
 export function useSpecs(filter: SpecsFilter = {}) {
   const api = useApi()
-  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? ''), queryFn: () => api.listSpecs(filter) })
+  return useQuery<SpecSummary[]>({ queryKey: keys.specs(filter.status ?? '', filter.label ?? '', filter.externalRef ?? ''), queryFn: () => api.listSpecs(filter) })
 }
 
-export function useSpec(name: string | undefined) {
+export function useSpecBoard(label = '') {
   const api = useApi()
-  return useQuery<SpecSummary>({ queryKey: keys.spec(name ?? ''), queryFn: () => api.getSpec(name!), enabled: !!name })
+  return useQuery<SpecBoardColumn[]>({ queryKey: keys.specBoard(label), queryFn: () => api.getSpecBoard(label || undefined) })
 }
 
-export function useSpecDoc(name: string | undefined, kind: SpecDocKind) {
+export function useSpecPage(name: string | undefined) {
   const api = useApi()
-  return useQuery<string | null>({ queryKey: keys.specDoc(name ?? '', kind), queryFn: () => api.getSpecDoc(name!, kind), enabled: !!name })
+  return useQuery<SpecPage>({ queryKey: keys.specPage(name ?? ''), queryFn: () => api.getSpecPage(name!), enabled: !!name })
 }
 
-export function useSpecTasks(name: string | undefined) {
+export function useSpecGraphStyle() {
   const api = useApi()
-  return useQuery<SpecTask[]>({ queryKey: keys.specTasks(name ?? ''), queryFn: () => api.listSpecTasks(name!), enabled: !!name })
+  return useQuery<GraphStyle>({ queryKey: keys.specGraphStyle, queryFn: () => api.getSpecGraphStyle(), staleTime: Infinity })
+}
+
+export function useSpecDoc(name: string | undefined, kind: SpecDocKind, version = 0) {
+  const api = useApi()
+  return useQuery<SpecDocument | null>({ queryKey: keys.specDoc(name ?? '', kind, version), queryFn: () => api.getSpecDoc(name!, kind, version || undefined), enabled: !!name })
+}
+
+export function useSpecDocVersions(name: string | undefined, kind: SpecDocKind) {
+  const api = useApi()
+  return useQuery<SpecDocVersion[]>({ queryKey: keys.specDocVersions(name ?? '', kind), queryFn: () => api.listSpecDocVersions(name!, kind), enabled: !!name })
+}
+
+export function useSpecOutline(name: string | undefined, kind: SpecDocKind, topic = '') {
+  const api = useApi()
+  return useQuery<SpecCard[]>({ queryKey: keys.specOutline(name ?? '', kind, topic), queryFn: () => api.getSpecOutline(name!, kind, topic || undefined), enabled: !!name })
+}
+
+export function useSpecApprovals(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecApproval[]>({ queryKey: keys.specApprovals(name ?? ''), queryFn: () => api.listSpecApprovals(name!), enabled: !!name })
+}
+
+export function useApproveSpec(name: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<SpecApproval, Error, SpecApprovalInput>({
+    mutationFn: (v) => api.approveSpec(name, v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('sdd') })
+    },
+  })
 }
 
 export function useSpecDecisions(name: string | undefined) {
   const api = useApi()
   return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
+}
+
+export function useDecideSpec() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<SpecDecision, Error, SpecDecideInput>({
+    mutationFn: (v) => api.decideSpec(v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: serviceRoot('sdd') })
+    },
+  })
+}
+
+export function useSpecTasks(filter: SpecTasksFilter = {}) {
+  const api = useApi()
+  const blocked = filter.blocked === undefined ? '' : String(filter.blocked)
+  return useQuery<SpecTask[]>({
+    queryKey: keys.specTasks(filter.spec ?? '', filter.status ?? '', filter.assignee ?? '', blocked, filter.label ?? ''),
+    queryFn: () => api.listSpecTasks(filter),
+  })
+}
+
+export function useSpecTask(id: number | undefined) {
+  const api = useApi()
+  return useQuery<SpecTaskDetail>({ queryKey: keys.specTask(id ?? 0), queryFn: () => api.getSpecTask(id!), enabled: !!id })
+}
+
+export function useSpecHistory(input: SpecHistoryInput = {}) {
+  const api = useApi()
+  return useQuery<SpecEvent[]>({ queryKey: keys.specHistory(input.spec ?? '', input.task ?? 0, input.after ?? 0), queryFn: () => api.listSpecHistory(input) })
 }
 
 export function useTenants(service: ServiceRoot) {

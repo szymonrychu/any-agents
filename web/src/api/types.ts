@@ -1140,7 +1140,7 @@ export interface RagJobsInput {
 
 export type SpecStatus = 'draft' | 'review' | 'approved' | 'in_progress' | 'done' | 'archived'
 export type SpecTaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'dropped'
-export type SpecDocKind = 'plan' | 'impl_plan' | 'retro'
+export type SpecDocKind = string
 
 export interface SpecProgress {
   done: number
@@ -1155,19 +1155,179 @@ export interface SpecSummary {
   labels: string[]
   progress: SpecProgress
   blocked: boolean
+  externalRef: string
 }
 
 export interface SpecsFilter {
   status?: SpecStatus
   label?: string
+  externalRef?: string
+}
+
+export interface SpecAction {
+  status: SpecStatus
+  label: string
+  class: string
+}
+
+export interface SpecBoardCard extends SpecSummary {
+  actions: SpecAction[]
+  moves: SpecStatus[]
+}
+
+export interface SpecBoardColumn {
+  status: SpecStatus
+  specs: SpecBoardCard[]
+}
+
+export interface SpecApproval {
+  id: number
+  verdict: 'approve' | 'reject'
+  note: string
+  by: string
+  at: string
+  versions: Record<string, number>
+}
+
+export interface SpecApprovalInput {
+  verdict: 'approve' | 'reject'
+  note: string
+}
+
+export interface SpecDocRow {
+  kind: SpecDocKind
+  topic: string
+  version: number
+  note: string
+}
+
+export interface SpecStep {
+  status: SpecStatus
+  class: string
+}
+
+export interface SpecGraphNode {
+  id: string
+  label: string
+  title: string
+  status: string
+  slot: string
+  classes: string[]
+  kind: string
+  done: number
+  total: number
+  external: boolean
+  blockedBy: string[]
+  url: string
+}
+
+export interface SpecGraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  open: boolean
+}
+
+export interface SpecNodeRow {
+  ref: string
+  title: string
+  kind: string
+  status: string
+  blocked: boolean
+  done: number
+  total: number
+  external: boolean
+  blockedBy: string[]
+}
+
+export interface SpecPage {
+  spec: SpecSummary
+  byStatus: Record<string, number>
+  docs: SpecDocRow[]
+  blockedBy: string[]
+  approval: SpecApproval | null
+  steps: SpecStep[]
+  actions: SpecAction[]
+  openDecisions: number
+  nodes: SpecNodeRow[]
+  graph: { nodes: SpecGraphNode[]; edges: SpecGraphEdge[] }
+}
+
+export interface SpecDocVersion {
+  kind: SpecDocKind
+  topic: string
+  version: number
+  note: string
+  by: string
+  at: string
+}
+
+export interface SpecDocument extends SpecDocVersion {
+  body: string
+}
+
+export interface SpecCard {
+  id: number
+  title: string
+  body: string
+  children: SpecCard[]
 }
 
 export interface SpecTask {
   id: number
+  spec: string
   title: string
   status: SpecTaskStatus
   assignee: string
+  labels: string[]
   blocked: boolean
+}
+
+export interface SpecTasksFilter {
+  spec?: string
+  status?: SpecTaskStatus
+  assignee?: string
+  blocked?: boolean
+  label?: string
+}
+
+export interface SpecLink {
+  ref: string
+  title: string
+  status: string
+}
+
+export interface SpecTaskDetail extends SpecTask {
+  kind: string
+  body: string
+  blockedBy: SpecLink[]
+  dependsOn: SpecLink[]
+  requiredBy: SpecLink[]
+  partOf: SpecLink[]
+  children: SpecLink[]
+}
+
+export interface SpecEvent {
+  seq: number
+  spec: string
+  entity: string
+  kind: string
+  actor: string
+  at: string
+  detail: Record<string, string>
+}
+
+export interface SpecHistoryInput {
+  spec?: string
+  task?: number
+  after?: number
+}
+
+export interface SpecDecideInput {
+  id: number
+  chosen: number
+  note: string
 }
 
 export interface SpecDecision {

@@ -1,35 +1,205 @@
+import type { GraphStyle } from '@/ui'
 import { ApiError } from '../types'
-import type { TenantList, SpecDecision, SpecDocKind, SpecProgress, SpecStatus, SpecSummary, SpecsFilter, SpecTask, SpecTaskStatus } from '../types'
+import type {
+  SpecAction,
+  SpecApproval,
+  SpecApprovalInput,
+  SpecBoardColumn,
+  SpecCard,
+  SpecDecideInput,
+  SpecDecision,
+  SpecDocKind,
+  SpecDocRow,
+  SpecDocument,
+  SpecDocVersion,
+  SpecEvent,
+  SpecGraphEdge,
+  SpecGraphNode,
+  SpecHistoryInput,
+  SpecLink,
+  SpecNodeRow,
+  SpecPage,
+  SpecProgress,
+  SpecStatus,
+  SpecStep,
+  SpecSummary,
+  SpecsFilter,
+  SpecTask,
+  SpecTaskDetail,
+  SpecTaskStatus,
+  SpecTasksFilter,
+  TenantList,
+} from '../types'
 import { upstreamCall } from './upstream'
 
 export interface SpecsApi {
   listSpecs(filter?: SpecsFilter): Promise<SpecSummary[]>
-  getSpec(name: string): Promise<SpecSummary>
-  getSpecDoc(name: string, kind: SpecDocKind): Promise<string | null>
-  listSpecTasks(name: string): Promise<SpecTask[]>
+  getSpecBoard(label?: string): Promise<SpecBoardColumn[]>
+  getSpecPage(name: string): Promise<SpecPage>
+  getSpecGraphStyle(): Promise<GraphStyle>
+  getSpecDoc(name: string, kind: SpecDocKind, version?: number): Promise<SpecDocument | null>
+  listSpecDocVersions(name: string, kind: SpecDocKind): Promise<SpecDocVersion[]>
+  getSpecOutline(name: string, kind: SpecDocKind, topic?: string): Promise<SpecCard[]>
+  listSpecApprovals(name: string): Promise<SpecApproval[]>
+  approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval>
   listSpecDecisions(name: string): Promise<SpecDecision[]>
+  decideSpec(input: SpecDecideInput): Promise<SpecDecision>
+  listSpecTasks(filter?: SpecTasksFilter): Promise<SpecTask[]>
+  getSpecTask(id: number): Promise<SpecTaskDetail>
+  listSpecHistory(input?: SpecHistoryInput): Promise<SpecEvent[]>
   listSpecsTenants(): Promise<TenantList>
 }
 
-const { call } = upstreamCall('/api/sdd/v1', 'sdd', 'X-Any-Sdd-Tenant')
+const views = upstreamCall('/api/sdd/views', 'sdd', 'X-Any-Sdd-Tenant')
+const v1 = upstreamCall('/api/sdd/v1', 'sdd', 'X-Any-Sdd-Tenant')
+
+export const HISTORY_PAGE = 50
+
+interface WireProgress {
+  done: number
+  total: number
+  percent: number
+  by_status?: Record<string, number>
+  blocked?: string[]
+}
 
 interface WireSpec {
   name: string
   title: string
   status: SpecStatus
-  labels?: string[]
-  progress?: SpecProgress
+  labels?: string[] | null
+  external_ref?: string
+  progress?: WireProgress
   blocked?: boolean
 }
 
-const specOf = (s: WireSpec, progress = s.progress): SpecSummary => ({
+const progressOf = (p?: WireProgress): SpecProgress => ({ done: p?.done ?? 0, total: p?.total ?? 0, percent: p?.percent ?? 0 })
+
+const specOf = (s: WireSpec, progress = s.progress, blocked = s.blocked): SpecSummary => ({
   name: s.name,
   title: s.title,
   status: s.status,
   labels: s.labels ?? [],
-  progress: { done: progress?.done ?? 0, total: progress?.total ?? 0, percent: progress?.percent ?? 0 },
-  blocked: s.blocked ?? false,
+  progress: progressOf(progress),
+  blocked: blocked ?? false,
+  externalRef: s.external_ref ?? '',
 })
+
+const actionOf = (a: SpecAction): SpecAction => ({ status: a.status, label: a.label, class: a.class })
+
+interface WireApproval {
+  id: number
+  spec?: string
+  verdict: SpecApproval['verdict']
+  note: string
+  by: string
+  at: string
+  versions?: Record<string, number> | null
+}
+
+const approvalOf = (a: WireApproval): SpecApproval => ({ id: a.id, verdict: a.verdict, note: a.note, by: a.by, at: a.at, versions: a.versions ?? {} })
+
+export interface WireBoard {
+  columns: {
+    status: SpecStatus
+    specs: { spec: WireSpec; blocked: boolean; progress: WireProgress; actions: SpecAction[]; moves: string }[]
+  }[]
+}
+
+export const boardOf = (b: WireBoard): SpecBoardColumn[] =>
+  b.columns.map((c) => ({
+    status: c.status,
+    specs: c.specs.map((s) => ({
+      ...specOf(s.spec, s.progress, s.blocked),
+      actions: s.actions.map(actionOf),
+      moves: s.moves ? (s.moves.split(' ') as SpecStatus[]) : [],
+    })),
+  }))
+
+interface WireDocMeta {
+  spec?: string
+  kind: string
+  topic?: string
+  version: number
+  note: string
+  created_by: string
+  created_at: string
+}
+
+interface WireGraphNode {
+  id: string
+  label: string
+  title: string
+  status: string
+  slot: string
+  class: string
+  kind?: string
+  done: number
+  total: number
+  external?: boolean
+  parent?: boolean
+  blocked_by?: string[]
+  url: string
+}
+
+export interface WireSpecView {
+  view: { spec: WireSpec; progress: WireProgress; blocked_by?: string[] | null; approval?: WireApproval | null }
+  docs: { kind: string; topic: string; meta: WireDocMeta | null }[]
+  steps: SpecStep[]
+  actions: SpecAction[]
+  open_decisions: number
+  graph: {
+    nodes: WireGraphNode[]
+    edges: { id: string; source: string; target: string; label: string; open?: boolean }[]
+  }
+  nodes: { ref: string; title: string; status: string; kind?: string; blocked: boolean; done: number; total: number; external?: boolean; url: string }[]
+}
+
+const graphNodeOf = (n: WireGraphNode): SpecGraphNode => ({
+  id: n.id,
+  label: n.label,
+  title: n.title,
+  status: n.status,
+  slot: n.slot,
+  classes: n.class.split(' ').filter(Boolean),
+  kind: n.kind ?? '',
+  done: n.done,
+  total: n.total,
+  external: n.external ?? false,
+  blockedBy: n.blocked_by ?? [],
+  url: n.url,
+})
+
+const graphEdgeOf = (e: WireSpecView['graph']['edges'][number]): SpecGraphEdge => ({ id: e.id, source: e.source, target: e.target, label: e.label, open: e.open ?? false })
+
+export const specPageOf = (v: WireSpecView): SpecPage => {
+  const blockedBy = v.view.blocked_by ?? []
+  const blockers = new Map(v.graph.nodes.map((n) => [n.id, n.blocked_by ?? []]))
+  const docs: SpecDocRow[] = v.docs.map((d) => ({ kind: d.kind, topic: d.topic, version: d.meta?.version ?? 0, note: d.meta?.note ?? '' }))
+  const nodes: SpecNodeRow[] = v.nodes.map((n) => ({
+    ref: n.ref,
+    title: n.title,
+    kind: n.kind ?? '',
+    status: n.status,
+    blocked: n.blocked,
+    done: n.done,
+    total: n.total,
+    external: n.external ?? false,
+    blockedBy: blockers.get(n.ref) ?? [],
+  }))
+  return {
+    spec: specOf(v.view.spec, v.view.progress, blockedBy.length > 0),
+    byStatus: v.view.progress.by_status ?? {},
+    docs,
+    blockedBy,
+    approval: v.view.approval ? approvalOf(v.view.approval) : null,
+    steps: v.steps.map((s) => ({ status: s.status, class: s.class })),
+    actions: v.actions.map(actionOf),
+    openDecisions: v.open_decisions,
+    nodes,
+    graph: { nodes: v.graph.nodes.map(graphNodeOf), edges: v.graph.edges.map(graphEdgeOf) },
+  }
+}
 
 interface WireDecision {
   id: number
@@ -55,33 +225,117 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
 export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
   [...list].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || a.id - b.id)
 
+interface WireTask {
+  id: number
+  spec: string
+  title: string
+  body: string
+  kind: string
+  status: SpecTaskStatus
+  assignee?: string
+  labels?: string[] | null
+  blocked: boolean
+  part_of?: string
+  depends_on?: string[]
+  blocked_by?: string[]
+}
+
+const taskOf = (t: WireTask): SpecTask => ({ id: t.id, spec: t.spec, title: t.title, status: t.status, assignee: t.assignee ?? '', labels: t.labels ?? [], blocked: t.blocked })
+
+interface WireGraph {
+  nodes: { ref: string; title: string; status: string }[]
+  edges: { from: string; relation: string; to: string }[]
+}
+
+export const taskDetailOf = (t: WireTask, g: WireGraph): SpecTaskDetail => {
+  const ref = `T-${t.id}`
+  const nodes = new Map(g.nodes.map((n) => [n.ref, n]))
+  const link = (r: string): SpecLink => ({ ref: r, title: nodes.get(r)?.title ?? '', status: nodes.get(r)?.status ?? '' })
+  const unmet = new Set(t.blocked_by ?? [])
+  const into = (relation: string) => g.edges.filter((e) => e.to === ref && e.relation === relation).map((e) => link(e.from))
+  return {
+    ...taskOf(t),
+    kind: t.kind,
+    body: t.body,
+    blockedBy: [...unmet].map(link),
+    dependsOn: (t.depends_on ?? []).filter((r) => !unmet.has(r)).map(link),
+    requiredBy: into('depends_on'),
+    partOf: t.part_of ? [link(t.part_of)] : [],
+    children: into('part_of'),
+  }
+}
+
+interface WireOutlineNode {
+  id: number
+  title: string
+  body: string
+  children?: WireOutlineNode[]
+}
+
+const cardOf = (n: WireOutlineNode): SpecCard => ({ id: n.id, title: n.title, body: n.body, children: (n.children ?? []).map(cardOf) })
+
+const docVersionOf = (d: WireDocMeta): SpecDocVersion => ({ kind: d.kind, topic: d.topic ?? '', version: d.version, note: d.note, by: d.created_by, at: d.created_at })
+
+const query = (entries: [string, string | undefined][]): string => {
+  const q = new URLSearchParams()
+  for (const [k, v] of entries) if (v) q.set(k, v)
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
 const seg = encodeURIComponent
 
 export const specsApi: SpecsApi = {
   async listSpecs(filter = {}) {
-    const q = new URLSearchParams()
-    if (filter.status) q.set('status', filter.status)
-    if (filter.label) q.set('label', filter.label)
-    return (await call<WireSpec[]>(`/specs?${q}`)).map((s) => specOf(s))
+    return (await v1.call<WireSpec[]>(`/specs${query([['status', filter.status], ['label', filter.label], ['external_ref', filter.externalRef]])}`)).map((s) => specOf(s))
   },
-  async getSpec(name) {
-    const v = await call<{ spec: WireSpec; progress: SpecProgress }>(`/specs/${seg(name)}`)
-    return specOf(v.spec, v.progress)
+  async getSpecBoard(label) {
+    return boardOf(await views.call<WireBoard>(`/board${query([['label', label]])}`))
   },
-  async getSpecDoc(name, kind) {
+  async getSpecPage(name) {
+    return specPageOf(await views.call<WireSpecView>(`/spec/${seg(name)}`))
+  },
+  getSpecGraphStyle: () => views.call<GraphStyle>('/graph-style'),
+  async getSpecDoc(name, kind, version) {
     try {
-      return (await call<{ body: string }>(`/specs/${seg(name)}/docs/${kind}`)).body
+      const d = await v1.call<WireDocMeta & { body: string }>(`/specs/${seg(name)}/docs/${seg(kind)}${query([['version', version ? String(version) : undefined]])}`)
+      return { ...docVersionOf(d), body: d.body }
     } catch (e) {
       if (e instanceof ApiError && e.code === 'not_found') return null
       throw e
     }
   },
-  async listSpecTasks(name) {
-    const tasks = await call<{ id: number; title: string; status: SpecTaskStatus; assignee?: string; blocked?: boolean }[]>(`/tasks?spec=${seg(name)}`)
-    return tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, assignee: t.assignee ?? '', blocked: t.blocked ?? false }))
+  async listSpecDocVersions(name, kind) {
+    return (await v1.call<WireDocMeta[]>(`/specs/${seg(name)}/docs/${seg(kind)}/versions`)).map(docVersionOf)
+  },
+  async getSpecOutline(name, kind, topic) {
+    return (await v1.call<WireOutlineNode[]>(`/specs/${seg(name)}/outline/${seg(kind)}${query([['topic', topic]])}`)).map(cardOf)
+  },
+  async listSpecApprovals(name) {
+    return (await v1.call<WireApproval[]>(`/specs/${seg(name)}/approvals`)).map(approvalOf)
+  },
+  async approveSpec(name, input) {
+    return approvalOf(await v1.post<WireApproval>(`/specs/${seg(name)}/approvals`, input))
   },
   async listSpecDecisions(name) {
-    return sortDecisions((await call<WireDecision[]>(`/decisions?spec=${seg(name)}`)).map(decisionOf))
+    return sortDecisions((await v1.call<WireDecision[]>(`/decisions?spec=${seg(name)}`)).map(decisionOf))
   },
-  listSpecsTenants: () => call<TenantList>('/tenants'),
+  async decideSpec(input) {
+    return decisionOf(await v1.post<WireDecision>(`/decisions/${input.id}/decide`, { chosen: input.chosen, note: input.note }))
+  },
+  async listSpecTasks(filter = {}) {
+    const blocked = filter.blocked === undefined ? undefined : String(filter.blocked)
+    return (await v1.call<WireTask[]>(`/tasks${query([['spec', filter.spec], ['status', filter.status], ['assignee', filter.assignee], ['blocked', blocked], ['label', filter.label]])}`)).map(taskOf)
+  },
+  async getSpecTask(id) {
+    const t = await v1.call<WireTask>(`/tasks/${id}`)
+    return taskDetailOf(t, await v1.call<WireGraph>(`/specs/${seg(t.spec)}/graph`))
+  },
+  async listSpecHistory(input = {}) {
+    const events = await v1.call<{ seq: number; spec: string; entity: string; kind: string; actor: string; at: string; detail?: Record<string, string> | null }[]>(
+      `/history${query([['spec', input.spec], ['task', input.task ? String(input.task) : undefined], ['after', input.after ? String(input.after) : undefined], ['limit', String(HISTORY_PAGE)]])}`,
+    )
+    return events.map((e) => ({ seq: e.seq, spec: e.spec, entity: e.entity, kind: e.kind, actor: e.actor, at: e.at, detail: e.detail ?? {} }))
+  },
+  listSpecsTenants: () => v1.call<TenantList>('/tenants'),
 }
