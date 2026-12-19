@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isApiError, useAgents, useCreateWebhook, useExposedSecrets } from "@/api";
+import { isApiError, useAgents, useCreateWebhook, useExposedSecrets, useWebhookNamespace } from "@/api";
 import { Select, TextArea, TextField } from "@/ui";
 import { SecretPicker } from "../settings/form/fields";
 import { AgentSelect } from "../triggers/AgentSelect";
@@ -28,7 +28,7 @@ export function CreateWebhook({ initial, onClose, onCreated }: CreateDialogProps
   const agents = useAgents();
   const existing = useWebhooks().data?.map((w) => w.name) ?? [];
   const create = useCreateWebhook();
-  const secrets = useExposedSecrets("").data ?? [];
+  const secrets = useExposedSecrets(useWebhookNamespace()).data ?? [];
   const [d, setD] = useState<WebhookDraft>(() => ({ ...emptyDraft(), ...(initial ? { name: copyName(initial.name, existing) } : {}) }));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);

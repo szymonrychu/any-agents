@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useExposedSecrets } from "@/api";
+import { useExposedSecrets, useWebhookNamespace } from "@/api";
 import type { JsonSchema, Variable } from "@/api";
 import { Button, IconButton } from "@/ui";
 import { AgentSelect } from "../triggers/AgentSelect";
@@ -35,7 +35,7 @@ const SECRET_KEY = ["spec", "signature", "secretRef", "key"];
 
 function SignatureSecret() {
   const f = useForm();
-  const shapes = useExposedSecrets("").data ?? [];
+  const shapes = useExposedSecrets(useWebhookNamespace()).data ?? [];
   const text = (p: string[]) => {
     const v = getAt(f.js, p);
     return typeof v === "string" ? v : "";
