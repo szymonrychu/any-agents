@@ -13,11 +13,8 @@ export interface QueueApi {
   moveRun(id: string, priority: number, reason?: string): Promise<void>
   /** ends a run whose stop was not confirmed and frees its slot */
   releaseRun(id: string, reason?: string): Promise<void>
-  /** the runs that failed or were cancelled, newest first */
   listFailedRuns(): Promise<RunLine[]>
-  /** stops a waiting or running run */
   cancelRun(id: string, reason?: string): Promise<void>
-  /** puts a failed or cancelled run back in the queue */
   retryQueueRun(id: string, reason?: string): Promise<void>
   listQuotas(): Promise<Quota[]>
   resetQuota(key: string, reason?: string): Promise<Quota>

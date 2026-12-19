@@ -223,8 +223,7 @@ export class AreaMock implements MatrixApi, AlertsApi, QueueApi {
     return this.core.call('queue', () => {
       const r = this.failed.find((x) => x.id === id)
       if (!r) throw new ApiError({ code: 'conflict', message: 'This run did not fail or was already retried.', status: 409 })
-      this.failed = this.failed.filter((x) => x.id !== id)
-      this.queue.waiting.push({ position: 0, runId: id, title: r.title, agent: r.agent, priority: r.priority, queuedAt: new Date(this.core.now()).toISOString() })
+      this.queue.waiting.push({ position: 0, runId: `${id}-retry-${this.core.now()}`, title: r.title, agent: r.agent, priority: r.priority, queuedAt: new Date(this.core.now()).toISOString() })
       this.resort()
       this.changed()
     })

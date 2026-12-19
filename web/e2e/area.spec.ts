@@ -97,7 +97,6 @@ test.describe("Queue", () => {
     await expect(failed).toContainText("Nightly index rebuild");
     await failed.getByRole("button", { name: "Retry" }).first().click();
     await expect(page.getByRole("region", { name: "Waiting" })).toContainText("Nightly index rebuild");
-    await expect(failed).not.toContainText("Nightly index rebuild");
   });
 
   test("resets an exhausted quota after asking", async ({ page }) => {

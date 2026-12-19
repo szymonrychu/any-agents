@@ -174,7 +174,6 @@ export function registerFieldWidget(kind: string, path: string, widget: FieldWid
   FIELD_WIDGETS.set(`${kind}:${path}`, widget);
 }
 
-/** The widget registered for a field of a kind, or undefined for the generic widget of its description. */
 export const fieldWidgetFor = (kind: string | undefined, path: Path): FieldWidget | undefined => (kind ? FIELD_WIDGETS.get(`${kind}:${pathText(path)}`) : undefined);
 
 /** Makes the form description of one schema node. */

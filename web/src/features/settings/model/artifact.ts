@@ -31,7 +31,6 @@ function listProblems(items: unknown, path: Path, plugin: boolean): ArtifactProb
   });
 }
 
-/** Problems of the skills and plugins of an AgentTemplate, or of the inline template of an Agent. */
 export function artifactProblems(js: unknown): ArtifactProblem[] {
   if (!isObj(js) || !isObj(js.spec)) return [];
   if (js.kind === "AgentTemplate") return [...listProblems(js.spec.skills, ["spec", "skills"], false), ...listProblems(js.spec.plugins, ["spec", "plugins"], true)];

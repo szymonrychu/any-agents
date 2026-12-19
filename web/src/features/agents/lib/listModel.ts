@@ -210,7 +210,6 @@ export interface ListFilters {
 
 export const NO_FILTERS: ListFilters = { search: "", states: [], agent: "", startedBy: "" };
 
-/** The agent of a `?agent=<namespace>/<name>` address: sessions carry the name only. */
 export function agentFromSearch(ref: string | undefined): string {
   return ref ? ref.slice(ref.lastIndexOf("/") + 1) : "";
 }
