@@ -12,7 +12,7 @@ const root = createRootRoute({ component: Shell, errorComponent: RouteError, not
 
 const dashboard = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "/", component: lazyRouteComponent(() => import("@/features/dashboard")) });
 
-const agents = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents", component: lazyRouteComponent(() => import("@/features/agents")) });
+const agents = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents", validateSearch: (s: Record<string, unknown>): { agent?: string } => (typeof s.agent === "string" && s.agent !== "" ? { agent: s.agent } : {}), component: lazyRouteComponent(() => import("@/features/agents")) });
 const agentsIndex = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "/", component: () => null });
 const session = createRoute({ getParentRoute: () => agents, errorComponent: RouteError, path: "$sessionId", component: lazyRouteComponent(() => import("@/features/agents/session")) });
 const review = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "agents/$sessionId/review", validateSearch: (s: Record<string, unknown>): { change?: string } => (typeof s.change === "string" ? { change: s.change } : {}), component: lazyRouteComponent(() => import("@/features/review")) });

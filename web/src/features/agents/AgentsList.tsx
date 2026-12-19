@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -10,7 +10,7 @@ import { LoadProblem } from "@/app/LoadProblem";
 import { StateMessage } from "./StateMessage";
 import { age, shapeState, stateWord } from "./lib/format";
 import type { Expansion, GroupId, ListFilters, Row, StateFilter } from "./lib/listModel";
-import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, applyFilters, belowText, flatten, isFiltering, layoutOf, rowLine } from "./lib/listModel";
+import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, agentFromSearch, applyFilters, belowText, flatten, isFiltering, layoutOf, rowLine } from "./lib/listModel";
 import { useNow } from "./lib/now";
 import { useDelayed } from "./lib/useDelayed";
 import { useFrozenLayout } from "./lib/useFrozenLayout";
@@ -207,13 +207,15 @@ function StateChips({ filters, moreOpen, onMore, onState, onClear, onOverflow }:
 /** The agents tree: groups, parents and children, filters, keyboard arrows, new rows behind "N new". */
 export function AgentsList({ selectedId, onStart }: { selectedId: string | null; onStart: () => void }) {
   const navigate = useNavigate();
+  const { agent: agentRef } = useSearch({ from: "/agents" });
+  const searchAgent = agentFromSearch(agentRef);
   const q = useSessions();
   const agents = useAgents();
   const online = useOnline();
   const now = useNow();
   const slow = useDelayed(q.isLoading);
 
-  const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<ListFilters>({ ...NO_FILTERS, agent: searchAgent });
   const [moreOpen, setMoreOpen] = useState(false);
   const [overflow, setOverflow] = useState<StateFilter[]>([]);
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map());
@@ -225,6 +227,10 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
   const pendingFocus = useRef<string | null>(null);
   const lastRows = useRef<Row[]>([]);
   const focusedKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    setFilters((f) => (f.agent === searchAgent ? f : { ...f, agent: searchAgent }));
+  }, [searchAgent]);
 
   const inUse = useInUse(wrapRef, rowsRef);
   const all = q.data;
@@ -263,7 +269,15 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
       setOpened((m) => new Map(m).set(row.id, !row.expanded));
     }
   };
-  const open = (id: string) => void navigate({ to: "/agents/$sessionId", params: { sessionId: id } });
+  const open = (id: string) => void navigate({ to: "/agents/$sessionId", params: { sessionId: id }, search: (prev) => (prev.agent ? { agent: prev.agent } : {}) });
+  const setAgent = (agent: string) => {
+    const ns = (agents.data ?? []).find((a) => a.name === agent)?.namespace;
+    void navigate({ to: ".", search: (prev) => ({ ...prev, agent: agent ? (ns ? `${ns}/${agent}` : agent) : undefined }), replace: true });
+  };
+  const clearFilters = () => {
+    setFilters(NO_FILTERS);
+    setAgent("");
+  };
   const focusKey = (key: string | undefined) => {
     if (!key) return;
     pendingFocus.current = key;
@@ -370,7 +384,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
     );
   } else if (rows.length === 0) {
     body = (
-      <StateMessage title="No agent matches" action={{ label: "Clear the filters", onClick: () => setFilters(NO_FILTERS) }}>
+      <StateMessage title="No agent matches" action={{ label: "Clear the filters", onClick: clearFilters }}>
         Nothing fits the search and the filters you set.
       </StateMessage>
     );
@@ -411,7 +425,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
           moreOpen={moreOpen}
           onMore={() => setMoreOpen((o) => !o)}
           onState={setState}
-          onClear={() => setFilters(NO_FILTERS)}
+          onClear={clearFilters}
           onOverflow={setOverflow}
         />
         {moreOpen && (
@@ -425,7 +439,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
                 ))}
               </FilterChipSet>
             )}
-            <Select label="Agent" value={filters.agent} onChange={(agent) => setFilters((f) => ({ ...f, agent }))} options={agentOptions} />
+            <Select label="Agent" value={filters.agent} onChange={setAgent} options={agentOptions} />
             <Select label="Started by" value={filters.startedBy} onChange={(startedBy) => setFilters((f) => ({ ...f, startedBy }))} options={STARTED_BY} />
           </div>
         )}

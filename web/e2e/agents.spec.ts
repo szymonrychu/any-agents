@@ -49,6 +49,15 @@ test("search and state chips narrow the list", async ({ page }) => {
   await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(1);
 });
 
+test("agent in the address shows only that agent's sessions", async ({ page }) => {
+  await page.goto("/agents?clock=frozen&agent=kagent/implementor");
+  await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
+  await expect(rowOf(page, /Review !42/)).toHaveCount(0);
+  await expect(rowOf(page, /Library cleanup/)).toHaveCount(0);
+  await page.getByRole("radio", { name: "More filters (1)" }).click();
+  await expect(page.getByRole("combobox", { name: "Agent" })).toContainText("implementor");
+});
+
 test("new rows wait behind N new while the list is in use, and do not move it", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
   await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
