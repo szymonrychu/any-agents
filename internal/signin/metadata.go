@@ -18,9 +18,10 @@ func (a *Auth) Mount(m *httpapi.Mux) {
 	}
 }
 
-// protectedResource tells an MCP client where to sign in. It advertises
-// offline_access so the client gets a refresh token and keeps the session
-// itself: the service is only a resource server for MCP.
+// protectedResource tells an MCP client where to sign in. Keycloak issues an
+// online refresh token without offline_access, so it is never advertised: an
+// offline token would survive a Keycloak logout. The service is only a
+// resource server for MCP.
 func (a *Auth) protectedResource(w http.ResponseWriter, r *http.Request) {
 	ProtectedResource(a.set.PublicURL, a.set.Issuer, mcpPath)(w, r)
 }
@@ -32,7 +33,7 @@ func ProtectedResource(publicURL, issuer, path string) http.HandlerFunc {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"resource":                 publicURL + path,
 			"authorization_servers":    []string{issuer},
-			"scopes_supported":         []string{"openid", "offline_access"},
+			"scopes_supported":         []string{"openid"},
 			"bearer_methods_supported": []string{"header"},
 		})
 	}
@@ -43,5 +44,5 @@ func MetadataPath(path string) string { return "/.well-known/oauth-protected-res
 
 // Challenge is the WWW-Authenticate value that sends a client to the document of the MCP resource at path.
 func Challenge(publicURL, path string) string {
-	return `Bearer resource_metadata="` + publicURL + MetadataPath(path) + `", scope="openid offline_access"`
+	return `Bearer resource_metadata="` + publicURL + MetadataPath(path) + `", scope="openid"`
 }
