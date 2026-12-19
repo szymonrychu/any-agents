@@ -977,3 +977,45 @@ export type ConnectionState =
   | { state: 'reconnecting'; offlineSince: string; nextTryAt: string; attempt: number }
   | { state: 'signed_out'; since: string }
   | { state: 'forbidden'; since: string }
+
+export interface RagCollection {
+  name: string
+}
+
+export interface RagRef {
+  collection: string
+  path: string
+}
+
+export interface RagChunk {
+  id: string
+  heading: string
+  text: string
+  startLine: number
+  endLine: number
+}
+
+export interface RagHit extends RagRef {
+  score: number
+  snippet: string
+  chunk: RagChunk
+}
+
+export interface RagSearchInput {
+  query: string
+  collections?: string[]
+  limit: number
+}
+
+export interface RagDocument extends RagRef {
+  version: number
+  updatedAt: string
+  meta: Record<string, string>
+  content: string
+}
+
+export interface RagLink {
+  from: RagRef
+  to: RagRef
+  relation: string
+}

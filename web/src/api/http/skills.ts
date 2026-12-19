@@ -1,4 +1,3 @@
-import { ApiError } from '../types'
 import type {
   RepoImport,
   RepoImportInput,
@@ -11,6 +10,7 @@ import type {
   SkillsFilter,
   SkillVersion,
 } from '../types'
+import { upstreamCall } from './upstream'
 
 export interface SkillsApi {
   listSkillCategories(): Promise<SkillCategory[]>
@@ -21,37 +21,7 @@ export interface SkillsApi {
   importSkills(input: RepoImportInput): Promise<RepoImport>
 }
 
-const BASE = '/api/skills/v1'
-
-const CODES: Record<number, ApiError['code']> = {
-  400: 'validation',
-  401: 'unauthenticated',
-  403: 'forbidden',
-  404: 'not_found',
-  409: 'conflict',
-  502: 'unavailable',
-}
-
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(BASE + path, { credentials: 'same-origin', ...init })
-  } catch {
-    throw new ApiError({ code: 'offline', message: 'No connection to the server.', retryable: true })
-  }
-  if (res.ok) return (await res.json()) as T
-  let message = 'The skills service could not do that.'
-  try {
-    const body = (await res.json()) as { error?: string }
-    if (body.error) message = body.error
-  } catch {
-    // not JSON: a proxy page
-  }
-  throw new ApiError({ code: CODES[res.status] ?? 'internal', message, status: res.status, retryable: res.status === 502 })
-}
-
-const post = <T>(path: string, body: unknown) =>
-  call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const { call, post } = upstreamCall('/api/skills/v1', 'skills')
 
 interface WireSource {
   repo: string

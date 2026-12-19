@@ -28,6 +28,12 @@ import {
   type RepoImportInput,
   type RepoScan,
   type RepoScanInput,
+  type RagChunk,
+  type RagCollection,
+  type RagDocument,
+  type RagHit,
+  type RagLink,
+  type RagSearchInput,
   type SkillCategory,
   type SkillDetail,
   type SkillsFilter,
@@ -59,6 +65,7 @@ import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
+import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
 import { SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
@@ -139,7 +146,7 @@ export class MockApi implements ConsoleApi {
       kagent: { version: '0.0.0', reachable: this.w.scenario !== 'offline' },
       features: { schedules: true, webhooks: true, matrix: true, alerts: true },
       modules: [
-        { id: 'rag', title: 'RAG', status: 'external', url: 'https://rag.example.com' },
+        { id: 'rag', title: 'RAG', status: 'native' },
         { id: 'skills', title: 'Skills', status: 'native' },
         { id: 'specs', title: 'Specifications', status: 'external', url: 'https://specs.example.com' },
       ],
@@ -799,6 +806,40 @@ export class MockApi implements ConsoleApi {
         return { path: pick.path, skill: found.name, result: at >= 0 ? ('updated' as const) : ('imported' as const), reason: '' }
       })
       return { sha: input.sha, results }
+    })
+  }
+  listCollections(): Promise<RagCollection[]> { return this.call(null, () => RAG_COLLECTIONS.map((name) => ({ name }))) }
+  private ragDoc(collection: string, path: string): RagDocument {
+    const d = RAG_DOCUMENTS.find((x) => x.collection === collection && x.path === path)
+    if (!d) throw new ApiError({ code: 'not_found', message: `Document ${collection}/${path} does not exist.` })
+    return d
+  }
+  searchRag(input: RagSearchInput): Promise<RagHit[]> {
+    const q = input.query.toLowerCase()
+    return this.call(null, () =>
+      RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
+        const paras = d.content.split('\n\n')
+        const at = paras.findIndex((p) => p.toLowerCase().includes(q))
+        if (at < 0) return []
+        const chunk: RagChunk = { id: `${d.collection}/${d.path}#${at}`, heading: paras[0]!.replace(/^#+\s*/, ''), text: paras[at]!, startLine: at + 1, endLine: at + 1 }
+        return [{ collection: d.collection, path: d.path, score: 1, snippet: paras[at]!, chunk }]
+      }).slice(0, input.limit),
+    )
+  }
+  getRagDocument(collection: string, path: string): Promise<RagDocument> { return this.call(null, () => clone(this.ragDoc(collection, path))) }
+  listRagLinks(collection: string, path: string): Promise<RagLink[]> {
+    return this.call(null, () => {
+      this.ragDoc(collection, path)
+      return clone(RAG_LINKS.filter((l) => [l.from, l.to].some((r) => r.collection === collection && r.path === path)))
+    })
+  }
+  getRagChunk(id: string): Promise<RagChunk> {
+    return this.call(null, () => {
+      const [ref, n] = id.split('#')
+      const d = RAG_DOCUMENTS.find((x) => `${x.collection}/${x.path}` === ref)
+      const text = d?.content.split('\n\n')[Number(n)]
+      if (!d || text === undefined) throw new ApiError({ code: 'not_found', message: `Chunk ${id} does not exist.` })
+      return { id, heading: '', text, startLine: Number(n) + 1, endLine: Number(n) + 1 }
     })
   }
 }

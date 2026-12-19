@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -239,4 +239,30 @@ export function useImportSkills() {
       void qc.invalidateQueries({ queryKey: ['skill-versions'] })
     },
   })
+}
+
+export function useRagCollections() {
+  const api = useApi()
+  return useQuery<RagCollection[]>({ queryKey: keys.ragCollections, queryFn: () => api.listCollections() })
+}
+
+export function useRagSearch(input: RagSearchInput) {
+  const api = useApi()
+  const query = input.query.trim()
+  return useQuery<RagHit[]>({ queryKey: keys.ragSearch(query, input.collections ?? []), queryFn: () => api.searchRag({ ...input, query }), enabled: query !== '' })
+}
+
+export function useRagDocument(collection: string | undefined, path: string | undefined) {
+  const api = useApi()
+  return useQuery<RagDocument>({ queryKey: keys.ragDocument(collection ?? '', path ?? ''), queryFn: () => api.getRagDocument(collection!, path!), enabled: !!collection && !!path })
+}
+
+export function useRagLinks(collection: string | undefined, path: string | undefined) {
+  const api = useApi()
+  return useQuery<RagLink[]>({ queryKey: keys.ragLinks(collection ?? '', path ?? ''), queryFn: () => api.listRagLinks(collection!, path!), enabled: !!collection && !!path })
+}
+
+export function useRagChunk(id: string | undefined) {
+  const api = useApi()
+  return useQuery<RagChunk>({ queryKey: keys.ragChunk(id ?? ''), queryFn: () => api.getRagChunk(id!), enabled: !!id })
 }
