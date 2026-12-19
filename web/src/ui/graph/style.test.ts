@@ -34,6 +34,6 @@ describe("graph-style", () => {
   it("keeps a progress label readable on both fills", () => {
     const sheet = stylesheet(style, { ...tokens, "on-surface": "OS" }, "LR", [{ id: "T-1", fill: "T", percent: 40 }]);
     const rule = sheet.find((r) => r.selector === 'node[id = "T-1"]');
-    expect(rule?.style).toMatchObject({ color: "OS", "text-background-color": "S", "text-background-opacity": 0.85 });
+    expect((rule as { style: unknown }).style).toMatchObject({ color: "OS", "text-background-color": "S", "text-background-opacity": 0.85 });
   });
 });

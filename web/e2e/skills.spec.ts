@@ -47,7 +47,7 @@ test.describe("skills", () => {
     await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Latest publishes" })).toContainText("review-diff");
     await page.goto(frozen("/skills/review-diff"));
-    await expect(page.getByRole("heading", { level: 1, name: "review-diff" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "review-diff" }).first()).toBeVisible();
     await expect(page.getByTestId("skill-markdown")).toContainText("Read the request");
     await page.getByRole("tab", { name: "Files" }).click();
     await page.getByRole("button", { name: "scripts/diff-stats.sh" }).click();
@@ -64,7 +64,7 @@ test.describe("skills", () => {
     const preview = page.getByTestId("skills-graph-preview");
     await expect(preview.getByRole("heading", { name: "triage-alert" })).toBeVisible();
     await preview.getByRole("link", { name: "Open skill" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "triage-alert" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "triage-alert" }).first()).toBeVisible();
   });
 
   test("history pages backwards", async ({ page }) => {

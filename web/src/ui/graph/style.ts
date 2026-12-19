@@ -148,7 +148,7 @@ export function stylesheet(style: GraphStyle, tokens: Tokens, rankDir: RankDir, 
         "text-background-color": surface,
         "text-background-opacity": 0.85,
         "text-background-padding": "2px",
-        "text-background-shape": "round-rectangle",
+        "text-background-shape": "roundrectangle",
       },
     }),
   );
