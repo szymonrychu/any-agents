@@ -1,11 +1,11 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { IconButton, Tooltip } from "@/ui";
 import { PaneContext } from "./PaneHeader";
 import type { PaneInfo } from "./PaneHeader";
 import { isTypingTarget } from "./keyboard";
 import { atLeast, useBreakpoint } from "./breakpoints";
+import { RailToggle } from "./RailToggle";
 import { railLayout } from "./railLayout";
 import type { LevelMode } from "./railLayout";
 
@@ -69,17 +69,8 @@ function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel
   if (thin) {
     return (
       <section className="rail-stack__rail" aria-label={level.title} data-expanded={expanded ? "" : undefined}>
-        <Tooltip text={expanded ? `Fold ${level.title}` : `Show ${level.title}`} position="below">
-          <IconButton
-            icon={expanded ? "menu_open" : "menu"}
-            label={expanded ? `Fold ${level.title}` : `Show ${level.title}`}
-            aria-expanded={expanded}
-            aria-controls={bodyId}
-            aria-keyshortcuts="]"
-            onClick={onToggle}
-          />
-        </Tooltip>
-        {!expanded && <span className="rail-stack__rail-title type-label-large">{level.title}</span>}
+        <RailToggle name={level.title} expanded={expanded} controls={bodyId} shortcut="]" onToggle={onToggle} />
+        {!expanded && <span className="rail-stack__rail-title type-label-medium">{level.title}</span>}
         <div id={bodyId} ref={scroller as RefObject<HTMLDivElement>} className="rail-stack__body" hidden={!expanded} onScroll={onScroll}>
           {content}
         </div>

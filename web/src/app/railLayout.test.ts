@@ -10,12 +10,12 @@ const cases: [number, Breakpoint, string[], boolean][] = [
   [2, "expanded", ["full", "detail"], false],
   [2, "medium", ["hidden", "detail"], false],
   [2, "compact", ["hidden", "detail"], false],
-  [3, "xlarge", ["full", "thin", "detail"], false],
-  [3, "large", ["full", "thin", "detail"], false],
+  [3, "xlarge", ["thin", "thin", "detail"], false],
+  [3, "large", ["thin", "thin", "detail"], false],
   [3, "expanded", ["thin", "thin", "detail"], false],
   [3, "medium", ["hidden", "hidden", "detail"], false],
   [3, "compact", ["hidden", "hidden", "detail"], false],
-  [4, "large", ["full", "thin", "thin", "detail"], false],
+  [4, "large", ["thin", "thin", "thin", "detail"], false],
   [4, "expanded", ["thin", "thin", "thin", "detail"], false],
 ];
 
