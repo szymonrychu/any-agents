@@ -6,6 +6,10 @@ import type {
   SpecApprovalInput,
   SpecBoardColumn,
   SpecCard,
+  SpecCardInput,
+  SpecCardPatch,
+  SpecCardPlace,
+  SpecCardTreeInput,
   SpecCreateInput,
   SpecDecideInput,
   SpecDecision,
@@ -19,10 +23,12 @@ import type {
   SpecGraphEdge,
   SpecGraphNode,
   SpecHistoryInput,
+  SpecImportInput,
   SpecLink,
   SpecNodeRow,
   SpecPage,
   SpecProgress,
+  SpecPublishInput,
   SpecStatus,
   SpecStep,
   SpecSummary,
@@ -53,6 +59,16 @@ export interface SpecsApi {
   createSpec(input: SpecCreateInput): Promise<SpecSummary>
   updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary>
   putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion>
+  addSpecCard(name: string, input: SpecCardInput): Promise<void>
+  addSpecCardTree(name: string, input: SpecCardTreeInput): Promise<void>
+  updateSpecCard(name: string, id: number, patch: SpecCardPatch): Promise<void>
+  deleteSpecCard(name: string, id: number): Promise<void>
+  moveSpecCard(name: string, id: number, place: SpecCardPlace): Promise<void>
+  splitSpecCard(name: string, id: number, at: number, title: string): Promise<void>
+  joinSpecCard(name: string, id: number): Promise<void>
+  explodeSpecCard(name: string, id: number, splitLevel: number): Promise<void>
+  importSpecOutline(name: string, input: SpecImportInput): Promise<void>
+  publishSpecOutline(name: string, input: SpecPublishInput): Promise<SpecDocVersion>
 }
 
 const views = upstreamCall('/api/sdd/views', 'sdd', 'X-Any-Sdd-Tenant')
@@ -352,5 +368,37 @@ export const specsApi: SpecsApi = {
   },
   async putSpecDoc(name, input) {
     return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/docs/${seg(input.kind)}`, { topic: input.topic, body: input.body, note: input.note }))
+  },
+  async addSpecCard(name, input) {
+    await v1.post(`/specs/${seg(name)}/cards`, input)
+  },
+  async addSpecCardTree(name, input) {
+    await v1.post(`/specs/${seg(name)}/cards/tree`, input)
+  },
+  async updateSpecCard(name, id, patch) {
+    await v1.patch(`/specs/${seg(name)}/cards/${id}`, patch)
+  },
+  async deleteSpecCard(name, id) {
+    await v1.del(`/specs/${seg(name)}/cards/${id}`)
+  },
+  async moveSpecCard(name, id, place) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/move`, place)
+  },
+  async splitSpecCard(name, id, at, title) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/split`, { at, title })
+  },
+  async joinSpecCard(name, id) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/join`)
+  },
+  async explodeSpecCard(name, id, splitLevel) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/explode`, { split_level: splitLevel })
+  },
+  async importSpecOutline(name, input) {
+    await v1.post(`/specs/${seg(name)}/outline/${seg(input.kind)}/import`, { topic: input.topic, markdown: input.markdown, title: input.title, split_level: input.splitLevel, replace: input.replace })
+  },
+  async publishSpecOutline(name, input) {
+    const h = input.header
+    const impl_plan = h && { goal: h.goal, architecture: h.architecture, tech_stack: h.techStack, constraints: h.constraints, review_focus: h.reviewFocus }
+    return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/outline/${seg(input.kind)}/publish`, { topic: input.topic, impl_plan, note: input.note }))
   },
 }

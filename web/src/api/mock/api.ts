@@ -54,6 +54,12 @@ import {
   type SpecApprovalInput,
   type SpecBoardColumn,
   type SpecCard,
+  type SpecCardInput,
+  type SpecCardPatch,
+  type SpecCardPlace,
+  type SpecCardTreeInput,
+  type SpecImportInput,
+  type SpecPublishInput,
   type SpecCreateInput,
   type SpecDocInput,
   type SpecDocVersion,
@@ -106,7 +112,7 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
-import { SDD_GRAPH_STYLE, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddAddCard, sddAddCardTree, sddDeleteCard, sddExplodeCard, sddImportOutline, sddJoinCard, sddMoveCard, sddPublishOutline, sddSplitCard, sddUpdateCard, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
@@ -1167,5 +1173,15 @@ export class MockApi implements ConsoleApi {
   createSpec(input: SpecCreateInput): Promise<SpecSummary> { return this.call(null, () => sddCreateSpec(this.sdd, input)) }
   updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary> { return this.call(null, () => sddUpdateSpec(this.sdd, name, patch)) }
   putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion> { return this.call(null, () => sddPutDoc(this.sdd, name, input)) }
+  addSpecCard(name: string, input: SpecCardInput): Promise<void> { return this.call(null, () => sddAddCard(this.sdd, name, input)) }
+  addSpecCardTree(name: string, input: SpecCardTreeInput): Promise<void> { return this.call(null, () => sddAddCardTree(this.sdd, name, input)) }
+  updateSpecCard(name: string, id: number, patch: SpecCardPatch): Promise<void> { return this.call(null, () => sddUpdateCard(this.sdd, name, id, patch)) }
+  deleteSpecCard(name: string, id: number): Promise<void> { return this.call(null, () => sddDeleteCard(this.sdd, name, id)) }
+  moveSpecCard(name: string, id: number, place: SpecCardPlace): Promise<void> { return this.call(null, () => sddMoveCard(this.sdd, name, id, place)) }
+  splitSpecCard(name: string, id: number, at: number, title: string): Promise<void> { return this.call(null, () => sddSplitCard(this.sdd, name, id, at, title)) }
+  joinSpecCard(name: string, id: number): Promise<void> { return this.call(null, () => sddJoinCard(this.sdd, name, id)) }
+  explodeSpecCard(name: string, id: number, splitLevel: number): Promise<void> { return this.call(null, () => sddExplodeCard(this.sdd, name, id, splitLevel)) }
+  importSpecOutline(name: string, input: SpecImportInput): Promise<void> { return this.call(null, () => sddImportOutline(this.sdd, name, input)) }
+  publishSpecOutline(name: string, input: SpecPublishInput): Promise<SpecDocVersion> { return this.call(null, () => sddPublishOutline(this.sdd, name, input)) }
   listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

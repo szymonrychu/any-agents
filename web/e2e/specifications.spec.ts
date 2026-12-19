@@ -131,4 +131,28 @@ test.describe("specifications", () => {
     await expect(page.getByTestId("spec-doc")).toContainText("Rewritten plan.");
     await expect(page.getByRole("combobox", { name: "Version" })).toContainText("Version 3");
   });
+  test("outline card add, split and publish", async ({ page }) => {
+    await page.goto(frozen("/specifications/queue-limits"));
+    await page.getByRole("tab", { name: "Implementation" }).click();
+    const outline = page.getByTestId("spec-outline");
+    await page.getByRole("button", { name: "Actions for Implementation" }).click();
+    await page.getByRole("menuitem", { name: "Add child" }).click();
+    await page.getByRole("textbox", { name: "Card title", exact: true }).fill("Alpha");
+    await page.getByRole("textbox", { name: "Card body", exact: true }).fill("one two");
+    await page.getByRole("button", { name: "Save card" }).click();
+    await expect(outline).toContainText("Alpha");
+    await page.getByRole("button", { name: "Actions for Alpha" }).click();
+    await page.getByRole("menuitem", { name: "Split" }).click();
+    await page.getByRole("textbox", { name: "Split at", exact: true }).fill("3");
+    await page.getByRole("textbox", { name: "New card title", exact: true }).fill("Beta");
+    await page.getByRole("button", { name: "Split card" }).click();
+    await expect(outline).toContainText("Beta");
+    await expect(outline).toContainText("two");
+    await page.getByRole("button", { name: "Publish outline" }).click();
+    await page.getByRole("textbox", { name: "Goal", exact: true }).fill("Cap the pool");
+    await page.getByRole("textbox", { name: "Architecture", exact: true }).fill("A field and a check");
+    await page.getByRole("textbox", { name: "Tech stack", exact: true }).fill("Go");
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "Version" })).toContainText("Version 2");
+  });
 });

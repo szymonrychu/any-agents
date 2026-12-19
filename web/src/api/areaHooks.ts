@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCreateInput, SpecDecideInput, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecCreateInput, SpecDecideInput, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -460,6 +460,51 @@ export function useUpdateSpec() {
 export function usePutSpecDoc(name: string) {
   const api = useApi()
   return useSddWrite<SpecDocInput, SpecDocVersion>((v) => api.putSpecDoc(name, v))
+}
+
+export function useAddSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<SpecCardInput>((v) => api.addSpecCard(name, v))
+}
+
+export function useUpdateSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<{ id: number; patch: SpecCardPatch }>((v) => api.updateSpecCard(name, v.id, v.patch))
+}
+
+export function useDeleteSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<number>((id) => api.deleteSpecCard(name, id))
+}
+
+export function useMoveSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<{ id: number; place: SpecCardPlace }>((v) => api.moveSpecCard(name, v.id, v.place))
+}
+
+export function useSplitSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<{ id: number; at: number; title: string }>((v) => api.splitSpecCard(name, v.id, v.at, v.title))
+}
+
+export function useJoinSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<number>((id) => api.joinSpecCard(name, id))
+}
+
+export function useExplodeSpecCard(name: string) {
+  const api = useApi()
+  return useSddWrite<number>((id) => api.explodeSpecCard(name, id, 0))
+}
+
+export function useImportSpecOutline(name: string) {
+  const api = useApi()
+  return useSddWrite<SpecImportInput>((v) => api.importSpecOutline(name, v))
+}
+
+export function usePublishSpecOutline(name: string) {
+  const api = useApi()
+  return useSddWrite<SpecPublishInput, SpecDocVersion>((v) => api.publishSpecOutline(name, v))
 }
 
 export function useSpecDecisions(name: string | undefined) {

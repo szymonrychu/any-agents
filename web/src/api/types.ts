@@ -1450,3 +1450,57 @@ export interface SpecDocInput {
   body: string
   note: string
 }
+
+export interface SpecCardKey {
+  kind: SpecDocKind
+  topic: string
+}
+
+export interface SpecCardInput extends SpecCardKey {
+  parent: number
+  position: number
+  title: string
+  body: string
+}
+
+export interface SpecCardNode {
+  title: string
+  body: string
+  children: SpecCardNode[]
+}
+
+export interface SpecCardTreeInput extends SpecCardKey {
+  parent: number
+  position: number
+  nodes: SpecCardNode[]
+}
+
+export interface SpecCardPatch {
+  title?: string
+  body?: string
+}
+
+export interface SpecCardPlace {
+  parent: number
+  position: number
+}
+
+export interface SpecImportInput extends SpecCardKey {
+  markdown: string
+  title: string
+  splitLevel: number
+  replace: boolean
+}
+
+export interface SpecImplHeader {
+  goal: string
+  architecture: string
+  techStack: string
+  constraints: string[]
+  reviewFocus: string[]
+}
+
+export interface SpecPublishInput extends SpecCardKey {
+  header?: SpecImplHeader
+  note: string
+}
