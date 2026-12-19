@@ -53,10 +53,10 @@ export default function Rag() {
                 ) : (
                   <List kind="actions" label="Hits">
                     {hits.map((h) => {
-                      const to = `${addressOf(h)}?chunk=${encodeURIComponent(h.chunk.id)}`;
+                      const to = `${addressOf(h)}?chunk=${encodeURIComponent(h.chunkId)}`;
                       return (
                         <ListItem
-                          key={h.chunk.id}
+                          key={h.chunkId}
                           href={to}
                           leading={<Icon name="description" />}
                           supporting={h.snippet}

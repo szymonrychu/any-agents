@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { useRagChunk, useRagDocument, useRagLinks } from "@/api";
-import type { RagLink, RagRef } from "@/api";
+import { useRagDocument } from "@/api";
+import type { RagRef, RagRelated } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
@@ -9,17 +9,15 @@ import "./rag.css";
 
 export const addressOf = (r: RagRef): string => `/rag/${encodeURIComponent(r.collection)}/${r.path.split("/").map(encodeURIComponent).join("/")}`;
 
-export function rowOf(l: RagLink, self: RagRef): { other: RagRef; relation: string } {
-  const outgoing = l.from.collection === self.collection && l.from.path === self.path;
-  return { other: outgoing ? l.to : l.from, relation: outgoing ? l.relation : `linked from, ${l.relation}` };
-}
+export const rowOf = (r: RagRelated): { other: RagRef; relation: string } => ({
+  other: { collection: r.collection, path: r.path },
+  relation: r.out ? r.relation : `linked from, ${r.relation}`,
+});
 
 export default function RagDocumentPage() {
   const { collection, _splat } = useParams({ strict: false });
   const chunk = new URLSearchParams(useLocation().searchStr).get("chunk") ?? undefined;
-  const doc = useRagDocument(collection, _splat);
-  const links = useRagLinks(collection, _splat);
-  const hit = useRagChunk(chunk);
+  const doc = useRagDocument(collection, _splat, chunk);
   const navigate = useNavigate();
   return (
     <>
@@ -27,13 +25,13 @@ export default function RagDocumentPage() {
       <QueryGate query={doc} what="The document did not load">
         {(d) => (
           <div className="rag-detail">
-            {hit.data && (
+            {d.chunk && (
               <blockquote className="rag-hit type-body-medium" data-testid="rag-hit">
-                <Isolate>{hit.data.text}</Isolate>
+                <Isolate>{d.chunk.text}</Isolate>
               </blockquote>
             )}
             <div data-testid="rag-document">
-              <Markdown text={d.content} />
+              <Markdown text={d.lines.map((l) => l.text).join("\n")} />
             </div>
             {Object.keys(d.meta).length > 0 && (
               <dl className="rag-facts type-body-medium" data-testid="rag-meta">
@@ -49,18 +47,17 @@ export default function RagDocumentPage() {
               <h2 id="rag-links-title" className="type-title-medium">
                 Links
               </h2>
-              {links.isError && <p className="type-body-medium">Could not load the links. {links.error.message}</p>}
               <div data-testid="rag-links">
-                {(links.data ?? []).length === 0 && links.isSuccess ? (
+                {[...d.out, ...d.in].length === 0 ? (
                   <p className="type-body-medium rag-muted">No links.</p>
                 ) : (
                   <List kind="actions" label="Links">
-                    {(links.data ?? []).map((l) => {
-                      const { other, relation } = rowOf(l, { collection: d.collection, path: d.path } satisfies RagRef);
+                    {[...d.out, ...d.in].map((l) => {
+                      const { other, relation } = rowOf(l);
                       const to = addressOf(other);
                       return (
                         <ListItem
-                          key={`${l.from.collection}/${l.from.path}>${l.to.collection}/${l.to.path}>${l.relation}`}
+                          key={`${l.out}/${l.collection}/${l.path}/${l.relation}`}
                           href={to}
                           leading={<Icon name="description" />}
                           supporting={`${relation}, ${other.collection}`}

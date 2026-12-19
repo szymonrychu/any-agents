@@ -985,6 +985,8 @@ export type ConnectionState =
 
 export interface RagCollection {
   name: string
+  ftsLanguage: string
+  createdAt: string
 }
 
 export interface RagRef {
@@ -1000,29 +1002,140 @@ export interface RagChunk {
   endLine: number
 }
 
+export type RagMethod = 'vector' | 'lexical' | 'graph'
+
+export interface RagRelated extends RagRef {
+  relation: string
+  out: boolean
+  ingest: boolean
+  foreign: boolean
+}
+
+export interface RagVia {
+  methods: string[]
+  relation: string
+  seed: string
+}
+
+export interface RagSpan {
+  start: number
+  end: number
+}
+
 export interface RagHit extends RagRef {
+  chunkId: string
+  heading: string
   score: number
   snippet: string
-  chunk: RagChunk
+  highlights: RagSpan[]
+  via: RagVia
+  related: RagRelated[]
+  more: RagRelated[]
 }
 
 export interface RagSearchInput {
   query: string
   collections?: string[]
+  methods?: RagMethod[]
   limit: number
 }
 
-export interface RagDocument extends RagRef {
-  version: number
-  updatedAt: string
-  meta: Record<string, string>
-  content: string
+export interface RagSourceLine {
+  n: number
+  text: string
+  hit: boolean
+  first: boolean
 }
 
-export interface RagLink {
-  from: RagRef
-  to: RagRef
-  relation: string
+export interface RagSimilar extends RagRef {
+  score: number
+}
+
+export interface RagDocument extends RagRef {
+  status: string
+  deleted: boolean
+  version: number
+  sizeBytes: number
+  updatedAt: string
+  readGroups: string[]
+  frontMatter: Record<string, unknown>
+  meta: Record<string, string>
+  lines: RagSourceLine[]
+  range: RagSpan | null
+  chunk: RagChunk | null
+  out: RagRelated[]
+  in: RagRelated[]
+  similar: RagSimilar[]
+}
+
+export interface RagGraphNode extends RagRef {
+  id: string
+  label: string
+  kind: 'document' | 'query'
+  degree: number
+  slot: string
+}
+
+export interface RagGraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  kind: 'link' | 'query' | 'similar'
+  dashed: boolean
+  score: number
+}
+
+export interface RagGraph {
+  mode: 'map' | 'search'
+  nodes: RagGraphNode[]
+  edges: RagGraphEdge[]
+}
+
+export interface RagGraphInput {
+  collection?: string
+  limit: number
+  query?: string
+  methods?: RagMethod[]
+}
+
+export interface RagMetaField {
+  name: string
+  description: string
+  pattern: string
+  required: boolean
+  collections: string[]
+}
+
+export type RagMetaScope = 'meta' | 'internal'
+
+export interface RagMetaInput {
+  scope: RagMetaScope
+  key: string
+  value?: string
+  cursor?: string
+}
+
+export interface RagMetaPage {
+  documents: RagRef[]
+  nextCursor: string
+}
+
+export type RagJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'dead'
+
+export interface RagJob {
+  id: string
+  kind: string
+  status: RagJobStatus
+  attempts: number
+  lastError: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RagJobsInput {
+  status?: string
+  kind?: string
 }
 
 export type SpecStatus = 'draft' | 'review' | 'approved' | 'in_progress' | 'done' | 'archived'

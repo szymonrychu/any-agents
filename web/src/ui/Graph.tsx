@@ -13,6 +13,7 @@ export interface GraphNode {
   group?: string;
   progress?: number;
   classes?: string[];
+  data?: Record<string, string | number | boolean>;
   query?: boolean;
 }
 
@@ -22,6 +23,7 @@ export interface GraphEdge {
   target: string;
   label?: string;
   classes?: string[];
+  data?: Record<string, string | number | boolean>;
   score?: number;
 }
 
@@ -107,6 +109,7 @@ export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }:
             return {
               group: "nodes",
               data: {
+                ...n.data,
                 id: n.id,
                 text: n.label,
                 key: keyOf(n),
@@ -123,7 +126,7 @@ export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }:
           ...edges.map(
             (e): ElementDefinition => ({
               group: "edges",
-              data: { id: e.id, source: e.source, target: e.target, label: e.label ?? "", score: e.score },
+              data: { ...e.data, id: e.id, source: e.source, target: e.target, label: e.label ?? "", score: e.score },
               classes: (e.classes ?? []).join(" "),
             }),
           ),

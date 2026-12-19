@@ -1,12 +1,13 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { GraphStyle } from '@/ui'
 import { useApi, useMe } from './hooks'
 import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
+import type { TenantList, SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagCollection, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -249,22 +250,66 @@ export function useRagCollections() {
 export function useRagSearch(input: RagSearchInput) {
   const api = useApi()
   const query = input.query.trim()
-  return useQuery<RagHit[]>({ queryKey: keys.ragSearch(query, input.collections ?? []), queryFn: () => api.searchRag({ ...input, query }), enabled: query !== '' })
+  const methods = input.methods ?? []
+  return useQuery<RagHit[]>({
+    queryKey: keys.ragSearch(query, input.collections ?? [], methods),
+    queryFn: () => api.searchRag({ ...input, query }),
+    enabled: query !== '',
+  })
 }
 
-export function useRagDocument(collection: string | undefined, path: string | undefined) {
+export function useRagDocument(collection: string | undefined, path: string | undefined, chunk?: string) {
   const api = useApi()
-  return useQuery<RagDocument>({ queryKey: keys.ragDocument(collection ?? '', path ?? ''), queryFn: () => api.getRagDocument(collection!, path!), enabled: !!collection && !!path })
+  return useQuery<RagDocument>({
+    queryKey: keys.ragDocument(collection ?? '', path ?? '', chunk ?? ''),
+    queryFn: () => api.getRagDocument(collection!, path!, chunk),
+    enabled: !!collection && !!path,
+  })
 }
 
-export function useRagLinks(collection: string | undefined, path: string | undefined) {
+export function useRagGraph(input: RagGraphInput) {
   const api = useApi()
-  return useQuery<RagLink[]>({ queryKey: keys.ragLinks(collection ?? '', path ?? ''), queryFn: () => api.listRagLinks(collection!, path!), enabled: !!collection && !!path })
+  const query = input.query?.trim() ?? ''
+  return useQuery<RagGraph>({
+    queryKey: keys.ragGraph(input.collection ?? '', input.limit, query, input.methods ?? []),
+    queryFn: () => api.getRagGraph({ ...input, query }),
+  })
 }
 
-export function useRagChunk(id: string | undefined) {
+export function useRagGraphStyle() {
   const api = useApi()
-  return useQuery<RagChunk>({ queryKey: keys.ragChunk(id ?? ''), queryFn: () => api.getRagChunk(id!), enabled: !!id })
+  return useQuery<GraphStyle>({ queryKey: keys.ragGraphStyle, queryFn: () => api.getRagGraphStyle(), staleTime: Infinity })
+}
+
+export function useRagMetaFields() {
+  const api = useApi()
+  return useQuery<RagMetaField[]>({ queryKey: keys.ragMetaFields, queryFn: () => api.listRagMetaFields() })
+}
+
+export function useRagMeta(input: Omit<RagMetaInput, 'cursor'>) {
+  const api = useApi()
+  return useInfiniteQuery({
+    queryKey: keys.ragMeta(input.scope, input.key, input.value ?? ''),
+    queryFn: ({ pageParam }) => api.findRagByMeta({ ...input, cursor: pageParam || undefined }),
+    initialPageParam: '',
+    getNextPageParam: (page: RagMetaPage) => page.nextCursor || undefined,
+    enabled: input.key !== '',
+  })
+}
+
+export function useRagJobs(input: RagJobsInput = {}) {
+  const api = useApi()
+  return useQuery<RagJob[]>({ queryKey: keys.ragJobs(input.status ?? '', input.kind ?? ''), queryFn: () => api.listRagJobs(input) })
+}
+
+export function useRagJob(id: string | undefined) {
+  const api = useApi()
+  return useQuery<RagJob>({
+    queryKey: keys.ragJob(id ?? ''),
+    queryFn: () => api.getRagJob(id!),
+    enabled: !!id,
+    refetchInterval: (q) => (q.state.data?.status === 'queued' || q.state.data?.status === 'running' ? 2000 : false),
+  })
 }
 
 export function useSpecs(filter: SpecsFilter = {}) {

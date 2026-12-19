@@ -28,11 +28,21 @@ import {
   type RepoImportInput,
   type RepoScan,
   type RepoScanInput,
-  type RagChunk,
   type RagCollection,
   type RagDocument,
+  type RagGraph,
+  type RagGraphEdge,
+  type RagGraphInput,
+  type RagGraphNode,
   type RagHit,
-  type RagLink,
+  type RagJob,
+  type RagJobsInput,
+  type RagMetaField,
+  type RagMetaInput,
+  type RagMetaPage,
+  type RagMethod,
+  type RagRef,
+  type RagRelated,
   type RagSearchInput,
   type TenantList,
   type SkillCategory,
@@ -71,8 +81,10 @@ import { lfsHidesDiff } from '../../features/review/diff/lfs'
 import { diffFor, type FileVersions } from './fixtures/changes'
 import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
-import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_LINKS } from './fixtures/rag'
+import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
+import type { RagFixtureDoc } from './fixtures/rag'
 import { SPEC_DECISIONS, SPEC_DOCS, SPEC_TASKS, SPECS } from './fixtures/specs'
+import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
 import { LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_SEED, SKILL_VERSIONS, SKILLS_REPO } from './fixtures/skills'
 import { checkAgainstSchema } from './schemaCheck'
@@ -82,6 +94,7 @@ import { MockTriggers } from './triggers'
 import { configKinds } from './world'
 
 const clone = <T>(v: T): T => structuredClone(v)
+const META_PAGE = 50
 
 function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
@@ -817,38 +830,154 @@ export class MockApi implements ConsoleApi {
       return { sha: input.sha, results }
     })
   }
-  listCollections(): Promise<RagCollection[]> { return this.call(null, () => RAG_COLLECTIONS.map((name) => ({ name }))) }
-  private ragDoc(collection: string, path: string): RagDocument {
+  listCollections(): Promise<RagCollection[]> { return this.call(null, () => clone(RAG_COLLECTIONS)) }
+  private ragDoc(collection: string, path: string): RagFixtureDoc {
     const d = RAG_DOCUMENTS.find((x) => x.collection === collection && x.path === path)
     if (!d) throw new ApiError({ code: 'not_found', message: `Document ${collection}/${path} does not exist.` })
     return d
   }
+  private ragRelated(self: RagRef): { out: RagRelated[]; in: RagRelated[] } {
+    const same = (r: RagRef) => r.collection === self.collection && r.path === self.path
+    const row = (l: (typeof RAG_LINKS)[number], out: boolean): RagRelated => {
+      const other = out ? l.to : l.from
+      return { relation: l.relation, out, ingest: l.ingest, collection: other.collection, path: other.path, foreign: other.collection !== self.collection }
+    }
+    return { out: RAG_LINKS.filter((l) => same(l.from)).map((l) => row(l, true)), in: RAG_LINKS.filter((l) => same(l.to)).map((l) => row(l, false)) }
+  }
+  private ragParagraphs(d: RagFixtureDoc): { text: string; start: number; end: number }[] {
+    const out: { text: string; start: number; end: number }[] = []
+    let cur: { text: string[]; start: number } | null = null
+    d.content.replace(/\n$/, '').split('\n').forEach((line, i) => {
+      if (line.trim() === '') {
+        if (cur) out.push({ text: cur.text.join('\n'), start: cur.start, end: i })
+        cur = null
+      } else if (cur) cur.text.push(line)
+      else cur = { text: [line], start: i + 1 }
+    })
+    if (cur) {
+      const c: { text: string[]; start: number } = cur
+      out.push({ text: c.text.join('\n'), start: c.start, end: c.start + c.text.length - 1 })
+    }
+    return out
+  }
   searchRag(input: RagSearchInput): Promise<RagHit[]> {
     const q = input.query.toLowerCase()
-    return this.call(null, () =>
-      RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
-        const paras = d.content.split('\n\n')
-        const at = paras.findIndex((p) => p.toLowerCase().includes(q))
-        if (at < 0) return []
-        const chunk: RagChunk = { id: `${d.collection}/${d.path}#${at}`, heading: paras[0]!.replace(/^#+\s*/, ''), text: paras[at]!, startLine: at + 1, endLine: at + 1 }
-        return [{ collection: d.collection, path: d.path, score: 1, snippet: paras[at]!, chunk }]
-      }).slice(0, input.limit),
-    )
-  }
-  getRagDocument(collection: string, path: string): Promise<RagDocument> { return this.call(null, () => clone(this.ragDoc(collection, path))) }
-  listRagLinks(collection: string, path: string): Promise<RagLink[]> {
+    const methods = input.methods?.length ? input.methods : (['vector', 'lexical', 'graph'] as RagMethod[])
+    const direct = methods.filter((m) => m !== 'graph')
     return this.call(null, () => {
-      this.ragDoc(collection, path)
-      return clone(RAG_LINKS.filter((l) => [l.from, l.to].some((r) => r.collection === collection && r.path === path)))
+      const hits: RagHit[] = RAG_DOCUMENTS.filter((d) => !input.collections?.length || input.collections.includes(d.collection)).flatMap((d) => {
+        const at = this.ragParagraphs(d).findIndex((p) => p.text.toLowerCase().includes(q))
+        const para = this.ragParagraphs(d)[at]
+        if (!para || direct.length === 0) return []
+        const rel = this.ragRelated(d)
+        const all = [...rel.out, ...rel.in]
+        const lower = para.text.toLowerCase()
+        const start = lower.indexOf(q)
+        return [{
+          collection: d.collection,
+          path: d.path,
+          chunkId: `${d.collection}/${d.path}#${at}`,
+          heading: this.ragParagraphs(d)[0]!.text.replace(/^#+\s*/, ''),
+          score: 0.9,
+          snippet: para.text,
+          highlights: [{ start, end: start + q.length }],
+          via: { methods: direct, relation: '', seed: '' },
+          related: all.slice(0, 4),
+          more: all.slice(4),
+        }]
+      })
+      const seen = new Set(hits.map((h) => `${h.collection}/${h.path}`))
+      if (methods.includes('graph')) {
+        for (const h of [...hits]) {
+          for (const r of [...h.related, ...h.more]) {
+            const key = `${r.collection}/${r.path}`
+            const d = RAG_DOCUMENTS.find((x) => x.collection === r.collection && x.path === r.path)
+            if (!d || seen.has(key)) continue
+            seen.add(key)
+            const para = this.ragParagraphs(d)[0]!
+            hits.push({ collection: d.collection, path: d.path, chunkId: `${key}#0`, heading: para.text.replace(/^#+\s*/, ''), score: 0.5, snippet: para.text, highlights: [], via: { methods: ['graph'], relation: r.relation, seed: `${h.collection}/${h.path}` }, related: [], more: [] })
+          }
+        }
+      }
+      return hits.slice(0, input.limit)
     })
   }
-  getRagChunk(id: string): Promise<RagChunk> {
+  getRagDocument(collection: string, path: string, chunk?: string): Promise<RagDocument> {
     return this.call(null, () => {
-      const [ref, n] = id.split('#')
-      const d = RAG_DOCUMENTS.find((x) => `${x.collection}/${x.path}` === ref)
-      const text = d?.content.split('\n\n')[Number(n)]
-      if (!d || text === undefined) throw new ApiError({ code: 'not_found', message: `Chunk ${id} does not exist.` })
-      return { id, heading: '', text, startLine: Number(n) + 1, endLine: Number(n) + 1 }
+      const d = this.ragDoc(collection, path)
+      const paras = this.ragParagraphs(d)
+      const at = chunk?.startsWith(`${collection}/${path}#`) ? Number(chunk.split('#')[1]) : -1
+      const para = paras[at]
+      const rel = this.ragRelated(d)
+      const linked = new Set([...rel.out, ...rel.in].map((r) => `${r.collection}/${r.path}`))
+      return clone({
+        collection,
+        path,
+        status: 'ready',
+        deleted: false,
+        version: 1,
+        sizeBytes: d.content.length,
+        updatedAt: d.updatedAt,
+        readGroups: ['ops'],
+        frontMatter: {},
+        meta: d.meta,
+        lines: d.content.replace(/\n$/, '').split('\n').map((text, i) => ({ n: i + 1, text, hit: !!para && i + 1 >= para.start && i + 1 <= para.end, first: !!para && i + 1 === para.start })),
+        range: para ? { start: para.start, end: para.end } : null,
+        chunk: para ? { id: chunk!, heading: paras[0]!.text.replace(/^#+\s*/, ''), text: para.text, startLine: para.start, endLine: para.end } : null,
+        out: rel.out,
+        in: rel.in,
+        similar: RAG_DOCUMENTS.filter((x) => x !== d && x.collection === collection).slice(0, 3).map((x) => ({ collection: x.collection, path: x.path, score: linked.has(`${x.collection}/${x.path}`) ? 0.9 : 0.6 })),
+      })
+    })
+  }
+  getRagGraph(input: RagGraphInput): Promise<RagGraph> {
+    return this.call(null, () => {
+      const cols = RAG_COLLECTIONS.map((c) => c.name).sort()
+      const slot = (c: string) => `c${cols.indexOf(c) % 8}`
+      const id = (r: RagRef) => `${r.collection}/${r.path}`
+      const q = input.query?.trim() ?? ''
+      let docs = RAG_DOCUMENTS.filter((d) => !input.collection || d.collection === input.collection)
+      const nodes: RagGraphNode[] = []
+      const edges: RagGraphEdge[] = []
+      if (q) {
+        nodes.push({ id: 'query', label: q, kind: 'query', collection: '', path: '', degree: 0, slot: 'query' })
+        const hits = RAG_DOCUMENTS.filter((d) => this.ragParagraphs(d).some((p) => p.text.toLowerCase().includes(q.toLowerCase())) && docs.includes(d))
+        docs = hits
+        for (const d of hits) edges.push({ id: `query>${id(d)}`, source: 'query', target: id(d), label: (input.methods?.length ? input.methods : ['vector', 'lexical']).join(', '), kind: 'query', dashed: false, score: 0 })
+      }
+      const ids = new Set(docs.map(id))
+      const links = RAG_LINKS.filter((l) => ids.has(id(l.from)) && ids.has(id(l.to)))
+      const degree = (d: RagFixtureDoc) => RAG_LINKS.filter((l) => id(l.from) === id(d) || id(l.to) === id(d)).length
+      const picked = q ? docs : [...docs].sort((a, b) => degree(b) - degree(a)).slice(0, input.limit)
+      const pickedIds = new Set(picked.map(id))
+      for (const d of picked) nodes.push({ id: id(d), label: d.path, kind: 'document', collection: d.collection, path: d.path, degree: degree(d), slot: slot(d.collection) })
+      for (const l of links.filter((x) => pickedIds.has(id(x.from)) && pickedIds.has(id(x.to)))) edges.push({ id: `${id(l.from)}>${id(l.to)}>${l.relation}`, source: id(l.from), target: id(l.to), label: l.relation, kind: 'link', dashed: l.ingest, score: 0 })
+      const first = picked.filter((d) => d.collection === 'runbooks')
+      if (first.length > 1) edges.push({ id: `sim:${id(first[0]!)}>${id(first[1]!)}`, source: id(first[0]!), target: id(first[1]!), label: 'similar', kind: 'similar', dashed: false, score: 0.8 })
+      return { mode: q ? 'search' : 'map', nodes, edges }
+    })
+  }
+  getRagGraphStyle(): Promise<GraphStyle> { return this.call(null, () => clone(RAG_GRAPH_STYLE)) }
+  listRagMetaFields(): Promise<RagMetaField[]> { return this.call(null, () => clone(RAG_META_FIELDS)) }
+  findRagByMeta(input: RagMetaInput): Promise<RagMetaPage> {
+    return this.call(null, () => {
+      const from = input.cursor ? Number(input.cursor) : 0
+      const all = RAG_DOCUMENTS.filter((d) => {
+        const map = input.scope === 'internal' ? d.internal : d.meta
+        return input.key in map && (input.value === undefined || input.value === '' || map[input.key] === input.value)
+      })
+      const page = all.slice(from, from + META_PAGE)
+      return { documents: page.map((d) => ({ collection: d.collection, path: d.path })), nextCursor: from + META_PAGE < all.length ? String(from + META_PAGE) : '' }
+    })
+  }
+  listRagJobs(input: RagJobsInput = {}): Promise<RagJob[]> {
+    return this.call(null, () => clone(RAG_JOBS.filter((j) => (!input.status || j.status === input.status) && (!input.kind || j.kind === input.kind))))
+  }
+  getRagJob(id: string): Promise<RagJob> {
+    return this.call(null, () => {
+      const j = RAG_JOBS.find((x) => x.id === id)
+      if (!j) throw new ApiError({ code: 'not_found', message: `Job ${id} does not exist.` })
+      return clone(j)
     })
   }
   private specRow(name: string): SpecSummary {
