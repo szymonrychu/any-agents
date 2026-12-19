@@ -388,3 +388,11 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+
+.live-chip__reason {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-on-surface-variant);
+}

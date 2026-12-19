@@ -35,6 +35,7 @@ export function LiveAgentsBlock({ working, attention }: { working: readonly Sess
                     >
                       <StateShape state={c.state} size={20} label={c.stateLabel} />
                       {c.name}
+                      {c.stateLabel ? <span className="live-chip__reason type-label-small">{c.stateLabel}</span> : null}
                     </a>
                   </li>
                 ))}
