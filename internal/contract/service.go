@@ -125,4 +125,5 @@ type Service interface {
 	Resources
 	Matrix
 	Alerts
+	Plugins
 }

@@ -4409,6 +4409,351 @@ export type VisitMarkResponses = {
 
 export type VisitMarkResponse = VisitMarkResponses[keyof VisitMarkResponses];
 
+export type PluginListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+    };
+    url: '/api/v1/plugins';
+};
+
+export type PluginListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginListError = PluginListErrors[keyof PluginListErrors];
+
+export type PluginListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * when the plugin was added
+             */
+            added_at: string;
+            /**
+             * who added the plugin
+             */
+            added_by: string;
+            /**
+             * the full commit the ref resolved to
+             */
+            commit: string;
+            /**
+             * description from .claude-plugin/plugin.json
+             */
+            description: string;
+            /**
+             * plugin id
+             */
+            id: string;
+            /**
+             * name from .claude-plugin/plugin.json
+             */
+            name: string;
+            /**
+             * directory of the plugin inside the repository; empty for its root
+             */
+            path: string;
+            /**
+             * the ref that was read
+             */
+            ref: string;
+            /**
+             * the repository as a canonical https URL
+             */
+            repo: string;
+            /**
+             * names of the skills under skills*SKILL.md, at most 50
+             */
+            skills: Array<string>;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type PluginListResponse = PluginListResponses[keyof PluginListResponses];
+
+export type PluginAddData = {
+    body: {
+        /**
+         * directory of the plugin inside the repository; empty for its root
+         */
+        path?: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * branch, tag or commit to read
+         */
+        ref: string;
+        /**
+         * the https URL of a public GitHub repository, e.g. https://github.com/owner/name
+         */
+        repo: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/plugins';
+};
+
+export type PluginAddErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginAddError = PluginAddErrors[keyof PluginAddErrors];
+
+export type PluginAddResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * when the plugin was added
+         */
+        added_at: string;
+        /**
+         * who added the plugin
+         */
+        added_by: string;
+        /**
+         * the full commit the ref resolved to
+         */
+        commit: string;
+        /**
+         * description from .claude-plugin/plugin.json
+         */
+        description: string;
+        /**
+         * plugin id
+         */
+        id: string;
+        /**
+         * name from .claude-plugin/plugin.json
+         */
+        name: string;
+        /**
+         * directory of the plugin inside the repository; empty for its root
+         */
+        path: string;
+        /**
+         * the ref that was read
+         */
+        ref: string;
+        /**
+         * the repository as a canonical https URL
+         */
+        repo: string;
+        /**
+         * names of the skills under skills*SKILL.md, at most 50
+         */
+        skills: Array<string>;
+    };
+};
+
+export type PluginAddResponse = PluginAddResponses[keyof PluginAddResponses];
+
+export type PluginScanData = {
+    body: {
+        /**
+         * directory of the plugin inside the repository; empty for its root
+         */
+        path?: string;
+        /**
+         * branch, tag or commit to read
+         */
+        ref: string;
+        /**
+         * the https URL of a public GitHub repository, e.g. https://github.com/owner/name
+         */
+        repo: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/plugins/scan';
+};
+
+export type PluginScanErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginScanError = PluginScanErrors[keyof PluginScanErrors];
+
+export type PluginScanResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the full commit the ref resolved to
+         */
+        commit: string;
+        /**
+         * description from .claude-plugin/plugin.json
+         */
+        description: string;
+        /**
+         * name from .claude-plugin/plugin.json
+         */
+        name: string;
+        /**
+         * directory of the plugin inside the repository; empty for its root
+         */
+        path: string;
+        /**
+         * the ref that was read
+         */
+        ref: string;
+        /**
+         * the repository as a canonical https URL
+         */
+        repo: string;
+        /**
+         * names of the skills under skills*SKILL.md, at most 50
+         */
+        skills: Array<string>;
+    };
+};
+
+export type PluginScanResponse = PluginScanResponses[keyof PluginScanResponses];
+
+export type PluginDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * plugin id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+    };
+    url: '/api/v1/plugins/{id}';
+};
+
+export type PluginDeleteErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginDeleteError = PluginDeleteErrors[keyof PluginDeleteErrors];
+
+export type PluginDeleteResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * true when the call was done
+         */
+        ok: boolean;
+    };
+};
+
+export type PluginDeleteResponse = PluginDeleteResponses[keyof PluginDeleteResponses];
+
+export type PluginGetData = {
+    body?: never;
+    path: {
+        /**
+         * plugin id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/plugins/{id}';
+};
+
+export type PluginGetErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type PluginGetError = PluginGetErrors[keyof PluginGetErrors];
+
+export type PluginGetResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * when the plugin was added
+         */
+        added_at: string;
+        /**
+         * who added the plugin
+         */
+        added_by: string;
+        /**
+         * the full commit the ref resolved to
+         */
+        commit: string;
+        /**
+         * description from .claude-plugin/plugin.json
+         */
+        description: string;
+        /**
+         * plugin id
+         */
+        id: string;
+        /**
+         * name from .claude-plugin/plugin.json
+         */
+        name: string;
+        /**
+         * directory of the plugin inside the repository; empty for its root
+         */
+        path: string;
+        /**
+         * the ref that was read
+         */
+        ref: string;
+        /**
+         * the repository as a canonical https URL
+         */
+        repo: string;
+        /**
+         * names of the skills under skills*SKILL.md, at most 50
+         */
+        skills: Array<string>;
+    };
+};
+
+export type PluginGetResponse = PluginGetResponses[keyof PluginGetResponses];
+
 export type QueueGetData = {
     body?: never;
     path?: never;

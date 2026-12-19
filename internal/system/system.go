@@ -74,6 +74,7 @@ func (s *Service) SystemGet(ctx context.Context, _ contract.None) (contract.Syst
 		Modules: []contract.Module{
 			{ID: contract.ModuleRAG, Title: "RAG", Status: contract.ModulePlaceholder},
 			{ID: contract.ModuleSkills, Title: "Skills", Status: contract.ModulePlaceholder},
+			{ID: contract.ModulePlugins, Title: "Plugins", Status: contract.ModuleNative},
 			{ID: contract.ModuleSpecs, Title: "Specs", Status: contract.ModulePlaceholder},
 		}}
 	if v, err := s.o.Kagent.Version(ctx); err == nil {

@@ -38,6 +38,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerResources(reg, svc)
 	registerMatrix(reg, svc)
 	registerAlerts(reg, svc)
+	registerPlugins(reg, svc)
 	return reg.Err()
 }
 
@@ -218,4 +219,16 @@ func registerAlerts(r *ops.Registry, s Alerts) {
 		Method: get, Path: "/alerts/settings", Kind: read, Role: viewer, Tag: tag}, s.AlertSettingsGet)
 	ops.Add(r, ops.Op{Name: "alert_settings_put", Summary: "Change the alert settings", Description: "Replaces the alert settings. A message that the connector refused for the owner room is tried again after this.",
 		Method: put, Path: "/alerts/settings", Kind: write, Role: admin, Tag: tag}, s.AlertSettingsPut)
+}
+
+func registerPlugins(r *ops.Registry, s Plugins) {
+	const tag = "plugins"
+	ops.Add(r, ops.Op{Name: "plugin_scan", Summary: "Scan a plugin repository", Description: "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
+		Method: post, Path: "/plugins/scan", Kind: read, Role: viewer, Tag: tag}, s.PluginScan)
+	ops.Add(r, ops.Op{Name: "plugin_add", Summary: "Add a plugin to the catalogue", Description: "Scans the repository at the ref and stores the plugin pinned to the resolved commit. The same repository, commit and path twice is a conflict.",
+		Method: post, Path: "/plugins", Kind: write, Role: admin, Tag: tag}, s.PluginAdd)
+	ops.Add(r, ops.Op{Name: "plugin_list", Summary: "List the catalogued plugins", Description: "Newest first.",
+		Method: get, Path: "/plugins", Kind: read, Role: viewer, Tag: tag}, s.PluginList)
+	ops.Add(r, ops.Op{Name: "plugin_get", Summary: "Get a catalogued plugin", Method: get, Path: "/plugins/{id}", Kind: read, Role: viewer, Tag: tag}, s.PluginGet)
+	ops.Add(r, ops.Op{Name: "plugin_delete", Summary: "Remove a plugin from the catalogue", Method: del, Path: "/plugins/{id}", Kind: destr, Role: admin, Tag: tag}, s.PluginDelete)
 }

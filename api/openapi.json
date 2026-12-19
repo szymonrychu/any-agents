@@ -1799,6 +1799,7 @@
             "x-extensible-enum": [
               "rag",
               "skills",
+              "plugins",
               "specs"
             ]
           },
@@ -8800,6 +8801,508 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/plugins": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "plugin_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "added_at": {
+                            "description": "when the plugin was added",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "added_by": {
+                            "description": "who added the plugin",
+                            "type": "string"
+                          },
+                          "commit": {
+                            "description": "the full commit the ref resolved to",
+                            "type": "string"
+                          },
+                          "description": {
+                            "description": "description from .claude-plugin/plugin.json",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "plugin id",
+                            "type": "string"
+                          },
+                          "name": {
+                            "description": "name from .claude-plugin/plugin.json",
+                            "type": "string"
+                          },
+                          "path": {
+                            "description": "directory of the plugin inside the repository; empty for its root",
+                            "type": "string"
+                          },
+                          "ref": {
+                            "description": "the ref that was read",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "description": "the repository as a canonical https URL",
+                            "type": "string"
+                          },
+                          "skills": {
+                            "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "repo",
+                          "ref",
+                          "commit",
+                          "path",
+                          "name",
+                          "description",
+                          "skills",
+                          "added_by",
+                          "added_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the catalogued plugins",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_list",
+        "x-role": "viewer"
+      },
+      "post": {
+        "description": "Scans the repository at the ref and stores the plugin pinned to the resolved commit. The same repository, commit and path twice is a conflict.",
+        "operationId": "plugin_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "description": "directory of the plugin inside the repository; empty for its root",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "ref": {
+                    "description": "branch, tag or commit to read",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "the https URL of a public GitHub repository, e.g. https://github.com/owner/name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added_at": {
+                      "description": "when the plugin was added",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "added_by": {
+                      "description": "who added the plugin",
+                      "type": "string"
+                    },
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "plugin id",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills",
+                    "added_by",
+                    "added_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Add a plugin to the catalogue",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "write",
+        "x-mcp-tool": "plugin_add",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/plugins/scan": {
+      "post": {
+        "description": "Reads a public GitHub repository at a ref: resolves the commit, reads .claude-plugin/plugin.json and the names of skills/*/SKILL.md. More than 50 skills are refused. Stores nothing.",
+        "operationId": "plugin_scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "description": "directory of the plugin inside the repository; empty for its root",
+                    "type": "string"
+                  },
+                  "ref": {
+                    "description": "branch, tag or commit to read",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "the https URL of a public GitHub repository, e.g. https://github.com/owner/name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Scan a plugin repository",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_scan",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/plugins/{id}": {
+      "delete": {
+        "operationId": "plugin_delete",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "why, free text kept in the audit trail",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "description": "why, free text kept in the audit trail",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "description": "true when the call was done",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Remove a plugin from the catalogue",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "destructive",
+        "x-mcp-tool": "plugin_delete",
+        "x-role": "admin"
+      },
+      "get": {
+        "operationId": "plugin_get",
+        "parameters": [
+          {
+            "description": "plugin id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "plugin id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added_at": {
+                      "description": "when the plugin was added",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "added_by": {
+                      "description": "who added the plugin",
+                      "type": "string"
+                    },
+                    "commit": {
+                      "description": "the full commit the ref resolved to",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "description from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "plugin id",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "name from .claude-plugin/plugin.json",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "directory of the plugin inside the repository; empty for its root",
+                      "type": "string"
+                    },
+                    "ref": {
+                      "description": "the ref that was read",
+                      "type": "string"
+                    },
+                    "repo": {
+                      "description": "the repository as a canonical https URL",
+                      "type": "string"
+                    },
+                    "skills": {
+                      "description": "names of the skills under skills/*/SKILL.md, at most 50",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "ref",
+                    "commit",
+                    "path",
+                    "name",
+                    "description",
+                    "skills",
+                    "added_by",
+                    "added_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get a catalogued plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "plugin_get",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/queue": {
       "get": {
         "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
@@ -14351,6 +14854,9 @@
     },
     {
       "name": "alerts"
+    },
+    {
+      "name": "plugins"
     },
     {
       "name": "events"

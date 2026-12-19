@@ -15,6 +15,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/webhook"
@@ -107,6 +108,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		return nil, nil, err
 	}
 	a.Services.Resources, a.Services.Webhooks, a.Services.Schedules = res, hk, a.Schedules
+	a.Services.Plugins = plugins.New(plugins.Options{Pool: a.Pool, Clock: a.Clock, Scanner: &plugins.Scanner{}})
 	a.AddLoop(Loop{Name: "schedules", Run: func(ctx context.Context) error {
 		if err := a.Controllers.WaitSynced(ctx); err != nil {
 			return err
