@@ -3,6 +3,9 @@ import type { ConsoleApi } from '../client'
 import {
   ApiError,
   type AgentOption,
+  type UsageEvents,
+  type UsageRange,
+  USAGE_RANGES,
   type AnswerInput,
   type ApproveInput,
   type ChangeSet,
@@ -141,6 +144,16 @@ export class MockApi implements ConsoleApi {
         working: live.filter((s) => s.state === 'working'),
         finished: { since: this.w.finishedSince, sessions: live.filter((s) => s.state === 'done' && s.updatedAt >= this.w.finishedSince) },
       })
+    })
+  }
+
+  getUsageEvents(range: UsageRange): Promise<UsageEvents> {
+    return this.call('dashboard', () => {
+      const since = this.core.iso(this.core.now() - USAGE_RANGES[range].span)
+      return {
+        sessions: this.w.sessions.map((s) => s.createdAt).filter((at) => at >= since),
+        runs: this.w.sessions.filter((s) => (s.state === 'done' || s.state === 'failed') && s.updatedAt >= since).map((s) => ({ at: s.updatedAt, succeeded: s.state === 'done' })),
+      }
     })
   }
 

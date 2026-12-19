@@ -1,4 +1,5 @@
-import type { AgentOption, AttentionItem, HealthPart } from "@/api";
+import { USAGE_RANGES } from "@/api";
+import type { AgentOption, AttentionItem, HealthPart, UsageEvents, UsageRange } from "@/api";
 import { plural } from "@/features/agents/lib/format";
 import { orderDecisions } from "@/features/decisions/order";
 
@@ -206,4 +207,30 @@ export function liveChips(agents: readonly AgentOption[], working: readonly { ag
     chips.push({ key: `${a.namespace}/${a.name}`, name: a.name, lane, state, stateLabel: state === "stopped" ? "Not ready" : undefined, href: `/agents?agent=${encodeURIComponent(`${a.namespace}/${a.name}`)}` });
   }
   return chips;
+}
+
+export interface UsageBucket {
+  start: number;
+  sessions: number;
+  succeeded: number;
+  failed: number;
+}
+
+export function bucketsOf(runs: UsageEvents["runs"], sessions: UsageEvents["sessions"], range: UsageRange, now: number): UsageBucket[] {
+  const { span, step } = USAGE_RANGES[range];
+  const n = span / step;
+  const buckets: UsageBucket[] = Array.from({ length: n }, (_, i) => ({ start: now - (n - i) * step, sessions: 0, succeeded: 0, failed: 0 }));
+  const slot = (iso: string) => {
+    const t = Date.parse(iso);
+    return t > now ? undefined : buckets[n - 1 - Math.floor((now - t) / step)];
+  };
+  for (const at of sessions) {
+    const b = slot(at);
+    if (b) b.sessions++;
+  }
+  for (const r of runs) {
+    const b = slot(r.at);
+    if (b) b[r.succeeded ? "succeeded" : "failed"]++;
+  }
+  return buckets;
 }

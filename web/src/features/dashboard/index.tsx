@@ -13,6 +13,7 @@ import { useNow } from "@/features/agents/lib/now";
 import { useDelayed } from "@/features/agents/lib/useDelayed";
 import { Button, Icon, Isolate, Skeleton, StateShape, capitalize } from "@/ui";
 import { LiveAgentsBlock } from "./LiveAgents";
+import { UsageBlock } from "./Usage";
 import type { Decision } from "./model";
 import { orderDecisions } from "@/features/decisions/order";
 import { decisionOf, headline, hrefOf, pageTitle, queueLine, summariseHealth } from "./model";
@@ -266,6 +267,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
                 </ul>
               </section>
             )}
+            <UsageBlock />
           </div>
           <div className="dash-side">
             <section aria-labelledby="dash-queue" className="dash-block">

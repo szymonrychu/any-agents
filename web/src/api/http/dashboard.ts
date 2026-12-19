@@ -13,7 +13,8 @@ import {
   type Run,
   type Session as WireSession,
 } from '../generated'
-import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
+import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput, UsageEvents, UsageRange } from '../types'
+import { USAGE_RANGES } from '../types'
 import { allPages, ok, type EventMappers } from './core'
 import { known } from '../time'
 import { toForgeApproval } from './forge'
@@ -23,6 +24,8 @@ export interface DashboardApi {
   getDashboard(): Promise<Dashboard>
   /** keeps the time of this visit on the server; call it when the person leaves the top page */
   markVisit(): Promise<void>
+  /** the starts of sessions and the finished runs in the last `range` */
+  getUsageEvents(range: UsageRange): Promise<UsageEvents>
 }
 
 type QueueWire = Awaited<ReturnType<typeof queueGet>>['data'] extends infer R ? Exclude<R, undefined> : never
@@ -154,6 +157,18 @@ export const dashboardApi: DashboardApi = {
       attention: items.sort((a, b) => a.since.localeCompare(b.since)),
       working: working.map((s) => toSession(s)),
       finished: { since, sessions: await finishedSince(since) },
+    }
+  },
+
+  async getUsageEvents(range) {
+    const since = new Date(Date.now() - USAGE_RANGES[range].span).toISOString()
+    const [sessions, runs] = await Promise.all([
+      allPages((cursor) => sessionList({ ...ok, query: { since, archived: true, cursor, limit: 200 } }).then((r) => r.data)),
+      finishedSince(since),
+    ])
+    return {
+      sessions: sessions.map((s) => s.created_at).filter((at) => at >= since),
+      runs: runs.map((r) => ({ at: r.updatedAt, succeeded: r.state !== 'failed' })),
     }
   },
 

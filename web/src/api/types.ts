@@ -576,6 +576,19 @@ export interface Last24h {
   deliveriesIgnored: number
 }
 
+export type UsageRange = '24h' | '7d' | '30d'
+
+export const USAGE_RANGES: Record<UsageRange, { span: number; step: number }> = {
+  '24h': { span: 24 * 3600_000, step: 3600_000 },
+  '7d': { span: 7 * 24 * 3600_000, step: 24 * 3600_000 },
+  '30d': { span: 30 * 24 * 3600_000, step: 24 * 3600_000 },
+}
+
+export interface UsageEvents {
+  sessions: string[]
+  runs: { at: string; succeeded: boolean }[]
+}
+
 export interface Dashboard {
   generatedAt: string
   counts: Record<string, number>
