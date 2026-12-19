@@ -30,7 +30,6 @@ export interface DialogProps extends CommonProps {
 
 let dialogFrame: CSSStyleSheet | undefined;
 
-/** The dialog box lives in the element's shadow root, so its frame (a custom property, empty by default) is adopted there. */
 function frameDialog(el: HTMLElement | null) {
   const root = el?.shadowRoot;
   if (!root || !("adoptedStyleSheets" in root)) return;

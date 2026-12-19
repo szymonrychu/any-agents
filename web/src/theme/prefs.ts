@@ -38,7 +38,6 @@ export function parsePrefs(raw: string | null): ThemePrefs {
   }
 }
 
-/** `?theme=epaper` or `?theme=standard` sets the contrast, so a home-screen shortcut can open straight into it. */
 export function prefsFromUrl(search: string, prefs: ThemePrefs): ThemePrefs {
   const theme = new URLSearchParams(search).get("theme");
   return theme === "epaper" || theme === "standard" ? { ...prefs, contrast: theme } : prefs;
@@ -88,7 +87,6 @@ export function useThemePrefs(): ThemePrefs {
   return useSyncExternalStore(subscribePrefs, getPrefs, () => DEFAULT_PREFS);
 }
 
-/** Stores the contrast from the address, then drops the parameter from it. */
 export function applyThemeParam(): void {
   const url = new URL(window.location.href);
   const next = prefsFromUrl(url.search, getPrefs());

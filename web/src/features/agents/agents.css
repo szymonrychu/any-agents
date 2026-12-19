@@ -204,6 +204,7 @@
 }
 
 .agent-row[data-selected] .agent-row__line,
+.agent-row[data-selected] .agent-row__below,
 .agent-row[data-selected] .agent-row__age,
 .agent-row[data-selected] .agent-row__expander {
   color: inherit;

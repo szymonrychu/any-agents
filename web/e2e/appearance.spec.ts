@@ -57,6 +57,14 @@ test("e-paper mode on the agents list: 16px floor, weight 500, no hairlines, inv
     "rgb(0, 0, 0)",
     "rgb(255, 255, 255)",
   ]);
+  await page.goto("/skills/review-diff?clock=frozen");
+  const row = page.locator('m3e-list-action[aria-current="true"]').first();
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual([
+    "rgb(0, 0, 0)",
+    "rgb(255, 255, 255)",
+  ]);
+  expect(await row.evaluate((el) => getComputedStyle(el).getPropertyValue("--m3e-list-item-container-color").trim())).toBe("#000000");
 });
 
 test("?theme=epaper turns e-paper on, is stored and leaves the address", async ({ page }) => {

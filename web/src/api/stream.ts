@@ -302,7 +302,6 @@ export class StreamController {
   private held: ServerEvent[] = []
   private flushTimer: ReturnType<typeof setTimeout> | null = null
 
-  /** In e-paper mode events wait and are applied together at most once a second. */
   private deliver = (ev: ServerEvent): void => {
     if (!isEpaper() && this.held.length === 0) {
       applyEvent(this.qc, ev)

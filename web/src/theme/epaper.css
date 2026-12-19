@@ -1,4 +1,3 @@
-/* Colour e-paper display mode (BOOX Note Air, Kaleido 3): black on white, no motion, no shadow, no transparency. Colours come from src/theme/palette.ts. */
 :root[data-contrast="epaper"] {
   color-scheme: only light !important;
   --m3e-ripple-opacity: 0;
@@ -92,6 +91,8 @@
   --md-sys-typescale-emphasized-body-large-font-weight: 700;
   --md-sys-typescale-emphasized-body-medium-font-weight: 700;
   --md-sys-typescale-emphasized-body-small-font-weight: 700;
+  --m3e-outlined-chip-outline-thickness: 2px;
+  --m3e-divider-thickness: 2px;
   --app-focus-ring-width: 3px;
   --app-focus-ring-offset: 2px;
 }
@@ -135,9 +136,9 @@
   --m3e-nav-item-active-container-color: transparent;
   --m3e-nav-item-active-label-text-color: var(--md-sys-color-surface);
   --m3e-nav-item-active-icon-color: var(--md-sys-color-surface);
-  --m3e-list-item-container-color: var(--md-sys-color-on-surface);
-  --m3e-list-item-label-text-color: var(--md-sys-color-surface);
-  --m3e-list-item-supporting-text-color: var(--md-sys-color-surface);
+  --m3e-list-item-container-color: var(--md-sys-color-on-surface) !important;
+  --m3e-list-item-label-text-color: var(--md-sys-color-surface) !important;
+  --m3e-list-item-supporting-text-color: var(--md-sys-color-surface) !important;
   --m3e-tab-selected-color: var(--md-sys-color-surface);
   background: var(--md-sys-color-on-surface) !important;
   color: var(--md-sys-color-surface) !important;
@@ -152,10 +153,6 @@
 :root[data-contrast="epaper"] :is(:disabled, [disabled], [aria-disabled="true"]) {
   border: 2px dashed var(--md-sys-color-outline);
   opacity: 1;
-}
-
-:root[data-contrast="epaper"] :is(m3e-assist-chip, m3e-filter-chip, m3e-chip) {
-  border: 2px solid var(--md-sys-color-outline);
 }
 
 :root[data-contrast="epaper"] :is(dialog, m3e-dialog)::backdrop,

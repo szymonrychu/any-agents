@@ -12,7 +12,6 @@ function subscribeMore(fn: () => void): () => void {
 
 const snapshotMore = () => (typeof matchMedia === "function" ? matchMedia(MORE).matches : false);
 
-/** True while the resolved contrast is e-paper. */
 export function isEpaper(): boolean {
   return resolve(getPrefs(), false, snapshotMore()).contrast === "epaper";
 }
@@ -23,7 +22,6 @@ export function useEpaper(): boolean {
   return isEpaper();
 }
 
-/** "at 19 Dec, 14:05": what a relative time becomes where nothing ticks. */
 export function epaperTime(ms: number): string {
   const d = new Date(ms);
   const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
