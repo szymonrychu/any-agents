@@ -12,6 +12,7 @@ describe('rag views', () => {
       size_bytes: 120,
       updated_at: '2026-12-10T09:00:00Z',
       read_groups: ['ops'],
+      write_groups: ['ops-admin'],
       meta: { owner: 'platform' },
       lines: [
         { n: 1, text: '# Stuck runs', hit: false },
@@ -29,6 +30,7 @@ describe('rag views', () => {
     ])
     expect(d.range).toEqual({ start: 2, end: 2 })
     expect(d.sizeBytes).toBe(120)
+    expect(d.writeGroups).toEqual(['ops-admin'])
     expect(d.out.map((r) => `${r.relation}:${r.path}`)).toEqual(['relates_to:queue/quota.md'])
     expect(d.in.map((r) => `${r.relation}:${r.foreign}`)).toEqual(['see_also:true'])
   })

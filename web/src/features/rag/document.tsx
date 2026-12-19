@@ -223,7 +223,8 @@ function Body({ d }: { d: RagDocument }) {
           ["Size", `${d.sizeBytes} bytes`],
           ["Status", d.deleted ? `${d.status}, deleted` : d.status],
           ["Updated", d.updatedAt],
-          ["Groups", d.readGroups.join(", ") || "none"],
+          ["Read groups", d.readGroups.join(", ") || "none"],
+          ["Write groups", d.writeGroups.join(", ") || "none"],
         ]}
       />
       {frontMatter.length > 0 && <Facts label="Front matter" testid="rag-front-matter" rows={frontMatter} />}

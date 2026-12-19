@@ -112,6 +112,7 @@ export interface WireDocument {
   size_bytes: number
   updated_at: string
   read_groups: string[]
+  write_groups: string[]
   front_matter?: Record<string, unknown>
   meta?: Record<string, string>
   lines: { n: number; text: string; hit: boolean; first?: boolean }[]
@@ -131,6 +132,7 @@ export const documentOf = (d: WireDocument): RagDocument => ({
   sizeBytes: d.size_bytes,
   updatedAt: d.updated_at,
   readGroups: d.read_groups,
+  writeGroups: d.write_groups,
   frontMatter: d.front_matter ?? {},
   meta: d.meta ?? {},
   lines: d.lines.map((l) => ({ n: l.n, text: l.text, hit: l.hit, first: l.first ?? false })),
