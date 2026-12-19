@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { JsonSchema } from "@/api";
 import { capitalize } from "@/ui";
+import { PluginsWidget } from "../form/PluginsWidget";
 import { isServerField, lastKey, pathText, plainTitle } from "./path";
 import type { Path } from "./path";
 
@@ -175,6 +176,9 @@ export function registerFieldWidget(kind: string, path: string, widget: FieldWid
 }
 
 export const fieldWidgetFor = (kind: string | undefined, path: Path): FieldWidget | undefined => (kind ? FIELD_WIDGETS.get(`${kind}:${pathText(path)}`) : undefined);
+
+registerFieldWidget("AgentTemplate", "spec.plugins", PluginsWidget);
+registerFieldWidget("Agent", "spec.template.inline.plugins", PluginsWidget);
 
 /** Makes the form description of one schema node. */
 export function describeField(key: string, schema: JsonSchema, path: Path, required: boolean, depth = 0): FieldDesc {

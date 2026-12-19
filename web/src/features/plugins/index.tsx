@@ -7,6 +7,7 @@ import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { isBelow } from "@/app/useChildSelected";
 import { Banner, Button, Dialog, IconButton, Icon, Isolate, List, ListItem, TextField, useSnackbar } from "@/ui";
+import { AddToTemplate } from "./AddToTemplate";
 import "./plugins.css";
 
 const BASE = "/plugins";
@@ -178,7 +179,10 @@ function PluginBody({ p }: { p: Plugin }) {
   const canDelete = useCan("plugin_delete");
   const usage = usePluginUsage(p.id);
   const del = useDeletePlugin(p.id);
+  const canTemplate = useCan("resource_apply");
   const [asking, setAsking] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [round, setRound] = useState(0);
   const users = usage.data ? [...usage.data.templates.map((r) => ({ ...r, what: "template" })), ...usage.data.agents.map((r) => ({ ...r, what: "agent" }))] : [];
 
   const close = () => {
@@ -195,7 +199,19 @@ function PluginBody({ p }: { p: Plugin }) {
 
   return (
     <>
-      <PaneHeader title={p.name} actions={canDelete && <IconButton icon="delete" label="Delete plugin" onClick={() => setAsking(true)} />} />
+      <PaneHeader
+        title={p.name}
+        actions={
+          <>
+            {canTemplate && (
+              <Button variant="tonal" icon="add" onClick={() => setPlacing(true)}>
+                Add to template
+              </Button>
+            )}
+            {canDelete && <IconButton icon="delete" label="Delete plugin" onClick={() => setAsking(true)} />}
+          </>
+        }
+      />
       <div className="plg-detail">
         <p className="type-body-large">
           <Isolate>{p.description}</Isolate>
@@ -243,6 +259,15 @@ function PluginBody({ p }: { p: Plugin }) {
           )}
         </section>
       </div>
+      <AddToTemplate
+        key={round}
+        plugin={p}
+        open={placing}
+        onClose={() => {
+          setPlacing(false);
+          setRound((r) => r + 1);
+        }}
+      />
       <Dialog
         open={asking}
         alert

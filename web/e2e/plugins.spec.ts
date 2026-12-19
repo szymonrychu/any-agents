@@ -24,4 +24,16 @@ test.describe("plugins", () => {
     await expect(page.getByRole("alert")).toContainText("implementor");
     await expect(page).toHaveURL(/\/plugins\/pl-1(\?|$)/);
   });
+
+  test("Add to template patches the chosen template", async ({ page }) => {
+    await page.goto(frozen("/plugins/pl-2"));
+    await expect(page.getByTestId("plugin-used-by")).toContainText("No template or agent uses this plugin");
+    await page.getByRole("button", { name: "Add to template" }).click();
+    await expect(page.getByRole("dialog", { name: "Add to template" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Template" }).click();
+    await page.getByRole("option", { name: "coder" }).click();
+    await page.getByRole("checkbox", { name: "bump-chart" }).check();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByTestId("plugin-used-by")).toContainText("coder (template)");
+  });
 });
