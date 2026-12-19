@@ -16,11 +16,17 @@ test.describe("skills", () => {
     await expect(page.getByTestId("import-result")).toContainText("lint-values: imported");
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("link", { name: "lint-values" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "lint-values" })).toBeVisible();
+    await expect(page.locator("h1[data-page-heading]", { hasText: "lint-values" })).toBeVisible();
     await page.getByRole("button", { name: "Add to template" }).click();
     await page.getByRole("combobox", { name: "Template" }).click();
     await page.getByRole("option", { name: "coder" }).click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
+  });
+
+  test("SKILL.md is rendered as markdown with its diagram", async ({ page }) => {
+    await page.goto(frozen("/skills"));
+    await page.getByRole("link", { name: "review-diff" }).click();
+    await expect(page.getByTestId("skill-markdown").locator("figure.mermaid svg")).toBeVisible();
   });
 });

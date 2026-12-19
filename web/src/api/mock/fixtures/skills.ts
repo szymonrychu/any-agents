@@ -19,7 +19,7 @@ const skill = (name: string, category: string, description: string, source: Skil
   version: 1,
   manualOnly: false,
   source,
-  markdown: `# ${name}\n\n${description}\n\n## Steps\n\n1. Read the request.\n2. Do the work.\n3. Report what changed.\n`,
+  markdown: `# ${name}\n\n${description}\n\n## Steps\n\n1. Read the request.\n2. Do the work.\n3. Report what changed.\n\n\`\`\`mermaid\nflowchart TD\n  A-->B\n\`\`\`\n`,
   files: [],
 })
 
