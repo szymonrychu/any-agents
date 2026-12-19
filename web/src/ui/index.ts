@@ -27,3 +27,5 @@ export { BarChart } from "./BarChart";
 export type { BarBucket, BarChartProps, BarSeries } from "./BarChart";
 export { Isolate, capitalize, showBidi } from "./Isolate";
 export type { ElementRef } from "./common";
+export { Graph } from "./Graph";
+export type { GraphProps, GraphNode, GraphEdge } from "./Graph";

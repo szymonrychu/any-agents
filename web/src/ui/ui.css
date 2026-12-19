@@ -306,3 +306,69 @@ textarea {
   height: 0.75rem;
   border-radius: var(--md-sys-shape-corner-extra-small);
 }
+
+.ui-graph {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-height: 0;
+}
+
+.ui-graph__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.ui-graph__stage {
+  position: relative;
+  min-height: 24rem;
+  flex: 1;
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--md-sys-shape-corner-large);
+  overflow: hidden;
+}
+
+.ui-graph__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.ui-graph__state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.ui-graph__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.ui-graph__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: var(--app-touch-target);
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+}
+
+.ui-graph__legend-item[aria-pressed="false"] {
+  opacity: 0.5;
+}
+
+.ui-graph__swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--ui-graph-swatch);
+}
