@@ -49,7 +49,9 @@ type Options struct {
 	Pool           *pgxpool.Pool
 	Namespaces     []string
 	AgentNamespace string
-	Log            *slog.Logger
+	// DiscoveryNamespaces are the namespaces where ExposedSecretList may list Secrets.
+	DiscoveryNamespaces []string
+	Log                 *slog.Logger
 }
 
 // Service implements contract.Resources.
@@ -242,6 +244,51 @@ func (s *Service) ResourceList(ctx context.Context, in contract.ResourceListIn) 
 			return out, err
 		}
 		out.Items = append(out.Items, r)
+	}
+	return out, nil
+}
+
+// ExposedSecretList lists the Secrets labelled for discovery, by name and key names, in the
+// namespaces where discovery is on. The cursor is this service's own {namespace index, last name},
+// never a Kubernetes continue token, which could name a Secret that is not labelled.
+func (s *Service) ExposedSecretList(ctx context.Context, in contract.ExposedSecretListIn) (ops.List[contract.ExposedSecret], error) {
+	out := ops.List[contract.ExposedSecret]{Items: []contract.ExposedSecret{}}
+	namespaces := s.DiscoveryNamespaces
+	if in.Namespace != "" {
+		if !s.namespaced(in.Namespace) {
+			return out, ops.Forbidden("the console serves no objects in namespace %q", kube.Safe(in.Namespace))
+		}
+		if !slices.Contains(s.DiscoveryNamespaces, in.Namespace) {
+			return out, ops.Forbidden("secret discovery is not enabled in namespace %q", kube.Safe(in.Namespace))
+		}
+		namespaces = []string{in.Namespace}
+	}
+	cur, err := decodeCursor(in.Cursor)
+	if err != nil {
+		return out, err
+	}
+	limit := in.Limit.Or(ops.DefaultLimit)
+	for idx, after := cur.NS, cur.Cont; idx < len(namespaces); idx, after = idx+1, "" {
+		shapes, err := s.Access.ListSecretShapes(ctx, namespaces[idx])
+		switch {
+		case errors.Is(err, kube.ErrSecretsNotListable):
+			return out, ops.Forbidden("%s", err.Error())
+		case errors.Is(err, kube.ErrSecretListChanged):
+			return out, ops.Unavailable("%s", err.Error())
+		case err != nil:
+			return out, err
+		}
+		for _, sh := range shapes {
+			if sh.Name <= after {
+				continue
+			}
+			if len(out.Items) == limit {
+				out.NextCursor = cursor{NS: idx, Cont: after}.String()
+				return out, nil
+			}
+			out.Items = append(out.Items, contract.ExposedSecret{Name: sh.Name, Namespace: sh.Namespace, Keys: sh.Keys})
+			after = sh.Name
+		}
 	}
 	return out, nil
 }

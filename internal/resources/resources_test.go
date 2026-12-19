@@ -1,6 +1,7 @@
 package resources_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -524,4 +525,73 @@ func TestAFieldTheKindDoesNotHaveIsRefusedWithOneErrorPerFieldAlsoInADryRun(t *t
 			t.Fatalf("dry=%v: %+v", dry, oe)
 		}
 	}
+}
+
+func TestExposedSecretsListOnlyLabelledNamesAndKeysAndNeverAValueOrAHiddenName(t *testing.T) {
+	r := newRig(t)
+	r.svc.DiscoveryNamespaces = []string{r.ns}
+	value := "s3cr3t-value-must-not-leak"
+	secret := func(name string, labelled bool, data map[string]any) {
+		meta := map[string]any{"name": name}
+		if labelled {
+			meta["labels"] = map[string]any{kube.LabelExposed: kube.LabelExposedValue}
+		}
+		r.raw(t, secretGVR, true, map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": meta, "stringData": data})
+	}
+	secret("a-exposed", true, map[string]any{"ZED": value, "ALPHA": value})
+	secret("b-hidden", false, map[string]any{"HIDDEN": value})
+	secret("c-exposed", true, map[string]any{"TOKEN": value})
+
+	t.Run("pages with limit one through labelled secrets only", func(t *testing.T) {
+		var names []string
+		var keys [][]string
+		var pages []any
+		cursor := ""
+		for range 5 {
+			page, err := r.svc.ExposedSecretList(r.ctx, contract.ExposedSecretListIn{Namespace: r.ns, Page: ops.Page{Limit: 1, Cursor: cursor}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pages = append(pages, page)
+			for _, it := range page.Items {
+				names = append(names, it.Name)
+				keys = append(keys, it.Keys)
+			}
+			if cursor = page.NextCursor; cursor == "" {
+				break
+			}
+		}
+		if !reflect.DeepEqual(names, []string{"a-exposed", "c-exposed"}) || !reflect.DeepEqual(keys, [][]string{{"ALPHA", "ZED"}, {"TOKEN"}}) {
+			t.Fatalf("names %v keys %v", names, keys)
+		}
+		raw, _ := json.Marshal(pages)
+		for _, leak := range []string{value, base64.StdEncoding.EncodeToString([]byte(value)), "b-hidden"} {
+			if strings.Contains(string(raw), leak) {
+				t.Fatalf("%q leaked: %s", leak, raw)
+			}
+		}
+	})
+	t.Run("a served namespace that is not opted in is forbidden", func(t *testing.T) {
+		r.svc.DiscoveryNamespaces = nil
+		defer func() { r.svc.DiscoveryNamespaces = []string{r.ns} }()
+		_, err := r.svc.ExposedSecretList(r.ctx, contract.ExposedSecretListIn{Namespace: r.ns})
+		if oe := opsErr(t, err); oe.Code != ops.CodeForbidden || !strings.Contains(oe.Message, "secret discovery is not enabled in namespace") {
+			t.Fatalf("%v", err)
+		}
+	})
+	t.Run("an unserved namespace keeps the serves-no-objects answer", func(t *testing.T) {
+		_, err := r.svc.ExposedSecretList(r.ctx, contract.ExposedSecretListIn{Namespace: "elsewhere"})
+		if oe := opsErr(t, err); oe.Code != ops.CodeForbidden || !strings.Contains(oe.Message, "the console serves no objects in namespace") {
+			t.Fatalf("%v", err)
+		}
+	})
+	t.Run("a denied list answers not listable with no value in the text", func(t *testing.T) {
+		d := newRigWith(t, kubetest.DenySecrets)
+		d.svc.DiscoveryNamespaces = []string{d.ns}
+		_, err := d.svc.ExposedSecretList(d.ctx, contract.ExposedSecretListIn{Namespace: d.ns})
+		oe := opsErr(t, err)
+		if oe.Code != ops.CodeForbidden || oe.Message != kube.ErrSecretsNotListable.Error() || strings.Contains(oe.Message, value) {
+			t.Fatalf("%v", err)
+		}
+	})
 }

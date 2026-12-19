@@ -30,7 +30,7 @@ type Served struct {
 
 // Access reads and writes the kinds of the allow list with the dynamic client, so that every
 // field of an object, also one this code has never heard of, passes through. It has no method
-// for a kind outside the list, and none that lists or watches Secrets.
+// for a kind outside the list, and none that watches Secrets or lists them but by the discovery label.
 type Access struct {
 	dyn dynamic.Interface
 	ttl time.Duration
@@ -191,6 +191,15 @@ type SecretShape struct {
 
 var secretGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 
+// ErrSecretsNotListable means no Role of the process lets it list Secrets in the namespace.
+var ErrSecretsNotListable = errors.New("the service may not list Secrets here; add the namespace to secretDiscovery.namespaces")
+
+// ErrSecretListChanged means the Kubernetes list expired while it was read page by page.
+var ErrSecretListChanged = errors.New("the Secret list changed, retry")
+
+// secretListPage is how many Secrets one Kubernetes request asks for.
+const secretListPage = 100
+
 // ErrSecretNotReadable means no Role of the process names the Secret.
 var ErrSecretNotReadable = errors.New("no Role names this Secret")
 
@@ -213,8 +222,19 @@ func SecretNotReadable(name string, referrers ...string) string {
 	return "the service may not read Secret " + Safe(name) + "; add it to " + strings.Join(values, " or ")
 }
 
+// secretKeys is the sorted names of the keys of a Secret. A Secret read from the API holds data only.
+func secretKeys(o *unstructured.Unstructured) []string {
+	m, _, _ := unstructured.NestedMap(o.Object, "data")
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // SecretShape reads a Secret with get and keeps only the names of its keys. The values are dropped
-// at once and never leave this function; there is no list or watch of Secrets anywhere.
+// at once and never leave this function.
 func (a *Access) SecretShape(ctx context.Context, namespace, name string) (SecretShape, error) {
 	o, err := a.dyn.Resource(secretGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsForbidden(err) {
@@ -223,17 +243,33 @@ func (a *Access) SecretShape(ctx context.Context, namespace, name string) (Secre
 	if err != nil {
 		return SecretShape{}, err
 	}
-	keys := map[string]struct{}{}
-	for _, field := range []string{"data", "stringData"} {
-		m, _, _ := unstructured.NestedMap(o.Object, field)
-		for k := range m {
-			keys[k] = struct{}{}
+	return SecretShape{Namespace: namespace, Name: name, Version: o.GetResourceVersion(), Keys: secretKeys(o)}, nil
+}
+
+// ListSecretShapes lists the Secrets of a namespace that carry LabelExposed, with the names of
+// their keys, sorted by name. It reads the Kubernetes pages itself, so no continue token leaves
+// it, and drops every value and object as it goes.
+func (a *Access) ListSecretShapes(ctx context.Context, namespace string) ([]SecretShape, error) {
+	var out []SecretShape
+	opts := metav1.ListOptions{LabelSelector: LabelExposed + "=" + LabelExposedValue, Limit: secretListPage}
+	for {
+		list, err := a.dyn.Resource(secretGVR).Namespace(namespace).List(ctx, opts)
+		switch {
+		case apierrors.IsForbidden(err):
+			return nil, ErrSecretsNotListable
+		case apierrors.IsResourceExpired(err), apierrors.IsGone(err):
+			return nil, ErrSecretListChanged
+		case err != nil:
+			return nil, Translate(err)
+		}
+		for i := range list.Items {
+			o := &list.Items[i]
+			out = append(out, SecretShape{Namespace: namespace, Name: o.GetName(), Version: o.GetResourceVersion(), Keys: secretKeys(o)})
+		}
+		if opts.Continue = list.GetContinue(); opts.Continue == "" {
+			break
 		}
 	}
-	sh := SecretShape{Namespace: namespace, Name: name, Version: o.GetResourceVersion()}
-	for k := range keys {
-		sh.Keys = append(sh.Keys, k)
-	}
-	sort.Strings(sh.Keys)
-	return sh, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
 }
