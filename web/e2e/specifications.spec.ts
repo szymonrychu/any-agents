@@ -11,6 +11,7 @@ test.describe("specifications", () => {
     await page.getByRole("link", { name: /queue-limits/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
+    await expect(page.getByTestId("spec-doc").locator("figure.mermaid svg")).toBeVisible();
     await page.getByRole("tab", { name: "Tasks" }).click();
     await expect(page.getByTestId("spec-tasks").getByRole("heading", { name: "In progress" })).toBeVisible();
     await expect(page.getByTestId("spec-tasks")).toContainText("Enforce the limit in the queue");

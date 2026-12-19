@@ -1,9 +1,10 @@
-import { isValidElement, memo } from "react";
+import { isValidElement, memo, useMemo } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -20,7 +21,7 @@ function languageOf(node: ReactNode): string {
   return "Code";
 }
 
-const components: Components = {
+const baseComponents: Components = {
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -32,7 +33,6 @@ const components: Components = {
       {alt || "image"}
     </a>
   ),
-  pre: ({ children }) => <CodeBlock text={textOf(children).replace(/\n$/, "")} label={languageOf(Array.isArray(children) ? children[0] : children)} />,
   table: ({ children }: ComponentProps<"table">) => (
     <div className="md__table" tabIndex={0} role="region" aria-label="Table">
       <table>{children}</table>
@@ -41,7 +41,19 @@ const components: Components = {
 };
 
 /** Markdown from an agent. No raw HTML: tags in the text are shown as text. Links open in a new tab. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, streaming }: { text: string; streaming?: boolean }) {
+  const components = useMemo<Components>(
+    () => ({
+      ...baseComponents,
+      pre: ({ children }) => {
+        const first = Array.isArray(children) ? children[0] : children;
+        const code = textOf(children).replace(/\n$/, "");
+        const label = languageOf(first);
+        return label === "mermaid" ? <MermaidDiagram text={code} streaming={streaming} /> : <CodeBlock text={code} label={label} />;
+      },
+    }),
+    [streaming],
+  );
   return (
     <div className="md type-body-large">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>

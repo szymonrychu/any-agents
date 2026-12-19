@@ -5,6 +5,7 @@ import type { SkillDetail } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
+import { Markdown } from "@/features/agents/Markdown";
 import { isBelow } from "@/app/useChildSelected";
 import { Button, Icon, Isolate, List, ListItem, SearchField, Select } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
@@ -167,9 +168,9 @@ function SkillBody({ s }: { s: SkillDetail }) {
           <h2 id="skl-text" className="type-title-medium">
             SKILL.md
           </h2>
-          <pre className="skl-md type-body-small" data-testid="skill-markdown">
-            {s.markdown}
-          </pre>
+          <div data-testid="skill-markdown">
+            <Markdown text={s.markdown} />
+          </div>
         </section>
         <section aria-labelledby="skl-versions">
           <h2 id="skl-versions" className="type-title-medium">
