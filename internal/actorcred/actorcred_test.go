@@ -77,16 +77,18 @@ func TestACredentialNeverPrintsItsToken(t *testing.T) {
 	}
 }
 
-// Only the Matrix client may read a token back: nothing else calls Reveal.
-func TestOnlyTheMatrixClientRevealsACredential(t *testing.T) {
+// Only the Matrix client and the upstream proxy may read a token back: nothing else calls Reveal.
+func TestOnlyTheMatrixClientAndTheUpstreamProxyRevealACredential(t *testing.T) {
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
 		rel, _ := filepath.Rel(filepath.Join(root, "internal"), path)
-		if strings.HasPrefix(rel, "matrix"+string(filepath.Separator)) || strings.HasPrefix(rel, "actorcred"+string(filepath.Separator)) {
-			return nil
+		for _, ok := range []string{"matrix", "upstream", "actorcred"} {
+			if strings.HasPrefix(rel, ok+string(filepath.Separator)) {
+				return nil
+			}
 		}
 		src, err := os.ReadFile(path)
 		if err != nil {
@@ -98,7 +100,7 @@ func TestOnlyTheMatrixClientRevealsACredential(t *testing.T) {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Reveal" {
-				t.Errorf("%s calls Reveal: only internal/matrix may", rel)
+				t.Errorf("%s calls Reveal: only internal/matrix and internal/upstream may", rel)
 			}
 			return true
 		})

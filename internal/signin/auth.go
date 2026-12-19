@@ -147,19 +147,21 @@ func (e challengeError) Error() string        { return e.err.Error() }
 func (e challengeError) Unwrap() error        { return e.err }
 func (e challengeError) Headers() http.Header { return e.header }
 
-func (a *Auth) metadataURL() string {
-	return a.set.PublicURL + "/.well-known/oauth-protected-resource" + mcpPath
-}
-
 const mcpPath = "/mcp"
+
+func isMCP(p string) bool { return p == mcpPath || strings.HasPrefix(p, mcpPath+"/") }
 
 // challenge adds the WWW-Authenticate header of RFC 6750 and RFC 9728 to a 401
 // of the bearer routes: the MCP endpoint, and any call that sent a token.
 func (a *Auth) challenge(r *http.Request, e *ops.Error, sentToken bool) error {
-	if e.Code != ops.CodeUnauthenticated || (r.URL.Path != mcpPath && !sentToken) {
+	if e.Code != ops.CodeUnauthenticated || (!isMCP(r.URL.Path) && !sentToken) {
 		return e
 	}
-	h := `Bearer resource_metadata="` + a.metadataURL() + `", scope="openid offline_access"`
+	path := mcpPath
+	if isMCP(r.URL.Path) {
+		path = r.URL.Path
+	}
+	h := Challenge(a.set.PublicURL, path)
 	if sentToken {
 		h += `, error="invalid_token"`
 	}
@@ -200,7 +202,7 @@ func (a *Auth) identify(r *http.Request, renew bool) (identity, error) {
 		}
 		return a.identifyBearer(r, tok)
 	}
-	if a.web && r.URL.Path != mcpPath {
+	if a.web && !isMCP(r.URL.Path) {
 		id, err := a.identifyCookie(r, renew)
 		if !errors.Is(err, oidcsession.ErrNoSession) {
 			return id, err
@@ -229,7 +231,7 @@ func (a *Auth) identifyBearer(r *http.Request, tok string) (identity, error) {
 		return identity{}, ops.Forbidden("the token's person is in none of the groups that give a role")
 	}
 	via, kind := ops.ViaAPI, ops.ActorPerson
-	if r.URL.Path == mcpPath {
+	if isMCP(r.URL.Path) {
 		via = ops.ViaMCP
 	}
 	// A login over MCP is a helper of the person; so is a listed service client.
@@ -241,7 +243,7 @@ func (a *Auth) identifyBearer(r *http.Request, tok string) (identity, error) {
 		exp = time.Unix(int64(f), 0)
 	}
 	return identity{expires: exp, actor: ops.Actor{Subject: p.Subject, Name: p.Name, Kind: kind, Via: via, Client: p.Client,
-		Roles: p.Roles, Credential: actorcred.New(tok)}}, nil
+		Roles: p.Roles, Credential: actorcred.New(tok), Access: actorcred.New(tok)}}, nil
 }
 
 // Authenticate implements httpapi.Authenticator.

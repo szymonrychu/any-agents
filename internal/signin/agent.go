@@ -89,7 +89,7 @@ func (a *Auth) identifyAgent(r *http.Request, tok string) (identity, error) {
 		return identity{}, unavailable("the identity of the agent cannot be checked")
 	}
 	via := ops.ViaAPI
-	if r.URL.Path == mcpPath {
+	if isMCP(r.URL.Path) {
 		via = ops.ViaMCP
 	}
 	// No roles, whatever the token claims: an agent passes only AllowAgent operations.

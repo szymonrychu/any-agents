@@ -1,10 +1,10 @@
 // Package actorcred carries the credential an actor used for its own call, for
 // the length of that call. The Matrix connector checks that credential itself,
-// so the console passes it on and nothing else uses it.
+// so the console passes it on; the upstream proxy forwards the access token the same way.
 //
 // A Credential prints as a placeholder in every fmt verb, in slog and in JSON,
 // and is never stored. Reveal gives the token back; a test pins that only the
-// Matrix client calls it.
+// Matrix client and the upstream proxy call it.
 package actorcred
 
 import (
@@ -43,7 +43,7 @@ func (c Credential) Stale() Credential {
 
 func (c Credential) IsStale() bool { return c.stale }
 
-// Reveal returns the token. Only the Matrix client may call it.
+// Reveal returns the token. Only the Matrix client and the upstream proxy may call it.
 func (c Credential) Reveal() string {
 	if c.reveal == nil {
 		return ""

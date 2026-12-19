@@ -20,6 +20,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/signin/signintest"
 	"github.com/szymonrychu/any-agents/internal/store"
+	"github.com/szymonrychu/any-agents/internal/upstream"
 	"github.com/szymonrychu/any-agents/internal/webui"
 )
 
@@ -41,6 +42,15 @@ var transportOnly = []struct{ pattern, reason string }{
 	{"POST /auth/logout", "ends the cookie of a browser; an MCP client has none"},
 	{"GET /auth/session", "how long the cookie of a browser lasts"},
 	{"GET /.well-known/oauth-protected-resource/mcp", "RFC 9728: tells an MCP client where to sign in"},
+	{"/api/rag/", "reverse proxy of the any-rag API, forwarding the caller's own token"},
+	{"/api/sdd/", "reverse proxy of the any-sdd API, forwarding the caller's own token"},
+	{"/api/skills/", "reverse proxy of the any-skills API, forwarding the caller's own token"},
+	{"/mcp/rag", "MCP passthrough to any-rag, bearer only"},
+	{"/mcp/sdd", "MCP passthrough to any-sdd, bearer only"},
+	{"/mcp/skills", "MCP passthrough to any-skills, bearer only"},
+	{"GET /.well-known/oauth-protected-resource/mcp/rag", "RFC 9728: tells an MCP client where to sign in for the any-rag passthrough"},
+	{"GET /.well-known/oauth-protected-resource/mcp/sdd", "RFC 9728: tells an MCP client where to sign in for the any-sdd passthrough"},
+	{"GET /.well-known/oauth-protected-resource/mcp/skills", "RFC 9728: tells an MCP client where to sign in for the any-skills passthrough"},
 }
 
 func allowed(pattern string) bool {
@@ -169,7 +179,12 @@ func full(t *testing.T, reg *ops.Registry) *server.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return server.New(server.Options{Registry: reg, Auth: a, Identity: a, Web: web, Mount: a.Mount})
+	px, err := upstream.New(upstream.Options{Services: map[string]string{"rag": "http://rag.example.com", "sdd": "http://sdd.example.com", "skills": "http://skills.example.com"},
+		PublicURL: "https://agents.example.com", Issuer: "https://id.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server.New(server.Options{Registry: reg, Auth: a, Identity: a, Web: web, Mount: a.Mount, Upstreams: px.Mount})
 }
 
 func TestParityHoldsForTheBuiltServer(t *testing.T) {

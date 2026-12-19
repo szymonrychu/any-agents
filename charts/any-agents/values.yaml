@@ -84,6 +84,12 @@ matrix:
   agents: []
   tokenAudience: kagent-matrix-connector-api
 
+# The services behind /api/<name>/ and /mcp/<name>, as absolute http(s) URLs. Empty switches that one off.
+upstreams:
+  rag: ""
+  sdd: ""
+  skills: ""
+
 # Pause everything on the very first start of an empty database.
 startPaused: false
 
@@ -269,6 +275,9 @@ networkPolicy:
     matrix:
       to: []
       ports: [{port: 8082}]
+    upstreams:
+      to: []
+      ports: [{port: 8080}]
     forges:
       to: []
       ports: [{port: 443}]
