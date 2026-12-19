@@ -1,5 +1,6 @@
 import type { Backend, ConsoleApi } from '../client'
 import { accountApi, accountEvents } from './account'
+import { agentToolsApi } from './agenttools'
 import { alertsApi, alertsEvents } from './alerts'
 import { changesApi, changesEvents } from './changes'
 import { mergeMappers, onSignedOut, type EventMappers } from './core'
@@ -29,6 +30,7 @@ const api: ConsoleApi = {
   ...schedulesApi,
   ...matrixApi,
   ...alertsApi,
+  ...agentToolsApi,
   ...queueApi,
   ...usageApi,
   ...pluginsApi,

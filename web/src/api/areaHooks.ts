@@ -2,7 +2,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi, useMe } from './hooks'
 import { keys } from './keys'
-import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
+import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
 import type { SpecDecision, SpecDocKind, SpecSummary, SpecsFilter, SpecTask, RagChunk, RagCollection, RagDocument, RagHit, RagLink, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, SkillCategory, SkillDetail, SkillSummary, SkillsFilter, SkillVersion } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
@@ -61,6 +61,17 @@ export function usePutAlertSettings() {
   const api = useApi()
   const qc = useQueryClient()
   return useMutation<AlertSettings, Error, AlertSettings>({ mutationFn: (v) => api.putAlertSettings(v), onSuccess: (s) => qc.setQueryData(keys.alertSettings, s) })
+}
+
+export function useAgentTools() {
+  const api = useApi()
+  return useQuery<AgentTool[]>({ queryKey: keys.agentTools, queryFn: () => api.getAgentTools() })
+}
+
+export function usePutAgentTools() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<AgentTool[], Error, string[]>({ mutationFn: (enabled) => api.putAgentTools(enabled), onSuccess: (t) => qc.setQueryData(keys.agentTools, t) })
 }
 
 export function useQueue() {
