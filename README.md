@@ -97,6 +97,10 @@ answer `{"result": "allow"}`, `{"result": "held", "id": "42", "text": "..."}` or
 `forge` with the content of the pull request (commits, files, warnings, hidden parts, as for a push); after a person approved it the agent repeats exactly
 the call and one call passes. A merge must carry the head commit it merges (`expectedHeadSha` at GitHub, `sha` at GitLab); a moved head commit or a retargeted request at the forge voids the approval. Arguments outside the list of each tool are refused. Call the tool only on HTTP 200 with `result` `allow`: every other answer, also every error (which carries `result` `refused`), means do not call.
 
+## Agent tool exposure
+
+Agents reach `/mcp` on the agents listener (`AGENTS_LISTEN`, 8085 in the chart) with the kagent `actorJwt`, whose audience must include `any-agents`. `tools/list` is not filtered: every agent sees every tool. `tools/call` passes three gates in order: `AllowAgent` (the operation is flagged as callable by agents), the Settings > Agent tools switches (kept in the database, only an administrator may change them; on by default are `run_list`, `run_get`, `run_create`, `session_list`, `session_search`, `session_get`, `session_items`, `agent_list` and `session_send`), then the gate of the operation: `AGENT_STARTS` for `run_create`, `AGENT_READS` for the reach of session reads and `session_send`, `MATRIX_AGENTS` for the `matrix_*` tools. A kagent Claude-harness binding cannot filter tools or ask for approval per tool, so these gates are the only control.
+
 ## Run the tests
 
     mise install
