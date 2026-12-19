@@ -4768,7 +4768,7 @@
     "tag": "queue"
   },
   {
-    "allow_agent": false,
+    "allow_agent": true,
     "description": "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
     "input": {
       "additionalProperties": false,

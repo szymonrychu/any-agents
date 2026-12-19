@@ -3387,7 +3387,7 @@
         "tags": [
           "agents"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "agent_list",
         "x-role": "viewer"

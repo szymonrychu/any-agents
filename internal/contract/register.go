@@ -97,7 +97,7 @@ func registerQueue(r *ops.Registry, s Queue) {
 
 func registerAgents(r *ops.Registry, s Agents) {
 	ops.Add(r, ops.Op{Name: "agent_list", Summary: "List agents", Description: "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
-		Method: get, Path: "/agents", Kind: read, Role: viewer, Tag: "agents"}, s.AgentList)
+		Method: get, Path: "/agents", Kind: read, Role: viewer, AllowAgent: true, Tag: "agents"}, s.AgentList)
 }
 
 func registerSessions(r *ops.Registry, s Sessions) {
