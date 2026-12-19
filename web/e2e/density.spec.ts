@@ -6,7 +6,7 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 const SPACES = ["/", "/agents", "/queue", "/webhooks", "/schedules", "/rag", "/skills", "/specifications", "/settings"];
-const ROW_CEILING = 88;
+const ROW_CEILING = 72;
 
 for (const size of SIZES) {
   test.describe(`${size.width}x${size.height}`, () => {

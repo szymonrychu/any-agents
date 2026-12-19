@@ -255,3 +255,10 @@ textarea {
     transform: translate(-50%, -50%);
   }
 }
+
+@media (max-width: 599.98px) {
+  .ui-choice,
+  .ui-banner {
+    gap: var(--app-space-2);
+  }
+}
