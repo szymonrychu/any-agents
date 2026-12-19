@@ -1,16 +1,18 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSpecDecisions, useSpecPage, useSpecTasks } from "@/api";
+import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Anchor } from "@/features/rag/Related";
-import { Isolate, Progress, Tabs } from "@/ui";
+import { Button, Isolate, Progress, Tabs, useSnackbar } from "@/ui";
 import { specHref } from "./board";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
-import { taskHref } from "./tasks";
+import { Comments } from "./comments";
+import { SpecFormDialog } from "./specform";
+import { TaskDialog, TaskTreeDialog, taskHref } from "./tasks";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -61,7 +63,7 @@ export default function SpecRoute() {
 function SpecBody({ page }: { page: SpecPage }) {
   const [tab, setTab] = useState("overview");
   const name = page.spec.name;
-  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "history", label: "History" }];
+  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "comments", label: "Comments" }, { value: "history", label: "History" }];
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
@@ -75,6 +77,8 @@ function SpecBody({ page }: { page: SpecPage }) {
           <Tasks name={name} />
         ) : tab === "decisions" ? (
           <Decisions name={name} />
+        ) : tab === "comments" ? (
+          <Comments target={name} />
         ) : tab === "history" ? (
           <HistoryList spec={name} />
         ) : tab.startsWith("doc:") ? (
@@ -90,6 +94,9 @@ function SpecBody({ page }: { page: SpecPage }) {
 function Overview({ page }: { page: SpecPage }) {
   const { spec, approval } = page;
   const href = specHref(spec.name);
+  const snackbar = useSnackbar();
+  const update = useUpdateSpec();
+  const [editing, setEditing] = useState(false);
   return (
     <div className="spc-overview" data-testid="spec-overview">
       <ol className="spc-steps type-label-large" aria-label="Lifecycle">
@@ -104,7 +111,26 @@ function Overview({ page }: { page: SpecPage }) {
           Next step
         </h2>
         {spec.status === "review" && <Anchor to={`${href}/approvals`}>Review and approve</Anchor>}
-        <p className="type-body-medium">{page.actions.length === 0 ? `No further moves from ${STATUS_LABEL[spec.status]}.` : `Moves: ${page.actions.map((a) => a.label).join(", ")}`}</p>
+        {page.actions.length === 0 ? (
+          <p className="type-body-medium">{`No further moves from ${STATUS_LABEL[spec.status]}.`}</p>
+        ) : (
+          <div className="spc-actions" role="group" aria-label="Lifecycle actions">
+            {page.actions.map((a) => (
+              <Button
+                key={a.status}
+                variant={a.class === "primary" ? "filled" : "outlined"}
+                disabled={update.isPending}
+                onClick={() => update.mutate({ name: spec.name, patch: { status: a.status } }, { onError: (e) => snackbar.show({ message: e.message }) })}
+              >
+                {a.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        <Button variant="text" icon="edit" onClick={() => setEditing(true)}>
+          Edit specification
+        </Button>
+        <SpecFormDialog open={editing} onClose={() => setEditing(false)} spec={spec} />
         {page.openDecisions > 0 && (
           <p className="type-body-medium">
             <Anchor to={`${href}/approvals`}>{`${page.openDecisions} open decisions`}</Anchor>
@@ -152,6 +178,25 @@ function Overview({ page }: { page: SpecPage }) {
 
 function Tasks({ name }: { name: string }) {
   const q = useSpecTasks({ spec: name });
+  const [open, setOpen] = useState<"task" | "tree" | null>(null);
+  return (
+    <>
+      <div className="spc-actions">
+        <Button variant="tonal" icon="add" onClick={() => setOpen("task")}>
+          New task
+        </Button>
+        <Button variant="outlined" onClick={() => setOpen("tree")}>
+          Add task tree
+        </Button>
+      </div>
+      {open === "task" && <TaskDialog spec={name} onClose={() => setOpen(null)} />}
+      {open === "tree" && <TaskTreeDialog spec={name} onClose={() => setOpen(null)} />}
+      <TaskList query={q} />
+    </>
+  );
+}
+
+function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
   return (
     <QueryGate query={q} what="The tasks did not load">
       {(tasks) =>

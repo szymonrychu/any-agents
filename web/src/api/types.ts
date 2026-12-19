@@ -943,6 +943,86 @@ export interface DeletedSkill {
 export interface SkillCategory {
   name: string
   skills: number
+  rev: number
+}
+
+export interface SkillCard {
+  id: number
+  rev: number
+  title: string
+  body: string
+  children: SkillCard[]
+}
+
+export interface SkillDraftFile {
+  path: string
+  size: number
+  executable: boolean
+}
+
+export interface SkillDraft {
+  rev: number
+  draftRev: number
+  cards: SkillCard[]
+  files: SkillDraftFile[]
+}
+
+export interface SkillChanges {
+  version: number
+  diff: string
+  added: string[]
+  removed: string[]
+  edited: string[]
+  fields: { field: string; from: string; to: string }[]
+  findings: { file: string; line: number; kind: string }[]
+  unpublished: string[]
+}
+
+export interface SkillCreateInput {
+  name: string
+  description: string
+  trigger: string
+  category: string
+  markdown: string
+}
+
+export interface SkillSettingsInput {
+  rev: number
+  description: string
+  trigger: string
+  category: string
+}
+
+export interface SkillCardInput {
+  parent: number
+  position?: number
+  title: string
+  body: string
+}
+
+export interface SkillCardPatch {
+  rev: number
+  title: string
+  body: string
+}
+
+export interface SkillCardPlace {
+  rev: number
+  parent: number
+  position: number
+}
+
+export interface SkillFileInput {
+  path: string
+  file: Blob
+  executable: boolean
+  draftRev: number
+}
+
+export interface SkillPublishInput {
+  draftRev: number
+  note: string
+  override: boolean
 }
 
 export interface TenantList {
@@ -1436,4 +1516,113 @@ export interface SpecDecision {
   chosen: number
   note: string
   state: 'open' | 'decided' | 'retired'
+}
+
+export interface SpecCreateInput {
+  name: string
+  title: string
+  labels: string[]
+  externalRef: string
+}
+
+export interface SpecEditInput {
+  title?: string
+  labels?: string[]
+  status?: SpecStatus
+}
+
+export interface SpecDocInput {
+  kind: SpecDocKind
+  topic: string
+  body: string
+  note: string
+}
+
+export interface SpecCardKey {
+  kind: SpecDocKind
+  topic: string
+}
+
+export interface SpecCardInput extends SpecCardKey {
+  parent: number
+  position: number
+  title: string
+  body: string
+}
+
+export interface SpecCardNode {
+  title: string
+  body: string
+  children: SpecCardNode[]
+}
+
+export interface SpecCardTreeInput extends SpecCardKey {
+  parent: number
+  position: number
+  nodes: SpecCardNode[]
+}
+
+export interface SpecCardPatch {
+  title?: string
+  body?: string
+}
+
+export interface SpecCardPlace {
+  parent: number
+  position: number
+}
+
+export interface SpecImportInput extends SpecCardKey {
+  markdown: string
+  title: string
+  splitLevel: number
+  replace: boolean
+}
+
+export interface SpecImplHeader {
+  goal: string
+  architecture: string
+  techStack: string
+  constraints: string[]
+  reviewFocus: string[]
+}
+
+export interface SpecPublishInput extends SpecCardKey {
+  header?: SpecImplHeader
+  note: string
+}
+
+export interface SpecTaskInput {
+  spec: string
+  title: string
+  body: string
+  assignee: string
+  labels: string[]
+  partOf: number
+}
+
+export interface SpecTaskPatch {
+  title?: string
+  body?: string
+  assignee?: string
+  labels?: string[]
+  status?: SpecTaskStatus
+}
+
+export interface SpecTaskNode {
+  title: string
+  children: SpecTaskNode[]
+}
+
+export interface SpecEdge {
+  from: string
+  relation: 'depends_on' | 'part_of'
+  to: string
+}
+
+export interface SpecComment {
+  id: number
+  body: string
+  by: string
+  at: string
 }

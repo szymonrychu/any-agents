@@ -5,22 +5,37 @@ import type {
   SpecApproval,
   SpecBoardColumn,
   SpecCard,
+  SpecCardInput,
+  SpecCardNode,
+  SpecCardPatch,
+  SpecCardPlace,
+  SpecCardTreeInput,
+  SpecComment,
+  SpecCreateInput,
   SpecDecision,
   SpecDocGroup,
+  SpecDocInput,
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
+  SpecEdge,
+  SpecEditInput,
   SpecEvent,
   SpecGraphEdge,
   SpecGraphNode,
+  SpecImportInput,
   SpecLink,
   SpecNodeRow,
   SpecPage,
   SpecProgress,
+  SpecPublishInput,
   SpecStatus,
   SpecSummary,
   SpecTask,
   SpecTaskDetail,
+  SpecTaskInput,
+  SpecTaskNode,
+  SpecTaskPatch,
   SpecTaskStatus,
 } from '../../types'
 
@@ -66,6 +81,7 @@ export interface SddState {
   decisions: { spec: string; decision: SpecDecision }[]
   approvals: Record<string, SpecApproval[]>
   events: SpecEvent[]
+  comments: { target: string; comment: SpecComment }[]
 }
 
 const card = (id: number, title: string, body: string, children: SpecCard[] = []): SpecCard => ({ id, title, body, children })
@@ -154,6 +170,7 @@ const seed = (): SddState => ({
     'retention-policy': [{ id: 1, verdict: 'approve', note: 'Looks right.', by: 'sam', at: '2026-12-09T10:00:00Z', versions: { plan: 1 } }],
   },
   events: events(),
+  comments: [],
 })
 
 function events(): SpecEvent[] {
@@ -409,4 +426,278 @@ export const SDD_GRAPH_STYLE: GraphStyle = {
     { selector: 'node:selected', style: { 'border-color': 'primary', 'border-width': 3, 'border-style': 'solid' } },
     { selector: '.faded', style: { opacity: 0.15 } },
   ],
+}
+
+const record = (s: SddState, sp: SddSpec, entity: string, kind: string, detail: Record<string, string> = {}) =>
+  s.events.push({ seq: s.events.length + 1, spec: sp.name, entity, kind, actor: 'you', at: new Date().toISOString(), detail })
+
+export const sddCreateSpec = (s: SddState, input: SpecCreateInput): SpecSummary => {
+  if (s.specs.some((x) => x.name === input.name)) throw new ApiError({ code: 'conflict', message: 'already exists', status: 409 })
+  const sp = spec(Math.max(0, ...s.specs.map((x) => x.id)) + 1, input.name, input.title, 'draft', input.labels, input.externalRef, {})
+  s.specs.push(sp)
+  record(s, sp, `S-${sp.id}`, 'spec_created')
+  return summary(s, sp)
+}
+
+export const sddUpdateSpec = (s: SddState, name: string, patch: SpecEditInput): SpecSummary => {
+  const sp = byName(s, name)
+  if (patch.status && patch.status !== sp.status) {
+    if (!MANUAL[sp.status]!.includes(patch.status)) throw new ApiError({ code: 'validation', message: `A specification in ${sp.status} cannot move to ${patch.status}.`, status: 400 })
+    record(s, sp, `S-${sp.id}`, 'spec_status', { from: sp.status, to: patch.status })
+    sp.status = patch.status
+  }
+  if (patch.title !== undefined) sp.title = patch.title
+  if (patch.labels !== undefined) sp.labels = [...patch.labels]
+  return summary(s, sp)
+}
+
+export const sddPutDoc = (s: SddState, name: string, input: SpecDocInput): SpecDocVersion => {
+  const sp = byName(s, name)
+  const list = (sp.versions[input.kind] ??= [])
+  list.push({ topic: input.topic || undefined, note: input.note, body: input.body })
+  record(s, sp, `S-${sp.id}`, 'doc_put', { kind: input.kind })
+  return docMeta(sp, input.kind, list.length)
+}
+
+const invalid = (message: string) => new ApiError({ code: 'validation', message, status: 400 })
+
+const maxCardId = (s: SddState): number => {
+  const walk = (cards: SpecCard[]): number => Math.max(0, ...cards.map((c) => Math.max(c.id, walk(c.children))))
+  return Math.max(0, ...s.specs.flatMap((sp) => sp.trees.map((t) => walk(t.cards))))
+}
+
+const build = (s: SddState, nodes: SpecCardNode[]): SpecCard[] => {
+  let next = maxCardId(s)
+  const make = (n: SpecCardNode): SpecCard => ({ id: ++next, title: n.title, body: n.body, children: n.children.map(make) })
+  return nodes.map(make)
+}
+
+const treeOf = (sp: SddSpec, kind: string, topic: string): Tree => {
+  let t = sp.trees.find((x) => x.kind === kind && x.topic === topic)
+  if (!t) sp.trees.push((t = { kind, topic, cards: [] }))
+  return t
+}
+
+interface Place {
+  tree: Tree
+  list: SpecCard[]
+  index: number
+  parent: SpecCard | null
+}
+
+const locate = (sp: SddSpec, id: number): Place => {
+  for (const tree of sp.trees) {
+    const walk = (list: SpecCard[], parent: SpecCard | null): Place | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i]!.id === id) return { tree, list, index: i, parent }
+        const hit = walk(list[i]!.children, list[i]!)
+        if (hit) return hit
+      }
+      return null
+    }
+    const hit = walk(tree.cards, null)
+    if (hit) return hit
+  }
+  throw new ApiError({ code: 'not_found', message: `Card ${id} does not exist.`, status: 404 })
+}
+
+const within = (card: SpecCard, id: number): boolean => card.id === id || card.children.some((c) => within(c, id))
+
+const attach = (sp: SddSpec, kind: string, topic: string, parent: number, position: number, cards: SpecCard[]) => {
+  const tree = treeOf(sp, kind, topic)
+  if (parent === 0) {
+    if (tree.cards.length > 0 || cards.length !== 1) throw invalid('A tree takes exactly one root card.')
+    tree.cards.push(...cards)
+    return
+  }
+  const at = locate(sp, parent)
+  const into = at.list[at.index]!
+  into.children.splice(Math.min(position, into.children.length), 0, ...cards)
+}
+
+export const sddAddCard = (s: SddState, name: string, input: SpecCardInput): void => {
+  const sp = byName(s, name)
+  attach(sp, input.kind, input.topic, input.parent, input.position, build(s, [{ title: input.title, body: input.body, children: [] }]))
+}
+
+export const sddAddCardTree = (s: SddState, name: string, input: SpecCardTreeInput): void => {
+  attach(byName(s, name), input.kind, input.topic, input.parent, input.position, build(s, input.nodes))
+}
+
+export const sddUpdateCard = (s: SddState, name: string, id: number, patch: SpecCardPatch): void => {
+  const at = locate(byName(s, name), id)
+  const c = at.list[at.index]!
+  if (patch.title !== undefined) c.title = patch.title
+  if (patch.body !== undefined) c.body = patch.body
+}
+
+export const sddDeleteCard = (s: SddState, name: string, id: number): void => {
+  const at = locate(byName(s, name), id)
+  at.list.splice(at.index, 1)
+}
+
+export const sddMoveCard = (s: SddState, name: string, id: number, place: SpecCardPlace): void => {
+  const sp = byName(s, name)
+  const at = locate(sp, id)
+  if (!at.parent || place.parent === 0) throw invalid('The root cannot move or get a sibling.')
+  const card = at.list[at.index]!
+  if (within(card, place.parent)) throw new ApiError({ code: 'conflict', message: 'conflict', status: 409 })
+  const target = locate(sp, place.parent)
+  at.list.splice(at.index, 1)
+  const into = target.list[target.index]!
+  into.children.splice(Math.min(place.position, into.children.length), 0, card)
+}
+
+export const sddSplitCard = (s: SddState, name: string, id: number, offset: number, title: string): void => {
+  const at = locate(byName(s, name), id)
+  const c = at.list[at.index]!
+  if (!at.parent) throw invalid('The root card cannot be split.')
+  if (offset <= 0 || offset >= c.body.length) throw invalid('The split offset is outside the body.')
+  const rest = c.body.slice(offset)
+  c.body = c.body.slice(0, offset)
+  at.list.splice(at.index + 1, 0, ...build(s, [{ title, body: rest, children: [] }]))
+}
+
+export const sddJoinCard = (s: SddState, name: string, id: number): void => {
+  const at = locate(byName(s, name), id)
+  if (at.index === 0) throw invalid('The card has no previous sibling.')
+  const prev = at.list[at.index - 1]!
+  const c = at.list[at.index]!
+  prev.body = `${prev.body}\n\n${c.title}\n\n${c.body}`
+  prev.children.push(...c.children)
+  at.list.splice(at.index, 1)
+}
+
+const headings = (md: string, maxLevel: number): { pre: string; nodes: SpecCardNode[] } => {
+  const roots: SpecCardNode[] = []
+  const stack: { level: number; node: SpecCardNode }[] = []
+  const pre: string[] = []
+  let cur: SpecCardNode | null = null
+  for (const line of md.split('\n')) {
+    const m = /^(#{1,6})\s+(.*)$/.exec(line)
+    if (m && m[1]!.length <= maxLevel) {
+      const level = m[1]!.length
+      const node: SpecCardNode = { title: m[2]!.trim(), body: '', children: [] }
+      while (stack.length && stack[stack.length - 1]!.level >= level) stack.pop()
+      ;(stack.length ? stack[stack.length - 1]!.node.children : roots).push(node)
+      stack.push({ level, node })
+      cur = node
+    } else if (cur) cur.body += `${cur.body ? '\n' : ''}${line}`
+    else pre.push(line)
+  }
+  const trim = (n: SpecCardNode): SpecCardNode => ({ ...n, body: n.body.trim(), children: n.children.map(trim) })
+  return { pre: pre.join('\n').trim(), nodes: roots.map(trim) }
+}
+
+export const sddExplodeCard = (s: SddState, name: string, id: number, splitLevel: number): void => {
+  const at = locate(byName(s, name), id)
+  const c = at.list[at.index]!
+  const { pre, nodes } = headings(c.body, splitLevel || 6)
+  if (nodes.length === 0) throw invalid('The card body has no headings.')
+  c.body = pre
+  c.children.push(...build(s, nodes))
+}
+
+export const sddImportOutline = (s: SddState, name: string, input: SpecImportInput): void => {
+  const sp = byName(s, name)
+  const tree = treeOf(sp, input.kind, input.topic)
+  if (tree.cards.length > 0 && !input.replace) throw new ApiError({ code: 'conflict', message: 'conflict', status: 409 })
+  const { pre, nodes } = headings(input.markdown, input.splitLevel || 6)
+  const root: SpecCardNode = nodes.length === 1 && pre === '' ? nodes[0]! : { title: input.title, body: pre, children: nodes }
+  if (root.title === '') throw invalid('The markdown needs a single top heading or a title.')
+  tree.cards = build(s, [root])
+}
+
+const compile = (cards: SpecCard[], depth = 1): string =>
+  cards.map((c) => `${'#'.repeat(Math.min(depth, 6))} ${c.title}\n\n${c.body ? `${c.body}\n\n` : ''}${compile(c.children, depth + 1)}`).join('')
+
+export const sddPublishOutline = (s: SddState, name: string, input: SpecPublishInput): SpecDocVersion => {
+  const sp = byName(s, name)
+  const tree = treeOf(sp, input.kind, input.topic)
+  if (tree.cards.length === 0) throw invalid('The outline has no cards.')
+  if (input.kind === 'impl_plan' && !input.header && !sp.versions.impl_plan?.length) throw invalid('An implementation plan needs its header.')
+  return sddPutDoc(s, name, { kind: input.kind, topic: input.topic, body: compile(tree.cards).trimEnd() + '\n', note: input.note })
+}
+
+const taskById = (s: SddState, id: number): SddTask => {
+  const t = s.tasks.find((x) => x.id === id)
+  if (!t) throw new ApiError({ code: 'not_found', message: `Task ${id} does not exist.`, status: 404 })
+  return t
+}
+
+const specOfTask = (s: SddState, t: SddTask): SddSpec => byName(s, t.spec)
+
+export const sddCreateTask = (s: SddState, input: SpecTaskInput): SpecTask => {
+  const sp = byName(s, input.spec)
+  if (input.partOf) taskById(s, input.partOf)
+  const t = task(Math.max(0, ...s.tasks.map((x) => x.id)) + 1, sp.name, input.title, 'todo', { body: input.body, assignee: input.assignee, labels: [...input.labels], partOf: input.partOf })
+  s.tasks.push(t)
+  record(s, sp, taskRef(t.id), 'task_created')
+  return taskRow(t, s)
+}
+
+export const sddUpdateTask = (s: SddState, id: number, patch: SpecTaskPatch): SpecTask => {
+  const t = taskById(s, id)
+  if (patch.status && patch.status !== t.status) {
+    record(s, specOfTask(s, t), taskRef(t.id), 'task_status', { from: t.status, to: patch.status })
+    t.status = patch.status
+  }
+  if (patch.title !== undefined) t.title = patch.title
+  if (patch.body !== undefined) t.body = patch.body
+  if (patch.assignee !== undefined) t.assignee = patch.assignee
+  if (patch.labels !== undefined) t.labels = [...patch.labels]
+  return taskRow(t, s)
+}
+
+export const sddCreateTaskTree = (s: SddState, spec: string, partOf: number, nodes: SpecTaskNode[]): void => {
+  const sp = byName(s, spec)
+  const add = (list: SpecTaskNode[], parent: number) => {
+    for (const n of list) {
+      const t = sddCreateTask(s, { spec: sp.name, title: n.title, body: '', assignee: '', labels: [], partOf: parent })
+      add(n.children, t.id)
+    }
+  }
+  add(nodes, partOf)
+}
+
+const edgeEnds = (s: SddState, e: SpecEdge): { from: SddTask; to: string } => {
+  if (!e.from.startsWith('T-')) throw new ApiError({ code: 'validation', message: 'An edge starts at a task.', status: 400 })
+  const from = taskById(s, Number(e.from.slice(2)))
+  if (e.to.startsWith('T-')) taskById(s, Number(e.to.slice(2)))
+  else if (!s.specs.some((x) => `S-${x.id}` === e.to)) throw new ApiError({ code: 'not_found', message: `${e.to} does not exist.`, status: 404 })
+  if (e.relation === 'part_of' && !e.to.startsWith('T-')) throw new ApiError({ code: 'validation', message: 'part_of ends at a task.', status: 400 })
+  return { from, to: e.to }
+}
+
+export const sddAddEdge = (s: SddState, e: SpecEdge): void => {
+  const { from, to } = edgeEnds(s, e)
+  if (e.relation === 'part_of') from.partOf = Number(to.slice(2))
+  else if (!from.dependsOn.includes(to)) from.dependsOn.push(to)
+  record(s, specOfTask(s, from), e.from, 'edge_added', { relation: e.relation, to })
+}
+
+export const sddRemoveEdge = (s: SddState, e: SpecEdge): void => {
+  const { from, to } = edgeEnds(s, e)
+  if (e.relation === 'part_of') from.partOf = 0
+  else from.dependsOn = from.dependsOn.filter((r) => r !== to)
+  record(s, specOfTask(s, from), e.from, 'edge_removed', { relation: e.relation, to })
+}
+
+const commentTarget = (s: SddState, target: string): { sp: SddSpec; key: string } => {
+  if (target.startsWith('T-')) return { sp: specOfTask(s, taskById(s, Number(target.slice(2)))), key: target }
+  const sp = byName(s, target)
+  return { sp, key: sp.name }
+}
+
+export const sddComments = (s: SddState, target: string): SpecComment[] => {
+  const { key } = commentTarget(s, target)
+  return s.comments.filter((c) => c.target === key).map((c) => c.comment)
+}
+
+export const sddAddComment = (s: SddState, target: string, body: string): SpecComment => {
+  const { sp, key } = commentTarget(s, target)
+  const comment: SpecComment = { id: s.comments.length + 1, body, by: 'you', at: new Date().toISOString() }
+  s.comments.push({ target: key, comment })
+  record(s, sp, key.startsWith('T-') ? key : `S-${sp.id}`, 'comment_added', { note: body })
+  return comment
 }

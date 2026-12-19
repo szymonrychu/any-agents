@@ -6,26 +6,40 @@ import type {
   SpecApprovalInput,
   SpecBoardColumn,
   SpecCard,
+  SpecCardInput,
+  SpecCardPatch,
+  SpecCardPlace,
+  SpecCardTreeInput,
+  SpecComment,
+  SpecCreateInput,
   SpecDecideInput,
   SpecDecision,
+  SpecDocInput,
   SpecDocKind,
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
+  SpecEdge,
+  SpecEditInput,
   SpecEvent,
   SpecGraphEdge,
   SpecGraphNode,
   SpecHistoryInput,
+  SpecImportInput,
   SpecLink,
   SpecNodeRow,
   SpecPage,
   SpecProgress,
+  SpecPublishInput,
   SpecStatus,
   SpecStep,
   SpecSummary,
   SpecsFilter,
   SpecTask,
   SpecTaskDetail,
+  SpecTaskInput,
+  SpecTaskNode,
+  SpecTaskPatch,
   SpecTaskStatus,
   SpecTasksFilter,
   TenantList,
@@ -47,6 +61,26 @@ export interface SpecsApi {
   getSpecTask(id: number): Promise<SpecTaskDetail>
   listSpecHistory(input?: SpecHistoryInput): Promise<SpecEvent[]>
   listSpecsTenants(): Promise<TenantList>
+  createSpec(input: SpecCreateInput): Promise<SpecSummary>
+  updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary>
+  putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion>
+  addSpecCard(name: string, input: SpecCardInput): Promise<void>
+  addSpecCardTree(name: string, input: SpecCardTreeInput): Promise<void>
+  updateSpecCard(name: string, id: number, patch: SpecCardPatch): Promise<void>
+  deleteSpecCard(name: string, id: number): Promise<void>
+  moveSpecCard(name: string, id: number, place: SpecCardPlace): Promise<void>
+  splitSpecCard(name: string, id: number, at: number, title: string): Promise<void>
+  joinSpecCard(name: string, id: number): Promise<void>
+  explodeSpecCard(name: string, id: number, splitLevel: number): Promise<void>
+  importSpecOutline(name: string, input: SpecImportInput): Promise<void>
+  publishSpecOutline(name: string, input: SpecPublishInput): Promise<SpecDocVersion>
+  createSpecTask(input: SpecTaskInput): Promise<SpecTask>
+  updateSpecTask(id: number, patch: SpecTaskPatch): Promise<SpecTask>
+  createSpecTaskTree(spec: string, partOf: number, nodes: SpecTaskNode[]): Promise<void>
+  addSpecEdge(edge: SpecEdge): Promise<void>
+  removeSpecEdge(edge: SpecEdge): Promise<void>
+  listSpecComments(target: string): Promise<SpecComment[]>
+  addSpecComment(target: string, body: string): Promise<SpecComment>
 }
 
 const views = upstreamCall('/api/sdd/views', 'sdd', 'X-Any-Sdd-Tenant')
@@ -278,6 +312,15 @@ interface WireOutlineNode {
 
 const cardOf = (n: WireOutlineNode): SpecCard => ({ id: n.id, title: n.title, body: n.body, children: (n.children ?? []).map(cardOf) })
 
+interface WireComment {
+  id: number
+  body: string
+  created_by: string
+  created_at: string
+}
+
+const commentOf = (c: WireComment): SpecComment => ({ id: c.id, body: c.body, by: c.created_by, at: c.created_at })
+
 const docVersionOf = (d: WireDocMeta): SpecDocVersion => ({ kind: d.kind, topic: d.topic ?? '', version: d.version, note: d.note, by: d.created_by, at: d.created_at })
 
 const query = (entries: [string, string | undefined][]): string => {
@@ -338,4 +381,66 @@ export const specsApi: SpecsApi = {
     return events.map((e) => ({ seq: e.seq, spec: e.spec, entity: e.entity, kind: e.kind, actor: e.actor, at: e.at, detail: e.detail ?? {} }))
   },
   listSpecsTenants: () => v1.call<TenantList>('/tenants'),
+  async createSpec(input) {
+    return specOf(await v1.post<WireSpec>('/specs', { name: input.name, title: input.title, labels: input.labels, external_ref: input.externalRef || undefined }))
+  },
+  async updateSpec(name, patch) {
+    return specOf(await v1.patch<WireSpec>(`/specs/${seg(name)}`, patch))
+  },
+  async putSpecDoc(name, input) {
+    return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/docs/${seg(input.kind)}`, { topic: input.topic, body: input.body, note: input.note }))
+  },
+  async addSpecCard(name, input) {
+    await v1.post(`/specs/${seg(name)}/cards`, input)
+  },
+  async addSpecCardTree(name, input) {
+    await v1.post(`/specs/${seg(name)}/cards/tree`, input)
+  },
+  async updateSpecCard(name, id, patch) {
+    await v1.patch(`/specs/${seg(name)}/cards/${id}`, patch)
+  },
+  async deleteSpecCard(name, id) {
+    await v1.del(`/specs/${seg(name)}/cards/${id}`)
+  },
+  async moveSpecCard(name, id, place) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/move`, place)
+  },
+  async splitSpecCard(name, id, at, title) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/split`, { at, title })
+  },
+  async joinSpecCard(name, id) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/join`)
+  },
+  async explodeSpecCard(name, id, splitLevel) {
+    await v1.post(`/specs/${seg(name)}/cards/${id}/explode`, { split_level: splitLevel })
+  },
+  async importSpecOutline(name, input) {
+    await v1.post(`/specs/${seg(name)}/outline/${seg(input.kind)}/import`, { topic: input.topic, markdown: input.markdown, title: input.title, split_level: input.splitLevel, replace: input.replace })
+  },
+  async publishSpecOutline(name, input) {
+    const h = input.header
+    const impl_plan = h && { goal: h.goal, architecture: h.architecture, tech_stack: h.techStack, constraints: h.constraints, review_focus: h.reviewFocus }
+    return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/outline/${seg(input.kind)}/publish`, { topic: input.topic, impl_plan, note: input.note }))
+  },
+  async createSpecTask(input) {
+    return taskOf(await v1.post<WireTask>('/tasks', { spec: input.spec, title: input.title, body: input.body, assignee: input.assignee, labels: input.labels, part_of: input.partOf }))
+  },
+  async updateSpecTask(id, patch) {
+    return taskOf(await v1.patch<WireTask>(`/tasks/${id}`, patch))
+  },
+  async createSpecTaskTree(spec, partOf, nodes) {
+    await v1.post(`/specs/${seg(spec)}/tasks/tree`, { part_of: partOf, nodes })
+  },
+  async addSpecEdge(edge) {
+    await v1.post('/edges', edge)
+  },
+  async removeSpecEdge(edge) {
+    await v1.del(`/edges${query([['from', edge.from], ['relation', edge.relation], ['to', edge.to]])}`)
+  },
+  async listSpecComments(target) {
+    return (await v1.call<WireComment[]>(`/comments${query([['target', target]])}`)).map(commentOf)
+  },
+  async addSpecComment(target, body) {
+    return commentOf(await v1.post<WireComment>('/comments', { target, body }))
+  },
 }
