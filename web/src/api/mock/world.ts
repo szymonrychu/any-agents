@@ -33,7 +33,7 @@ export interface World {
   nowMs: number
   scenario: Scenario
   me: Person
-  agents: AgentOption[]
+  agents: Omit<AgentOption, 'live'>[]
   sessions: Session[]
   transcripts: Map<string, TranscriptItem[]>
   attention: AttentionItem[]
@@ -128,7 +128,7 @@ export function refreshDerived(sessions: Session[]): void {
 }
 
 
-export function buildAgents(): AgentOption[] {
+export function buildAgents(): Omit<AgentOption, 'live'>[] {
   return [
     { name: 'implementor', namespace: 'agents', description: 'Implements an approved spec as a PR and answers review comments', ready: true },
     { name: 'reviewer', namespace: 'agents', description: 'Reviews one merge request against its spec', ready: true },

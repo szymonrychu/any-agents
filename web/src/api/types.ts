@@ -191,6 +191,7 @@ export interface AgentOption {
   namespace: string
   description: string
   ready: boolean
+  live: { queued: number; running: number; sessions: number }
 }
 
 export interface StopResult {

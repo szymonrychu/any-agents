@@ -11,12 +11,13 @@ import {
   type Attention,
   type Health,
   type Run,
+  type Session as WireSession,
 } from '../generated'
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
 import { allPages, ok, type EventMappers } from './core'
 import { known } from '../time'
 import { toForgeApproval } from './forge'
-import { RUN_PREFIX, fromRun, toSession } from './map'
+import { RUN_PREFIX, fromRun, shape, toSession } from './map'
 
 export interface DashboardApi {
   getDashboard(): Promise<Dashboard>
@@ -98,6 +99,15 @@ async function toAttention(a: Attention): Promise<AttentionItem> {
   }
 }
 
+export function countSessions(bySessionState: Record<string, number>): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [state, n] of Object.entries(bySessionState)) {
+    const calm = shape({ state, changes: 0 } as WireSession).state
+    counts[calm] = (counts[calm] ?? 0) + n
+  }
+  return counts
+}
+
 const DAY = 24 * 3600 * 1000
 
 async function finishedSince(since: string) {
@@ -123,9 +133,7 @@ export const dashboardApi: DashboardApi = {
     ])
     const since = known(me.last_visit_at) ?? new Date(Date.now() - DAY).toISOString()
     const items = await Promise.all(attention.map(toAttention))
-    const counts: Record<string, number> = {}
-    const into = { idle: 'done', working: 'working', waiting_input: 'needs_you', waiting_approval: 'needs_you', stalled: 'failed', crashed: 'failed', failed: 'failed' } as Record<string, string>
-    for (const [state, n] of Object.entries(d.sessions)) if (into[state]) counts[into[state]] = (counts[into[state]] ?? 0) + n
+    const counts = countSessions(d.sessions)
     counts.queued = queue.waiting.length
     const l = d.last_24h
     return {

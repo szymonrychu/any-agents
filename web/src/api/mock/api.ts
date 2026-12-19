@@ -146,7 +146,16 @@ export class MockApi implements ConsoleApi {
 
   // ----- sessions -----
   listAgents(): Promise<AgentOption[]> {
-    return this.call('sessions', () => clone(this.w.agents))
+    return this.call('sessions', () =>
+      this.w.agents.map((a) => {
+        const own = this.w.sessions.filter((s) => s.agent === a.name && !s.archived)
+        const count = (state: string) => own.filter((s) => s.state === state).length
+        return {
+          ...a,
+          live: { queued: count('queued'), running: count('working'), sessions: own.filter((s) => s.state !== 'done' && s.state !== 'stopped').length },
+        }
+      }),
+    )
   }
   listSessions(): Promise<Session[]> {
     return this.call('sessions', () => {
