@@ -29,7 +29,7 @@ export default function QueuePage() {
         <div className="queue">
           <PauseBar state={q.data} hideNs={hideNs} />
           <section aria-label="Running now" className="queue__section">
-            <h2 className="type-title-medium">Running now ({active.data?.length ?? 0})</h2>
+            <h2 className="type-title-small">Running now ({active.data?.length ?? 0})</h2>
             {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
             {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
             {active.data && active.data.length > 0 && (
@@ -38,7 +38,7 @@ export default function QueuePage() {
                   <div key={r.id} className="tonal-row queue__row">
                     <span className="queue__lead"><Icon name="play_arrow" size="medium" /></span>
                     <div className="queue__what">
-                      <p className="type-body-large">
+                      <p className="type-body-medium">
                         <PlainName>{r.title}</PlainName>
                       </p>
                       <p className="type-body-small queue__line">
@@ -162,7 +162,7 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
   const fail = (e: Error) => snackbar.show({ message: isApiError(e) ? e.message : "The server did not answer." });
   return (
     <section aria-label="Waiting" className="queue__section">
-      <h2 className="type-title-medium">Waiting ({entries.length})</h2>
+      <h2 className="type-title-small">Waiting ({entries.length})</h2>
       {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
       {entries.length > 0 && (
         <div className="tonal-rows">
@@ -173,7 +173,7 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
               <div key={e.runId} className="tonal-row queue__row">
                 <span className="queue__lead type-title-medium">{e.position}</span>
                 <div className="queue__what">
-                  <p className="type-body-large">
+                  <p className="type-body-medium">
                     <PlainName>{e.title}</PlainName>
                   </p>
                   <p className="type-body-small queue__line">
@@ -233,7 +233,7 @@ function RunActions({ run }: { run: { id: string; state: string; waitReason?: { 
 function Failed({ runs, error, hideNs }: { runs: RunLine[] | undefined; error: string | undefined; hideNs: boolean }) {
   return (
     <section aria-label="Recently failed" className="queue__section">
-      <h2 className="type-title-medium">Recently failed ({runs?.length ?? 0})</h2>
+      <h2 className="type-title-small">Recently failed ({runs?.length ?? 0})</h2>
       {error && <p className="type-body-medium">Could not load the failed runs. {error}</p>}
       {runs?.length === 0 && <p className="type-body-medium queue__empty">Nothing failed.</p>}
       {runs && runs.length > 0 && (
@@ -242,7 +242,7 @@ function Failed({ runs, error, hideNs }: { runs: RunLine[] | undefined; error: s
             <div key={r.id} className="tonal-row queue__row">
               <span className="queue__lead"><Icon name="error" size="medium" /></span>
               <div className="queue__what">
-                <p className="type-body-large">
+                <p className="type-body-medium">
                   <PlainName>{r.title}</PlainName>
                 </p>
                 <p className="type-body-small queue__line">

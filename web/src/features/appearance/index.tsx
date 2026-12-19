@@ -50,7 +50,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   const id = useId();
   return (
     <section className="appearance__section" aria-labelledby={id}>
-      <h2 id={id} className="type-title-medium">
+      <h2 id={id} className="type-title-small">
         {title}
       </h2>
       {hint && <p className="type-body-medium appearance__hint">{hint}</p>}

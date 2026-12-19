@@ -80,7 +80,7 @@ function Row({ record: r }: { record: AuditRecord }) {
   const s = describeAudit(r);
   return (
     <li className="tonal-row queue__audit-row">
-      <p className="type-body-large">
+      <p className="type-body-medium">
         <PlainName>{r.actor.name}</PlainName> {s.verb}{" "}
         {s.href ? (
           <a

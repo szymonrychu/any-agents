@@ -47,7 +47,7 @@ function Limits({ slots, quotas, hideNs, error }: { hideNs: boolean; slots: { na
   const [asking, setAsking] = useState<Quota | null>(null);
   return (
     <section aria-label="Limits" className="queue__section">
-      <h2 className="type-title-medium">Limits</h2>
+      <h2 className="type-title-small">Limits</h2>
       <div className="tonal-rows">
         {slots.map((s) => (
           <p key={`${s.namespace}/${s.name}`} className="tonal-row type-body-medium queue__slots">
