@@ -1,5 +1,5 @@
 /* The session fills the detail pane; the transcript is the part that scrolls. */
-.list-detail__detail:has(.session) {
+.rail-stack__detail:has(.session) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -392,7 +392,7 @@
   flex-shrink: 0;
 }
 
-.list-detail[data-panes="two"] .session__bottom {
+.rail-stack[data-panes="two"] .session__bottom {
   background: transparent;
 }
 

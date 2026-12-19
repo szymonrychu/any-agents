@@ -216,47 +216,6 @@ h1[data-page-heading]:focus-visible {
 }
 
 
-/* List-detail scaffold */
-.list-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-
-.list-detail[data-panes="two"] {
-  grid-template-columns: var(--app-list-pane) minmax(0, 1fr);
-  column-gap: var(--app-pane-gap);
-  padding-inline-end: var(--app-margin);
-}
-
-.list-detail__list,
-.list-detail__detail {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.list-detail__list[hidden] {
-  display: none;
-}
-
-.list-detail[data-panes="two"] .list-detail__detail {
-  --pane-color: var(--md-sys-color-surface-container-low);
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--pane-color);
-}
-
-.list-detail__placeholder {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  min-height: 12rem;
-  padding: var(--app-space-8);
-  color: var(--md-sys-color-on-surface-variant);
-  text-align: center;
-}
-
 /* Nested rails */
 .rail-stack {
   display: grid;
