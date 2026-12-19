@@ -82,6 +82,21 @@ test.describe("nested rails", () => {
       await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
     });
 
+    test("] folds and expands the agents rail, and types in a field", async ({ page }) => {
+      await page.goto(`/settings/agents${Q}`);
+      await page.getByRole("group", { name: "Agents" }).getByRole("link").nth(1).click();
+      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
+      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("]");
+      await expect(page.getByRole("button", { name: "Fold Agents" })).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("]");
+      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+      const field = page.getByRole("textbox").first();
+      await field.focus();
+      await page.keyboard.type("]");
+      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+    });
+
     test("creating an agent folds the rail too", async ({ page }) => {
       await page.goto(`/settings/agents${Q}`);
       await page.getByRole("button", { name: "New agent" }).click();

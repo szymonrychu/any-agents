@@ -26,7 +26,7 @@ import { FORGE_LINE_COMMENTS, approveLabel, forgeOffReason, forgeStateSentence, 
 import { PaneContext } from "@/app/PaneHeader";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { isTypingTarget } from "@/app/Shell";
+import { isTypingTarget } from "@/app/keyboard";
 import { Button, Checkbox, Dialog, IconButton, Isolate, useSnackbar } from "@/ui";
 import { DisplayOptions } from "./DisplayOptions";
 import { DiffView, fileAnchor, lfsWords, parsePatch, refKey } from "./diff";

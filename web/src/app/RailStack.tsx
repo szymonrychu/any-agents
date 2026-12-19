@@ -1,9 +1,10 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { IconButton, Tooltip } from "@/ui";
 import { PaneContext } from "./PaneHeader";
 import type { PaneInfo } from "./PaneHeader";
+import { isTypingTarget } from "./keyboard";
 import { atLeast, useBreakpoint } from "./breakpoints";
 import { railLayout } from "./railLayout";
 import type { LevelMode } from "./railLayout";
@@ -134,6 +135,20 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
 
   const isOpen = (id: string) => open?.id === id && open.at === pathname;
   const modeOf = (i: number): LevelMode => layout.modes[i] ?? "hidden";
+  const innermostThin = layout.modes.lastIndexOf("thin");
+  const innermostId = innermostThin >= 0 ? levels[innermostThin]?.id : undefined;
+
+  useEffect(() => {
+    if (innermostId === undefined) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "]" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      setOpen((cur) => (cur?.id === innermostId && cur.at === pathname ? null : { id: innermostId, at: pathname }));
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [innermostId, pathname]);
+
   const tracks = levels.map((l, i) => (modeOf(i) === "thin" && isOpen(l.id) ? TRACK.full : TRACK[modeOf(i)]));
   if (showPlaceholder) tracks.push(TRACK.detail);
   const style: CSSProperties = { gridTemplateColumns: tracks.filter(Boolean).join(" ") };

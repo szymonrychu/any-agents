@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IconButton, NavigationBar, NavigationRail, Tooltip, TopAppBar } from "@/ui";
 import type { NavDestination } from "@/ui";
 import { atLeast, useBreakpoint } from "./breakpoints";
+import { isTypingTarget } from "./keyboard";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
 import { nextRailMode, useRailMode } from "./navPrefs";
 import { ShellProvider, documentTitle, useShellState } from "./shellContext";
@@ -10,15 +11,6 @@ import type { ShellView } from "./shellContext";
 import "./shell.css";
 
 const RAIL_ID = "main-rail";
-
-/** True while typing: shortcuts must not fire. */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return true;
-  // Shadow-DOM fields report their host.
-  return /^M3E-(SELECT|SEARCH|FORM-FIELD|AUTOCOMPLETE)/.test(tag);
-}
 
 /** After a route change, focus moves to the page's h1 as soon as it exists. */
 function useFocusHeadingOnNavigate(pathname: string, modalOpen: boolean) {
