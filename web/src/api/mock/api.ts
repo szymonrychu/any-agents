@@ -68,6 +68,7 @@ import {
   type SpecTasksFilter,
   type SkillDetail,
   type SkillsFilter,
+  type SkillsHome,
   type SkillSummary,
   type SkillEvent,
   type SkillGraph,
@@ -828,8 +829,22 @@ export class MockApi implements ConsoleApi {
         .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })),
     )
   }
-  listLatestPublishes(): Promise<SkillSummary[]> {
-    return this.call(null, () => this.skillRows.filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 5).map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })))
+  getSkillsHome(filter: SkillsFilter = {}): Promise<SkillsHome> {
+    const q = filter.q?.toLowerCase()
+    const sum = (s: SkillDetail): SkillSummary => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })
+    return this.call(null, () => {
+      const names = [...new Set(this.skillRows.map((s) => s.category))].sort()
+      const only = q ? '' : filter.category
+      return {
+        groups: q ? [] : names.filter((n) => !only || n === only).map((name) => {
+          const skills = this.skillRows.filter((s) => s.category === name).map(sum)
+          return { category: { name, skills: skills.length }, skills }
+        }),
+        found: q ? this.skillRows.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)).map(sum) : [],
+        latest: only ? [] : [...this.skillRows].filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10).map(sum),
+        deleted: DELETED_SKILLS.length,
+      }
+    })
   }
   getSkill(name: string, version?: number): Promise<SkillDetail> {
     return this.call(null, () => {
@@ -1008,6 +1023,7 @@ export class MockApi implements ConsoleApi {
         sizeBytes: d.content.length,
         updatedAt: d.updatedAt,
         readGroups: ['ops'],
+        writeGroups: ['ops-admin'],
         frontMatter: d.front,
         meta: d.meta,
         lines: d.content.replace(/\n$/, '').split('\n').map((text, i) => ({ n: i + 1, text, hit: !!para && i + 1 >= para.start && i + 1 <= para.end, first: !!para && i + 1 === para.start })),

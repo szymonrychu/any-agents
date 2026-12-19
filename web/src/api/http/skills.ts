@@ -13,6 +13,7 @@ import type {
   SkillProvenance,
   SkillSummary,
   SkillsFilter,
+  SkillsHome,
   SkillView,
 } from '../types'
 import { upstreamCall } from './upstream'
@@ -20,7 +21,7 @@ import { upstreamCall } from './upstream'
 export interface SkillsApi {
   listSkillCategories(): Promise<SkillCategory[]>
   listSkills(filter?: SkillsFilter): Promise<SkillSummary[]>
-  listLatestPublishes(): Promise<SkillSummary[]>
+  getSkillsHome(filter?: SkillsFilter): Promise<SkillsHome>
   getSkill(name: string, version?: number): Promise<SkillDetail>
   getSkillFile(name: string, path: string, version?: number): Promise<string>
   getSkillView(name: string): Promise<SkillView>
@@ -38,7 +39,6 @@ const { call, text, post } = upstreamCall('/api/skills/v1', 'skills', 'X-Any-Ski
 const views = upstreamCall('/api/skills/views', 'skills', 'X-Any-Skills-Tenant')
 
 export const SKILLS_HISTORY_PAGE = 20
-const LATEST_PUBLISHES = 5
 
 const encoded = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
@@ -167,9 +167,18 @@ export const skillsApi: SkillsApi = {
     const qs = q.toString()
     return (await call<WireSummary[]>(`/skills${qs ? `?${qs}` : ''}`)).map(summaryOf)
   },
-  async listLatestPublishes() {
-    const all = (await call<WireSummary[]>('/skills')).map(summaryOf)
-    return all.filter((s) => s.version > 0).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, LATEST_PUBLISHES)
+  async getSkillsHome(filter = {}) {
+    const q = new URLSearchParams()
+    if (filter.q) q.set('q', filter.q)
+    else if (filter.category) q.set('category', filter.category)
+    const qs = q.toString()
+    const h = await views.call<{ groups: { category: SkillCategory; skills: WireSummary[] }[]; found: WireSummary[]; latest: WireSummary[]; deleted?: number }>(`/home${qs ? `?${qs}` : ''}`)
+    return {
+      groups: h.groups.map((g) => ({ category: { name: g.category.name, skills: g.category.skills }, skills: g.skills.map(summaryOf) })),
+      found: h.found.map(summaryOf),
+      latest: h.latest.map(summaryOf),
+      deleted: h.deleted ?? null,
+    }
   },
   async getSkill(name, version) {
     const d = await call<WireSummary & { markdown: string; files: { path: string; size: number }[] }>(`/skills/${encodeURIComponent(name)}${version ? `?version=${version}` : ''}`)

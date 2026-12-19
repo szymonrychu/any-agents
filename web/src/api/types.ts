@@ -943,6 +943,13 @@ export interface TenantList {
   default: string
 }
 
+export interface SkillsHome {
+  groups: { category: SkillCategory; skills: SkillSummary[] }[]
+  found: SkillSummary[]
+  latest: SkillSummary[]
+  deleted: number | null
+}
+
 export interface SkillsFilter {
   category?: string
   q?: string
@@ -1113,6 +1120,7 @@ export interface RagDocument extends RagRef {
   sizeBytes: number
   updatedAt: string
   readGroups: string[]
+  writeGroups: string[]
   frontMatter: Record<string, unknown>
   meta: Record<string, string>
   lines: RagSourceLine[]

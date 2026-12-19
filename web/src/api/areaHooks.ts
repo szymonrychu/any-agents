@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecDecideInput, SpecDecision, SpecDocKind, SpecDocument, SpecEvent, SpecHistoryInput, SpecPage, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -216,9 +216,9 @@ export function useSkills(filter: SkillsFilter = {}) {
   return useQuery<SkillSummary[]>({ queryKey: keys.skills(filter.category ?? '', filter.q ?? ''), queryFn: () => api.listSkills(filter) })
 }
 
-export function useLatestPublishes() {
+export function useSkillsHome(filter: SkillsFilter = {}) {
   const api = useApi()
-  return useQuery<SkillSummary[]>({ queryKey: keys.skillsLatest, queryFn: () => api.listLatestPublishes() })
+  return useQuery<SkillsHome>({ queryKey: keys.skillsHome(filter.category ?? '', filter.q ?? ''), queryFn: () => api.getSkillsHome(filter) })
 }
 
 export function useSkillText(name: string | undefined, version = 0) {
@@ -249,7 +249,7 @@ export function useSkillsGraphStyle() {
 export function useSkillsRoles() {
   const api = useApi()
   const roles = useQuery<string[]>({ queryKey: keys.skillsRoles, queryFn: () => api.getSkillsRoles() }).data ?? []
-  return { write: roles.includes('writer'), admin: roles.includes('admin') }
+  return { write: roles.includes('writer') }
 }
 
 export function useSkillsHistory(before = 0) {

@@ -49,7 +49,7 @@ export const keys = {
   skillVersion: (name: string, version: number) => svc('skills', 'text', name, version),
   skillFile: (name: string, path: string, version: number) => svc('skills', 'file', name, path, version),
   skillView: (name: string) => svc('skills', 'view', name),
-  skillsLatest: svc('skills', 'latest'),
+  skillsHome: (category: string, q: string) => svc('skills', 'home', category, q),
   skillsGraph: (drafts: boolean) => svc('skills', 'graph', drafts),
   skillsGraphStyle: svc('skills', 'graph-style'),
   skillsRoles: svc('skills', 'roles'),

@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { mountable, skillEntry, useCan, useLatestPublishes, useSkillCategories, useSkills, useSkillsRoles } from "@/api";
+import { mountable, skillEntry, useCan, useSkillCategories, useSkillsHome } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { RailStack } from "@/app/RailStack";
@@ -26,10 +26,11 @@ function HomePage() {
   const [q, setQ] = useState("");
   const [placing, setPlacing] = useState(false);
   const categories = useSkillCategories().data ?? [];
-  const latest = useLatestPublishes().data ?? [];
-  const query = useSkills({ category: category || undefined, q: q.trim() || undefined });
+  const query = useSkillsHome({ category: category || undefined, q: q.trim() || undefined });
+  const latest = query.data?.latest ?? [];
   const selected = pathname.startsWith(`${BASE}/`) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
-  const batch = (query.data ?? []).flatMap((s) => skillEntry(s) ?? []);
+  const listed = query.data ? (q.trim() ? query.data.found : query.data.groups.flatMap((g) => g.skills)) : [];
+  const batch = listed.flatMap((s) => skillEntry(s) ?? []);
   return (
     <>
       <div className="skl-filters">
@@ -58,12 +59,12 @@ function HomePage() {
         </section>
       )}
       <QueryGate query={query} what="The skills did not load">
-        {(skills) =>
-          skills.length === 0 ? (
+        {() =>
+          listed.length === 0 ? (
             <p className="type-body-large skl-muted skl-pad">No skills here. Import some from a GitHub repository.</p>
           ) : (
             <List kind="actions" label="Skills">
-              {skills.map((s) => {
+              {listed.map((s) => {
                 const to = `${BASE}/${encodeURIComponent(s.name)}`;
                 return (
                   <ListItem
@@ -109,13 +110,13 @@ export default function Skills() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const canTemplate = useCan("resource_apply");
-  const { admin } = useSkillsRoles();
+  const deleted = useSkillsHome().data?.deleted ?? null;
   const [importing, setImporting] = useState(false);
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "skills" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
-  const shown = SECTIONS.filter((s) => !s.admin || admin);
+  const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
   const levels: RailLevel[] = [
     {
       id: "list",
@@ -138,7 +139,7 @@ export default function Skills() {
           />
           <Tabs
             label="Skills areas"
-            tabs={shown.map((s) => ({ value: `area-${s.value}`, label: s.label }))}
+            tabs={shown.map((s) => ({ value: `area-${s.value}`, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
             value={`area-${section.value}`}
             onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
           />
