@@ -24,7 +24,7 @@ test.describe("skills", () => {
     await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
   });
 
-  test("SKILL.md is rendered as markdown with its diagram", async ({ page }) => {
+  test("SKILL.md is rendered as markdown with its diagram @main", async ({ page }) => {
     await page.goto(frozen("/skills"));
     await page.getByRole("link", { name: "review-diff" }).click();
     await expect(page.getByTestId("skill-markdown").locator("figure.mermaid svg")).toBeVisible();
