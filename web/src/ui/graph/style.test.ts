@@ -30,4 +30,10 @@ describe("graph-style", () => {
     expect(sheet).toContainEqual({ selector: 'node[slot = "todo"]', style: { color: "OS" } });
     expect(styleRoles(cards)).toEqual(expect.arrayContaining(["on-tertiary", "on-surface"]));
   });
+
+  it("keeps a progress label readable on both fills", () => {
+    const sheet = stylesheet(style, { ...tokens, "on-surface": "OS" }, "LR", [{ id: "T-1", fill: "T", percent: 40 }]);
+    const rule = sheet.find((r) => r.selector === 'node[id = "T-1"]');
+    expect(rule?.style).toMatchObject({ color: "OS", "text-background-color": "S", "text-background-opacity": 0.85 });
+  });
 });
