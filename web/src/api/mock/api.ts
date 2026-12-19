@@ -129,6 +129,8 @@ export class MockApi implements ConsoleApi {
   rejectMatrixRequest: ConsoleApi['rejectMatrixRequest'] = (id, s) => this.area.rejectMatrixRequest(id, s)
   getAlertSettings = () => this.area.getAlertSettings()
   putAlertSettings: ConsoleApi['putAlertSettings'] = (s) => this.area.putAlertSettings(s)
+  getAgentTools = () => this.area.getAgentTools()
+  putAgentTools: ConsoleApi['putAgentTools'] = (e) => this.area.putAgentTools(e)
   getQueue = () => this.area.getQueue()
   listActiveRuns = () => this.area.listActiveRuns()
   pauseQueue: ConsoleApi['pauseQueue'] = (i) => this.area.pauseQueue(i)

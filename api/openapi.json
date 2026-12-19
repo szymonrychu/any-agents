@@ -3154,6 +3154,174 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-tools": {
+      "get": {
+        "description": "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+        "operationId": "agent_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "tools": {
+                      "description": "every operation that agents may call, in name order",
+                      "items": {
+                        "properties": {
+                          "enabled": {
+                            "description": "true when agents may call it",
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "description": "read, write or destructive",
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "read",
+                              "write",
+                              "destructive"
+                            ]
+                          },
+                          "name": {
+                            "description": "the operation and MCP tool name",
+                            "type": "string"
+                          },
+                          "summary": {
+                            "description": "what the operation does",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "summary",
+                          "enabled"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Get the operations agents may call",
+        "tags": [
+          "agent-tools"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "read",
+        "x-mcp-tool": "agent_tools_get",
+        "x-role": "viewer"
+      },
+      "put": {
+        "description": "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+        "operationId": "agent_tools_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "the names of the operations agents may call; each must be one that agents can call at all",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "tools": {
+                      "description": "every operation that agents may call, in name order",
+                      "items": {
+                        "properties": {
+                          "enabled": {
+                            "description": "true when agents may call it",
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "description": "read, write or destructive",
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "read",
+                              "write",
+                              "destructive"
+                            ]
+                          },
+                          "name": {
+                            "description": "the operation and MCP tool name",
+                            "type": "string"
+                          },
+                          "summary": {
+                            "description": "what the operation does",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "summary",
+                          "enabled"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Change the operations agents may call",
+        "tags": [
+          "agent-tools"
+        ],
+        "x-allow-agent": false,
+        "x-kind": "write",
+        "x-mcp-tool": "agent_tools_put",
+        "x-role": "admin"
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "description": "kagent Agents with readiness, harness, pool, model, warnings and live counts.",
@@ -15075,6 +15243,9 @@
     },
     {
       "name": "alerts"
+    },
+    {
+      "name": "agent-tools"
     },
     {
       "name": "plugins"

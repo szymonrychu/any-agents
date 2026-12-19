@@ -27,6 +27,7 @@ export const keys = {
   matrixChats: ['matrix', 'chats'] as const,
   matrixRequests: ['matrix', 'requests'] as const,
   alertSettings: ['alerts', 'settings'] as const,
+  agentTools: ['agent-tools'] as const,
   queue: ['queue', 'state'] as const,
   activeRuns: ['queue', 'active'] as const,
   failedRuns: ['queue', 'failed'] as const,

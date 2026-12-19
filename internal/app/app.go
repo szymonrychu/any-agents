@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"k8s.io/client-go/rest"
 
+	"github.com/szymonrychu/any-agents/internal/agenttools"
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"
@@ -46,23 +47,24 @@ type Options struct {
 
 // App is the composed service.
 type App struct {
-	Config   *config.Config
-	Log      *slog.Logger
-	Pool     *pgxpool.Pool
-	Services Services
-	Registry *ops.Registry
-	Server   *server.Server
-	Leader   *Leader
-	Clock    *store.Clock
-	Queue    *queue.Service
-	Runs     *runs.Service
-	Sessions *sessions.Service
-	Kagent   *kagent.Client
-	Capacity *kagent.CapacitySource
-	Reach    *reach.Record
-	Hub      *events.Hub
-	Events   *events.Log
-	Upstream *upstream.Proxy
+	Config     *config.Config
+	Log        *slog.Logger
+	Pool       *pgxpool.Pool
+	Services   Services
+	Registry   *ops.Registry
+	Server     *server.Server
+	Leader     *Leader
+	Clock      *store.Clock
+	Queue      *queue.Service
+	Runs       *runs.Service
+	Sessions   *sessions.Service
+	AgentTools *agenttools.Service
+	Kagent     *kagent.Client
+	Capacity   *kagent.CapacitySource
+	Reach      *reach.Record
+	Hub        *events.Hub
+	Events     *events.Log
+	Upstream   *upstream.Proxy
 
 	Controllers *controllers.Controllers
 	Schedules   *schedules.Service
@@ -107,7 +109,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		a.Close()
 		return nil, err
 	}
-	a.Registry = ops.NewRegistry(ops.Options{Logger: o.Log, Auditor: system.NewAuditor(pool, o.Log, transcript.Mask)})
+	a.Registry = ops.NewRegistry(ops.Options{Logger: o.Log, AgentGate: a.AgentTools, Auditor: system.NewAuditor(pool, o.Log, transcript.Mask)})
 	if err := contract.Register(a.Registry, a.Services); err != nil {
 		a.Close()
 		return nil, err

@@ -38,6 +38,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerResources(reg, svc)
 	registerMatrix(reg, svc)
 	registerAlerts(reg, svc)
+	registerAgentTools(reg, svc)
 	registerPlugins(reg, svc)
 	return reg.Err()
 }
@@ -213,6 +214,14 @@ func registerMatrix(r *ops.Registry, s Matrix) {
 	ops.Add(r, ops.Op{Name: "matrix_request_approve", Summary: "Approve a Matrix request", Description: "Lets the connector carry the request out in the background. In state Candidates send the pick of the chosen candidate.",
 		Method: post, Path: "/matrix/requests/{id}/approve", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.MatrixRequestApprove)
 	ops.Add(r, ops.Op{Name: "matrix_request_reject", Summary: "Reject a Matrix request", Method: post, Path: "/matrix/requests/{id}/reject", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.MatrixRequestReject)
+}
+
+func registerAgentTools(r *ops.Registry, s AgentToolSettings) {
+	const tag = "agent-tools"
+	ops.Add(r, ops.Op{Name: "agent_tools_get", Summary: "Get the operations agents may call", Description: "Every operation that kagent agents can call at all, with its kind and whether the settings allow it now.",
+		Method: get, Path: "/agent-tools", Kind: read, Role: viewer, Tag: tag}, s.AgentToolsGet)
+	ops.Add(r, ops.Op{Name: "agent_tools_put", Summary: "Change the operations agents may call", Description: "Replaces the set of operations that kagent agents may call. Only operations that agents can call at all are accepted; a call to any other is refused whatever the set.",
+		Method: put, Path: "/agent-tools", Kind: write, Role: admin, Tag: tag}, s.AgentToolsPut)
 }
 
 func registerAlerts(r *ops.Registry, s Alerts) {
