@@ -9,7 +9,7 @@ export function railLayout(count: number, bp: Breakpoint): { modes: LevelMode[];
   const modes: LevelMode[] = Array.from({ length: count }, (_, i): LevelMode => {
     if (i === count - 1) return "detail";
     if (!wide) return "hidden";
-    if (i === 0 && (count === 2 || atLeast(bp, "large"))) return "full";
+    if (i === 0 && count === 2) return "full";
     return "thin";
   });
   return { modes, placeholder: false };
