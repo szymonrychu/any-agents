@@ -41,6 +41,57 @@
   --md-sys-motion-spring-fast-effects: 0ms linear;
   --md-sys-motion-spring-default-effects: 0ms linear;
   --md-sys-motion-spring-slow-effects: 0ms linear;
+  --md-sys-typescale-title-small-font-size: 1rem;
+  --md-sys-typescale-title-small-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-title-small-font-size: 1rem;
+  --md-sys-typescale-emphasized-title-small-line-height: 1.5rem;
+  --md-sys-typescale-body-medium-font-size: 1rem;
+  --md-sys-typescale-body-medium-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-body-medium-font-size: 1rem;
+  --md-sys-typescale-emphasized-body-medium-line-height: 1.5rem;
+  --md-sys-typescale-body-small-font-size: 1rem;
+  --md-sys-typescale-body-small-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-body-small-font-size: 1rem;
+  --md-sys-typescale-emphasized-body-small-line-height: 1.5rem;
+  --md-sys-typescale-label-large-font-size: 1rem;
+  --md-sys-typescale-label-large-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-label-large-font-size: 1rem;
+  --md-sys-typescale-emphasized-label-large-line-height: 1.5rem;
+  --md-sys-typescale-label-medium-font-size: 1rem;
+  --md-sys-typescale-label-medium-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-label-medium-font-size: 1rem;
+  --md-sys-typescale-emphasized-label-medium-line-height: 1.5rem;
+  --md-sys-typescale-label-small-font-size: 1rem;
+  --md-sys-typescale-label-small-line-height: 1.5rem;
+  --md-sys-typescale-emphasized-label-small-font-size: 1rem;
+  --md-sys-typescale-emphasized-label-small-line-height: 1.5rem;
+  --md-sys-typescale-display-large-font-weight: 500;
+  --md-sys-typescale-display-medium-font-weight: 500;
+  --md-sys-typescale-display-small-font-weight: 500;
+  --md-sys-typescale-headline-large-font-weight: 500;
+  --md-sys-typescale-headline-medium-font-weight: 500;
+  --md-sys-typescale-headline-small-font-weight: 500;
+  --md-sys-typescale-title-large-font-weight: 500;
+  --md-sys-typescale-title-medium-font-weight: 500;
+  --md-sys-typescale-title-small-font-weight: 500;
+  --md-sys-typescale-body-large-font-weight: 500;
+  --md-sys-typescale-body-medium-font-weight: 500;
+  --md-sys-typescale-body-small-font-weight: 500;
+  --md-sys-typescale-label-large-font-weight: 600;
+  --md-sys-typescale-label-medium-font-weight: 600;
+  --md-sys-typescale-label-small-font-weight: 600;
+  --md-sys-typescale-emphasized-display-large-font-weight: 700;
+  --md-sys-typescale-emphasized-display-medium-font-weight: 700;
+  --md-sys-typescale-emphasized-display-small-font-weight: 700;
+  --md-sys-typescale-emphasized-headline-large-font-weight: 700;
+  --md-sys-typescale-emphasized-headline-medium-font-weight: 700;
+  --md-sys-typescale-emphasized-headline-small-font-weight: 700;
+  --md-sys-typescale-emphasized-title-large-font-weight: 700;
+  --md-sys-typescale-emphasized-title-medium-font-weight: 700;
+  --md-sys-typescale-emphasized-title-small-font-weight: 700;
+  --md-sys-typescale-emphasized-body-large-font-weight: 700;
+  --md-sys-typescale-emphasized-body-medium-font-weight: 700;
+  --md-sys-typescale-emphasized-body-small-font-weight: 700;
   --app-focus-ring-width: 3px;
   --app-focus-ring-offset: 2px;
 }
@@ -66,4 +117,60 @@
   color: var(--md-sys-color-on-surface);
   text-decoration: underline;
   text-decoration-thickness: 2px;
+}
+
+:root[data-contrast="epaper"] body {
+  font-weight: var(--md-sys-typescale-body-medium-font-weight);
+}
+
+:root[data-contrast="epaper"] m3e-icon {
+  font-weight: 500;
+}
+
+:root[data-contrast="epaper"] :is(code, pre, kbd, samp) {
+  font-size: 1rem;
+}
+
+:root[data-contrast="epaper"] :is(m3e-nav-item[selected], m3e-list-action[aria-current="true"], .agent-row[data-selected], m3e-tab[selected]) {
+  --m3e-nav-item-active-container-color: transparent;
+  --m3e-nav-item-active-label-text-color: var(--md-sys-color-surface);
+  --m3e-nav-item-active-icon-color: var(--md-sys-color-surface);
+  --m3e-list-item-container-color: var(--md-sys-color-on-surface);
+  --m3e-list-item-label-text-color: var(--md-sys-color-surface);
+  --m3e-list-item-supporting-text-color: var(--md-sys-color-surface);
+  --m3e-tab-selected-color: var(--md-sys-color-surface);
+  background: var(--md-sys-color-on-surface) !important;
+  color: var(--md-sys-color-surface) !important;
+  border-inline-start: 4px solid var(--md-sys-color-surface);
+  font-weight: 700;
+}
+
+:root[data-contrast="epaper"] .agent-row:hover {
+  background: transparent;
+}
+
+:root[data-contrast="epaper"] :is(:disabled, [disabled], [aria-disabled="true"]) {
+  border: 2px dashed var(--md-sys-color-outline);
+  opacity: 1;
+}
+
+:root[data-contrast="epaper"] :is(m3e-assist-chip, m3e-filter-chip, m3e-chip) {
+  border: 2px solid var(--md-sys-color-outline);
+}
+
+:root[data-contrast="epaper"] :is(dialog, m3e-dialog)::backdrop,
+:root[data-contrast="epaper"] .shell__modal-rail::backdrop,
+:root[data-contrast="epaper"] .trg-dialog::backdrop,
+:root[data-contrast="epaper"] .review-sheet[data-modal]::backdrop {
+  background: var(--md-sys-color-scrim);
+}
+
+:root[data-contrast="epaper"] m3e-dialog {
+  --m3e-dialog-scrim-color: var(--md-sys-color-scrim);
+  --m3e-dialog-scrim-opacity: 1;
+  --app-dialog-border: 4px solid var(--md-sys-color-on-surface);
+}
+
+:root[data-contrast="epaper"] :is(input, textarea, select) {
+  font-weight: inherit;
 }

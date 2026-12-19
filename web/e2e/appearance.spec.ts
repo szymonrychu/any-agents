@@ -32,3 +32,29 @@ test("e-paper contrast is light only, motionless, shadowless and persists", asyn
   await expect(root).toHaveAttribute("data-contrast", "epaper");
   await expect(page.getByRole("radio", { name: "E-paper" })).toBeChecked();
 });
+
+test("e-paper mode on the agents list: 16px floor, weight 500, no hairlines, inverted selection", async ({ page }) => {
+  await page.goto("/settings/appearance");
+  await page.getByRole("radio", { name: "E-paper" }).click();
+  await page.goto("/agents/sample-1");
+  await expect(page.locator(".agent-row").first()).toBeVisible();
+  const offenders = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const s = getComputedStyle(el);
+      const name = `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0] ?? ""}`;
+      if (parseFloat(s.fontSize) < 16) out.push(`${name} size ${s.fontSize}`);
+      if (Number(s.fontWeight) < 500) out.push(`${name} weight ${s.fontWeight}`);
+      for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+        if (s[`border${side}Width` as "borderTopWidth"] === "1px") out.push(`${name} border ${side}`);
+      }
+    }
+    return [...new Set(out)];
+  });
+  expect(offenders).toEqual([]);
+  const selected = page.locator("m3e-nav-item[selected]").first();
+  expect(await selected.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual([
+    "rgb(0, 0, 0)",
+    "rgb(255, 255, 255)",
+  ]);
+});
