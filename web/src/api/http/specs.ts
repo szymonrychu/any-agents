@@ -10,6 +10,7 @@ import type {
   SpecCardPatch,
   SpecCardPlace,
   SpecCardTreeInput,
+  SpecComment,
   SpecCreateInput,
   SpecDecideInput,
   SpecDecision,
@@ -18,6 +19,7 @@ import type {
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
+  SpecEdge,
   SpecEditInput,
   SpecEvent,
   SpecGraphEdge,
@@ -35,6 +37,9 @@ import type {
   SpecsFilter,
   SpecTask,
   SpecTaskDetail,
+  SpecTaskInput,
+  SpecTaskNode,
+  SpecTaskPatch,
   SpecTaskStatus,
   SpecTasksFilter,
   TenantList,
@@ -69,6 +74,13 @@ export interface SpecsApi {
   explodeSpecCard(name: string, id: number, splitLevel: number): Promise<void>
   importSpecOutline(name: string, input: SpecImportInput): Promise<void>
   publishSpecOutline(name: string, input: SpecPublishInput): Promise<SpecDocVersion>
+  createSpecTask(input: SpecTaskInput): Promise<SpecTask>
+  updateSpecTask(id: number, patch: SpecTaskPatch): Promise<SpecTask>
+  createSpecTaskTree(spec: string, partOf: number, nodes: SpecTaskNode[]): Promise<void>
+  addSpecEdge(edge: SpecEdge): Promise<void>
+  removeSpecEdge(edge: SpecEdge): Promise<void>
+  listSpecComments(target: string): Promise<SpecComment[]>
+  addSpecComment(target: string, body: string): Promise<SpecComment>
 }
 
 const views = upstreamCall('/api/sdd/views', 'sdd', 'X-Any-Sdd-Tenant')
@@ -300,6 +312,15 @@ interface WireOutlineNode {
 
 const cardOf = (n: WireOutlineNode): SpecCard => ({ id: n.id, title: n.title, body: n.body, children: (n.children ?? []).map(cardOf) })
 
+interface WireComment {
+  id: number
+  body: string
+  created_by: string
+  created_at: string
+}
+
+const commentOf = (c: WireComment): SpecComment => ({ id: c.id, body: c.body, by: c.created_by, at: c.created_at })
+
 const docVersionOf = (d: WireDocMeta): SpecDocVersion => ({ kind: d.kind, topic: d.topic ?? '', version: d.version, note: d.note, by: d.created_by, at: d.created_at })
 
 const query = (entries: [string, string | undefined][]): string => {
@@ -400,5 +421,26 @@ export const specsApi: SpecsApi = {
     const h = input.header
     const impl_plan = h && { goal: h.goal, architecture: h.architecture, tech_stack: h.techStack, constraints: h.constraints, review_focus: h.reviewFocus }
     return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/outline/${seg(input.kind)}/publish`, { topic: input.topic, impl_plan, note: input.note }))
+  },
+  async createSpecTask(input) {
+    return taskOf(await v1.post<WireTask>('/tasks', { spec: input.spec, title: input.title, body: input.body, assignee: input.assignee, labels: input.labels, part_of: input.partOf }))
+  },
+  async updateSpecTask(id, patch) {
+    return taskOf(await v1.patch<WireTask>(`/tasks/${id}`, patch))
+  },
+  async createSpecTaskTree(spec, partOf, nodes) {
+    await v1.post(`/specs/${seg(spec)}/tasks/tree`, { part_of: partOf, nodes })
+  },
+  async addSpecEdge(edge) {
+    await v1.post('/edges', edge)
+  },
+  async removeSpecEdge(edge) {
+    await v1.del(`/edges${query([['from', edge.from], ['relation', edge.relation], ['to', edge.to]])}`)
+  },
+  async listSpecComments(target) {
+    return (await v1.call<WireComment[]>(`/comments${query([['target', target]])}`)).map(commentOf)
+  },
+  async addSpecComment(target, body) {
+    return commentOf(await v1.post<WireComment>('/comments', { target, body }))
   },
 }

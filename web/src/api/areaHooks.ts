@@ -7,7 +7,7 @@ import { getTenant, setTenant, subscribeTenant } from './http/tenants'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecCreateInput, SpecDecideInput, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
+import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCategory, SkillDetail, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -505,6 +505,41 @@ export function useImportSpecOutline(name: string) {
 export function usePublishSpecOutline(name: string) {
   const api = useApi()
   return useSddWrite<SpecPublishInput, SpecDocVersion>((v) => api.publishSpecOutline(name, v))
+}
+
+export function useCreateSpecTask() {
+  const api = useApi()
+  return useSddWrite<SpecTaskInput, SpecTask>((v) => api.createSpecTask(v))
+}
+
+export function useUpdateSpecTask(id: number) {
+  const api = useApi()
+  return useSddWrite<SpecTaskPatch, SpecTask>((v) => api.updateSpecTask(id, v))
+}
+
+export function useCreateSpecTaskTree(spec: string) {
+  const api = useApi()
+  return useSddWrite<SpecTaskNode[]>((nodes) => api.createSpecTaskTree(spec, 0, nodes))
+}
+
+export function useAddSpecEdge() {
+  const api = useApi()
+  return useSddWrite<SpecEdge>((v) => api.addSpecEdge(v))
+}
+
+export function useRemoveSpecEdge() {
+  const api = useApi()
+  return useSddWrite<SpecEdge>((v) => api.removeSpecEdge(v))
+}
+
+export function useSpecComments(target: string) {
+  const api = useApi()
+  return useQuery<SpecComment[]>({ queryKey: keys.specComments(target), queryFn: () => api.listSpecComments(target) })
+}
+
+export function useAddSpecComment(target: string) {
+  const api = useApi()
+  return useSddWrite<string, SpecComment>((body) => api.addSpecComment(target, body))
 }
 
 export function useSpecDecisions(name: string | undefined) {

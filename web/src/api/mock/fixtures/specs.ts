@@ -10,6 +10,7 @@ import type {
   SpecCardPatch,
   SpecCardPlace,
   SpecCardTreeInput,
+  SpecComment,
   SpecCreateInput,
   SpecDecision,
   SpecDocGroup,
@@ -17,6 +18,7 @@ import type {
   SpecDocRow,
   SpecDocument,
   SpecDocVersion,
+  SpecEdge,
   SpecEditInput,
   SpecEvent,
   SpecGraphEdge,
@@ -31,6 +33,9 @@ import type {
   SpecSummary,
   SpecTask,
   SpecTaskDetail,
+  SpecTaskInput,
+  SpecTaskNode,
+  SpecTaskPatch,
   SpecTaskStatus,
 } from '../../types'
 
@@ -76,6 +81,7 @@ export interface SddState {
   decisions: { spec: string; decision: SpecDecision }[]
   approvals: Record<string, SpecApproval[]>
   events: SpecEvent[]
+  comments: { target: string; comment: SpecComment }[]
 }
 
 const card = (id: number, title: string, body: string, children: SpecCard[] = []): SpecCard => ({ id, title, body, children })
@@ -164,6 +170,7 @@ const seed = (): SddState => ({
     'retention-policy': [{ id: 1, verdict: 'approve', note: 'Looks right.', by: 'sam', at: '2026-12-09T10:00:00Z', versions: { plan: 1 } }],
   },
   events: events(),
+  comments: [],
 })
 
 function events(): SpecEvent[] {
@@ -610,4 +617,87 @@ export const sddPublishOutline = (s: SddState, name: string, input: SpecPublishI
   if (tree.cards.length === 0) throw invalid('The outline has no cards.')
   if (input.kind === 'impl_plan' && !input.header && !sp.versions.impl_plan?.length) throw invalid('An implementation plan needs its header.')
   return sddPutDoc(s, name, { kind: input.kind, topic: input.topic, body: compile(tree.cards).trimEnd() + '\n', note: input.note })
+}
+
+const taskById = (s: SddState, id: number): SddTask => {
+  const t = s.tasks.find((x) => x.id === id)
+  if (!t) throw new ApiError({ code: 'not_found', message: `Task ${id} does not exist.`, status: 404 })
+  return t
+}
+
+const specOfTask = (s: SddState, t: SddTask): SddSpec => byName(s, t.spec)
+
+export const sddCreateTask = (s: SddState, input: SpecTaskInput): SpecTask => {
+  const sp = byName(s, input.spec)
+  if (input.partOf) taskById(s, input.partOf)
+  const t = task(Math.max(0, ...s.tasks.map((x) => x.id)) + 1, sp.name, input.title, 'todo', { body: input.body, assignee: input.assignee, labels: [...input.labels], partOf: input.partOf })
+  s.tasks.push(t)
+  record(s, sp, taskRef(t.id), 'task_created')
+  return taskRow(t, s)
+}
+
+export const sddUpdateTask = (s: SddState, id: number, patch: SpecTaskPatch): SpecTask => {
+  const t = taskById(s, id)
+  if (patch.status && patch.status !== t.status) {
+    record(s, specOfTask(s, t), taskRef(t.id), 'task_status', { from: t.status, to: patch.status })
+    t.status = patch.status
+  }
+  if (patch.title !== undefined) t.title = patch.title
+  if (patch.body !== undefined) t.body = patch.body
+  if (patch.assignee !== undefined) t.assignee = patch.assignee
+  if (patch.labels !== undefined) t.labels = [...patch.labels]
+  return taskRow(t, s)
+}
+
+export const sddCreateTaskTree = (s: SddState, spec: string, partOf: number, nodes: SpecTaskNode[]): void => {
+  const sp = byName(s, spec)
+  const add = (list: SpecTaskNode[], parent: number) => {
+    for (const n of list) {
+      const t = sddCreateTask(s, { spec: sp.name, title: n.title, body: '', assignee: '', labels: [], partOf: parent })
+      add(n.children, t.id)
+    }
+  }
+  add(nodes, partOf)
+}
+
+const edgeEnds = (s: SddState, e: SpecEdge): { from: SddTask; to: string } => {
+  if (!e.from.startsWith('T-')) throw new ApiError({ code: 'validation', message: 'An edge starts at a task.', status: 400 })
+  const from = taskById(s, Number(e.from.slice(2)))
+  if (e.to.startsWith('T-')) taskById(s, Number(e.to.slice(2)))
+  else if (!s.specs.some((x) => `S-${x.id}` === e.to)) throw new ApiError({ code: 'not_found', message: `${e.to} does not exist.`, status: 404 })
+  if (e.relation === 'part_of' && !e.to.startsWith('T-')) throw new ApiError({ code: 'validation', message: 'part_of ends at a task.', status: 400 })
+  return { from, to: e.to }
+}
+
+export const sddAddEdge = (s: SddState, e: SpecEdge): void => {
+  const { from, to } = edgeEnds(s, e)
+  if (e.relation === 'part_of') from.partOf = Number(to.slice(2))
+  else if (!from.dependsOn.includes(to)) from.dependsOn.push(to)
+  record(s, specOfTask(s, from), e.from, 'edge_added', { relation: e.relation, to })
+}
+
+export const sddRemoveEdge = (s: SddState, e: SpecEdge): void => {
+  const { from, to } = edgeEnds(s, e)
+  if (e.relation === 'part_of') from.partOf = 0
+  else from.dependsOn = from.dependsOn.filter((r) => r !== to)
+  record(s, specOfTask(s, from), e.from, 'edge_removed', { relation: e.relation, to })
+}
+
+const commentTarget = (s: SddState, target: string): { sp: SddSpec; key: string } => {
+  if (target.startsWith('T-')) return { sp: specOfTask(s, taskById(s, Number(target.slice(2)))), key: target }
+  const sp = byName(s, target)
+  return { sp, key: sp.name }
+}
+
+export const sddComments = (s: SddState, target: string): SpecComment[] => {
+  const { key } = commentTarget(s, target)
+  return s.comments.filter((c) => c.target === key).map((c) => c.comment)
+}
+
+export const sddAddComment = (s: SddState, target: string, body: string): SpecComment => {
+  const { sp, key } = commentTarget(s, target)
+  const comment: SpecComment = { id: s.comments.length + 1, body, by: 'you', at: new Date().toISOString() }
+  s.comments.push({ target: key, comment })
+  record(s, sp, key.startsWith('T-') ? key : `S-${sp.id}`, 'comment_added', { note: body })
+  return comment
 }

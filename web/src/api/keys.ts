@@ -75,6 +75,7 @@ export const keys = {
   specDecisions: (name: string) => svc('sdd', 'decisions', name),
   specTasks: (spec: string, status: string, assignee: string, blocked: string, label: string) => svc('sdd', 'tasks', spec, status, assignee, blocked, label),
   specTask: (id: number) => svc('sdd', 'task', id),
+  specComments: (target: string) => svc('sdd', 'comments', target),
   specHistory: (spec: string, task: number, after: number) => svc('sdd', 'history', spec, task, after),
   schedules: ['schedules'] as const,
   schedule: (name: string) => ['schedule', name] as const,

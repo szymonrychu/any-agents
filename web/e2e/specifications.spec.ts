@@ -155,4 +155,18 @@ test.describe("specifications", () => {
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Version" })).toContainText("Version 2");
   });
+  test("task edge and comment", async ({ page }) => {
+    await page.goto(frozen("/specifications/tasks/10"));
+    const task = page.getByTestId("spec-task");
+    await expect(task.getByRole("list", { name: "Part of" })).toContainText("T-3");
+    await expect(task.getByRole("list", { name: "Blocked by" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Target ref" }).fill("T-9");
+    await page.getByRole("button", { name: "Add edge" }).click();
+    await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
+    await page.goto(frozen("/specifications/queue-limits"));
+    await page.getByRole("tab", { name: "Comments" }).click();
+    await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Ship the limit first");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expect(page.getByRole("list", { name: "Comments" })).toContainText("Ship the limit first");
+  });
 });

@@ -10,8 +10,9 @@ import { specHref } from "./board";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
+import { Comments } from "./comments";
 import { SpecFormDialog } from "./specform";
-import { taskHref } from "./tasks";
+import { TaskDialog, TaskTreeDialog, taskHref } from "./tasks";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -62,7 +63,7 @@ export default function SpecRoute() {
 function SpecBody({ page }: { page: SpecPage }) {
   const [tab, setTab] = useState("overview");
   const name = page.spec.name;
-  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "history", label: "History" }];
+  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "comments", label: "Comments" }, { value: "history", label: "History" }];
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
@@ -76,6 +77,8 @@ function SpecBody({ page }: { page: SpecPage }) {
           <Tasks name={name} />
         ) : tab === "decisions" ? (
           <Decisions name={name} />
+        ) : tab === "comments" ? (
+          <Comments target={name} />
         ) : tab === "history" ? (
           <HistoryList spec={name} />
         ) : tab.startsWith("doc:") ? (
@@ -175,6 +178,25 @@ function Overview({ page }: { page: SpecPage }) {
 
 function Tasks({ name }: { name: string }) {
   const q = useSpecTasks({ spec: name });
+  const [open, setOpen] = useState<"task" | "tree" | null>(null);
+  return (
+    <>
+      <div className="spc-actions">
+        <Button variant="tonal" icon="add" onClick={() => setOpen("task")}>
+          New task
+        </Button>
+        <Button variant="outlined" onClick={() => setOpen("tree")}>
+          Add task tree
+        </Button>
+      </div>
+      {open === "task" && <TaskDialog spec={name} onClose={() => setOpen(null)} />}
+      {open === "tree" && <TaskTreeDialog spec={name} onClose={() => setOpen(null)} />}
+      <TaskList query={q} />
+    </>
+  );
+}
+
+function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
   return (
     <QueryGate query={q} what="The tasks did not load">
       {(tasks) =>

@@ -1504,3 +1504,38 @@ export interface SpecPublishInput extends SpecCardKey {
   header?: SpecImplHeader
   note: string
 }
+
+export interface SpecTaskInput {
+  spec: string
+  title: string
+  body: string
+  assignee: string
+  labels: string[]
+  partOf: number
+}
+
+export interface SpecTaskPatch {
+  title?: string
+  body?: string
+  assignee?: string
+  labels?: string[]
+  status?: SpecTaskStatus
+}
+
+export interface SpecTaskNode {
+  title: string
+  children: SpecTaskNode[]
+}
+
+export interface SpecEdge {
+  from: string
+  relation: 'depends_on' | 'part_of'
+  to: string
+}
+
+export interface SpecComment {
+  id: number
+  body: string
+  by: string
+  at: string
+}
