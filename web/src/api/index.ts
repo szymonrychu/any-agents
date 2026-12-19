@@ -18,6 +18,7 @@ export { goToLogin, isSigningIn, loginUrl, signInFailed } from './http/core'
 export { isRunId } from './http/map'
 export { mountable, sameEntry, skillEntry } from './http/skills'
 export { HISTORY_PAGE } from './http/specs'
+export { SKILLS_HISTORY_PAGE } from './http/skills'
 export type { SkillEntry } from './http/skills'
 export type { Target } from './http/sessions'
 
