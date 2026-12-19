@@ -60,5 +60,5 @@ export default function Rag() {
   ];
   if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="RAG" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="RAG" levels={levels} placeholder={<p className="type-body-large">Search the shared documents, then open a hit to read it and follow its links.</p>} />;
+  return <RailStack label="RAG" levels={levels} placeholder={<p className="type-body-medium">Search the shared documents, then open a hit to read it and follow its links.</p>} />;
 }

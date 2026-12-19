@@ -15,7 +15,7 @@ export function HistoryList({ spec }: { spec?: string }) {
       {(events) => (
         <div className="spc-panel">
           {events.length === 0 ? (
-            <p className="type-body-large spc-muted">Nothing here.</p>
+            <p className="type-body-medium spc-muted">Nothing here.</p>
           ) : (
             <ol className="spc-rows type-body-medium" aria-label="History">
               {events.map((e) => (

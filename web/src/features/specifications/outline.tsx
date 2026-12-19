@@ -43,7 +43,7 @@ function Document({ name, kind, topic }: { name: string; kind: SpecDocKind; topi
         />
       )}
       <QueryGate query={doc} what="The document did not load">
-        {(d) => (d === null ? <p className="type-body-large spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={d.body} /></div>)}
+        {(d) => (d === null ? <p className="type-body-medium spc-muted">Not written yet.</p> : <div data-testid="spec-doc"><Markdown text={d.body} /></div>)}
       </QueryGate>
     </section>
   );
@@ -54,7 +54,7 @@ export function OutlineDoc({ name, kind, topic = "" }: { name: string; kind: Spe
   return (
     <div className="spc-panel">
       <QueryGate query={outline} what="The outline did not load">
-        {(cards) => (cards.length === 0 ? <p className="type-body-large spc-muted">No cards yet.</p> : <div data-testid="spec-outline"><Cards cards={cards} /></div>)}
+        {(cards) => (cards.length === 0 ? <p className="type-body-medium spc-muted">No cards yet.</p> : <div data-testid="spec-outline"><Cards cards={cards} /></div>)}
       </QueryGate>
       <Document name={name} kind={kind} topic={topic} />
     </div>

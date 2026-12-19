@@ -43,7 +43,7 @@ export function ConfirmDelete({
         </>
       }
     >
-      <div className="type-body-large">{children}</div>
+      <div className="type-body-medium">{children}</div>
     </Dialog>
   );
 }
@@ -113,7 +113,7 @@ export function CollectionsPage() {
       <QueryGate query={collections} what="The collections did not load">
         {(cols) =>
           cols.length === 0 ? (
-            <p className="type-body-large rag-muted rag-pad">There are no collections.</p>
+            <p className="type-body-medium rag-muted rag-pad">There are no collections.</p>
           ) : (
             <List kind="actions" label="Collections">
               {cols.map((c) => {
@@ -220,7 +220,7 @@ export function CollectionPage() {
               />
             </div>
             <section aria-labelledby="rag-docs-title">
-              <h2 id="rag-docs-title" className="type-title-medium">
+              <h2 id="rag-docs-title" className="type-title-small">
                 Most linked documents
               </h2>
               <ul className="rag-related" aria-label="Documents">

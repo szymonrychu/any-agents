@@ -40,7 +40,7 @@ function ListPage() {
       <QueryGate query={query} what="The specifications did not load">
         {(specs) =>
           specs.length === 0 ? (
-            <p className="type-body-large spc-muted spc-pad">No specifications here.</p>
+            <p className="type-body-medium spc-muted spc-pad">No specifications here.</p>
           ) : (
             <List kind="actions" label="Specifications">
               {specs.map((s) => {
@@ -119,5 +119,5 @@ export default function Specifications() {
   ];
   if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Specifications" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-large">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
+  return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-medium">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
 }

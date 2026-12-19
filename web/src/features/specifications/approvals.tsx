@@ -68,7 +68,7 @@ export default function ApprovalsPage() {
           <div className="spc-detail" data-testid="spec-approvals">
             <Anchor to={specHref(p.spec.name)}>Back to the specification</Anchor>
             <section aria-labelledby="spc-docs-title">
-              <h2 id="spc-docs-title" className="type-title-medium">
+              <h2 id="spc-docs-title" className="type-title-small">
                 Documents under review
               </h2>
               <ul className="spc-rows type-body-medium">
@@ -82,7 +82,7 @@ export default function ApprovalsPage() {
               {(list) => (
                 <>
                   <section aria-labelledby="spc-open-title">
-                    <h2 id="spc-open-title" className="type-title-medium">
+                    <h2 id="spc-open-title" className="type-title-small">
                       Open decisions
                     </h2>
                     <ul className="spc-rows">
@@ -92,7 +92,7 @@ export default function ApprovalsPage() {
                     </ul>
                   </section>
                   <section aria-labelledby="spc-closed-title">
-                    <h2 id="spc-closed-title" className="type-title-medium">
+                    <h2 id="spc-closed-title" className="type-title-small">
                       Closed decisions
                     </h2>
                     <ul className="spc-rows type-body-medium">
@@ -110,7 +110,7 @@ export default function ApprovalsPage() {
             <QueryGate query={approvals} what="The approvals did not load">
               {(list) => (
                 <section aria-labelledby="spc-history-title">
-                  <h2 id="spc-history-title" className="type-title-medium">
+                  <h2 id="spc-history-title" className="type-title-small">
                     Approval history
                   </h2>
                   <ul className="spc-rows type-body-medium">
