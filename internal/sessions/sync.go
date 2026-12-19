@@ -108,6 +108,9 @@ func (s *Service) followChats(ctx context.Context, wide bool) error {
 		var failed time.Time
 		for id, ch := range changed {
 			if err := s.adoptKnown(ctx, id); err != nil {
+				if errors.Is(err, kagent.ErrSessionGone) {
+					continue
+				}
 				if ctx.Err() != nil || errors.Is(err, store.ErrFenced) {
 					return err
 				}
