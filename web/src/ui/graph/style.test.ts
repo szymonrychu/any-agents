@@ -1,32 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { categoryColours, statusTone } from "./style";
+import { slotTone, stylesheet, styleRoles, type GraphStyle } from "./style";
 
-const tokens = {
-  "--md-sys-color-primary": "p",
-  "--md-sys-color-secondary": "s",
-  "--md-sys-color-tertiary": "t",
-  "--md-sys-color-error": "e",
-  "--md-sys-color-primary-container": "pc",
-  "--md-sys-color-secondary-container": "sc",
-  "--md-sys-color-tertiary-container": "tc",
-  "--md-sys-color-error-container": "ec",
-  "--md-sys-color-outline": "o",
-  "--md-sys-color-surface-container-high": "sch",
+const style: GraphStyle = {
+  layout: { name: "dagre", rankDir: "LR" },
+  slots: {
+    "cat-0": { fill: "primary", border: "surface" },
+    "status-done": { fill: "tertiary", border: "outline" },
+  },
+  progress: { direction: "to-right", done: "primary-container" },
+  selectors: [{ selector: "edge.dep", style: { "line-color": "error", width: 2, "line-style": "dashed" } }],
 };
 
-describe("palette", () => {
-  it("cycles theme roles", () => {
-    const c = categoryColours(["a", "b", "a"], tokens);
-    expect(c).toEqual({ a: "p", b: "s" });
-  });
+const tokens = { primary: "P", surface: "S", tertiary: "T", outline: "O", error: "E", "primary-container": "PC" };
 
-  it("wraps past the last role", () => {
-    const keys = Array.from({ length: 9 }, (_, i) => `k${i}`);
-    expect(categoryColours(keys, tokens).k8).toBe("p");
-  });
-
-  it("maps dagre statuses to tokens", () => {
-    expect(statusTone("done", tokens)).toEqual({ fill: "pc", border: "p" });
-    expect(statusTone("blocked", tokens)).toEqual({ fill: "ec", border: "e" });
+describe("graph-style", () => {
+  it("resolves graph-style roles to tokens", () => {
+    const sheet = stylesheet(style, tokens, "LR", []);
+    expect(sheet).toContainEqual({ selector: 'node[slot = "cat-0"]', style: { "background-color": "P", "border-color": "S" } });
+    expect(sheet).toContainEqual({ selector: 'node[slot = "status-done"]', style: { "background-color": "T", "border-color": "O" } });
+    expect(sheet).toContainEqual({ selector: "edge.dep", style: { "line-color": "E", width: 2, "line-style": "dashed" } });
+    expect(slotTone(style, "status-done", tokens)).toEqual({ fill: "T", border: "O" });
+    expect(styleRoles(style)).toEqual(expect.arrayContaining(["primary", "surface", "tertiary", "outline", "error", "primary-container"]));
   });
 });

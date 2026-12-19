@@ -2,61 +2,47 @@ import type { StylesheetJson } from "cytoscape";
 
 export type Tokens = Record<string, string>;
 
-const color = (name: string) => `--md-sys-color-${name}`;
+export interface GraphSlot {
+  fill: string;
+  border: string;
+}
 
-const CATEGORY_ROLES = [
-  "primary",
-  "secondary",
-  "tertiary",
-  "error",
-  "primary-container",
-  "secondary-container",
-  "tertiary-container",
-  "error-container",
-] as const;
+export interface GraphStyle {
+  layout: { name: "fcose" | "dagre"; [option: string]: unknown };
+  slots: Record<string, GraphSlot>;
+  progress?: { direction: string; done: string };
+  selectors: { selector: string; style: Record<string, unknown> }[];
+}
 
-const STATUS_ROLES: Record<string, [string, string]> = {
-  draft: ["surface-container-high", "outline"],
-  todo: ["surface-container-high", "outline"],
-  in_progress: ["secondary-container", "secondary"],
-  review: ["tertiary-container", "tertiary"],
-  approved: ["primary-container", "primary"],
-  done: ["primary-container", "primary"],
-  blocked: ["error-container", "error"],
-  dropped: ["surface-container-high", "outline"],
-  archived: ["surface-container-high", "outline"],
-};
+const BASE_ROLES = ["surface", "on-surface", "on-surface-variant", "outline-variant", "primary", "error"];
 
-const TOKEN_NAMES = [
-  ...new Set([
-    ...CATEGORY_ROLES,
-    ...Object.values(STATUS_ROLES).flat(),
-    "surface",
-    "on-surface",
-    "on-surface-variant",
-    "outline-variant",
-    "surface-container",
-  ]),
-].map(color);
+const isColourKey = (k: string) => k === "color" || k.endsWith("-color");
 
-export function readTokens(root: HTMLElement = document.documentElement): Tokens {
+export function styleRoles(style: GraphStyle): string[] {
+  const roles = new Set<string>(BASE_ROLES);
+  for (const { fill, border } of Object.values(style.slots)) {
+    roles.add(fill);
+    roles.add(border);
+  }
+  if (style.progress) roles.add(style.progress.done);
+  for (const rule of style.selectors) {
+    for (const [k, v] of Object.entries(rule.style)) if (isColourKey(k) && typeof v === "string") roles.add(v);
+  }
+  return [...roles];
+}
+
+export function readTokens(style: GraphStyle, root: HTMLElement = document.documentElement): Tokens {
   const cs = getComputedStyle(root);
-  return Object.fromEntries(TOKEN_NAMES.map((n) => [n, cs.getPropertyValue(n).trim()]));
+  return Object.fromEntries(styleRoles(style).map((r) => [r, cs.getPropertyValue(`--md-sys-color-${r}`).trim()]));
 }
 
-const tokenOf = (tokens: Tokens, role: string) => tokens[color(role)] ?? "";
-
-export function categoryColours(keys: string[], tokens: Tokens): Record<string, string> {
-  const counts = new Map<string, number>();
-  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
-  const order = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || (a < b ? -1 : 1));
-  return Object.fromEntries(order.map((k, i) => [k, tokenOf(tokens, CATEGORY_ROLES[i % CATEGORY_ROLES.length]!)]));
+export function slotTone(style: GraphStyle, slot: string | undefined, tokens: Tokens): GraphSlot {
+  const s = style.slots[slot ?? ""];
+  return { fill: tokens[s?.fill ?? ""] ?? "", border: tokens[s?.border ?? ""] ?? "" };
 }
 
-export function statusTone(status: string | undefined, tokens: Tokens): { fill: string; border: string } {
-  const [fill, border] = STATUS_ROLES[status ?? ""] ?? STATUS_ROLES.todo!;
-  return { fill: tokenOf(tokens, fill), border: tokenOf(tokens, border) };
-}
+const resolved = (rule: Record<string, unknown>, tokens: Tokens) =>
+  Object.fromEntries(Object.entries(rule).map(([k, v]) => [k, isColourKey(k) && typeof v === "string" ? (tokens[v] ?? v) : v]));
 
 export interface ProgressFill {
   id: string;
@@ -66,23 +52,25 @@ export interface ProgressFill {
 
 export type RankDir = "LR" | "TB";
 
-export function stylesheet(tokens: Tokens, layout: "fcose" | "dagre", rankDir: RankDir, fills: ProgressFill[]): StylesheetJson {
-  const t = (n: string) => tokenOf(tokens, n);
+export function stylesheet(style: GraphStyle, tokens: Tokens, rankDir: RankDir, fills: ProgressFill[]): StylesheetJson {
+  const t = (n: string) => tokens[n] ?? "";
   const ink = t("on-surface");
   const surface = t("surface");
   const edge = t("outline-variant");
   const accent = t("primary");
   const warn = t("error");
-  const card = layout === "dagre";
-  return [
+  const card = style.layout.name === "dagre";
+  const done = t(style.progress?.done ?? "");
+  const direction = style.progress?.direction ?? "to-right";
+  const base: StylesheetJson = [
     {
       selector: "node",
       style: {
-        "background-color": "data(fill)",
-        width: "data(w)",
+        "background-color": surface,
+        width: card ? 232 : "data(w)",
         height: "data(h)",
-        "border-width": card ? 1.5 : 1,
-        "border-color": card ? "data(border)" : surface,
+        "border-width": 1,
+        "border-color": surface,
         label: card ? "data(text)" : "",
         color: ink,
         "font-size": 11,
@@ -100,8 +88,6 @@ export function stylesheet(tokens: Tokens, layout: "fcose" | "dagre", rankDir: R
     },
     { selector: "node.lbl, node.hl, node.hov, node.match, node:selected, node.all-labels", style: { label: "data(text)" } },
     { selector: "node.query", style: { shape: "diamond", "background-color": warn, width: 26, height: 26, "font-weight": 600 } },
-    { selector: "node.blocked", style: { "border-color": warn, "border-style": "dashed", "border-width": 2 } },
-    { selector: "node.dim", style: { opacity: 0.55 } },
     {
       selector: "edge",
       style: {
@@ -121,10 +107,13 @@ export function stylesheet(tokens: Tokens, layout: "fcose" | "dagre", rankDir: R
         "text-background-padding": "2px",
       },
     },
-    { selector: "edge.dashed", style: { "line-style": "dashed" } },
-    { selector: "edge.dotted", style: { "line-style": "dotted", "target-arrow-shape": "none" } },
-    { selector: "edge.open", style: { "line-color": warn, "target-arrow-color": warn, opacity: 1 } },
-    { selector: "edge.similar", style: { "target-arrow-shape": "none", opacity: 0.3 } },
+  ];
+  const slots: StylesheetJson = Object.entries(style.slots).map(([name, slot]) => ({
+    selector: `node[slot = "${name.replace(/["\\]/g, "\\$&")}"]`,
+    style: { "background-color": t(slot.fill), "border-color": t(slot.border) },
+  }));
+  const given: StylesheetJson = style.selectors.map((rule) => ({ selector: rule.selector, style: resolved(rule.style, tokens) }));
+  const interaction: StylesheetJson = [
     {
       selector: "edge.hl, edge.hov",
       style: { label: "data(label)", opacity: 1, width: 2, "line-color": accent, "target-arrow-color": accent, "z-index": 9 },
@@ -134,16 +123,18 @@ export function stylesheet(tokens: Tokens, layout: "fcose" | "dagre", rankDir: R
     { selector: "node:selected", style: { "border-width": 3, "border-color": accent, "border-style": "solid", "z-index": 12 } },
     { selector: ".faded", style: { opacity: 0.12, "text-opacity": 0 } },
     { selector: ".off", style: { display: "none" } },
-    ...fills.map(
-      (f): StylesheetJson[number] => ({
-        selector: `node[id = "${f.id.replace(/["\\]/g, "\\$&")}"]`,
-        style: {
-          "background-fill": "linear-gradient",
-          "background-gradient-direction": "to-right",
-          "background-gradient-stop-colors": [t("primary-container"), t("primary-container"), f.fill, f.fill],
-          "background-gradient-stop-positions": ["0%", `${f.percent}%`, `${f.percent}%`, "100%"],
-        },
-      }),
-    ),
   ];
+  const cardSize: StylesheetJson = card ? [{ selector: "node", style: { height: "data(h)", "text-max-width": "data(tw)" } }] : [];
+  const progress = fills.map(
+    (f): StylesheetJson[number] => ({
+      selector: `node[id = "${f.id.replace(/["\\]/g, "\\$&")}"]`,
+      style: {
+        "background-fill": "linear-gradient",
+        "background-gradient-direction": direction,
+        "background-gradient-stop-colors": [done, done, f.fill, f.fill],
+        "background-gradient-stop-positions": ["0%", `${f.percent}%`, `${f.percent}%`, "100%"],
+      },
+    }),
+  );
+  return [...base, ...slots, ...given, ...interaction, ...cardSize, ...progress];
 }

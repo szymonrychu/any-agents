@@ -3,17 +3,16 @@ import type { ReactNode } from "react";
 import type { Core, ElementDefinition, LayoutOptions, NodeSingular } from "cytoscape";
 import { Button } from "./Button";
 import { SearchField } from "./Fields";
-import { loadGraph, type Layout } from "./graph/load";
-import { categoryColours, readTokens, statusTone, stylesheet, type ProgressFill, type RankDir } from "./graph/style";
+import { loadGraph } from "./graph/load";
+import { readTokens, slotTone, stylesheet, type GraphStyle, type ProgressFill, type RankDir } from "./graph/style";
 
 export interface GraphNode {
   id: string;
   label: string;
+  slot: string;
   group?: string;
-  status?: string;
   progress?: number;
-  blocked?: boolean;
-  dim?: boolean;
+  classes?: string[];
   query?: boolean;
 }
 
@@ -22,18 +21,14 @@ export interface GraphEdge {
   source: string;
   target: string;
   label?: string;
-  dashed?: boolean;
-  dotted?: boolean;
-  open?: boolean;
-  similar?: boolean;
+  classes?: string[];
   score?: number;
 }
 
 export interface GraphProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  layout: Layout;
-  colourBy: "group" | "status";
+  style: GraphStyle;
   rankDir?: RankDir;
   label: string;
   onSelect?: (id: string | null) => void;
@@ -45,40 +40,24 @@ const CARD_CHARS = 33;
 const LINE_H = 14;
 const PAD = 16;
 
-const keyOf = (n: GraphNode, colourBy: "group" | "status") => (colourBy === "group" ? n.group : n.status) ?? "";
+const keyOf = (n: GraphNode) => n.group ?? n.slot;
 
 function lineCount(label: string): number {
   return label.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CARD_CHARS)), 0);
 }
 
-function layoutOptions(layout: Layout, extended: boolean, rankDir: RankDir): LayoutOptions {
-  if (layout === "dagre") {
+function layoutOptions(style: GraphStyle, extended: boolean, rankDir: RankDir | undefined): LayoutOptions {
+  if (style.layout.name === "dagre") {
     return extended
-      ? ({ name: "dagre", rankDir, nodeSep: 12, rankSep: 56, edgeSep: 8, fit: false, animate: false } as LayoutOptions)
+      ? ({ ...style.layout, ...(rankDir && { rankDir }), fit: false, animate: false } as LayoutOptions)
       : { name: "breadthfirst", directed: true, fit: false, animate: false, spacingFactor: 1.1 };
   }
   return extended
-    ? ({
-        name: "fcose",
-        quality: "default",
-        randomize: true,
-        animate: false,
-        nodeDimensionsIncludeLabels: false,
-        packComponents: true,
-        tile: true,
-        nodeRepulsion: 20000,
-        idealEdgeLength: (e: { hasClass: (c: string) => boolean }) => (e.hasClass("similar") ? 140 : 90),
-        edgeElasticity: (e: { hasClass: (c: string) => boolean }) => (e.hasClass("similar") ? 0.15 : 0.4),
-        gravity: 0.3,
-        gravityRange: 3.2,
-        nodeSeparation: 80,
-        numIter: 2500,
-        padding: 24,
-      } as LayoutOptions)
+    ? ({ ...style.layout, animate: false } as LayoutOptions)
     : { name: "cose", animate: false, componentSpacing: 60, nodeRepulsion: () => 9000, padding: 24 };
 }
 
-export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, onSelect, onOpen }: GraphProps): ReactNode {
+export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }: GraphProps): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
   const handlers = useRef({ onSelect, onOpen });
@@ -96,11 +75,11 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
     const counts = new Map<string, number>();
     for (const n of nodes) {
       if (n.query) continue;
-      const k = keyOf(n, colourBy);
+      const k = keyOf(n);
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  }, [nodes, colourBy]);
+  }, [nodes]);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,14 +87,14 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
     let observer: MutationObserver | null = null;
     const degree = new Map<string, number>();
     for (const e of edges) {
-      if (e.dotted || e.similar) continue;
+      if (e.classes?.includes("similar")) continue;
       degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
       degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
     }
-    const card = layout === "dagre";
-    const keys = nodes.filter((n) => !n.query).map((n) => keyOf(n, colourBy));
+    const card = style.layout.name === "dagre";
+    const slotOf = new Map(nodes.map((n) => [keyOf(n), n.slot]));
 
-    loadGraph(layout)
+    loadGraph(style.layout.name)
       .then(({ cytoscape, extended }) => {
         const host = box.current;
         if (cancelled || !host) return;
@@ -130,22 +109,22 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
               data: {
                 id: n.id,
                 text: n.label,
-                key: keyOf(n, colourBy),
-                status: n.status,
+                key: keyOf(n),
+                slot: n.slot,
                 progress: n.progress,
                 links,
                 w: card ? CARD_W : size,
                 h: card ? lines * LINE_H + PAD : size,
                 tw: CARD_W - PAD,
               },
-              classes: [n.query && "query", n.blocked && "blocked", n.dim && "dim"].filter(Boolean).join(" "),
+              classes: [n.query && "query", ...(n.classes ?? [])].filter(Boolean).join(" "),
             };
           }),
           ...edges.map(
             (e): ElementDefinition => ({
               group: "edges",
               data: { id: e.id, source: e.source, target: e.target, label: e.label ?? "", score: e.score },
-              classes: [e.dashed && "dashed", e.dotted && "dotted", e.open && "open", e.similar && "similar"].filter(Boolean).join(" "),
+              classes: (e.classes ?? []).join(" "),
             }),
           ),
         ];
@@ -163,18 +142,14 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
         cyRef.current = c;
 
         const paint = () => {
-          const t = readTokens();
-          const cols = categoryColours(keys, t);
-          setSwatches(colourBy === "group" ? cols : Object.fromEntries(keys.map((k) => [k, statusTone(k, t).fill])));
+          const t = readTokens(style);
+          setSwatches(Object.fromEntries([...slotOf].map(([k, slot]) => [k, slotTone(style, slot, t).fill])));
           const fills: ProgressFill[] = [];
           c.nodes().forEach((n) => {
-            if (n.hasClass("query")) return;
-            const tone = colourBy === "group" ? { fill: cols[n.data("key") ?? ""] ?? "", border: t["--md-sys-color-surface"] } : statusTone(n.hasClass("blocked") ? "blocked" : n.data("status"), t);
-            n.data({ fill: tone.fill, border: tone.border });
             const p = n.data("progress");
-            if (typeof p === "number" && !n.hasClass("blocked")) fills.push({ id: n.id(), fill: tone.fill, percent: Math.round(p) });
+            if (typeof p === "number" && !n.hasClass("query")) fills.push({ id: n.id(), fill: slotTone(style, n.data("slot"), t).fill, percent: Math.round(p) });
           });
-          c.style(stylesheet(t, layout, rankDir, fills));
+          c.style(stylesheet(style, t, rankDir ?? (style.layout.rankDir === "TB" ? "TB" : "LR"), fills));
         };
         paint();
 
@@ -218,7 +193,7 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
           }
         });
 
-        c.elements(":visible").layout(layoutOptions(layout, extended, rankDir)).run();
+        c.elements(":visible").layout(layoutOptions(style, extended, rankDir)).run();
         fit(false);
 
         const clear = () => {
@@ -270,7 +245,7 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
       cyRef.current = null;
       api.current = null;
     };
-  }, [nodes, edges, layout, colourBy, rankDir]);
+  }, [nodes, edges, style, rankDir]);
 
   useEffect(() => {
     const cy = cyRef.current;
@@ -324,7 +299,7 @@ export function Graph({ nodes, edges, layout, colourBy, rankDir = "LR", label, o
         )}
       </div>
       {legend.length > 1 && (
-        <div className="ui-graph__legend" role="group" aria-label={`Colour by ${colourBy}`}>
+        <div className="ui-graph__legend" role="group" aria-label="Legend">
           {legend.map(([k, count]) => (
             <button key={k} type="button" className="ui-graph__legend-item type-label-medium" aria-pressed={!hidden.has(k)} onClick={() => toggle(k)}>
               <span className="ui-graph__swatch" style={{ "--ui-graph-swatch": swatches[k] } as React.CSSProperties} />
