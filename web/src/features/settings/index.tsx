@@ -6,7 +6,7 @@ import { RailDivider } from "@/app/RailLane";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { RailTile } from "@/ui";
-import { FALLBACK_ICON, KIND_ICONS, PAGES, PAGE_ICONS, groupKinds, kindById, kindPath } from "./kinds";
+import { FALLBACK_ICON, KIND_ICONS, PAGES, PAGE_ICONS, SECRETS, groupKinds, kindById, kindPath } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
 import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
@@ -21,11 +21,12 @@ export default function Settings() {
   const page = seg1 !== undefined && (PAGES as readonly string[]).includes(seg1);
   const kind = page ? undefined : kindById(kinds.data, seg1 ?? "");
   const levels: RailLevel[] = [{ id: "settings", kind: "lane", title: "Kinds of settings", href: "/settings", content: <KindsPane active={seg1} /> }];
-  if (kind) {
+  const secrets = kind?.id === SECRETS;
+  if (kind && !secrets) {
     levels.push({ id: kind.id, kind: "lane", title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} />, backLabel: "Back to Settings" });
   }
-  if (seg3 || page) {
-    levels.push({ id: "detail", kind: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
+  if (seg3 || page || secrets) {
+    levels.push({ id: "detail", kind: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? kind?.title ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
   }
   return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-medium">Pick a kind to see its objects.</p>} />;
 }

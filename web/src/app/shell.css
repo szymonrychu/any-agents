@@ -20,7 +20,7 @@
 }
 
 .shell[data-topbar="true"]:not([data-rail="none"]) {
-  grid-template-areas: "rail top" "rail main" "rail bar";
+  grid-template-areas: "top top" "rail main" "rail bar";
 }
 
 .shell__top {

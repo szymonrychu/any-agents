@@ -430,6 +430,7 @@ textarea {
 }
 
 .rail-tile__pill--icon {
+  position: relative;
   width: 3.5rem;
   height: 2rem;
 }
@@ -469,11 +470,14 @@ textarea {
 }
 
 .rail-tile__badge {
-  position: absolute;
-  top: var(--app-space-1);
-  inset-inline-end: var(--app-space-2);
   padding: 0 var(--app-space-2);
   border-radius: var(--md-sys-shape-corner-full);
-  background: var(--md-sys-color-error);
-  color: var(--md-sys-color-on-error);
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.rail-tile__pill--icon .rail-tile__badge {
+  position: absolute;
+  top: calc(-1 * var(--app-space-1));
+  inset-inline-end: calc(-1 * var(--app-space-1));
 }

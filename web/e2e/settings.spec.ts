@@ -21,7 +21,7 @@ async function outside(page: Page, kind: string, name: string, from: string, to:
 
 /** Leaves the editor: the rail link on wide windows, the back arrow on narrow ones. */
 async function leave(page: Page) {
-  const wide = (page.viewportSize()?.width ?? 0) >= 840;
+  const wide = (page.viewportSize()?.width ?? 0) >= 600;
   if (wide) {
     const show = page.getByRole("button", { name: "Show Navigation" });
     if (await show.count()) await show.click();
@@ -81,6 +81,39 @@ test.describe("nested rails", () => {
       await page.getByRole("button", { name: "Show Navigation" }).click();
       await expect(lane(page, "Main").getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
       await expect(kinds(page).getByRole("link", { name: "Model configs" })).toHaveAttribute("aria-current", "page");
+      await expect(lane(page, "Model configs").getByRole("link", { name: /llama-local/ })).toHaveAttribute("aria-current", "page");
+    });
+
+    test("an object tile shows its whole name, and the New tile opens the create dialog", async ({ page }) => {
+      const long = "a-model-config-with-a-very-long-name-to-wrap";
+      await page.goto(`/settings/modelconfigs${Q}`);
+      await lane(page, "Model configs").getByRole("button", { name: "New model config" }).click();
+      await expect(page.getByRole("dialog", { name: "New model config" })).toBeVisible();
+      await page.getByRole("textbox", { name: "Name" }).fill(long);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("textbox", { name: /^Model/ }).fill("m-1");
+      await page.getByRole("button", { name: "Review and create" }).click();
+      await page.getByRole("button", { name: /^Create$/ }).click();
+      const tile = lane(page, "Model configs").getByRole("link", { name: long });
+      await expect(tile).toBeVisible();
+      const [laneBox, tileBox, textBox] = await Promise.all([
+        lane(page, "Model configs").boundingBox(),
+        tile.boundingBox(),
+        tile.locator(".rail-tile__pill").boundingBox(),
+      ]);
+      expect(textBox!.x).toBeGreaterThanOrEqual(laneBox!.x);
+      expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(laneBox!.x + laneBox!.width);
+      expect(textBox!.height).toBeLessThanOrEqual(tileBox!.height);
+      expect(tileBox!.height % 76).toBe(0);
+      expect(tileBox!.height).toBeGreaterThan(76);
+    });
+
+    test("secrets open by name in the detail, not in a lane", async ({ page }) => {
+      await page.goto(`/settings/secrets${Q}`);
+      const detail = page.getByRole("region", { name: "Details" });
+      await expect(detail.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
+      await expect(detail.getByRole("button", { name: "Open" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Secrets" })).toHaveCount(0);
     });
 
     test("creating an agent keeps the objects lane beside the new object", async ({ page }) => {
@@ -318,7 +351,7 @@ for (const scheme of ["light", "dark"] as const) {
     for (const [route, ready] of [
       ["/settings/modelconfigs/kagent/llama-local", "Model"],
       ["/settings/modelconfigs/kagent/claude-opus-5-5", "Model"],
-      ["/settings/agenttemplates", "Pick a kind to see its objects."],
+      ["/settings/agenttemplates", /Agent templates|Pick a kind to see its objects\./],
     ] as const) {
       test(route, async ({ page }) => {
         await page.goto(`${route}${Q}`);

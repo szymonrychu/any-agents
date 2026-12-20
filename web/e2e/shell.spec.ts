@@ -75,6 +75,16 @@ test.describe("lanes and the global hamburger", () => {
     await expect(hamburger(page)).toHaveCount(0);
   });
 
+  test("expanded lanes share one grid: the first tile of every lane has the same top", async ({ page }) => {
+    await page.goto("/settings/modelconfigs");
+    await expect(page.getByRole("navigation", { name: "Model configs", exact: true })).toBeVisible();
+    await hamburger(page).click();
+    await expect(main(page)).toBeVisible();
+    const tops = await page.locator(".rail-lane:visible").evaluateAll((lanes) => lanes.map((l) => Math.round(l.querySelector(".rail-tile")!.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  });
+
   test("the [ key toggles every lane and is ignored in text fields", async ({ page }) => {
     await page.goto("/settings/appearance");
     await expect(hamburger(page)).toBeVisible();

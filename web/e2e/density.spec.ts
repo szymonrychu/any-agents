@@ -59,14 +59,19 @@ for (const t of [FINE, COARSE]) {
       expect(await height(page, header)).toBe(48);
     });
 
-    test("text field and list row", async ({ page }) => {
+    test("text field", async ({ page }) => {
       await page.goto("/skills");
       await expect(page.locator("m3e-form-field").first()).toBeVisible();
       expect(await height(page, "m3e-form-field")).toBe(t.field);
+    });
+
+    test("rail tiles have the fixed lane width and whole row heights", async ({ page }) => {
       await page.goto("/settings");
-      await expect(page.locator("m3e-list-action").first()).toBeVisible();
-      const rows = await page.locator("m3e-list-action").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
-      expect(Math.min(...rows)).toBe(t.twoLine);
+      const tiles = page.getByRole("navigation", { name: "Kinds of settings" }).locator(".rail-tile");
+      await expect(tiles.first()).toBeVisible();
+      const boxes = await tiles.evaluateAll((els) => els.map((el) => ({ w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) })));
+      for (const b of boxes) expect(b.h % 76).toBe(0);
+      if ((page.viewportSize()?.width ?? 0) >= 600) for (const b of boxes) expect(b.w).toBe(96);
     });
 
     test("pane gap", async ({ page }) => {
@@ -76,11 +81,3 @@ for (const t of [FINE, COARSE]) {
     });
   });
 }
-
-test("rail item is 40 high", async ({ page }, info) => {
-  test.skip(info.project.name !== FINE.project, "the rail is on the desktop layout");
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Show Navigation" }).click();
-  await expect(page.locator("m3e-nav-rail m3e-nav-item").first()).toBeVisible();
-  expect(await page.locator("m3e-nav-rail m3e-nav-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(40);
-});

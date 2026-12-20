@@ -15,6 +15,8 @@ export interface RailTileProps {
   selected?: boolean;
   badge?: ReactNode;
   onClick?: () => void;
+  /** A longer accessible name that starts with the visible label, for example "New model config" on a "New" tile. */
+  "aria-label"?: string;
 }
 
 /** Height in whole rows: the tile grows with its wrapped text so every lane stays on the shared row grid. */
@@ -38,22 +40,28 @@ function useRows() {
   return { tile, body, rows };
 }
 
-export function RailTile({ label, href, icon, leading, selected = false, badge, onClick }: RailTileProps) {
+export function RailTile({ label, href, icon, leading, selected = false, badge, onClick, "aria-label": ariaLabel }: RailTileProps) {
   const navigate = useNavigate();
   const { tile, body, rows } = useRows();
   const glyph = icon ? <Icon name={icon} filled={selected} /> : leading;
   const style = { "--rows": rows } as CSSProperties;
+  const chip = badge ? <span className="rail-tile__badge type-label-small">{badge}</span> : null;
   const content = (
     <span ref={body} className="rail-tile__body">
       {glyph ? (
         <>
-          <span className="rail-tile__pill rail-tile__pill--icon">{glyph}</span>
+          <span className="rail-tile__pill rail-tile__pill--icon">
+            {glyph}
+            {chip}
+          </span>
           <span className="rail-tile__label">{label}</span>
         </>
       ) : (
-        <span className="rail-tile__pill rail-tile__pill--text">{label}</span>
+        <>
+          <span className="rail-tile__pill rail-tile__pill--text">{label}</span>
+          {chip}
+        </>
       )}
-      {badge ? <span className="rail-tile__badge type-label-small">{badge}</span> : null}
     </span>
   );
   if (href) {
@@ -63,13 +71,13 @@ export function RailTile({ label, href, icon, leading, selected = false, badge, 
       void navigate({ to: href });
     };
     return (
-      <a ref={tile as never} className="rail-tile type-label-medium" href={href} aria-current={selected ? "page" : undefined} style={style} onClick={go}>
+      <a ref={tile as never} className="rail-tile type-label-medium" href={href} aria-label={ariaLabel} aria-current={selected ? "page" : undefined} style={style} onClick={go}>
         {content}
       </a>
     );
   }
   return (
-    <button ref={tile as never} type="button" className="rail-tile type-label-medium" style={style} onClick={onClick}>
+    <button ref={tile as never} type="button" aria-label={ariaLabel} className="rail-tile type-label-medium" style={style} onClick={onClick}>
       {content}
     </button>
   );
