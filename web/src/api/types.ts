@@ -1140,7 +1140,7 @@ export interface RepoImportInput {
   version: string
   sha: string
   category: string
-  skills: { path: string; name: string; category: string; overwrite: boolean }[]
+  skills: { path: string; name: string; category: string }[]
 }
 
 export interface RepoImportResult {

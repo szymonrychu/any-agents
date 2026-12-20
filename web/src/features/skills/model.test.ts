@@ -10,13 +10,13 @@ const scan: RepoScan = {
   sha: SHA,
   folder: "skills",
   problems: [],
-  skills: [row("a", "new"), row("b", "update"), row("c", "blocked", ["No description."]), row("d", "taken", ["Name belongs to another skill."]), row("e", "unchanged")],
+  skills: [row("a", "new"), row("b", "update"), row("c", "blocked", ["No description."]), row("d", "taken", ["Name belongs to another skill."]), row("e", "unchanged"), row("f", "edited")],
 };
 
 describe("import selection", () => {
   it("keeps new and update rows selectable and blocked and taken rows disabled with their reason", () => {
     const rows = importRows(scan);
-    expect(rows.map((r) => r.selectable)).toEqual([true, true, false, false, false]);
+    expect(rows.map((r) => r.selectable)).toEqual([true, true, false, false, false, true]);
     expect(rows[2]?.reason).toBe("No description.");
     expect(rows[3]?.reason).toBe("Name belongs to another skill.");
     expect(rows[0]?.reason).toBe("");
@@ -25,6 +25,15 @@ describe("import selection", () => {
   it("builds the import of the picked rows", () => {
     const input = importInput(scan, new Set(["skills/a", "skills/b"]), "ops");
     expect(input).toMatchObject({ repo: "example-org/agent-skills", version: "main", sha: SHA, category: "ops" });
-    expect(input.skills.map((s) => s.path)).toEqual(["skills/a", "skills/b"]);
+    expect(input.skills).toEqual([
+      { path: "skills/a", name: "a", category: "" },
+      { path: "skills/b", name: "b", category: "" },
+    ]);
+  });
+
+  it("lets an edited row be picked with a note that the edits are replaced", () => {
+    const edited = importRows(scan)[5];
+    expect(edited?.selectable).toBe(true);
+    expect(edited?.reason).toBe("Edited here; importing replaces the edits with this commit.");
   });
 });
