@@ -7,6 +7,7 @@ import {
   type UsageBucket,
   type UsageRange,
   type AnswerInput,
+  type PastPage,
   type ApproveInput,
   type ChangeSet,
   type ConfigKind,
@@ -346,7 +347,7 @@ export class MockApi implements ConsoleApi {
       return clone(this.w.sessions.filter((s) => live.has(root(s).id)))
     })
   }
-  listPastSessions({ cursor, archived }: { cursor?: string; archived: boolean }): Promise<{ sessions: Session[]; nextCursor: string }> {
+  listPastSessions({ cursor, archived }: { cursor?: string; archived: boolean }): Promise<PastPage> {
     return this.call('sessions', () => {
       const roots = this.w.sessions
         .filter((s) => !s.parentId && (archived || !s.archived))

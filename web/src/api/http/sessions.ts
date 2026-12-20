@@ -26,6 +26,7 @@ import { ApiError } from '../types'
 import type {
   AgentOption,
   AnswerInput,
+  PastPage,
   Session,
   SendMessageInput,
   SendMessageResult,
@@ -56,7 +57,7 @@ export interface SessionsApi {
   /** every session of the tree, and the runs that wait in the queue without a session */
   listSessions(): Promise<Session[]>
   /** roots of any state, newest activity first, one page; an empty nextCursor is the last page */
-  listPastSessions(opts: { cursor?: string; archived: boolean }): Promise<{ sessions: Session[]; nextCursor: string }>
+  listPastSessions(opts: { cursor?: string; archived: boolean }): Promise<PastPage>
   /** a session id, or `run:<id>` for a run that has no session */
   getSession(id: string): Promise<Session>
   startSession(input: StartSessionInput): Promise<Session>

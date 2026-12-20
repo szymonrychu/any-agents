@@ -93,6 +93,16 @@ describe('StreamController event merge', () => {
     expect(qc.getQueryData<Session>(keys.session('s1'))!.state).toBe('needs_you')
   })
 
+  it('drops a removed session from every page of the past cache', () => {
+    const page = (ids: string[]) => ({ sessions: ids.map((id) => session({ id, state: 'done' })), nextCursor: '' })
+    qc.setQueryData(keys.pastSessions(false), { pages: [page(['p1', 's1']), page(['p2'])], pageParams: [undefined, 'c'] })
+    qc.setQueryData(keys.pastSessions(true), { pages: [page(['s1', 'p3'])], pageParams: [undefined] })
+    applyEvent(qc, { id: 1, actor, type: 'session.removed', sessionId: 's1' })
+    const ids = (archived: boolean) => qc.getQueryData<{ pages: { sessions: Session[] }[] }>(keys.pastSessions(archived))!.pages.map((p) => p.sessions.map((s) => s.id))
+    expect(ids(false)).toEqual([['p1'], ['p2']])
+    expect(ids(true)).toEqual([['p3']])
+  })
+
   it('appends a new transcript item once and updates it by id', () => {
     const item = { id: 'i2', at: actor.at, kind: 'error' as const, message: 'x' }
     applyEvent(qc, { id: 1, actor, type: 'transcript.append', sessionId: 's1', item })
