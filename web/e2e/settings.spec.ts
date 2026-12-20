@@ -77,7 +77,7 @@ test.describe("nested rails", () => {
     test("an open kind shows only its objects, the hamburger shows every lane with the path selected", async ({ page }) => {
       await page.goto(`/settings/modelconfigs${Q}`);
       await expect(lane(page, "Model configs")).toBeVisible();
-      await expect(page.getByText("Pick a kind to see its objects.")).toBeVisible();
+      await expect(page.getByText("Pick one to see it.")).toBeVisible();
       await expect(kinds(page)).toBeHidden();
       await expect(lane(page, "Main")).toBeHidden();
       await lane(page, "Model configs").getByRole("link", { name: /llama-local/ }).click();
@@ -108,8 +108,7 @@ test.describe("nested rails", () => {
       expect(textBox!.x).toBeGreaterThanOrEqual(laneBox!.x);
       expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(laneBox!.x + laneBox!.width);
       expect(textBox!.height).toBeLessThanOrEqual(tileBox!.height);
-      expect(tileBox!.height % 76).toBe(0);
-      expect(tileBox!.height).toBeGreaterThan(76);
+      expect(tileBox!.height).toBe(76);
     });
 
     test("secrets open by name in the detail, not in a lane", async ({ page }) => {
@@ -360,7 +359,7 @@ for (const scheme of ["light", "dark"] as const) {
     for (const [route, ready] of [
       ["/settings/modelconfigs/kagent/llama-local", "Model"],
       ["/settings/modelconfigs/kagent/claude-opus-5-5", "Model"],
-      ["/settings/agenttemplates", /Agent templates|Pick a kind to see its objects\./],
+      ["/settings/agenttemplates", /Agent templates|Pick one to see it\./],
     ] as const) {
       test(route, async ({ page }) => {
         await page.goto(`${route}${Q}`);

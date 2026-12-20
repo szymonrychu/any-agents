@@ -397,8 +397,7 @@ textarea {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: var(--app-rail-row);
-  height: calc(var(--rows, 1) * var(--app-rail-row));
+  height: var(--app-rail-row);
   padding: 0 var(--app-space-1);
   border: 0;
   background: transparent;
@@ -413,10 +412,10 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--app-space-1);
+  gap: 2px;
   box-sizing: border-box;
   width: 100%;
-  padding-block: var(--app-space-2);
+  padding-block: 4px;
 }
 
 .rail-tile__pill {
@@ -438,15 +437,29 @@ textarea {
 }
 
 .rail-tile__pill--text {
+  display: block;
   max-width: 100%;
-  padding: var(--app-space-2) var(--app-space-3);
+  max-height: var(--rail-text-budget, 4.25rem);
+  padding: 2px 6px;
   border-radius: var(--md-sys-shape-corner-large);
-  overflow-wrap: anywhere;
+}
+
+.rail-tile__body--chip {
+  --rail-text-budget: 3.1rem;
+}
+
+.rail-tile__pill--text,
+.rail-tile__label {
+  font-size: calc(var(--fit, 1) * 1em);
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .rail-tile__label {
+  display: block;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  max-height: 2rem;
 }
 
 .rail-tile:hover .rail-tile__pill {
