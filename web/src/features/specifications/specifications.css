@@ -44,6 +44,26 @@
   margin: 0;
 }
 
+.spc-note {
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 12lh;
+  inline-size: 100%;
+}
+
+.spc-note-editor {
+  field-sizing: fixed;
+  min-block-size: 50vh;
+  inline-size: min(60rem, 80vw);
+}
+
+.spc-badge {
+  padding: 0 var(--app-space-2);
+  border-radius: var(--app-space-2);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
 .spc-page {
   display: flex;
   flex-direction: column;
