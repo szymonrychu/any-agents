@@ -83,6 +83,7 @@ type Retention struct {
 
 	Transcripts time.Duration `koanf:"transcripts"`
 	Deliveries  time.Duration `koanf:"deliveries"`
+	Runs        time.Duration `koanf:"runs"`
 }
 
 type Webhook struct {
@@ -113,7 +114,7 @@ func defaultWiring(c *Config) {
 	c.Forge = Forge{Listen: "127.0.0.1:8086", Tools: []string{"create_pull_request", "merge_pull_request", "create_merge_request", "merge_merge_request"}, Expire: 24 * time.Hour}
 	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
 	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
-		Transcripts: 30 * 24 * time.Hour, Deliveries: 30 * 24 * time.Hour}
+		Transcripts: 30 * 24 * time.Hour, Deliveries: 30 * 24 * time.Hour, Runs: 30 * 24 * time.Hour}
 }
 
 // AgentEntry says which actor template an agent uses and, optionally, which worker pool
@@ -175,7 +176,7 @@ func (c *Config) validateWiring() error {
 	}
 	for name, d := range map[string]time.Duration{"limits.quiet": c.Limits.HoldQuiet, "limits.max": c.Limits.HoldMax, "limits.silent": c.Limits.Silent,
 		"limits.backoff": c.Limits.Backoff, "limits.lease": c.Limits.Lease, "limits.start": c.Limits.Start, "limits.poll": c.Limits.Poll, "retention.events": c.Retention.Events, "retention.audit": c.Retention.Audit,
-		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas, "retention.transcripts": c.Retention.Transcripts, "retention.deliveries": c.Retention.Deliveries} {
+		"retention.visits": c.Retention.Visits, "retention.quotas": c.Retention.Quotas, "retention.transcripts": c.Retention.Transcripts, "retention.deliveries": c.Retention.Deliveries, "retention.runs": c.Retention.Runs} {
 		if d < 0 {
 			return fmt.Errorf("%s must not be negative", name)
 		}
@@ -325,7 +326,7 @@ func (c *Config) QueuePolicy() (queue.Policy, error) {
 // StoreRetention is the retention of the store tables.
 func (c *Config) StoreRetention() store.Retention {
 	return store.Retention{Events: c.Retention.Events, Audit: c.Retention.Audit, IdempotencyKeys: c.Retention.Keys,
-		Visits: c.Retention.Visits, Quotas: c.Retention.Quotas, Transcripts: c.Retention.Transcripts}
+		Visits: c.Retention.Visits, Quotas: c.Retention.Quotas, Transcripts: c.Retention.Transcripts, Runs: c.Retention.Runs}
 }
 
 // Scrub removes the secrets of the configuration from a text, for an error that is about to be printed.

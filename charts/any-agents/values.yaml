@@ -139,6 +139,8 @@ retention:
   # Stored transcripts; the default is 720h, and a purged transcript is not fetched again.
   transcripts: ""
   deliveries: ""
+  # Finished runs (succeeded, failed, cancelled) with their attempts; the default is 720h, 0 keeps them for ever.
+  runs: ""
 
 server:
   # More than one is safe: the leader election of the service keeps the background loops single.

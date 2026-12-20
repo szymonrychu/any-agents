@@ -15,11 +15,12 @@ type Retention struct {
 	Visits          time.Duration
 	Quotas          time.Duration
 	Transcripts     time.Duration
+	Runs            time.Duration
 }
 
 // Purged counts the rows each purge function removed.
 type Purged struct {
-	Deliveries, Events, Audit, IdempotencyKeys, Visits, Quotas, Transcripts int64
+	Deliveries, Events, Audit, IdempotencyKeys, Visits, Quotas, Transcripts, Runs int64
 }
 
 // Purge runs the retention functions at time now.
@@ -37,6 +38,7 @@ func Purge(ctx context.Context, db DB, now time.Time, r Retention) (Purged, erro
 		{"purge_visits", r.Visits, &p.Visits},
 		{"purge_quotas", r.Quotas, &p.Quotas},
 		{"purge_transcripts", r.Transcripts, &p.Transcripts},
+		{"purge_runs", r.Runs, &p.Runs},
 	}
 	for _, s := range steps {
 		if s.fn != "purge_deliveries" && s.age == 0 {
