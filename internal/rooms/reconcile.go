@@ -229,9 +229,13 @@ func (r *Reconciler) leave(ctx context.Context) error {
 	}
 	for _, m := range due {
 		out, text := r.Client.Remove(ctx, m.Tenant, m.Name, m.Session)
-		to := MemberRemoved
-		if out == Retry {
-			to = ""
+		to := ""
+		switch out {
+		case Done:
+			to = MemberRemoved
+		case Retry:
+		default:
+			to = MemberRemoveFailed
 		}
 		if err := r.record(ctx, m.ID, to, text); err != nil {
 			return err

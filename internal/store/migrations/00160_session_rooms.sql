@@ -20,7 +20,7 @@ CREATE TABLE session_room_members (
     run_id     bigint NULL,
     session_id text NULL,
     role       text NOT NULL CHECK (role IN ('parent', 'child')),
-    state      text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'joined', 'removed', 'gone', 'refused')),
+    state      text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'joined', 'removed', 'gone', 'refused', 'remove_failed')),
     error      text NOT NULL DEFAULT '',
     UNIQUE (room_id, session_id),
     UNIQUE (room_id, run_id)

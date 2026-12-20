@@ -28,6 +28,8 @@ type fakeMessages struct {
 	gone     map[string]bool
 	invites  map[string]int
 	tenant   string
+	deny     bool
+	removes  int
 }
 
 func newFake(t *testing.T) (*fakeMessages, *httptest.Server) {
@@ -67,6 +69,9 @@ func newFake(t *testing.T) (*fakeMessages, *httptest.Server) {
 			if !slices.Contains(f.members[parts[3]], in.Session) {
 				f.members[parts[3]] = append(f.members[parts[3]], in.Session)
 			}
+		case r.Method == "DELETE" && f.deny:
+			f.removes++
+			w.WriteHeader(http.StatusForbidden)
 		case r.Method == "DELETE":
 			f.members[parts[3]] = slices.DeleteFunc(f.members[parts[3]], func(m string) bool { return "session:"+m == parts[5] })
 		case parts[4] == "archive":
@@ -278,5 +283,26 @@ func TestArchiveNeverClosesARoomThatGotAPendingChildInTheMeantime(t *testing.T) 
 	}
 	if f.isArchived("spawn-p-1") {
 		t.Fatal("the room was archived under a pending child")
+	}
+}
+
+func TestPassKeepsTheErrorOfARefusedRemoveAndDoesNotRetryIt(t *testing.T) {
+	p, f, rec := rig(t)
+	addSession(t, p, "p", "idle", "", "")
+	addSession(t, p, "c1", "idle", "p", "")
+	addSession(t, p, "c2", "idle", "p", "")
+	pass(t, rec)
+	f.mu.Lock()
+	f.deny = true
+	f.mu.Unlock()
+	setState(t, p, "c1", "failed")
+	pass(t, rec)
+	pass(t, rec)
+	var state, text string
+	if err := p.QueryRow(t.Context(), "SELECT state, error FROM session_room_members WHERE session_id = 'c1'").Scan(&state, &text); err != nil {
+		t.Fatal(err)
+	}
+	if state != "remove_failed" || text == "" || f.removes != 1 || !f.has("spawn-p-1", "c1") {
+		t.Fatalf("state %q error %q removes %d", state, text, f.removes)
 	}
 }

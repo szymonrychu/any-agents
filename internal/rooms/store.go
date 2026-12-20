@@ -21,11 +21,12 @@ const (
 	RoomArchived  = "archived"
 	RoomAbandoned = "abandoned"
 
-	MemberPending = "pending"
-	MemberJoined  = "joined"
-	MemberRemoved = "removed"
-	MemberGone    = "gone"
-	MemberRefused = "refused"
+	MemberPending      = "pending"
+	MemberJoined       = "joined"
+	MemberRemoved      = "removed"
+	MemberGone         = "gone"
+	MemberRefused      = "refused"
+	MemberRemoveFailed = "remove_failed"
 
 	RoleParent = "parent"
 	RoleChild  = "child"
