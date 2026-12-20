@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Icon } from "./Icon";
 import type { IconName } from "./icon-names";
 
 export interface RailTileProps {
-  /** The whole title. Never clipped: a long title wraps and the tile grows by whole rows. */
+  /** The whole title. Never clipped: it wraps at word boundaries and its font shrinks step-wise to fit the fixed tile. */
   label: string;
   /** A link tile. Without it the tile is a button. */
   href?: string;
@@ -24,46 +24,73 @@ export interface RailTileProps {
   "aria-controls"?: string;
 }
 
-/** Height in whole rows: the tile grows with its wrapped text so every lane stays on the shared row grid. */
-function useRows() {
-  const tile = useRef<HTMLElement>(null);
-  const body = useRef<HTMLSpanElement>(null);
-  const [rows, setRows] = useState(1);
+/** Font-size steps tried in turn until the whole title fits the fixed tile without a word broken. */
+const FIT_STEPS = [1, 0.92, 0.85, 0.78, 0.72];
+
+/** Shrinks the title step-wise until it neither overflows the tile nor needs a word broken; only then may a word break. */
+function useFit(label: string, chip: boolean) {
+  const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const t = tile.current;
-    const b = body.current;
-    if (!t || !b || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const row = parseFloat(getComputedStyle(t).minHeight);
-      if (row > 0) setRows(Math.max(1, Math.ceil(b.offsetHeight / row - 0.02)));
+    const el = text.current;
+    if (!el) return;
+    const fit = () => {
+      if (el.clientWidth === 0) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const css = getComputedStyle(el);
+      el.style.overflowWrap = "normal";
+      for (const step of FIT_STEPS) {
+        el.style.setProperty("--fit", String(step));
+        const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+        if (el.scrollHeight <= el.clientHeight && range.getBoundingClientRect().width <= room + 0.5) break;
+      }
+      el.style.overflowWrap = "";
     };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(b);
-    return () => ro.disconnect();
-  }, []);
-  return { tile, body, rows };
+    fit();
+    document.fonts?.addEventListener("loadingdone", fit);
+    const body = el.parentElement;
+    const ro = body && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : undefined;
+    if (body) ro?.observe(body);
+    return () => {
+      document.fonts?.removeEventListener("loadingdone", fit);
+      ro?.disconnect();
+    };
+  }, [label, chip]);
+  return text;
+}
+
+/** The title with a break opportunity after each - _ . / so a long name wraps at its separators first. */
+function Title({ label }: { label: string }) {
+  return label.split(/(?<=[-_./])/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
 }
 
 export function RailTile({ label, href, icon, leading, selected = false, badge, onClick, disabled, "aria-label": ariaLabel, ...aria }: RailTileProps) {
   const navigate = useNavigate();
-  const { tile, body, rows } = useRows();
+  const text = useFit(label, Boolean(badge));
   const glyph = icon ? <Icon name={icon} filled={selected} /> : leading;
-  const style = { "--rows": rows } as CSSProperties;
   const chip = badge ? <span className="rail-tile__badge type-label-small">{badge}</span> : null;
   const content = (
-    <span ref={body} className="rail-tile__body">
+    <span className={glyph || !badge ? "rail-tile__body" : "rail-tile__body rail-tile__body--chip"}>
       {glyph ? (
         <>
           <span className="rail-tile__pill rail-tile__pill--icon">
             {glyph}
             {chip}
           </span>
-          <span className="rail-tile__label">{label}</span>
+          <span ref={text} className="rail-tile__label">
+            <Title label={label} />
+          </span>
         </>
       ) : (
         <>
-          <span className="rail-tile__pill rail-tile__pill--text">{label}</span>
+          <span ref={text} className="rail-tile__pill rail-tile__pill--text">
+            <Title label={label} />
+          </span>
           {chip}
         </>
       )}
@@ -77,13 +104,13 @@ export function RailTile({ label, href, icon, leading, selected = false, badge, 
       else void navigate({ to: href });
     };
     return (
-      <a ref={tile as never} className="rail-tile type-label-medium" href={href} aria-label={ariaLabel} aria-current={selected ? "page" : undefined} style={style} onClick={go}>
+      <a className="rail-tile type-label-medium" href={href} aria-label={ariaLabel} aria-current={selected ? "page" : undefined} onClick={go}>
         {content}
       </a>
     );
   }
   return (
-    <button ref={tile as never} type="button" disabled={disabled} aria-label={ariaLabel} {...aria} className="rail-tile type-label-medium" style={style} onClick={onClick}>
+    <button type="button" disabled={disabled} aria-label={ariaLabel} {...aria} className="rail-tile type-label-medium" onClick={onClick}>
       {content}
     </button>
   );

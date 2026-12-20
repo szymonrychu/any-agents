@@ -252,9 +252,9 @@ h1[data-page-heading]:focus-visible {
 .rail-divider {
   width: 60%;
   height: 0;
-  margin: var(--app-space-2) auto;
+  margin: 0 auto;
   border: 0;
-  border-top: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: 0 0 0 0.5px var(--md-sys-color-outline-variant);
 }
 
 /* Nested rails */
