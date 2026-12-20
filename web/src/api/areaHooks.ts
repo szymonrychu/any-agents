@@ -1,15 +1,15 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { GraphStyle } from '@/ui'
 import { useApi, useMe } from './hooks'
-import { getTenant, setTenant, subscribeTenant } from './http/tenants'
+import { GLOBAL_PROJECT, getProject, getTenant, setProject, subscribeProject, subscribeTenant } from './http/tenants'
 import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnread, InviteInput, MessagePage, MessageThread, PostInput } from './http/messages'
+import { ConsoleContext } from './context'
 import { keys, serviceRoot } from './keys'
-import type { ServiceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { TenantList, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
+import type { GlobalOverview, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -716,28 +716,31 @@ export function useSpecHistory(input: SpecHistoryInput = {}) {
   return useQuery<SpecEvent[]>({ queryKey: keys.specHistory(input.spec ?? '', input.task ?? 0, input.after ?? 0), queryFn: () => api.listSpecHistory(input) })
 }
 
-export function useTenants(service: ServiceRoot) {
+export function useProjects() {
   const api = useApi()
-  const qc = useQueryClient()
-  const query = useQuery<TenantList>({
-    queryKey: keys.tenants(service),
-    queryFn: () => (service === 'rag' ? api.listRagTenants() : service === 'skills' ? api.listSkillsTenants() : service === 'messages' ? api.listMessagesTenants() : api.listSpecsTenants()),
-  })
-  const subscribe = useCallback((notify: () => void) => subscribeTenant((s) => s === service && notify()), [service])
-  const stored = useSyncExternalStore(subscribe, () => getTenant(service))
-  const tenants = query.data?.tenants ?? []
-  const chosen = tenants.includes(stored) ? stored : tenants.includes(query.data?.default ?? '') ? query.data!.default : (tenants[0] ?? '')
+  const { queryClient: qc, controller } = useContext(ConsoleContext)!
+  const query = useQuery<ProjectOption[]>({ queryKey: keys.projects, queryFn: () => api.listProjects(), staleTime: 60_000 })
+  const stored = useSyncExternalStore(subscribeProject, getProject)
+  const projects = query.data ?? []
+  const known = stored === GLOBAL_PROJECT || projects.some((p) => p.id === stored)
+  const chosen = !query.data ? '' : known ? stored : projects.some((p) => p.id === 'default') ? 'default' : (projects[0]?.id ?? '')
   const choose = useCallback(
-    (tenant: string) => {
-      setTenant(service, tenant)
-      void qc.resetQueries({ queryKey: serviceRoot(service) })
+    (id: string) => {
+      setProject(id)
+      void qc.resetQueries({ predicate: (q) => q.queryKey[0] !== keys.projects[0] })
+      controller.restart()
     },
-    [qc, service],
+    [qc, controller],
   )
   useEffect(() => {
-    if (chosen && chosen !== stored) choose(chosen)
-  }, [chosen, stored, choose])
-  return { tenants, chosen, choose }
+    if (chosen && chosen !== stored) setProject(chosen)
+  }, [chosen, stored])
+  return { projects, chosen, choose }
+}
+
+export function useGlobalOverview() {
+  const api = useApi()
+  return useQuery<GlobalOverview>({ queryKey: keys.globalOverview, queryFn: () => api.getGlobalOverview() })
 }
 
 export function useMessagesRoles() {

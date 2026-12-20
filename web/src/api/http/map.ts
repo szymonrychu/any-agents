@@ -75,6 +75,7 @@ export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Sess
     childCount: s.child_count,
     archived: s.archived,
     project: s.project ?? null,
+    ...(s.project_id ? { projectId: s.project_id } : {}),
     runId: s.run_id ?? null,
     subagents: 'subagents' in s ? subagents(s) : [],
   }

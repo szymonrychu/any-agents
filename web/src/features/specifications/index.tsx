@@ -8,7 +8,7 @@ import { RailDivider, RailQuery } from "@/app/RailLane";
 import { TabPanel } from "@/app/TabPanel";
 import { MenuItem, RailTile, TextField } from "@/ui";
 import type { IconName } from "@/ui";
-import { TenantPicker } from "../tenants/TenantPicker";
+import { ProjectGate } from "../projects/ProjectGate";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
 import { BUILT_IN, STATUS_LABEL, sectionHref, specTabs } from "./spec";
@@ -78,6 +78,14 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Specifications() {
+  return (
+    <ProjectGate title="Specifications">
+      <SpecificationsPanel />
+    </ProjectGate>
+  );
+}
+
+function SpecificationsPanel() {
   const { pathname, searchStr } = useLocation();
   const [creating, setCreating] = useState(false);
   const rest = pathname.split("/").filter(Boolean).slice(1);
@@ -94,7 +102,6 @@ export default function Specifications() {
         label="Specifications areas"
         tabs={SECTIONS}
         active={section.value}
-        tenant={<TenantPicker service="sdd" />}
         actions={<RailTile label="New" aria-label="New specification" icon="add" onClick={() => setCreating(true)} />}
         list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
         inner={spec && page ? { title: "Specification sections", content: specTabs(page).map((t) => <RailTile key={t.value} href={sectionHref(spec, t.value)} label={t.label} selected={t.value === current} />) } : undefined}

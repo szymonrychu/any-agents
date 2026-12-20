@@ -9,7 +9,7 @@ import { TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
 import { Button, Dialog, IconButton, Isolate, MenuItem, RailTile, SearchField, TextField, useSnackbar } from "@/ui";
 import type { IconName } from "@/ui";
-import { TenantPicker } from "../tenants/TenantPicker";
+import { ProjectGate } from "../projects/ProjectGate";
 import { AddToTemplate } from "./AddToTemplate";
 import { DeletedPage } from "./deleted";
 import { GraphPage } from "./graph";
@@ -196,6 +196,14 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Skills() {
+  return (
+    <ProjectGate title="Skills">
+      <SkillsPanel />
+    </ProjectGate>
+  );
+}
+
+function SkillsPanel() {
   const { pathname } = useLocation();
   const canTemplate = useCan("resource_apply");
   const deleted = useSkillsHome().data?.deleted ?? null;
@@ -216,7 +224,6 @@ export default function Skills() {
         label="Skills sections"
         tabs={shown.map((s) => ({ ...s, badge: s.admin && deleted ? deleted : undefined }))}
         active={section.value}
-        tenant={<TenantPicker service="skills" />}
         fill={!!section.wide}
         list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
         inner={skill ? { title: "Skill sections", content: (write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS).map((t) => <RailTile key={t.value} href={`${skillHref(skill)}/${t.value}`} label={t.label} selected={t.value === tab} />) } : undefined}

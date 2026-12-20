@@ -1,6 +1,7 @@
 import { usageGet, type UsageGetResponse } from '../generated'
 import type { Usage, UsageBucket, UsageRange } from '../types'
 import { ok } from './core'
+import { projectScope } from './tenants'
 
 export interface UsageApi {
   getUsage(range: UsageRange): Promise<Usage>
@@ -20,7 +21,7 @@ const bucket = (b: UsageGetResponse['total'][number]): UsageBucket => ({
 
 export const usageApi: UsageApi = {
   async getUsage(range) {
-    const u = (await usageGet({ ...ok, query: { range } })).data
+    const u = (await usageGet({ ...ok, query: { range, ...projectScope() } })).data
     return {
       range,
       stepSeconds: u.step_seconds,

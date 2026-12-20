@@ -25,3 +25,38 @@ export function subscribeTenant(listener: (service: TenantService) => void): () 
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
+
+export const GLOBAL_PROJECT = 'global'
+
+const SERVICES: TenantService[] = ['rag', 'skills', 'sdd', 'messages']
+const PROJECT_KEY = 'any-agents.project'
+const projectListeners = new Set<() => void>()
+
+export function getProject(): string {
+  try {
+    return localStorage.getItem(PROJECT_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setProject(project: string): void {
+  try {
+    if (project) localStorage.setItem(PROJECT_KEY, project)
+    else localStorage.removeItem(PROJECT_KEY)
+  } catch {
+    return
+  }
+  for (const service of SERVICES) setTenant(service, project === GLOBAL_PROJECT ? '' : project)
+  projectListeners.forEach((l) => l())
+}
+
+export function subscribeProject(listener: () => void): () => void {
+  projectListeners.add(listener)
+  return () => projectListeners.delete(listener)
+}
+
+export function projectScope(): { project_id?: string } {
+  const project = getProject()
+  return project ? { project_id: project } : {}
+}

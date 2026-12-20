@@ -23,11 +23,15 @@ import { RailDivider, RailQuery } from "@/app/RailLane";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { Banner, Button, Dialog, Isolate, RailTile, Switch, TextArea, TextField } from "@/ui";
-import { TenantPicker } from "../tenants/TenantPicker";
+import { ProjectGate } from "../projects/ProjectGate";
 import "./messages.css";
 
 export default function Messages() {
-  return <MessagesView />;
+  return (
+    <ProjectGate title="Messages">
+      <MessagesView />
+    </ProjectGate>
+  );
 }
 
 const unreadLabel = (u: ChannelUnread | undefined) => (u && u.unread > 0 ? (u.mentions > 0 ? `@${u.mentions}` : String(u.unread)) : undefined);
@@ -42,7 +46,6 @@ export function MessagesView() {
   const unread = useUnread().data ?? [];
   useMessageStream(open);
   const current = channels.data?.find((c) => c.name === open);
-  const tenant = <TenantPicker service="messages" />;
   const tile = (c: Channel) => {
     const u = unread.find((x) => x.channel === c.name);
     const badge = unreadLabel(u);
@@ -74,7 +77,6 @@ export function MessagesView() {
       href: "/messages",
       content: (
         <div className="msg-detail">
-          <div className="pane-tenant">{tenant}</div>
           {current ? <ChannelPane key={current.name} channel={current} admin={admin} /> : <p className="type-body-medium msg-muted">Pick a channel to read it.</p>}
         </div>
       ),
@@ -86,7 +88,6 @@ export function MessagesView() {
       levels={levels}
       placeholder={
         <div className="panel-hint">
-          {tenant}
           <p className="type-body-medium">Pick a channel to read it.</p>
         </div>
       }

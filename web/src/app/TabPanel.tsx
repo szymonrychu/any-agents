@@ -24,7 +24,6 @@ export interface TabPanelProps {
   actions?: ReactNode;
   /** The active section's routed list, as a lane of tiles beside the detail. */
   list?: { title: string; content: ReactNode; hint: ReactNode };
-  tenant?: ReactNode;
   fill?: boolean;
   /** The open item's own sections, a lane of tiles between the list and the detail. */
   inner?: { title: string; content: ReactNode };
@@ -34,7 +33,7 @@ export interface TabPanelProps {
   children?: ReactNode;
 }
 
-export function TabPanel({ title, label, tabs, active, actions, list, inner, tenant, fill, detail, children }: TabPanelProps) {
+export function TabPanel({ title, label, tabs, active, actions, list, inner, fill, detail, children }: TabPanelProps) {
   const lead = actions && (
     <>
       {actions}
@@ -68,7 +67,6 @@ export function TabPanel({ title, label, tabs, active, actions, list, inner, ten
       content: (
         <div className={fill ? "list-pane tab-panel list-pane--fill" : "list-pane tab-panel"}>
           <PaneHeader title={title} />
-          <div className="pane-tenant">{tenant}</div>
           <div className={fill ? "panel-fill" : undefined}>{children}</div>
         </div>
       ),
@@ -76,7 +74,6 @@ export function TabPanel({ title, label, tabs, active, actions, list, inner, ten
   }
   const placeholder = list && (
     <div className="panel-hint">
-      {tenant}
       <p className="type-body-medium">{list.hint}</p>
       {children}
     </div>

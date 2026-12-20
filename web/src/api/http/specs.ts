@@ -42,7 +42,6 @@ import type {
   SpecTaskPatch,
   SpecTaskStatus,
   SpecTasksFilter,
-  TenantList,
 } from '../types'
 import { upstreamCall } from './upstream'
 
@@ -60,7 +59,6 @@ export interface SpecsApi {
   listSpecTasks(filter?: SpecTasksFilter): Promise<SpecTask[]>
   getSpecTask(id: number): Promise<SpecTaskDetail>
   listSpecHistory(input?: SpecHistoryInput): Promise<SpecEvent[]>
-  listSpecsTenants(): Promise<TenantList>
   createSpec(input: SpecCreateInput): Promise<SpecSummary>
   updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary>
   moveSpec(name: string, relativeTo: string, position: 'before' | 'after'): Promise<void>
@@ -381,7 +379,6 @@ export const specsApi: SpecsApi = {
     )
     return events.map((e) => ({ seq: e.seq, spec: e.spec, entity: e.entity, kind: e.kind, actor: e.actor, at: e.at, detail: e.detail ?? {} }))
   },
-  listSpecsTenants: () => v1.call<TenantList>('/tenants'),
   async createSpec(input) {
     return specOf(await v1.post<WireSpec>('/specs', { name: input.name, title: input.title, labels: input.labels, external_ref: input.externalRef || undefined }))
   },

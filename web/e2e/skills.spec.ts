@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { alert, compact, frozen, inLane, showLanes } from "./webhooks.helpers";
+import { alert, chooseProject, compact, frozen, inLane, showLanes } from "./webhooks.helpers";
 
 const list = (page: Page) => page.getByRole("navigation", { name: "Skills", exact: true });
 const choose = async (page: Page, menuitem: RegExp | string) => {
@@ -42,11 +42,9 @@ test.describe("skills", () => {
     await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
   });
 
-  test("picks a tenant when several are granted", async ({ page }) => {
+  test("the project is the tenant", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
-    await expect(page.getByRole("combobox", { name: "Tenant" })).toContainText("default");
-    await page.getByRole("combobox", { name: "Tenant" }).click();
-    await page.getByRole("option", { name: "live-test" }).click();
+    await chooseProject(page, "Live test");
     await area(page, "Skills");
     await expect(page.getByRole("link", { name: "live-probe" })).toBeVisible();
     await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
@@ -160,8 +158,7 @@ test.describe("skills", () => {
     await tab(page, "SKILL.md");
     await expect(page.locator(".skl-facts")).toContainText("review");
     await page.goto(frozen("/skills/list"));
-    await page.getByRole("combobox", { name: "Tenant" }).click();
-    await page.getByRole("option", { name: "live-test" }).click();
+    await chooseProject(page, "Live test");
     await area(page, "Skills");
     await expect(page.getByRole("link", { name: "live-probe" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New skill" })).toHaveCount(0);

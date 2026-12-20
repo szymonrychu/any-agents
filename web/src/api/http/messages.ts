@@ -1,4 +1,3 @@
-import type { TenantList } from '../types'
 import { SseParser } from './stream'
 import { getTenant } from './tenants'
 import { upstreamCall } from './upstream'
@@ -75,7 +74,6 @@ export interface PostInput {
 
 export interface MessagesApi {
   getMessagesWhoami(): Promise<MessagesWhoami>
-  listMessagesTenants(): Promise<TenantList>
   listChannels(includeArchived: boolean): Promise<Channel[]>
   listMessages(channel: string, before?: string): Promise<MessagePage>
   getMessageThread(channel: string, messageId: string): Promise<MessageThread>
@@ -208,7 +206,6 @@ function stream(onMessage: (m: ChannelMessage) => void): () => void {
 
 export const messagesApi: MessagesApi = {
   getMessagesWhoami: () => v1.call<MessagesWhoami>('/whoami'),
-  listMessagesTenants: () => v1.call<TenantList>('/tenants'),
   listChannels: async (includeArchived) => ((await v1.call<{ items: WireChannel[] | null }>(`/channels${includeArchived ? '?include_archived=true' : ''}`)).items ?? []).map(channelOf),
   listMessages: async (channel, before) => pageOf(await v1.call<WirePage>(`/channels/${name(channel)}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`)),
   getMessageThread: async (channel, messageId) => {

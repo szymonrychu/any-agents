@@ -1,7 +1,6 @@
 import type { GraphStyle } from '@/ui'
 import type {
   DeletedSkill,
-  TenantList,
   RepoImport,
   RepoImportInput,
   RepoScan,
@@ -42,7 +41,6 @@ export interface SkillsApi {
   listDeletedSkills(): Promise<DeletedSkill[]>
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan>
   importSkills(input: RepoImportInput): Promise<RepoImport>
-  listSkillsTenants(): Promise<TenantList>
   createSkill(input: SkillCreateInput): Promise<void>
   getSkillDraft(name: string): Promise<SkillDraft>
   addSkillCard(name: string, input: SkillCardInput): Promise<void>
@@ -263,7 +261,6 @@ export const skillsApi: SkillsApi = {
   },
   scanSkillRepo: (input) => post<RepoScan>('/repos/scan', input),
   importSkills: (input) => post<RepoImport>('/repos/import', { ...input, publish: true }),
-  listSkillsTenants: () => call<TenantList>('/tenants'),
   async createSkill(input) {
     await post('/skills', input)
   },

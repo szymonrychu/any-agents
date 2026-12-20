@@ -11,6 +11,7 @@ import {
 } from '../generated'
 import type * as Wire from '../generated/types.gen'
 import { ApiError, type Delivery, type JsonSchema, type Webhook, type WebhookTestResult, type TriggerWrite } from '../types'
+import { projectScope } from './tenants'
 import { allPages, ok, type EventMappers } from './core'
 import { toConditions, toManagedBy, toVariables } from './managed'
 
@@ -74,7 +75,7 @@ async function withCurrent<T>(call: Promise<T>, read: (wire: never) => unknown):
 }
 
 export const webhooksApi: WebhooksApi = {
-  listWebhooks: () => allPages(async (cursor) => (await webhookList({ ...ok, query: { limit: 200, ...(cursor ? { cursor } : {}) } })).data).then((l) => l.map(toWebhook)),
+  listWebhooks: () => allPages(async (cursor) => (await webhookList({ ...ok, query: { limit: 200, ...projectScope(), ...(cursor ? { cursor } : {}) } })).data).then((l) => l.map(toWebhook)),
   async getWebhook(name) {
     return toWebhook((await webhookGet({ ...ok, path: { name } })).data)
   },
@@ -100,7 +101,7 @@ export const webhooksApi: WebhooksApi = {
     }
   },
   async listDeliveries(webhook) {
-    const { data } = await deliveryList({ ...ok, query: { webhook, limit: 30 } })
+    const { data } = await deliveryList({ ...ok, query: { webhook, limit: 30, ...projectScope() } })
     return data.items.map(toDelivery)
   },
   async getDelivery(id) {
