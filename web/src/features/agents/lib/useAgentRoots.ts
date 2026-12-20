@@ -20,14 +20,14 @@ export function useActiveTabs(selectedId: string | null): Session[] {
   const now = useNowReaching(tick, expiryAfter);
   const roots = useMemo(() => activeRoots(layoutOf(visible, now)).map((r) => r.id), [visible, now]);
   const selectedActive = selectedId !== null && roots.includes(selectedId);
-  const [pinned, setPinned] = useState<string | null>(null);
+  const byId = useMemo(() => new Map((all ?? []).map((s) => [s.id, s])), [all]);
+  const [pinned, setPinned] = useState<Session | null>(null);
 
-  const nextPinned = selectedActive ? selectedId : pinned === selectedId ? pinned : null;
+  const nextPinned = selectedActive ? (byId.get(selectedId) ?? null) : pinned?.id === selectedId ? (byId.get(pinned.id) ?? pinned) : null;
   if (nextPinned !== pinned) setPinned(nextPinned);
 
   return useMemo(() => {
-    const ids = pinned !== null && pinned === selectedId && !selectedActive ? [...roots, pinned] : roots;
-    const byId = new Map((all ?? []).map((s) => [s.id, s]));
-    return ids.flatMap((id) => byId.get(id) ?? []);
-  }, [roots, pinned, selectedId, selectedActive, all]);
+    const rows = roots.flatMap((id) => byId.get(id) ?? []);
+    return pinned !== null && pinned.id === selectedId && !selectedActive ? [...rows, byId.get(pinned.id) ?? pinned] : rows;
+  }, [roots, pinned, selectedId, selectedActive, byId]);
 }

@@ -34,4 +34,13 @@ describe("useActiveTabs", () => {
     rerender();
     expect(result.current.map((x) => x.id)).toEqual(["work"]);
   });
+
+  it("keeps the open session's tab when the tree stops returning it", () => {
+    tree = [s("work", "working", 5)];
+    const { result, rerender } = renderHook(() => useActiveTabs("work"));
+    expect(result.current.map((x) => x.id)).toEqual(["work"]);
+    tree = [];
+    rerender();
+    expect(result.current.map((x) => x.id)).toEqual(["work"]);
+  });
 });
