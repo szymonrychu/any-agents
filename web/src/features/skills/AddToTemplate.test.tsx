@@ -39,10 +39,10 @@ describe("add skills to templates", () => {
         <AddToTemplate names={["review-diff", "bump-chart"]} open onClose={() => {}} />
       </ConsoleProvider>,
     );
-    expect(await screen.findByText("Adds 3 skills: check-spec, review-diff, bump-chart")).toBeTruthy();
-    expect(await screen.findByText("also adds check-spec (needed by review-diff)")).toBeTruthy();
+    expect(await screen.findByText("Adds 3 skills: review-diff, bump-chart; also adds check-spec (needed by review-diff)")).toBeTruthy();
     fireEvent.click(await screen.findByRole("checkbox", { name: "coder" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "local-chat (inline template)" }));
+    expect(await screen.findByText("coder: review-diff: any-agents/session_get is not bound by this template")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("coder: added check-spec, review-diff, bump-chart; review-diff: any-agents/session_get not bound")).toBeTruthy();
     expect(screen.getByText("local-chat: added check-spec, review-diff, bump-chart; review-diff: any-agents/session_get not bound")).toBeTruthy();
@@ -50,5 +50,19 @@ describe("add skills to templates", () => {
       expect(await skillNames(backend, "agenttemplates", "coder", false)).toEqual(["check-spec", "review-diff", "bump-chart"]);
       expect(await skillNames(backend, "agents", "local-chat", true)).toEqual(["check-spec", "review-diff", "bump-chart"]);
     });
+  });
+
+  it("a skill whose bundle is not exported yet disables Add", async () => {
+    const backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 });
+    const real = backend.api.getSkillsClosure.bind(backend.api);
+    backend.api.getSkillsClosure = async (n) => (await real(n)).map((m) => ({ ...m, artifact: "" }));
+    render(
+      <ConsoleProvider backend={backend}>
+        <AddToTemplate names={["bump-chart"]} open onClose={() => {}} />
+      </ConsoleProvider>,
+    );
+    expect(await screen.findByText("bundle not exported yet: bump-chart")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "coder" }));
+    expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

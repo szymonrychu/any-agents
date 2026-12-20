@@ -11,6 +11,19 @@ interface Target {
   name: string;
   label: string;
   resourceVersion: string;
+  tools: unknown;
+}
+
+function isBound(tools: unknown, tool: string): boolean {
+  const [server = "", name = ""] = tool.split("/");
+  let listed: string[] | null | undefined;
+  for (const t of Array.isArray(tools) ? tools : []) {
+    const mcp = (t as { mcp?: { server?: { name?: string }; tools?: string[] } } | null)?.mcp;
+    if (mcp?.server?.name !== server) continue;
+    if (!mcp.tools || mcp.tools.length === 0) return true;
+    listed = [...(listed ?? []), ...mcp.tools];
+  }
+  return !!listed && listed.includes(name);
 }
 
 interface Outcome {
@@ -30,12 +43,15 @@ export function AddToTemplate({ names, open, onClose }: { names: string[]; open:
   const closure = useSkillsClosure(open ? names : []);
   const templates = (useConfigObjects("agenttemplates").data ?? []).filter((t) => t.managedBy.writable);
   const agents = (useConfigObjects("agents").data ?? []).filter((t) => t.managedBy.writable);
-  const full = useQueries({ queries: agents.map((a) => ({ queryKey: keys.configObject("agents", a.namespace, a.name), queryFn: () => api.getConfigObject("agents", a.namespace, a.name), enabled: open })) });
+  const read = (kind: "agenttemplates" | "agents", list: { namespace: string; name: string }[]) =>
+    list.map((o) => ({ queryKey: keys.configObject(kind, o.namespace, o.name), queryFn: () => api.getConfigObject(kind, o.namespace, o.name), enabled: open }));
+  const fullTemplates = useQueries({ queries: read("agenttemplates", templates) });
+  const fullAgents = useQueries({ queries: read("agents", agents) });
   const targets: Target[] = [
-    ...templates.map((t): Target => ({ key: `agenttemplate/${t.name}`, kind: "agenttemplate", name: t.name, label: t.name, resourceVersion: t.resourceVersion })),
+    ...templates.map((t, i): Target => ({ key: `agenttemplate/${t.name}`, kind: "agenttemplate", name: t.name, label: t.name, resourceVersion: t.resourceVersion, tools: (fullTemplates[i]?.data?.object.spec as { tools?: unknown } | undefined)?.tools })),
     ...agents.flatMap((a, i): Target[] => {
-      const inline = (full[i]?.data?.object.spec as { template?: { inline?: unknown } } | undefined)?.template?.inline;
-      return inline ? [{ key: `agent/${a.name}`, kind: "agent", name: a.name, label: `${a.name} (inline template)`, resourceVersion: a.resourceVersion }] : [];
+      const inline = (fullAgents[i]?.data?.object.spec as { template?: { inline?: { tools?: unknown } } } | undefined)?.template?.inline;
+      return inline ? [{ key: `agent/${a.name}`, kind: "agent", name: a.name, label: `${a.name} (inline template)`, resourceVersion: a.resourceVersion, tools: inline.tools }] : [];
     }),
   ];
   const [chosen, setChosen] = useState<string[]>([]);
@@ -43,6 +59,10 @@ export function AddToTemplate({ names, open, onClose }: { names: string[]; open:
   const [busy, setBusy] = useState(false);
   const members = closure.data ?? [];
   const extra = members.filter((m) => !m.requested);
+  const unexported = members.filter((m) => !m.artifact);
+  const warnings = targets
+    .filter((t) => chosen.includes(t.key))
+    .flatMap((t) => members.flatMap((m) => m.tools.filter((tool) => !isBound(t.tools, tool)).map((tool) => ({ key: `${t.key}/${m.name}/${tool}`, text: `${t.name}: ${m.name}: ${tool} is not bound by this template` }))));
 
   const submit = async () => {
     setBusy(true);
@@ -80,7 +100,7 @@ export function AddToTemplate({ names, open, onClose }: { names: string[]; open:
             <Button variant="text" onClick={close}>
               Cancel
             </Button>
-            <Button variant="filled" disabled={busy || chosen.length === 0 || members.length === 0} onClick={() => void submit()}>
+            <Button variant="filled" disabled={busy || chosen.length === 0 || members.length === 0 || unexported.length > 0} onClick={() => void submit()}>
               Add
             </Button>
           </>
@@ -95,19 +115,26 @@ export function AddToTemplate({ names, open, onClose }: { names: string[]; open:
         </ul>
       ) : (
         <>
-          <p className="type-body-medium">{members.length > 0 ? `Adds ${members.length} skill${members.length === 1 ? "" : "s"}: ${members.map((m) => m.name).join(", ")}` : names.length === 1 ? `Adds ${names[0]}.` : `Adds ${names.length} skills.`}</p>
+          <p className="type-body-medium">
+            {members.length === 0
+              ? names.length === 1
+                ? `Adds ${names[0]}.`
+                : `Adds ${names.length} skills.`
+              : `Adds ${members.length} skill${members.length === 1 ? "" : "s"}: ${members.filter((m) => m.requested).map((m) => m.name).join(", ")}${extra.length > 0 ? `; also adds ${extra.map((m) => `${m.name} (needed by ${m.requiredBy.join(", ")})`).join(", ")}` : ""}`}
+          </p>
           {closure.error && (
             <Banner tone="error" title="The dependencies could not be resolved">
               {closure.error.message}
             </Banner>
           )}
-          {extra.length > 0 && (
-            <div className="type-body-medium" aria-live="polite">
-              {extra.map((m) => (
-                <p key={m.name}>{`also adds ${m.name} (needed by ${m.requiredBy.join(", ")})`}</p>
-              ))}
-            </div>
-          )}
+          {unexported.map((m) => (
+            <p key={m.name} className="type-body-medium" role="alert">{`bundle not exported yet: ${m.name}`}</p>
+          ))}
+          {warnings.map((w) => (
+            <p key={w.key} className="type-body-medium">
+              {w.text}
+            </p>
+          ))}
           <div role="group" aria-label="Targets" className="skl-targets">
             {targets.length === 0 && <p className="type-body-medium">No template here may be changed by this console.</p>}
             {targets.map((t) => (

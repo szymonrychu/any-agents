@@ -63,8 +63,7 @@ test.describe("skills", () => {
     await expect(lane.getByText("2 selected")).toBeVisible();
     await lane.getByRole("button", { name: "Add to templates" }).click();
     await expect(page.getByRole("dialog", { name: "Add to templates" })).toBeVisible();
-    await expect(page.getByText("Adds 3 skills: check-spec, review-diff, bump-chart")).toBeVisible();
-    await expect(page.getByText("also adds check-spec (needed by review-diff)")).toBeVisible();
+    await expect(page.getByText("Adds 3 skills: review-diff, bump-chart; also adds check-spec (needed by review-diff)")).toBeVisible();
     await page.getByRole("checkbox", { name: "coder" }).check();
     await page.getByRole("checkbox", { name: "local-chat (inline template)" }).check();
     await page.screenshot({ path: info.outputPath("add-dialog.png"), fullPage: true });
