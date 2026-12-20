@@ -89,17 +89,9 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		return nil, nil, fmt.Errorf("kubernetes: %w", err)
 	}
 	ns, agents, access := a.Config.Namespace, a.Config.AgentNamespace, kube.NewAccess(dyn, 0)
-	declared, err := a.Config.ProjectMap()
-	if err != nil {
-		return nil, nil, err
-	}
-	repos := map[string]config.ProjectRepositories{}
-	for id, p := range declared {
-		repos[id] = p.Repositories
-	}
 	a.Projects.SetInUse(projects.ClusterInUse(dyn, ns))
 	a.Controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: agents, Log: a.Log,
-		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, ProjectRepos: repos})
+		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, Repositories: a.Projects.AllRepositories})
 	if err != nil {
 		return nil, nil, err
 	}
