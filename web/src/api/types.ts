@@ -1084,6 +1084,27 @@ export interface ProjectOption {
   title: string
 }
 
+export interface ProjectAgent {
+  name: string
+  pinned: boolean
+}
+
+export interface ProjectDetail extends ProjectOption {
+  managedBy: 'helm' | 'console'
+  shadowed: boolean
+  github: string[]
+  gitlab: string[]
+  agents: ProjectAgent[]
+}
+
+export interface ProjectInput {
+  id: string
+  title: string
+  github: string[]
+  gitlab: string[]
+  agents: string[]
+}
+
 export interface GlobalSession {
   id: string
   agent: string
