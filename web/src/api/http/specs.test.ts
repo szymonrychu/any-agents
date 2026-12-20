@@ -18,7 +18,7 @@ describe('getSpecDoc', () => {
 
 describe('sortDecisions', () => {
   it('puts open first, then by id', () => {
-    const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, note: '', state })
+    const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, answer: '', infoRequest: '', note: '', state })
     expect(sortDecisions([d(1, 'decided'), d(3, 'open'), d(2, 'retired'), d(4, 'open')]).map((x) => x.id)).toEqual([3, 4, 1, 2])
   })
 })
@@ -90,5 +90,30 @@ describe('spec views', () => {
     expect(page.graph.nodes[1]).toMatchObject({ id: 'T-2', slot: 'blocker', classes: ['todo', 'blocked', 'blocker'], blockedBy: ['S-9'], external: false })
     expect(page.graph.edges.map((e) => [e.label, e.open])).toEqual([['depends_on', true], ['contains', false]])
     expect(page.nodes.map((n) => [n.ref, n.blockedBy])).toEqual([['S-5', []], ['T-2', ['S-9']]])
+  })
+})
+
+describe('listSpecDecisions', () => {
+  const serve = (rows: unknown[]) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })))
+  const base = { id: 1, question: 'q', options: ['a'], recommended: 0, chosen: -1 }
+
+  it('maps an own answer to a decided decision', async () => {
+    serve([{ ...base, answer: 'x' }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'decided', answer: 'x', infoRequest: '' }])
+  })
+
+  it('maps an info request to an open decision', async () => {
+    serve([{ ...base, info_request: 'which pool?' }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'open', answer: '', infoRequest: 'which pool?' }])
+  })
+})
+
+describe('decideSpec', () => {
+  it('sends only the fields that are set', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"id":1,"question":"q","recommended":0,"chosen":-1,"answer":"x"}', { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await specsApi.decideSpec({ id: 1, answer: 'x', note: 'n' })
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(JSON.parse(init.body as string)).toEqual({ answer: 'x', note: 'n' })
   })
 })

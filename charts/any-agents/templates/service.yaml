@@ -13,7 +13,7 @@ spec:
     {{- if .Values.forge.serviceAccounts }}
     - {name: forge, port: {{ .Values.server.ports.forge }}, targetPort: forge}
     {{- end }}
-    {{- if .Values.deliver.serviceAccounts }}
+    {{- if or .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts }}
     - {name: deliver, port: {{ .Values.server.ports.deliver }}, targetPort: deliver}
     {{- end }}
     {{- if .Values.projectsFeed.serviceAccounts }}
