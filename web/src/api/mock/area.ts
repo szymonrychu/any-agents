@@ -233,6 +233,21 @@ export class AreaMock implements MatrixApi, AlertsApi, AgentToolsApi, QueueApi {
       this.changed()
     })
   }
+  clearQueue(states: string[]): Promise<{ cancelled: number; cancelRequested: number }> {
+    return this.core.call('queue', () => {
+      const waiting = this.queue.waiting.filter(() => states.includes('queued') || states.includes('held'))
+      const running = this.active.filter((r) => states.includes(r.state))
+      this.failed.unshift(
+        ...waiting.map((w): RunLine => ({ id: w.runId, title: w.title, agent: w.agent, state: 'cancelled', priority: w.priority })),
+        ...running.map((r): RunLine => ({ ...r, state: 'cancelled' })),
+      )
+      this.queue.waiting = this.queue.waiting.filter((w) => !waiting.includes(w))
+      this.active = this.active.filter((r) => !running.includes(r))
+      this.resort()
+      this.changed()
+      return { cancelled: waiting.length, cancelRequested: running.length }
+    })
+  }
   retryQueueRun(id: string): Promise<void> {
     return this.core.call('queue', () => {
       const r = this.failed.find((x) => x.id === id)

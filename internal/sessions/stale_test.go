@@ -6,6 +6,7 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -139,5 +140,33 @@ func TestAQueuedMessageThatWasCancelledDoesNotStopTheSessionOfARunningRun(t *tes
 	var state string
 	if err := w.s.o.Pool.QueryRow(t.Context(), "SELECT state FROM sessions WHERE id = 's1'").Scan(&state); err != nil || state != "working" {
 		t.Fatalf("session = %s, %v", state, err)
+	}
+}
+
+func TestInterruptCancelsOnlyTheQueuedRunsOfItsSession(t *testing.T) {
+	w := newWatcher(t)
+	running := runIn(t, w, "running", false)
+	for _, q := range []string{
+		`INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin)
+			VALUES ('s2', 'n2', 'agents/chat', 'idle', 's2', '{}', now(), now(), 'console')`,
+		"INSERT INTO runs (agent, source, state, session_id, attempt, max_attempts, created_at, queued_at, updated_at) VALUES ('agents/chat', 'manual', 'queued', 's1', 0, 3, now(), now(), now())",
+		"INSERT INTO runs (agent, source, state, session_id, attempt, max_attempts, created_at, queued_at, updated_at) VALUES ('agents/chat', 'manual', 'held', 's1', 0, 3, now(), now(), now())",
+		"INSERT INTO runs (agent, source, state, session_id, attempt, max_attempts, created_at, queued_at, updated_at) VALUES ('agents/chat', 'manual', 'queued', 's2', 0, 3, now(), now(), now())",
+	} {
+		if _, err := w.s.o.Pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.s.SessionInterrupt(t.Context(), contract.SessionInterruptIn{ID: "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	count := func(session, state string) (n int) {
+		if err := w.s.o.Pool.QueryRow(t.Context(), "SELECT count(*) FROM runs WHERE session_id = $1 AND state = $2 AND id <> $3", session, state, running.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if count("s1", "queued")+count("s1", "held") != 0 || count("s1", "cancelled") != 2 || count("s2", "queued") != 1 {
+		t.Fatalf("s1 queued=%d held=%d cancelled=%d, s2 queued=%d", count("s1", "queued"), count("s1", "held"), count("s1", "cancelled"), count("s2", "queued"))
 	}
 }

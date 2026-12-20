@@ -34,6 +34,7 @@ type Queue interface {
 	QueueGet(ctx context.Context, in None) (QueueState, error)
 	QueuePause(ctx context.Context, in QueuePauseIn) (QueueState, error)
 	QueueResume(ctx context.Context, in QueueResumeIn) (QueueState, error)
+	QueueClear(ctx context.Context, in QueueClearIn) (QueueClearOut, error)
 	QuotaList(ctx context.Context, in QuotaListIn) (ops.List[Quota], error)
 	QuotaReset(ctx context.Context, in QuotaResetIn) (Quota, error)
 }

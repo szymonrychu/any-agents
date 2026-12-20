@@ -200,6 +200,19 @@ type QueueResumeIn struct {
 	Why
 }
 
+// QueueClearIn cancels runs that have not finished.
+type QueueClearIn struct {
+	States    []RunState `json:"states,omitempty" jsonschema:"only runs in these states, any state that has not finished; empty means all of them"`
+	SessionID string     `json:"session_id,omitempty" jsonschema:"only the runs of this session"`
+	Why
+}
+
+// QueueClearOut counts what a clear did.
+type QueueClearOut struct {
+	Cancelled       int `json:"cancelled" jsonschema:"held and queued runs cancelled at once"`
+	CancelRequested int `json:"cancel_requested" jsonschema:"active runs that got a cancel request"`
+}
+
 // QuotaResetIn resets one quota.
 type QuotaResetIn struct {
 	Key string `json:"key" jsonschema:"quota key"`

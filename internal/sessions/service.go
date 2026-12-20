@@ -488,6 +488,9 @@ func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInter
 	}
 	out := contract.SessionInterruptOut{Stopped: []string{}}
 	for _, id := range ids {
+		if _, err := s.o.Queue.Clear(ctx, store.ActorFrom(ctx), queue.ClearFilter{States: []queue.State{queue.StateHeld, queue.StateQueued}, SessionID: id}); err != nil {
+			return out, err
+		}
 		run, err := s.activeRunOf(ctx, s.o.Pool, id)
 		if err != nil {
 			return out, err

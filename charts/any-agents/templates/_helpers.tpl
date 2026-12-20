@@ -78,6 +78,7 @@ app.kubernetes.io/component: {{ .component }}
   "ANY_AGENTS_RETENTION_QUOTAS" $v.retention.quotas
   "ANY_AGENTS_RETENTION_TRANSCRIPTS" $v.retention.transcripts
   "ANY_AGENTS_RETENTION_DELIVERIES" $v.retention.deliveries
+  "ANY_AGENTS_RETENTION_RUNS" $v.retention.runs
   "ANY_AGENTS_PUBLIC_URL" $v.publicUrl
   "ANY_AGENTS_SECRET_DISCOVERY_NAMESPACES" (join "," $v.secretDiscovery.namespaces)
   "ANY_AGENTS_WEBHOOK_PUBLIC_URL" $v.webhook.publicUrl

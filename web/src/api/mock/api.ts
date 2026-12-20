@@ -224,6 +224,7 @@ export class MockApi implements ConsoleApi {
   releaseRun: ConsoleApi['releaseRun'] = (id) => this.area.releaseRun(id)
   listFailedRuns = () => this.area.listFailedRuns()
   cancelRun: ConsoleApi['cancelRun'] = (id) => this.area.cancelRun(id)
+  clearQueue: ConsoleApi['clearQueue'] = (s) => this.area.clearQueue(s)
   retryQueueRun: ConsoleApi['retryQueueRun'] = (id) => this.area.retryQueueRun(id)
   listQuotas = () => this.area.listQuotas()
   resetQuota: ConsoleApi['resetQuota'] = (k) => this.area.resetQuota(k)

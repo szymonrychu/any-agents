@@ -4555,6 +4555,70 @@
   },
   {
     "allow_agent": false,
+    "description": "Cancels every run that has not finished, or those in the given states, or those of one session, in one call. Held and queued runs are cancelled at once; the others get a cancel request that the dispatcher settles, as run_cancel does.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "only the runs of this session",
+          "type": "string"
+        },
+        "states": {
+          "description": "only runs in these states, any state that has not finished; empty means all of them",
+          "items": {
+            "type": "string",
+            "x-extensible-enum": [
+              "held",
+              "queued",
+              "starting",
+              "running",
+              "waiting_approval",
+              "waiting_input",
+              "recovering",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "kind": "destructive",
+    "method": "POST",
+    "name": "queue_clear",
+    "output": {
+      "properties": {
+        "cancel_requested": {
+          "description": "active runs that got a cancel request",
+          "type": "integer"
+        },
+        "cancelled": {
+          "description": "held and queued runs cancelled at once",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cancelled",
+        "cancel_requested"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/queue/clear",
+    "role": "operator",
+    "summary": "Clear the queue",
+    "tag": "queue"
+  },
+  {
+    "allow_agent": false,
     "description": "Run quotas with their usage in the current window.",
     "input": {
       "additionalProperties": false,

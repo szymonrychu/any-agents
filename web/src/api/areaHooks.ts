@@ -141,6 +141,12 @@ export function useCancelRun() {
   return useMutation<void, Error, string>({ mutationFn: (id) => api.cancelRun(id), onSettled: refresh })
 }
 
+export function useClearQueue() {
+  const api = useApi()
+  const refresh = useRefreshRuns()
+  return useMutation<{ cancelled: number; cancelRequested: number }, Error, string[]>({ mutationFn: (states) => api.clearQueue(states), onSettled: refresh })
+}
+
 export function useRetryQueueRun() {
   const api = useApi()
   const refresh = useRefreshRuns()

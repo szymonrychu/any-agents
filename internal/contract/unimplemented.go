@@ -74,6 +74,10 @@ func (Unimplemented) QueueResume(context.Context, QueueResumeIn) (QueueState, er
 	return notBuilt[QueueState]()
 }
 
+func (Unimplemented) QueueClear(context.Context, QueueClearIn) (QueueClearOut, error) {
+	return notBuilt[QueueClearOut]()
+}
+
 func (Unimplemented) QuotaList(context.Context, QuotaListIn) (ops.List[Quota], error) {
 	return notBuilt[ops.List[Quota]]()
 }

@@ -1,4 +1,5 @@
-import { auditList, queueGet, queuePause, queueResume, quotaList, quotaReset, runCancel, runList, runMove, runRelease, runRetry, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
+import { auditList, queueClear, queueGet, queuePause, queueResume, quotaList, quotaReset, runCancel, runList, runMove, runRelease, runRetry, type QueueGetResponse, type Run, type WaitReason as WireWait } from '../generated'
+import { ACTIVE_STATES } from '../areaTypes'
 import type { AuditFilter, AuditPage, PauseInput, Quota, QueueState, RunLine, WaitReason } from '../areaTypes'
 import { known } from '../time'
 import { allPages, ok, type EventMappers } from './core'
@@ -15,6 +16,7 @@ export interface QueueApi {
   releaseRun(id: string, reason?: string): Promise<void>
   listFailedRuns(): Promise<RunLine[]>
   cancelRun(id: string, reason?: string): Promise<void>
+  clearQueue(states: string[], reason?: string): Promise<{ cancelled: number; cancelRequested: number }>
   retryQueueRun(id: string, reason?: string): Promise<void>
   listQuotas(): Promise<Quota[]>
   resetQuota(key: string, reason?: string): Promise<Quota>
@@ -72,8 +74,7 @@ export const queueApi: QueueApi = {
     return queueFromWire((await queueGet(ok)).data)
   },
   async listActiveRuns() {
-    const states = ['running', 'starting']
-    const lists = await Promise.all(states.map((state) => allPages(async (cursor) => (await runList({ ...ok, query: { state, ...(cursor ? { cursor } : {}) } })).data)))
+    const lists = await Promise.all(ACTIVE_STATES.map((state) => allPages(async (cursor) => (await runList({ ...ok, query: { state, ...(cursor ? { cursor } : {}) } })).data)))
     return lists.flat().map(runLine)
   },
   async pauseQueue(input) {
@@ -94,6 +95,10 @@ export const queueApi: QueueApi = {
   },
   async cancelRun(id, reason) {
     await runCancel({ ...ok, path: { id }, body: reason ? { reason } : {} })
+  },
+  async clearQueue(states, reason) {
+    const { data } = await queueClear({ ...ok, body: { states, ...(reason ? { reason } : {}) } })
+    return { cancelled: data.cancelled, cancelRequested: data.cancel_requested }
   },
   async retryQueueRun(id, reason) {
     await runRetry({ ...ok, path: { id }, body: reason ? { reason } : {} })

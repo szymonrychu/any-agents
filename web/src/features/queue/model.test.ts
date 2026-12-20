@@ -7,6 +7,11 @@ describe("actionsFor", () => {
     expect(actionsFor({ state: "running" })).toEqual(["cancel"]);
   });
 
+  it("offers cancel for every active state", () => {
+    for (const state of ["running", "starting", "waiting_input", "waiting_approval", "recovering"]) expect(actionsFor({ state })).toEqual(["cancel"]);
+    expect(actionsFor({ state: "recovering", waitReason: { code: "stop_not_confirmed" } })).toEqual(["release"]);
+  });
+
   it("offers retry for failed and cancelled runs", () => {
     expect(actionsFor({ state: "failed" })).toEqual(["retry"]);
     expect(actionsFor({ state: "cancelled" })).toEqual(["retry"]);
