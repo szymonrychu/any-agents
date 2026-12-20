@@ -475,6 +475,7 @@ func (s *Service) subtree(ctx context.Context, id string) ([]string, error) {
 
 // SessionInterrupt implements contract.Sessions: it cancels the run that holds a session, which stops
 // the session and frees its slot, or the open turns of a session no run holds.
+// The held and queued runs of each session are cancelled first.
 func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInterruptIn) (contract.SessionInterruptOut, error) {
 	if _, err := getRow(ctx, s.o.Pool, in.ID); err != nil {
 		return contract.SessionInterruptOut{}, err
@@ -488,6 +489,9 @@ func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInter
 	}
 	out := contract.SessionInterruptOut{Stopped: []string{}}
 	for _, id := range ids {
+		if _, err := s.o.Queue.Clear(ctx, store.ActorFrom(ctx), queue.ClearFilter{States: []queue.State{queue.StateHeld, queue.StateQueued}, SessionID: id}); err != nil {
+			return out, err
+		}
 		run, err := s.activeRunOf(ctx, s.o.Pool, id)
 		if err != nil {
 			return out, err
