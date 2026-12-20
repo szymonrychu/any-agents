@@ -24,7 +24,7 @@ describe('listPastSessions', () => {
     const other = node('other', { child_count: 0 })
     const fetchMock = vi.fn(async (req: Request) => {
       const url = new URL(req.url)
-      if (url.pathname.endsWith('/sessions/tree')) {
+      if (url.pathname.endsWith('/session-tree')) {
         return Response.json({ groups: [{ key: 'ns/implementor', kind: 'agent', sessions: [{ ...root, children: [{ ...child, children: [] }] }, { ...other, children: [] }] }] })
       }
       return Response.json({ items: [root, other], next_cursor: '' })
