@@ -35,7 +35,7 @@ const PATH: Path = ["spec", "skills"];
 const desc = { path: PATH, key: "skills", title: "Skills", kind: "list", required: false, hints: [] } as never;
 const entry = (name: string) => ({ name, source: { oci: `harbor.example.com/skills/default/categories/eng@sha256:${"a".repeat(64)}`, path: name } });
 
-async function setup() {
+async function setup(backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 })) {
   let latest: unknown;
   const Harness = () => {
     const [js, setJs] = useState<unknown>({ kind: "AgentTemplate", spec: { skills: [], tools: [] } });
@@ -50,7 +50,6 @@ async function setup() {
       </FormCtx>
     );
   };
-  const backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 });
   render(
     <ConsoleProvider backend={backend}>
       <Harness />
@@ -79,6 +78,16 @@ describe("skills widget", () => {
     expect(screen.getByText("needed by review-diff")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Remove skill check-spec" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Remove skill bump-chart" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a member without an exported bundle blocks Add selected and writes nothing", async () => {
+    const backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 });
+    const real = backend.api.getSkillsClosure.bind(backend.api);
+    backend.api.getSkillsClosure = async (names: string[]) => (await real(names)).map((m) => (m.name === "bump-chart" ? { ...m, artifact: "", artifactPath: "" } : m));
+    await setup(backend);
+    fireEvent.click(screen.getByRole("checkbox", { name: "bump-chart" }));
+    expect(await screen.findByText("bump-chart: bundle not exported yet, try again shortly")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Add selected" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a category header selects the whole category and shows an unpublished skill disabled", async () => {

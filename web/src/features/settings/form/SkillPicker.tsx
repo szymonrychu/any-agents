@@ -37,6 +37,7 @@ export function SkillPicker({
   const members = closure.data ?? [];
   const added = members.filter((m) => !m.requested && !attached.includes(m.name));
   const fresh = members.filter((m) => !attached.includes(m.name));
+  const unexported = fresh.filter((m) => !m.artifact || !m.artifactPath);
   const unbound = fresh.flatMap((m) => m.tools.filter((t) => !bound(t)).map((tool) => ({ skill: m.name, tool })));
 
   const close = () => {
@@ -76,6 +77,11 @@ export function SkillPicker({
           {chosen.length > 0 && (
             <div className="skill-picker__preview type-body-medium" aria-live="polite">
               {closure.error && <p className="field__error">{closure.error.message}</p>}
+              {unexported.map((m) => (
+                <p key={m.name} className="field__error">
+                  {m.name}: bundle not exported yet, try again shortly
+                </p>
+              ))}
               {added.map((m) => (
                 <p key={m.name}>
                   also adds {m.name} (needed by {m.requiredBy.join(", ")})
@@ -91,7 +97,7 @@ export function SkillPicker({
           <div className="skill-picker__actions">
             <Button
               variant="filled"
-              disabled={fresh.length === 0}
+              disabled={fresh.length === 0 || unexported.length > 0}
               onClick={() => {
                 onConfirm(fresh);
                 close();
