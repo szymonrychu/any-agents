@@ -128,6 +128,23 @@ test.describe("rag", () => {
     await expect(page.getByTestId("rag-meta-results")).toContainText("runbooks/queue/quota.md");
   });
 
+  test("a collection and a job open beside their list lane with the item marked", async ({ page }) => {
+    await page.goto(frozen("/rag/collections"));
+    const collections = page.getByRole("navigation", { name: "Collections", exact: true });
+    await collections.getByRole("link", { name: "runbooks", exact: true }).click();
+    await expect(page.getByTestId("rag-collection")).toBeVisible();
+    await expect(collections.getByRole("link", { name: "runbooks", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.goto(frozen("/rag/jobs"));
+    const jobs = page.getByRole("navigation", { name: "Jobs", exact: true });
+    await jobs.getByRole("link", { name: /job-3/ }).click();
+    await expect(page.getByTestId("rag-job")).toBeVisible();
+    await expect(jobs.getByRole("link", { name: /job-3/ })).toHaveAttribute("aria-current", "page");
+    await jobs.getByRole("button", { name: /^Filter/ }).click();
+    await page.getByRole("menuitem", { name: "queued" }).click();
+    await expect(jobs.getByRole("link", { name: /job-3/ })).toHaveCount(0);
+    await expect(jobs.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
+  });
+
   test("jobs list and detail", async ({ page }) => {
     await page.goto(frozen("/rag/jobs"));
     await page.getByRole("link", { name: /job-3/ }).click();
@@ -143,7 +160,7 @@ test.describe("rag", () => {
       { name: "ops/two.md", mimeType: "text/markdown", buffer: Buffer.from("# Two\n") },
     ]);
     await expect(page).toHaveURL(/\/rag\/jobs\?status=queued/);
-    await expect(page.getByRole("link", { name: /queued/ })).toHaveCount(2);
+    await expect(page.getByRole("navigation", { name: "Jobs", exact: true }).getByRole("link")).toHaveCount(2);
   });
 
   test("meta, link and delete", async ({ page }) => {

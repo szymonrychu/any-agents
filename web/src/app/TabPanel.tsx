@@ -21,13 +21,16 @@ export interface TabPanelProps {
   label: string;
   tabs: PanelTab[];
   active: string;
-  /** Tiles that follow the sections, after a divider. */
+  /** Tiles at the top of the innermost lane, before a divider: the list lane when the section has one, else the sections. */
   actions?: ReactNode;
+  /** The active section's routed list, as a lane of tiles beside the detail. */
+  list?: { title: string; content: ReactNode; hint: ReactNode };
   tenant?: ReactNode;
   fill?: boolean;
   /** A routed detail; it replaces the section's page in the detail level. */
   detail?: ReactNode;
-  children: ReactNode;
+  /** The page of a section without a list; with a list, what shows under the hint while nothing is open. */
+  children?: ReactNode;
 }
 
 export function PanelFrame({ fill, children }: { fill?: boolean; children: ReactNode }) {
@@ -39,13 +42,19 @@ export function PanelFrame({ fill, children }: { fill?: boolean; children: React
   );
 }
 
-export function TabPanel({ title, label, tabs, active, actions, tenant, fill, detail, children }: TabPanelProps) {
+export function TabPanel({ title, label, tabs, active, actions, list, tenant, fill, detail, children }: TabPanelProps) {
+  const lead = actions && (
+    <>
+      {actions}
+      <RailDivider />
+    </>
+  );
   const sections = (
     <>
       {tabs.map((t) => (
         <RailTile key={t.value} href={t.to} label={t.label} icon={t.icon} badge={t.badge} selected={t.value === active} />
       ))}
-      {actions && (
+      {!list && actions && (
         <>
           <RailDivider />
           {actions}
@@ -53,16 +62,31 @@ export function TabPanel({ title, label, tabs, active, actions, tenant, fill, de
       )}
     </>
   );
-  const page = (
-    <div className={fill ? "list-pane tab-panel list-pane--fill" : "list-pane tab-panel"}>
-      <PaneHeader title={title} />
-      <div className="pane-tenant">{tenant}</div>
-      <div className={fill ? "panel-fill" : undefined}>{children}</div>
+  const home = tabs.find((t) => t.value === active)?.to ?? tabs[0]!.to;
+  const levels: RailLevel[] = [{ id: "sections", kind: "lane", title: label, href: tabs[0]!.to, content: sections }];
+  if (list) levels.push({ id: "list", kind: "lane", title: list.title, href: home, content: <>{lead}{list.content}</> });
+  if (detail) levels.push({ id: "detail", kind: "detail", title, href: home, content: <div className="list-pane tab-panel">{detail}</div> });
+  else if (!list) {
+    levels.push({
+      id: "detail",
+      kind: "detail",
+      title,
+      href: home,
+      content: (
+        <div className={fill ? "list-pane tab-panel list-pane--fill" : "list-pane tab-panel"}>
+          <PaneHeader title={title} />
+          <div className="pane-tenant">{tenant}</div>
+          <div className={fill ? "panel-fill" : undefined}>{children}</div>
+        </div>
+      ),
+    });
+  }
+  const placeholder = list && (
+    <div className="panel-hint">
+      {tenant}
+      <p className="type-body-medium">{list.hint}</p>
+      {children}
     </div>
   );
-  const levels: RailLevel[] = [
-    { id: "sections", kind: "lane", title: label, href: tabs[0]!.to, content: sections },
-    { id: "detail", kind: "detail", title, href: tabs.find((t) => t.value === active)?.to ?? tabs[0]!.to, content: detail ? <div className="list-pane tab-panel">{detail}</div> : page },
-  ];
-  return <RailStack label={title} levels={levels} />;
+  return <RailStack label={title} levels={levels} placeholder={placeholder} />;
 }

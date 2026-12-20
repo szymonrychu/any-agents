@@ -377,3 +377,11 @@ h1[data-page-heading]:focus-visible {
     width: 100%;
   }
 }
+
+.panel-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-3);
+  width: 100%;
+}

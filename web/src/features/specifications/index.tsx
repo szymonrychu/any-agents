@@ -1,69 +1,60 @@
-import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
-import { QueryGate } from "@/app/LoadProblem";
+import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
+import { RailDivider, RailQuery } from "@/app/RailLane";
 import { TabPanel } from "@/app/TabPanel";
-import { Icon, Isolate, List, ListItem, RailTile, Select, TextField } from "@/ui";
+import { MenuItem, RailTile, TextField } from "@/ui";
 import type { IconName } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
 import { STATUS_LABEL } from "./spec";
 import { SpecFormDialog } from "./specform";
-import { TasksPage } from "./tasks";
+import { TasksLane } from "./tasks";
 import "./specifications.css";
 
 const ALL = "";
 
-function ListPage() {
-  const navigate = useNavigate();
+function SpecsLane() {
+  const { pathname } = useLocation();
   const [status, setStatus] = useState<SpecStatus | typeof ALL>(ALL);
   const [label, setLabel] = useState(ALL);
   const [externalRef, setExternalRef] = useState("");
+  const [asking, setAsking] = useState(false);
   const labels = [...new Set((useSpecs().data ?? []).flatMap((s) => s.labels))].sort();
   const query = useSpecs({ status: status || undefined, label: label || undefined, externalRef: externalRef.trim() || undefined });
+  const selected = pathname.startsWith("/specifications/") ? decodeURIComponent(pathname.split("/")[2] ?? "") : null;
   return (
     <>
-      <div className="spc-filters">
-        <Select
-          label="Status"
-          value={status}
-          onChange={(v) => setStatus(v as SpecStatus | typeof ALL)}
-          options={[{ value: ALL, label: "All statuses" }, ...(Object.entries(STATUS_LABEL) as [SpecStatus, string][]).map(([value, text]) => ({ value, label: text }))]}
-        />
-        <Select label="Label" value={label} onChange={setLabel} options={[{ value: ALL, label: "All labels" }, ...labels.map((l) => ({ value: l, label: l }))]} />
+      <FilterTile count={(status ? 1 : 0) + (label ? 1 : 0) + (externalRef.trim() ? 1 : 0)}>
+        <FilterChoice on={status === ALL} onSelect={() => setStatus(ALL)}>
+          All statuses
+        </FilterChoice>
+        {(Object.entries(STATUS_LABEL) as [SpecStatus, string][]).map(([value, text]) => (
+          <FilterChoice key={value} on={status === value} onSelect={() => setStatus(value)}>
+            {text}
+          </FilterChoice>
+        ))}
+        <FilterChoice on={label === ALL} onSelect={() => setLabel(ALL)}>
+          All labels
+        </FilterChoice>
+        {labels.map((l) => (
+          <FilterChoice key={l} on={label === l} onSelect={() => setLabel(l)}>
+            {l}
+          </FilterChoice>
+        ))}
+        <MenuItem onSelect={() => setAsking(true)}>External ref</MenuItem>
+      </FilterTile>
+      <RailDivider />
+      <RailQuery query={query} what="specifications">
+        {(rows) => rows.map((s) => <RailTile key={s.name} href={specHref(s.name)} label={s.name} selected={s.name === selected} />)}
+      </RailQuery>
+      <FilterDialog open={asking} title="External ref" onClose={() => setAsking(false)}>
         <TextField label="External ref" value={externalRef} onChange={(e) => setExternalRef(e.target.value)} />
-      </div>
-      <QueryGate query={query} what="The specifications did not load">
-        {(specs) =>
-          specs.length === 0 ? (
-            <p className="type-body-medium spc-muted spc-pad">No specifications here.</p>
-          ) : (
-            <List kind="actions" label="Specifications">
-              {specs.map((s) => {
-                const to = specHref(s.name);
-                return (
-                  <ListItem
-                    key={s.name}
-                    href={to}
-                    leading={<Icon name="description" />}
-                    overline={STATUS_LABEL[s.status]}
-                    supporting={`${s.title}, ${s.progress.done} of ${s.progress.total} tasks done`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void navigate({ to });
-                    }}
-                  >
-                    <Isolate>{s.name}</Isolate>
-                  </ListItem>
-                );
-              })}
-            </List>
-          )
-        }
-      </QueryGate>
+      </FilterDialog>
     </>
   );
 }
@@ -73,13 +64,14 @@ interface Section {
   label: string;
   to: string;
   icon: IconName;
-  page: () => ReactNode;
+  page?: () => ReactNode;
+  list?: { title: string; hint: string; content: () => ReactNode };
 }
 
 const SECTIONS: Section[] = [
   { value: "board", icon: "view_kanban", label: "Board", to: "/specifications", page: () => <BoardPage /> },
-  { value: "list", icon: "list", label: "List", to: "/specifications/list", page: () => <ListPage /> },
-  { value: "tasks", icon: "task_alt", label: "Tasks", to: "/specifications/tasks", page: () => <TasksPage /> },
+  { value: "list", icon: "list", label: "List", to: "/specifications/list", list: { title: "Specifications", hint: "Pick a specification to read its plan.", content: () => <SpecsLane /> } },
+  { value: "tasks", icon: "task_alt", label: "Tasks", to: "/specifications/tasks", list: { title: "Tasks", hint: "Pick a task to see what blocks it.", content: () => <TasksLane /> } },
   { value: "history", icon: "history", label: "History", to: "/specifications/history", page: () => <HistoryPage /> },
 ];
 
@@ -99,9 +91,10 @@ export default function Specifications() {
         active={section.value}
         tenant={<TenantPicker service="sdd" />}
         actions={<RailTile label="New" aria-label="New specification" icon="add" onClick={() => setCreating(true)} />}
+        list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
         detail={detail ? <Outlet /> : undefined}
       >
-        {section.page()}
+        {section.page?.()}
       </TabPanel>
       <SpecFormDialog open={creating} onClose={() => setCreating(false)} />
     </>

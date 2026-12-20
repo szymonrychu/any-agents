@@ -18,15 +18,22 @@ async function dragCard(page: Page, name: string, to: Locator, at: "middle" | "t
   await page.mouse.up();
 }
 
+const specs = (page: Page) => page.getByRole("navigation", { name: "Specifications", exact: true });
+const tasks = (page: Page) => page.getByRole("navigation", { name: "Tasks", exact: true });
+const choose = async (lane: Locator, page: Page, menuitem: RegExp | string) => {
+  await lane.getByRole("button", { name: /^Filter/ }).click();
+  await page.getByRole("menuitem", { name: menuitem, exact: typeof menuitem === "string" }).click();
+};
+
 test.describe("specifications", () => {
   test("filter by status, open a spec, read its plan, tasks and open decision @main", async ({ page }) => {
     await page.goto(frozen("/specifications/list"));
     await expect(page.getByRole("link", { name: /session-store/ })).toBeVisible();
-    await page.getByRole("combobox", { name: "Status" }).click();
-    await page.getByRole("option", { name: "In progress" }).click();
+    await choose(specs(page), page, "In progress");
     await expect(page.getByRole("link", { name: /session-store/ })).toHaveCount(0);
-    await page.getByRole("link", { name: /queue-limits/ }).click();
+    await specs(page).getByRole("link", { name: /queue-limits/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
+    await expect(specs(page).getByRole("link", { name: /queue-limits/ })).toHaveAttribute("aria-current", "page");
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await expect(page.getByTestId("spec-doc").locator("figure.mermaid svg")).toBeVisible();
@@ -40,15 +47,16 @@ test.describe("specifications", () => {
   test("filter by label", async ({ page }) => {
     await page.goto(frozen("/specifications/list"));
     await expect(page.getByRole("link", { name: /queue-limits/ })).toBeVisible();
-    await page.getByRole("combobox", { name: "Label" }).click();
-    await page.getByRole("option", { name: "usage" }).click();
+    await choose(specs(page), page, "usage");
     await expect(page.getByRole("link", { name: /queue-limits/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /session-store/ })).toBeVisible();
   });
 
   test("filter by external ref", async ({ page }) => {
     await page.goto(frozen("/specifications/list"));
+    await choose(specs(page), page, "External ref");
     await page.getByRole("textbox", { name: "External ref" }).fill("JIRA-77");
+    await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("link", { name: /queue-limits/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /audit-export/ })).toBeVisible();
   });
@@ -107,13 +115,13 @@ test.describe("specifications", () => {
 
   test("tasks filter and detail", async ({ page }) => {
     await page.goto(frozen("/specifications/tasks"));
-    const list = page.getByRole("list", { name: "Tasks" });
+    const list = tasks(page);
     await expect(list.getByRole("link", { name: /Add the pool limit field/ })).toBeVisible();
-    await page.getByRole("combobox", { name: "Blocked" }).click();
-    await page.getByRole("option", { name: "Blocked", exact: true }).click();
+    await choose(list, page, "Blocked");
     await expect(list.getByRole("link")).toHaveCount(2);
     await expect(list.getByRole("link", { name: /Add the pool limit field/ })).toHaveCount(0);
     await list.getByRole("link", { name: /Show the limit in settings/ }).click();
+    await expect(list.getByRole("link", { name: /Show the limit in settings/ })).toHaveAttribute("aria-current", "page");
     const task = page.getByTestId("spec-task");
     await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
     await expect(task.getByRole("list", { name: "Depends on" })).toContainText("T-1");

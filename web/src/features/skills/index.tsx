@@ -1,12 +1,13 @@
-import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
+import { skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
-import { QueryGate } from "@/app/LoadProblem";
+import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
+import { RailDivider, RailQuery } from "@/app/RailLane";
 import { TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Dialog, IconButton, Isolate, List, ListItem, RailTile, SearchField, Select, TextField, useSnackbar } from "@/ui";
+import { Button, Dialog, IconButton, Isolate, MenuItem, RailTile, SearchField, TextField, useSnackbar } from "@/ui";
 import type { IconName } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { AddToTemplate } from "./AddToTemplate";
@@ -110,87 +111,68 @@ function CategoriesDialog({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-function HomePage() {
+function SkillsLane() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const canTemplate = useCan("resource_apply");
   const { write } = useSkillsRoles();
   const [category, setCategory] = useState(ALL);
   const [q, setQ] = useState("");
+  const [searching, setSearching] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [managing, setManaging] = useState(false);
   const categories = useSkillCategories().data ?? [];
   const query = useSkillsHome({ category: category || undefined, q: q.trim() || undefined });
-  const latest = query.data?.latest ?? [];
   const selected = pathname.startsWith(`${BASE}/`) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
   const listed = query.data ? (q.trim() ? query.data.found : query.data.groups.flatMap((g) => g.skills)) : [];
   const batch = listed.flatMap((s) => skillEntry(s) ?? []);
   return (
     <>
-      <div className="skl-filters">
-        <div className="skl-filters__search">
-          <SearchField label="Search skills" value={q} onChange={setQ} />
-        </div>
-        <Select label="Category" value={category} onChange={setCategory} options={[{ value: ALL, label: "All categories" }, ...categories.map((c) => ({ value: c.name, label: `${c.name} (${c.skills})` }))]} />
-        {write && (
-          <div className="skl-filters__wide">
-            <Button variant="text" icon="edit" onClick={() => setManaging(true)}>
-              Manage categories
-            </Button>
-          </div>
-        )}
+      <FilterTile count={(category ? 1 : 0) + (q.trim() ? 1 : 0)}>
+        <FilterChoice on={category === ALL} onSelect={() => setCategory(ALL)}>
+          All categories
+        </FilterChoice>
+        {categories.map((c) => (
+          <FilterChoice key={c.name} on={category === c.name} onSelect={() => setCategory(c.name)}>
+            {`${c.name} (${c.skills})`}
+          </FilterChoice>
+        ))}
+        <MenuItem onSelect={() => setSearching(true)}>Search</MenuItem>
+        {write && <MenuItem onSelect={() => setManaging(true)}>Manage categories</MenuItem>}
         {canTemplate && category && !q.trim() && (
-          <div className="skl-filters__wide">
-            <Button variant="text" icon="add" disabled={batch.length === 0} onClick={() => setPlacing(true)}>
-              Add category to template
-            </Button>
-          </div>
+          <MenuItem disabled={batch.length === 0} onSelect={() => setPlacing(true)}>
+            Add category to template
+          </MenuItem>
         )}
-      </div>
-      {latest.length > 0 && (
-        <section className="skl-latest" aria-labelledby="skl-latest-title">
-          <h2 id="skl-latest-title" className="type-title-small">
-            Latest publishes
-          </h2>
-          <ol className="skl-rows type-body-medium" aria-label="Latest publishes">
-            {latest.map((s) => (
-              <li key={s.name}>
-                <Isolate>{s.name}</Isolate> <span className="skl-muted">{`v${s.version} by ${s.publishedBy}, ${s.publishedAt}`}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      <QueryGate query={query} what="The skills did not load">
-        {() =>
-          listed.length === 0 ? (
-            <p className="type-body-medium skl-muted skl-pad">No skills here. Import some from a GitHub repository.</p>
-          ) : (
-            <List kind="actions" label="Skills">
-              {listed.map((s) => {
-                const to = `${BASE}/${encodeURIComponent(s.name)}`;
-                return (
-                  <ListItem
-                    key={s.name}
-                    href={to}
-                    selected={s.name === selected}
-                    supporting={category ? (mountable(s) ? undefined : "written in any-skills") : mountable(s) ? s.category : `${s.category}, written in any-skills`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void navigate({ to });
-                    }}
-                  >
-                    <Isolate>{s.name}</Isolate>
-                  </ListItem>
-                );
-              })}
-            </List>
-          )
-        }
-      </QueryGate>
+      </FilterTile>
+      <RailDivider />
+      <RailQuery query={{ ...query, data: query.data ? listed : undefined }} what="skills">
+        {(rows) => rows.map((s) => <RailTile key={s.name} href={`${BASE}/${encodeURIComponent(s.name)}`} label={s.name} selected={s.name === selected} />)}
+      </RailQuery>
+      <FilterDialog open={searching} title="Search skills" onClose={() => setSearching(false)}>
+        <SearchField label="Search skills" value={q} onChange={setQ} />
+      </FilterDialog>
       <AddToTemplate entries={batch} open={placing} onClose={() => setPlacing(false)} />
       <CategoriesDialog open={managing} onClose={() => setManaging(false)} />
     </>
+  );
+}
+
+function LatestPublishes() {
+  const latest = useSkillsHome().data?.latest ?? [];
+  if (latest.length === 0) return null;
+  return (
+    <section className="skl-latest" aria-labelledby="skl-latest-title">
+      <h2 id="skl-latest-title" className="type-title-small">
+        Latest publishes
+      </h2>
+      <ol className="skl-rows type-body-medium" aria-label="Latest publishes">
+        {latest.map((s) => (
+          <li key={s.name}>
+            <Isolate>{s.name}</Isolate> <span className="skl-muted">{`v${s.version} by ${s.publishedBy}, ${s.publishedAt}`}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -201,12 +183,13 @@ interface Section {
   icon: IconName;
   admin?: boolean;
   wide?: boolean;
-  page: () => ReactNode;
+  page?: () => ReactNode;
+  list?: { title: string; hint: string; content: () => ReactNode };
 }
 
 const SECTIONS: Section[] = [
   { value: "graph", icon: "account_tree", label: "Graph", to: BASE, wide: true, page: () => <GraphPage /> },
-  { value: "skills", icon: "bolt", label: "Skills", to: `${BASE}/list`, page: () => <HomePage /> },
+  { value: "skills", icon: "bolt", label: "Skills", to: `${BASE}/list`, list: { title: "Skills", hint: "Pick a skill to read it.", content: () => <SkillsLane /> } },
   { value: "history", icon: "history", label: "History", to: `${BASE}/history`, page: () => <HistoryPage /> },
   { value: "deleted", icon: "delete", label: "Deleted", to: `${BASE}/deleted`, admin: true, page: () => <DeletedPage /> },
 ];
@@ -232,6 +215,7 @@ export default function Skills() {
         active={section.value}
         tenant={<TenantPicker service="skills" />}
         fill={!!section.wide}
+        list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
         detail={skillOpen ? <Outlet /> : undefined}
         actions={
           <>
@@ -240,7 +224,7 @@ export default function Skills() {
           </>
         }
       >
-        {section.page()}
+        {section.list ? <LatestPublishes /> : section.page?.()}
       </TabPanel>
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
