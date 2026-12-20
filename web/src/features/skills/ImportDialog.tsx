@@ -49,7 +49,14 @@ export function ImportDialog({
               variant="filled"
               disabled={!found || chosen.size === 0 || run.isPending}
               onClick={() =>
-                found && run.mutate(importInput(found, chosen, category))
+                found &&
+                run.mutate(
+                  importInput(
+                    found,
+                    new Map([...chosen].map((path) => [path, { rename: "" }])),
+                    category ? { kind: "named", name: category } : { kind: "proposed" },
+                  ),
+                )
               }
             >
               Import

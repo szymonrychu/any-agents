@@ -141,7 +141,7 @@ import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask,
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
-import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_PROPOSALS, SKILL_ROLES, SKILL_SEED, SKILL_TOOL_LIST, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, PLUGIN_REPO, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_PROPOSALS, SKILL_ROLES, SKILL_SEED, SKILL_TOOL_LIST, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
 import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import type { SkillCardNode } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
@@ -169,6 +169,10 @@ const PICK_KEYS = ['path', 'name', 'category']
 function refuseUnknownKeys(body: object, allowed: string[]): void {
   const key = Object.keys(body).find((k) => !allowed.includes(k))
   if (key) throw new ApiError({ code: 'validation', status: 400, message: `invalid JSON body: json: unknown field "${key}"` })
+}
+
+function scannedRepo(repo: string): RepoScan | null {
+  return [SCANNABLE_REPO, PLUGIN_REPO].find((r) => r.repo === repo) ?? null
 }
 
 function conflict(message: string, current: unknown): ApiError {
@@ -1358,24 +1362,25 @@ export class MockApi implements ConsoleApi {
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
     return this.call(null, () => {
       refuseUnknownKeys(input, SCAN_KEYS)
-      if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
-      return clone({ ...SCANNABLE_REPO, version: input.version || SCANNABLE_REPO.version })
+      const found = scannedRepo(input.repo)
+      if (!found) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
+      return clone({ ...found, version: input.version || found.version })
     })
   }
   importSkills(input: RepoImportInput): Promise<RepoImport> {
     return this.call(null, () => {
       refuseUnknownKeys(input, IMPORT_KEYS)
       input.skills.forEach((pick) => refuseUnknownKeys(pick, PICK_KEYS))
-      const scanned = input.repo === SKILLS_REPO ? SCANNABLE_REPO : null
+      const scanned = scannedRepo(input.repo)
       const results = input.skills.map((pick) => {
         const found = scanned?.skills.find((x) => x.path === pick.path)
-        if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
+        if (!found || found.status === 'blocked' || (found.status === 'taken' && pick.name === found.name)) return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
         const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
-        const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, publishedAt: '2026-12-06T10:00:00Z', publishedBy: 'ada', source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
-        const at = this.skillRows.findIndex((x) => x.name === found.name)
+        const row: SkillDetail = { name: pick.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, publishedAt: '2026-12-06T10:00:00Z', publishedBy: 'ada', source, markdown: `# ${pick.name}\n\n${found.description}\n`, files: [] }
+        const at = this.skillRows.findIndex((x) => x.name === pick.name)
         if (at >= 0) this.skillRows[at] = row
         else this.skillRows.push(row)
-        return { path: pick.path, skill: found.name, result: at >= 0 ? ('updated' as const) : ('imported' as const), reason: '' }
+        return { path: pick.path, skill: pick.name, result: at >= 0 ? ('updated' as const) : ('imported' as const), reason: '' }
       })
       return { sha: input.sha, results }
     })

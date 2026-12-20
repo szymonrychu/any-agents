@@ -1123,6 +1123,7 @@ export interface RepoSkill {
   category: string
   status: RepoSkillStatus
   skill: string
+  manual_only: boolean
   problems: string[]
 }
 
