@@ -108,6 +108,32 @@ export function newIds(live: Layout, frozen: Layout): string[] {
   return [...layoutIds(live)].filter((id) => !have.has(id));
 }
 
+// ---------- sort ----------
+
+export type SortOrder = "state" | "activity" | "newest" | "oldest" | "name";
+
+export const SORT_ORDERS: { id: SortOrder; label: string }[] = [
+  { id: "state", label: "By state" },
+  { id: "activity", label: "Last activity" },
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "name", label: "Name A-Z" },
+];
+
+/** The roots of a layout as one list: By state keeps the layout order, the others order every root by one key. */
+export function sortRoots(layout: Layout, byId: ReadonlyMap<string, Session>, order: SortOrder): LayoutNode[] {
+  const roots = layout.groups.flatMap((g) => g.roots);
+  if (order === "state") return roots;
+  const created = (n: LayoutNode) => byId.get(n.id)?.createdAt ?? "";
+  const by: Record<Exclude<SortOrder, "state">, (a: LayoutNode, b: LayoutNode) => number> = {
+    activity: (a, b) => lastActivity(b, byId) - lastActivity(a, byId),
+    newest: (a, b) => created(b).localeCompare(created(a)),
+    oldest: (a, b) => created(a).localeCompare(created(b)),
+    name: (a, b) => (byId.get(a.id)?.title ?? "").localeCompare(byId.get(b.id)?.title ?? "", undefined, { sensitivity: "base", numeric: true }),
+  };
+  return [...roots].sort(by[order]);
+}
+
 // ---------- rows ----------
 
 export interface Row {
@@ -225,21 +251,20 @@ export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }
 ];
 
 export interface ListFilters {
-  search: string;
   states: StateFilter[];
   agent: string;
   startedBy: string;
   archived: boolean;
 }
 
-export const NO_FILTERS: ListFilters = { search: "", states: [], agent: "", startedBy: "", archived: false };
+export const NO_FILTERS: ListFilters = { states: [], agent: "", startedBy: "", archived: false };
 
 export function agentFromSearch(ref: string | undefined): string {
   return ref ? ref.slice(ref.lastIndexOf("/") + 1) : "";
 }
 
 export function isFiltering(f: ListFilters): boolean {
-  return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
+  return f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
 export function mergePast(active: readonly Session[], past: readonly Session[]): Session[] {
@@ -249,13 +274,11 @@ export function mergePast(active: readonly Session[], past: readonly Session[]):
 
 export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {
   const states = f.states.flatMap((id) => STATE_FILTERS.find((x) => x.id === id)?.states ?? []);
-  const q = f.search.trim().toLowerCase();
   return list.filter(
     (s) =>
       (!s.archived || f.archived) &&
       (states.length === 0 || states.includes(normalizeState(s.state))) &&
       (!f.agent || s.agent === f.agent) &&
-      (!f.startedBy || s.startedBy.kind === f.startedBy) &&
-      (!q || s.title.toLowerCase().includes(q) || s.agent.toLowerCase().includes(q)),
+      (!f.startedBy || s.startedBy.kind === f.startedBy),
   );
 }

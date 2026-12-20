@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/api";
-import { activeRoots, applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine } from "./listModel";
+import { activeRoots, applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine, sortRoots } from "./listModel";
 
 const H = 3_600_000;
 const MIN = 60_000;
@@ -81,10 +81,9 @@ describe("agents list model", () => {
     expect(belowText({ count: 1, urgent: "done", urgentCount: 1 })).toBe("1 child, done");
   });
 
-  it("filters by search, state, agent and who started it", () => {
-    const list = [s("a", "working", { title: "Rotate token" }), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
+  it("filters by state, agent and who started it", () => {
+    const list = [s("a", "working"), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
     expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["a", "b"]);
-    expect(applyFilters(list, { ...NO_FILTERS, search: "rotate" }).map((x) => x.id)).toEqual(["a"]);
     expect(applyFilters(list, { ...NO_FILTERS, states: ["waiting"] }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, agent: "reviewer" }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, startedBy: "webhook" }).map((x) => x.id)).toEqual(["b"]);
@@ -140,5 +139,23 @@ describe("agents list model", () => {
     const merged = mergePast([], [s("p", "done"), s("q", "done"), s("p", "done")]);
     expect(merged.map((x) => x.id)).toEqual(["p", "q"]);
     expect(layoutOf(merged, NOW).groups[0]!.roots.map((r) => r.id).sort()).toEqual(["p", "q"]);
+  });
+
+  it("orders the roots by state, last activity, newest, oldest and name", () => {
+    const at = (created: number, updated: number, title: string) => ({ title, createdAt: new Date(NOW - created * H).toISOString(), updatedAt: new Date(NOW - updated * H).toISOString() });
+    const list = [
+      s("w", "working", at(5, 4, "Mango")),
+      s("n", "needs_you", at(9, 1, "banana")),
+      s("d", "done", at(2, 2.5, "Apple")),
+      s("q", "queued", at(1, 0.5, "cherry")),
+    ];
+    const layout = layoutOf(list, NOW);
+    const ids = (order: Parameters<typeof sortRoots>[2]) => sortRoots(layout, byId(list), order).map((r) => r.id);
+    expect(ids("state")).toEqual(layout.groups.flatMap((g) => g.roots.map((r) => r.id)));
+    expect(ids("state")).toEqual(["n", "w", "q", "d"]);
+    expect(ids("activity")).toEqual(["q", "n", "d", "w"]);
+    expect(ids("newest")).toEqual(["q", "d", "w", "n"]);
+    expect(ids("oldest")).toEqual(["n", "w", "d", "q"]);
+    expect(ids("name")).toEqual(["d", "n", "q", "w"]);
   });
 });

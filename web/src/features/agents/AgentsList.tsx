@@ -422,7 +422,6 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
   return (
     <div className="agents-pane" ref={wrapRef}>
       <div className="agents-filters">
-        <SearchField label="Search agents" value={filters.search} onChange={(search) => setFilters((f) => ({ ...f, search }))} />
         <StateChips
           filters={filters}
           moreOpen={moreOpen}
