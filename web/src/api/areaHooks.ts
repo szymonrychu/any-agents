@@ -9,7 +9,7 @@ import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnrea
 import { ConsoleContext } from './context'
 import { keys, serviceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { GlobalOverview, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillClosureEntry, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillProposal, SkillsHome, SkillTool, SkillView, TemplateSkillsInput, TemplateSkillsResult } from './types'
+import type { GlobalOverview, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecSubscription, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillClosureEntry, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillProposal, SkillsHome, SkillTool, SkillView, TemplateSkillsInput, TemplateSkillsResult } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -710,6 +710,16 @@ export function useAddSpecComment(target: string) {
 export function useSpecDecisions(name: string | undefined) {
   const api = useApi()
   return useQuery<SpecDecision[]>({ queryKey: keys.specDecisions(name ?? ''), queryFn: () => api.listSpecDecisions(name!), enabled: !!name })
+}
+
+export function useSpecSubscriptions(name: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecSubscription[]>({ queryKey: keys.specSubscriptions(name ?? ''), queryFn: () => api.listSpecSubscriptions(name!), enabled: !!name })
+}
+
+export function useEndSpecSubscription() {
+  const api = useApi()
+  return useSddWrite<number>((id) => api.endSpecSubscription(id))
 }
 
 export function useDecideSpec() {

@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Session } from "@/api";
 import { isRunId, runningChildrenOf, useArchiveSession, useCan, useDeleteSession, useRenameSession, useSessions } from "@/api";
@@ -66,6 +66,23 @@ export function DetailsPanel({ session, now }: { session: Session; now: number }
             <dt>Children</dt>
             <dd>
               {plural(session.childCount, "child", "children")}, {running} running
+            </dd>
+          </>
+        )}
+        {session.rooms && session.rooms.length > 0 && (
+          <>
+            <dt>Rooms</dt>
+            <dd>
+              <ul className="details__helpers">
+                {session.rooms.map((r) => (
+                  <li key={r.name}>
+                    <Link to="/messages/$channel" params={{ channel: r.name }}>
+                      {r.name}
+                    </Link>
+                    , {r.role}, {r.state}
+                  </li>
+                ))}
+              </ul>
             </dd>
           </>
         )}

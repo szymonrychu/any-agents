@@ -321,3 +321,26 @@ func TestAdoptTakesTheBindingOfTheRunThatOwnsTheSession(t *testing.T) {
 		t.Fatalf("adopted project_id = %q, %v", p, err)
 	}
 }
+
+func TestSessionGetShowsTheRoomsOfAParentAndOfItsChild(t *testing.T) {
+	pool := storetest.New(t)
+	for _, sql := range []string{
+		`INSERT INTO sessions (id, agent, state, root_session_id, created_at, last_activity_at) VALUES ('p', 'agents/chat', 'idle', 'p', now(), now()), ('c', 'agents/chat', 'idle', 'p', now(), now())`,
+		`INSERT INTO session_rooms (id, parent_session_id, name, seq, state) VALUES (1, 'p', 'spawn-p-1', 1, 'archived'), (2, 'p', 'spawn-p-2', 2, 'open'), (3, 'p', 'spawn-p-3', 3, 'abandoned')`,
+		`INSERT INTO session_room_members (room_id, session_id, role) VALUES (1, 'p', 'parent'), (2, 'p', 'parent'), (2, 'c', 'child'), (3, 'p', 'parent')`,
+	} {
+		if _, err := pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Service{o: Options{Pool: pool, Mask: transcript.Mask}}
+	for id, want := range map[string][]contract.SessionRoom{
+		"p": {{Name: "spawn-p-1", Role: "parent", State: "archived"}, {Name: "spawn-p-2", Role: "parent", State: "open"}},
+		"c": {{Name: "spawn-p-2", Role: "child", State: "open"}},
+	} {
+		got, err := s.SessionGet(t.Context(), contract.SessionIDIn{ID: id})
+		if err != nil || !slices.Equal(got.Rooms, want) {
+			t.Fatalf("%s: rooms %v, %v", id, got.Rooms, err)
+		}
+	}
+}

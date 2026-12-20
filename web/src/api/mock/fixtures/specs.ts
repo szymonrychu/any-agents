@@ -12,7 +12,9 @@ import type {
   SpecCardTreeInput,
   SpecComment,
   SpecCreateInput,
+  SpecDecideInput,
   SpecDecision,
+  SpecSubscription,
   SpecDocGroup,
   SpecDocInput,
   SpecDocRow,
@@ -82,6 +84,7 @@ export interface SddState {
   approvals: Record<string, SpecApproval[]>
   events: SpecEvent[]
   comments: { target: string; comment: SpecComment }[]
+  subscriptions: { spec: string; subscription: SpecSubscription }[]
 }
 
 const card = (id: number, title: string, body: string, children: SpecCard[] = []): SpecCard => ({ id, title, body, children })
@@ -117,6 +120,8 @@ const decision = (id: number, question: string, chosen: number): SpecDecision =>
   options: ['Per pool', 'Global'],
   recommended: 0,
   chosen,
+  answer: '',
+  infoRequest: '',
   note: '',
   state: chosen < 0 ? 'open' : 'decided',
 })
@@ -172,6 +177,10 @@ const seed = (): SddState => ({
   },
   events: events(),
   comments: [],
+  subscriptions: [
+    { spec: 'queue-limits', subscription: { id: 1, agent: 'kagent/dev', session: 's-7', level: 2, state: 'active', lastDeliveredAt: '2026-12-09T10:00:00Z', lastError: '' } },
+    { spec: 'queue-limits', subscription: { id: 2, agent: 'kagent/review', session: '', level: 3, state: 'failed', lastDeliveredAt: '', lastError: 'any-agents answered 400: bad group' } },
+  ],
 })
 
 function events(): SpecEvent[] {
@@ -362,11 +371,20 @@ export const sddApprove = (s: SddState, name: string, verdict: SpecApproval['ver
 
 export const sddDecisions = (s: SddState, name: string): SpecDecision[] => s.decisions.filter((d) => d.spec === byName(s, name).name).map((d) => d.decision)
 
-export const sddDecide = (s: SddState, id: number, chosen: number, note: string): SpecDecision => {
-  const found = s.decisions.find((d) => d.decision.id === id)
-  if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${id} does not exist.` })
-  Object.assign(found.decision, { chosen, note, state: 'decided' })
+export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => {
+  const found = s.decisions.find((d) => d.decision.id === input.id)
+  if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${input.id} does not exist.` })
+  if (input.ask) found.decision.infoRequest = input.ask
+  else Object.assign(found.decision, { chosen: input.chosen ?? -1, answer: input.answer ?? '', infoRequest: '', note: input.note ?? '', state: 'decided' })
   return found.decision
+}
+
+export const sddSubscriptions = (s: SddState, name: string): SpecSubscription[] => s.subscriptions.filter((x) => x.spec === byName(s, name).name).map((x) => x.subscription)
+
+export const sddEndSubscription = (s: SddState, id: number): void => {
+  const found = s.subscriptions.find((x) => x.subscription.id === id)
+  if (!found) throw new ApiError({ code: 'not_found', message: `Subscription ${id} does not exist.` })
+  found.subscription.state = 'ended'
 }
 
 const taskRow = (t: SddTask, s: SddState): SpecTask => ({ id: t.id, spec: t.spec, title: t.title, status: t.status, assignee: t.assignee, labels: [...t.labels], blocked: unmet(s, t).length > 0 })

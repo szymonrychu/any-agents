@@ -81,7 +81,7 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       const prev =
         qc.getQueryData<Session>(keys.session(ev.session.id)) ??
         qc.getQueryData<Session[]>(keys.sessions)?.find((s) => s.id === ev.session.id)
-      const next = ev.session.subagents.length || !prev ? ev.session : { ...ev.session, subagents: prev.subagents }
+      const next = !prev ? ev.session : { ...ev.session, subagents: ev.session.subagents.length ? ev.session.subagents : prev.subagents, rooms: ev.session.rooms ?? prev.rooms }
       qc.setQueryData(keys.session(next.id), next)
       qc.setQueryData<Session[]>(keys.sessions, (l) => (l ? upsertBy(l, next, (s) => s.id === next.id) : l))
       patchPast(qc, next)

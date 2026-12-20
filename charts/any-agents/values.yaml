@@ -81,6 +81,13 @@ forge:
 # until serviceAccounts lists the callers (namespace/name); their tokens must have the audience any-agents-deliver.
 deliver:
   serviceAccounts: []
+  # The call through which any-sdd wakes an agent about a spec: POST /wake, nothing else. Off until wakeServiceAccounts
+  # lists the callers (namespace/name; same token audience). wakeAgents (namespace/name) are the agents it may reach.
+  wakeServiceAccounts: []
+  wakeAgents: []
+  # How long after its last activity a session still takes a wake, and how many sessions the wakes of one group may spawn per hour.
+  recentWithin: 1h
+  wakeSpawnsPerHour: 3
 
 # The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
 matrix:

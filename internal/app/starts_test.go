@@ -1,8 +1,10 @@
 package app_test
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/httpapi"
+	"github.com/szymonrychu/any-agents/internal/kagent/fakekagent"
 	"github.com/szymonrychu/any-agents/internal/signin/signintest"
 )
 
@@ -95,4 +98,50 @@ func callTool(t *testing.T, cs *mcp.ClientSession, name string, args map[string]
 		return err.Error()
 	}
 	return textOf(res)
+}
+
+func TestAgentRunCreateNamesTheRoomAndTheChildIsToldAtDispatch(t *testing.T) {
+	p := signintest.NewProvider(t)
+	messages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			_, _ = w.Write([]byte(`{"access_token":"t","token_type":"Bearer","expires_in":3600}`))
+		}
+	}))
+	t.Cleanup(messages.Close)
+	w := newWorld(t, 4)
+	w.fake.OnTurn(func(tn fakekagent.Turn) { tn.Say("ok"); tn.Finish() })
+	r := w.start(t, append(oidcEnv(p), brand.EnvPrefix+`AGENT_STARTS={"agents/chat":["agents/chat"]}`,
+		brand.EnvPrefix+"UPSTREAMS_MESSAGES="+messages.URL, brand.EnvPrefix+"MESSAGE_ROOMS_CLIENT_ID=rooms", brand.EnvPrefix+"MESSAGE_ROOMS_CLIENT_SECRET=s",
+		brand.EnvPrefix+"MESSAGE_ROOMS_TOKEN_URL="+messages.URL+"/token"))
+	tok := signintest.ActorJWT("actor/agents/a-s1", map[string]any{"aud": []string{"kagent-agent-info", brand.Name}, "exp": time.Now().Add(time.Hour).Unix()})
+	w.fake.AddActorToken(tok, "agents", "chat", "uid", "s1")
+	body := `{"agent":{"namespace":"agents","name":"chat"},"prompt":"hello","idempotency_key":"k1"}`
+	var rooms [2]string
+	for i := range rooms {
+		code, out := r.post(t, bearer(tok), httpapi.Prefix+"/runs", body)
+		if code >= 300 {
+			t.Fatalf("run_create %d = %d %s", i, code, out)
+		}
+		var run struct {
+			Room string `json:"room"`
+		}
+		if err := json.Unmarshal([]byte(out), &run); err != nil {
+			t.Fatal(err)
+		}
+		rooms[i] = run.Room
+	}
+	if rooms[0] != "spawn-s1-1" || rooms[1] != rooms[0] {
+		t.Fatalf("rooms %v", rooms)
+	}
+	eventually(t, "the child got its first message", func() bool {
+		s := w.fake.Sessions()
+		return len(s) > 0 && len(w.fake.Turns(s[0].ID)) > 0
+	})
+	if text := w.fake.Turns(w.fake.Sessions()[0].ID)[0].Text; !strings.HasPrefix(text, "hello") || !strings.HasSuffix(text, "post there with message_post.") || !strings.Contains(text, "spawn-s1-1") {
+		t.Fatalf("first message %q", text)
+	}
+	var prompt string
+	if err := r.Pool.QueryRow(t.Context(), "SELECT prompt FROM runs ORDER BY id LIMIT 1").Scan(&prompt); err != nil || prompt != "hello" {
+		t.Fatalf("stored prompt %q %v", prompt, err)
+	}
 }

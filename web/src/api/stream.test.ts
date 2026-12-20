@@ -93,6 +93,13 @@ describe('StreamController event merge', () => {
     expect(qc.getQueryData<Session>(keys.session('s1'))!.state).toBe('needs_you')
   })
 
+  it('keeps the rooms of an open session across an upsert that has none', () => {
+    const rooms = [{ name: 'spawn-s1-1', role: 'parent', state: 'open' }]
+    qc.setQueryData(keys.session('s1'), session({ rooms }))
+    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you' }) })
+    expect(qc.getQueryData<Session>(keys.session('s1'))!.rooms).toEqual(rooms)
+  })
+
   it('drops a removed session from every page of the past cache', () => {
     const page = (ids: string[]) => ({ sessions: ids.map((id) => session({ id, state: 'done' })), nextCursor: '' })
     qc.setQueryData(keys.pastSessions(false), { pages: [page(['p1', 's1']), page(['p2'])], pageParams: [undefined, 'c'] })

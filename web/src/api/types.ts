@@ -169,6 +169,14 @@ export interface Session {
   runId: string | null
   /** helpers inside the session (only known from the tree) */
   subagents: Subagent[]
+  /** the any-messages rooms it sits in (only known from the session itself) */
+  rooms?: SessionRoom[]
+}
+
+export interface SessionRoom {
+  name: string
+  role: OpenString<'parent' | 'child'>
+  state: OpenString<'pending' | 'open' | 'archiving' | 'archived'>
 }
 
 export interface Subagent {
@@ -1562,8 +1570,10 @@ export interface SpecHistoryInput {
 
 export interface SpecDecideInput {
   id: number
-  chosen: number
-  note: string
+  chosen?: number
+  answer?: string
+  ask?: string
+  note?: string
 }
 
 export interface SpecDecision {
@@ -1572,8 +1582,20 @@ export interface SpecDecision {
   options: string[]
   recommended: number
   chosen: number
+  answer: string
+  infoRequest: string
   note: string
   state: 'open' | 'decided' | 'retired'
+}
+
+export interface SpecSubscription {
+  id: number
+  agent: string
+  session: string
+  level: 1 | 2 | 3
+  state: 'active' | 'ended' | 'failed'
+  lastDeliveredAt: string
+  lastError: string
 }
 
 export interface SpecCreateInput {

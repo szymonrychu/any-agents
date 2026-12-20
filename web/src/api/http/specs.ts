@@ -33,6 +33,7 @@ import type {
   SpecPublishInput,
   SpecStatus,
   SpecStep,
+  SpecSubscription,
   SpecSummary,
   SpecsFilter,
   SpecTask,
@@ -55,6 +56,8 @@ export interface SpecsApi {
   listSpecApprovals(name: string): Promise<SpecApproval[]>
   approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval>
   listSpecDecisions(name: string): Promise<SpecDecision[]>
+  listSpecSubscriptions(name: string): Promise<SpecSubscription[]>
+  endSpecSubscription(id: number): Promise<void>
   decideSpec(input: SpecDecideInput): Promise<SpecDecision>
   listSpecTasks(filter?: SpecTasksFilter): Promise<SpecTask[]>
   getSpecTask(id: number): Promise<SpecTaskDetail>
@@ -241,6 +244,8 @@ interface WireDecision {
   options?: string[]
   recommended: number
   chosen: number
+  answer?: string
+  info_request?: string
   note?: string
   replaced_by?: number
   withdrawn?: boolean
@@ -252,12 +257,34 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   options: d.options ?? [],
   recommended: d.recommended,
   chosen: d.chosen,
+  answer: d.answer ?? '',
+  infoRequest: d.info_request ?? '',
   note: d.note ?? '',
-  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen < 0 ? 'open' : 'decided',
+  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open',
 })
 
 export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
   [...list].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || a.id - b.id)
+
+interface WireSubscription {
+  id: number
+  agent: string
+  session?: string
+  level: SpecSubscription['level']
+  state: SpecSubscription['state']
+  last_delivered_at?: string
+  last_error?: string
+}
+
+const subscriptionOf = (s: WireSubscription): SpecSubscription => ({
+  id: s.id,
+  agent: s.agent,
+  session: s.session ?? '',
+  level: s.level,
+  state: s.state,
+  lastDeliveredAt: s.last_delivered_at ?? '',
+  lastError: s.last_error ?? '',
+})
 
 interface WireTask {
   id: number
@@ -364,7 +391,13 @@ export const specsApi: SpecsApi = {
     return sortDecisions((await v1.call<WireDecision[]>(`/decisions?spec=${seg(name)}`)).map(decisionOf))
   },
   async decideSpec(input) {
-    return decisionOf(await v1.post<WireDecision>(`/decisions/${input.id}/decide`, { chosen: input.chosen, note: input.note }))
+    return decisionOf(await v1.post<WireDecision>(`/decisions/${input.id}/decide`, { chosen: input.chosen, answer: input.answer || undefined, ask: input.ask || undefined, note: input.note || undefined }))
+  },
+  async listSpecSubscriptions(name) {
+    return (await v1.call<WireSubscription[]>(`/subscriptions?spec=${seg(name)}`)).map(subscriptionOf)
+  },
+  async endSpecSubscription(id) {
+    await v1.post(`/subscriptions/${id}/end`)
   },
   async listSpecTasks(filter = {}) {
     const blocked = filter.blocked === undefined ? undefined : String(filter.blocked)
