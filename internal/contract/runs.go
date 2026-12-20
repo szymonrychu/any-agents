@@ -221,7 +221,6 @@ type QuotaResetIn struct {
 	Why
 }
 
-// QueueGetIn filters the queue.
 type QueueGetIn struct {
 	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }

@@ -17,7 +17,7 @@ func (l *Log) belongs(ctx context.Context, e store.Event, project string) (bool,
 		ProjectID string `json:"project_id"`
 		RunID     string `json:"run_id"`
 		SessionID string `json:"session_id"`
-		Agent     string `json:"agent"`
+		Kind      string `json:"kind"`
 		Spec      struct {
 			Agent string `json:"agent"`
 			Rules []struct {
@@ -27,6 +27,9 @@ func (l *Log) belongs(ctx context.Context, e store.Event, project string) (bool,
 	}
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return false, nil
+	}
+	if e.Type == "health.updated" || (d.Kind == "kagent_unavailable" || d.Kind == "alerts_blocked") && e.Type == "attention.created" {
+		return true, nil
 	}
 	if d.ProjectID != "" {
 		return d.ProjectID == project, nil
@@ -42,7 +45,7 @@ func (l *Log) belongs(ctx context.Context, e store.Event, project string) (bool,
 	}
 	run, _ := strconv.ParseInt(d.RunID, 10, 64)
 	var found bool
-	err := l.o.Pool.QueryRow(ctx, `SELECT coalesce((SELECT project_id FROM runs WHERE id = $1), (SELECT project_id FROM sessions WHERE id = $2)) = $3`,
+	err := l.o.Pool.QueryRow(ctx, `SELECT coalesce(coalesce((SELECT project_id FROM runs WHERE id = $1), (SELECT project_id FROM sessions WHERE id = $2)) = $3, false)`,
 		run, d.SessionID, project).Scan(&found)
 	return found, err
 }

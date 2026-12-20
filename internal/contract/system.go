@@ -117,7 +117,6 @@ type AttentionListIn struct {
 	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
-// DashboardGetIn filters the dashboard.
 type DashboardGetIn struct {
 	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }

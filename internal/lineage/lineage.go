@@ -30,7 +30,7 @@ func (s Scope) Has(id string) bool {
 }
 
 // Of is the one place to widen what an agent may read: its own session and what it started, and the sessions of the
-// agents that reads lists for it, all of its own project.
+// agents that reads lists for it.
 func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf func(string) string) (Scope, error) {
 	a, ok := ops.ActorFrom(ctx)
 	if !ok || a.Kind != ops.ActorAgent {
@@ -60,7 +60,6 @@ func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf f
 	return Scope{IDs: ids}, err
 }
 
-// Project is the project a read is limited to: an agent's own, whatever it asked for; for anyone else what was asked.
 func Project(ctx context.Context, projectOf func(string) string, requested string) string {
 	if a, ok := ops.ActorFrom(ctx); ok && a.Kind == ops.ActorAgent && projectOf != nil {
 		return projectOf(signin.AgentOf(a))

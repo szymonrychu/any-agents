@@ -369,3 +369,34 @@ func TestTheStreamsOutliveADatabaseThatFailsForAWhile(t *testing.T) {
 		t.Fatalf("item = %+v", e)
 	}
 }
+
+func TestEventListByProjectKeepsOwnAndClusterWideEventsAndPagesPastTheRest(t *testing.T) {
+	r := newRig(t, nil)
+	add := func(typ, kind, id string, data map[string]any) {
+		t.Helper()
+		err := store.InTx(t.Context(), r.pool, func(tx pgx.Tx) error {
+			_, err := store.AppendEvent(t.Context(), tx, store.NewEvent{Type: typ, Subject: store.Subject{Kind: kind, ID: id}, Data: data})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("session.updated", "session", "s1", map[string]any{"project_id": "a", "agent": map[string]any{"namespace": "n", "name": "x"}})
+	add("session.updated", "session", "s2", map[string]any{"project_id": "b"})
+	add("approval.created", "approval", "9", map[string]any{"session_id": "gone"})
+	add("health.updated", "health", "kagent", map[string]any{"component": "kagent"})
+	add("attention.created", "attention", "k", map[string]any{"kind": "kagent_unavailable"})
+	out, err := r.log.List(t.Context(), contract.EventListIn{ProjectID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range out.Items {
+		got = append(got, e.Type+":"+e.Subject.ID)
+	}
+	want := []string{"session.updated:s1", "health.updated:kagent", "attention.created:k"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}

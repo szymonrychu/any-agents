@@ -28,8 +28,7 @@ type Options struct {
 	// had to ask goes through Transient, and the event is tried again.
 	Rewrite func(context.Context, store.Event) (json.RawMessage, error)
 	// Sessions reads a session and its items for the session stream.
-	Sessions SessionReader
-	// ProjectOf says which project an agent belongs to; AgentNamespace is where the agents of schedules and webhooks live.
+	Sessions       SessionReader
 	ProjectOf      func(agent string) string
 	AgentNamespace string
 }
