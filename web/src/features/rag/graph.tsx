@@ -4,7 +4,7 @@ import { useRagCollections, useRagDocument, useRagGraph, useRagGraphStyle } from
 import type { RagGraph, RagMethod } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { Markdown } from "@/features/agents/Markdown";
-import { Button, FilterChip, FilterChipSet, Graph, Isolate, SearchField, Select } from "@/ui";
+import { Button, Dialog, FilterChip, FilterChipSet, Graph, Isolate, SearchField, Select } from "@/ui";
 import type { GraphEdge, GraphNode } from "@/ui";
 import { addressOf, searchOf } from "./address";
 import { Anchor, RelatedLinks } from "./Related";
@@ -147,7 +147,16 @@ export function GraphPage() {
           )
         }
       </QueryGate>
-      {node && <Preview collection={node.collection} path={node.path} />}
+      <Dialog open={node != null} onClose={() => setSelected(null)} title="Document preview"
+        className="rag-preview-dialog"
+        actions={
+          <Button variant="text" onClick={() => setSelected(null)}>
+            Close
+          </Button>
+        }
+      >
+        {node && <Preview collection={node.collection} path={node.path} />}
+      </Dialog>
     </div>
   );
 }
