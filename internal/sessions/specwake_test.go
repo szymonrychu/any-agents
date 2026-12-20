@@ -33,7 +33,7 @@ func wakeFixture(t *testing.T) *Service {
 	}
 	q.SetProjectOf(projectOf)
 	s := &Service{o: Options{Pool: pool, Queue: q, ProjectOf: projectOf, CanWrite: func(string, string) bool { return false },
-		WakeAgents: []string{"kagent/a", "kagent/b", "kagent/other", "kagent/g"}, RecentWithin: time.Hour, WakeSpawnsPerHour: 3}}
+		WakeAgents: []string{"kagent/a", "kagent/b", "kagent/other", "kagent/g"}, RecentWithin: time.Hour, WakeSpawnsPerHour: 3, WakesPerGroupPerHour: 12, WakesPerTenantPerHour: 120}}
 	for _, r := range []struct{ id, agent, project, state, age string }{
 		{"recent", "kagent/a", "t", "idle", "10 minutes"}, {"old", "kagent/a", "t", "idle", "2 hours"},
 		{"gone", "kagent/a", "t", "deleted", "1 minute"}, {"b", "kagent/b", "t", "idle", "1 minute"},
@@ -149,8 +149,12 @@ func TestWakeRefusesOtherAgentsAndProjects(t *testing.T) {
 		"session of a project": {Tenant: "t", Agent: "kagent/a", Session: "elsewhere", Group: wakeGroup},
 	} {
 		in.Text, in.IdempotencyKey = "<update/>", "k-"+name
+		want := ops.CodeForbidden
+		if name == "outside wakeAgents" {
+			want = ops.CodeInvalid
+		}
 		var e *ops.Error
-		if _, err := s.SpecWake(t.Context(), in); !errors.As(err, &e) || e.Code != ops.CodeForbidden {
+		if _, err := s.SpecWake(t.Context(), in); !errors.As(err, &e) || e.Code != want {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -171,5 +175,19 @@ func TestWakeCapsSpawnsPerGroup(t *testing.T) {
 	var e *ops.Error
 	if _, err := wake(t, s, wakeGroup, "", "k4"); !errors.As(err, &e) || e.Code != ops.CodeLimitReached {
 		t.Fatalf("fourth spawn: %v", err)
+	}
+}
+
+func TestWakeCapsEveryWakeOfAGroup(t *testing.T) {
+	s := wakeFixture(t)
+	s.o.WakesPerGroupPerHour = 2
+	for _, k := range []string{"k1", "k2"} {
+		if _, err := wake(t, s, wakeGroup, "recent", k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var e *ops.Error
+	if _, err := wake(t, s, wakeGroup, "recent", "k3"); !errors.As(err, &e) || e.Code != ops.CodeLimitReached {
+		t.Fatalf("third wake: %v", err)
 	}
 }

@@ -63,6 +63,9 @@ type Options struct {
 	RecentWithin time.Duration
 	// WakeSpawnsPerHour caps the sessions that the wakes of one group may spawn in an hour.
 	WakeSpawnsPerHour int
+	// WakesPerGroupPerHour and WakesPerTenantPerHour cap every wake, sends and joins included.
+	WakesPerGroupPerHour  int
+	WakesPerTenantPerHour int
 }
 
 func (s *Service) projectID(agent string) *string {

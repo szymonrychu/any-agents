@@ -43,6 +43,15 @@ func (s *Service) SpecWake(ctx context.Context, in contract.SpecWakeIn) (contrac
 		return contract.SpecWakeOut{Disposition: d, RunID: itoa(res.Run.ID), SessionID: session}, nil
 	}
 
+	var group, tenant int
+	if err := s.o.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE r.group_key = $1), count(*) FROM run_events e JOIN runs r ON r.id = e.run_id
+		WHERE r.group_key LIKE $2 AND e.at > $3`, in.Group, "sdd:"+in.Tenant+"/%", now.Add(-time.Hour)).Scan(&group, &tenant); err != nil {
+		return contract.SpecWakeOut{}, err
+	}
+	if group >= s.o.WakesPerGroupPerHour || tenant >= s.o.WakesPerTenantPerHour {
+		return contract.SpecWakeOut{}, ops.LimitReached("wakes are capped at %d per group and %d per tenant an hour", s.o.WakesPerGroupPerHour, s.o.WakesPerTenantPerHour)
+	}
+
 	var unfinished int
 	if err := s.o.Pool.QueryRow(ctx, "SELECT count(*) FROM runs WHERE group_key = $1 AND agent = $2 AND state IN "+unfinishedRun, in.Group, in.Agent).Scan(&unfinished); err != nil {
 		return contract.SpecWakeOut{}, err
@@ -103,7 +112,7 @@ func (s *Service) wakeScope(in contract.SpecWakeIn) (string, error) {
 		return "", ops.Invalid("group must be sdd:<tenant>/<spec>/<agent>, and text is required")
 	}
 	if !slices.Contains(s.o.WakeAgents, in.Agent) {
-		return "", ops.Forbidden("%s may not be woken", in.Agent)
+		return "", ops.Invalid("%s may not be woken", in.Agent)
 	}
 	if s.o.ProjectOf(in.Agent) == config.GlobalProject {
 		if s.o.CanWrite == nil || !s.o.CanWrite(in.Agent, in.Tenant) {

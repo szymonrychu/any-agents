@@ -21,6 +21,9 @@ type Deliver struct {
 	RecentWithin time.Duration `koanf:"recent_within"`
 	// WakeSpawnsPerHour caps the sessions that wakes of one group may spawn in an hour.
 	WakeSpawnsPerHour int `koanf:"wake_spawns_per_hour"`
+	// WakesPerGroupPerHour and WakesPerTenantPerHour cap every wake, sends and joins included, so that agents cannot wake each other in a loop.
+	WakesPerGroupPerHour  int `koanf:"wakes_per_group_per_hour"`
+	WakesPerTenantPerHour int `koanf:"wakes_per_tenant_per_hour"`
 }
 
 func (c *Config) validateDeliver() error {
@@ -41,6 +44,9 @@ func (c *Config) validateDeliver() error {
 	}
 	if d.WakeSpawnsPerHour < 1 {
 		return errors.New("deliver.wake_spawns_per_hour must be at least 1")
+	}
+	if d.WakesPerGroupPerHour < 1 || d.WakesPerTenantPerHour < 1 {
+		return errors.New("deliver.wakes_per_group_per_hour and deliver.wakes_per_tenant_per_hour must be at least 1")
 	}
 	var others []string
 	if len(c.Forge.ServiceAccounts) > 0 {
