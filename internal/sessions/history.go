@@ -56,7 +56,7 @@ func (s *Service) fetchHistory(ctx context.Context, id string) error {
 		if err := tx.QueryRow(ctx, "SELECT history_fetched_at FROM sessions WHERE id = $1 FOR UPDATE", id).Scan(&done); err != nil || (done != nil && !mark.After(*done)) {
 			return err
 		}
-		if err := putIn(ctx, tx, id, items, false); err != nil {
+		if err := s.putIn(ctx, tx, id, items, false); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE sessions SET history_fetched_at = $2 WHERE id = $1", id, mark)

@@ -173,6 +173,10 @@ func sessionStateOfTurn(st kagent.State) (contract.SessionState, bool) {
 func (s *Service) moveActivity(ctx context.Context, id string, ch kagent.Change) error {
 	state, known := sessionStateOfTurn(ch.State)
 	return store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		var seen time.Time
+		if err := tx.QueryRow(ctx, "SELECT last_activity_at FROM sessions WHERE id = $1 FOR UPDATE", id).Scan(&seen); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `UPDATE sessions SET state = CASE WHEN $3 THEN $4 ELSE state END, cause = CASE WHEN $3 THEN '' ELSE cause END, last_activity_at = greatest(last_activity_at, $2), updated_at = now()
 			WHERE id = $1 AND origin = 'unknown' AND state <> 'deleted' AND (last_activity_at < $2 OR ($3 AND state <> $4 AND (last_activity_at = created_at OR last_activity_at = $2)))
 			AND NOT EXISTS (SELECT 1 FROM runs WHERE session_id = $1 AND state IN `+activeRun+`)`, id, ch.At, known, string(state))
@@ -183,7 +187,13 @@ func (s *Service) moveActivity(ctx context.Context, id string, ch kagent.Change)
 		if err != nil {
 			return err
 		}
-		return s.emit(ctx, tx, "session.updated", r, watcherActor)
+		if err := s.emit(ctx, tx, "session.updated", r, watcherActor); err != nil {
+			return err
+		}
+		if !ch.At.After(seen) {
+			return nil
+		}
+		return s.unarchiveTree(ctx, tx, id)
 	})
 }
 

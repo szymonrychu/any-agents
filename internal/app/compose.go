@@ -36,9 +36,10 @@ const (
 	// retentionEvery is how often rows past their retention are removed.
 	retentionEvery = 10 * time.Minute
 	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
-	dispatchEvery = 2 * time.Second
-	loginsKept    = 24 * time.Hour
-	messagesEvery = 2 * time.Second
+	dispatchEvery    = 2 * time.Second
+	loginsKept       = 24 * time.Hour
+	idleArchiveAfter = 24 * time.Hour
+	messagesEvery    = 2 * time.Second
 )
 
 func kagentConfig(c config.Kagent) (kagent.Config, error) {
@@ -199,6 +200,11 @@ func (a *App) compose(_ context.Context, o Options) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
 			if _, err := a.Runs.Purge(ctx, a.Config.StoreRetention()); err != nil {
 				return err
+			}
+			if n, err := a.Sessions.ArchiveIdle(ctx, idleArchiveAfter); err != nil {
+				a.Log.Error("archive idle sessions", "err", err)
+			} else if n > 0 {
+				a.Log.Info("archived idle sessions", "count", n)
 			}
 			if err := store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept)); err != nil {
 				return err
