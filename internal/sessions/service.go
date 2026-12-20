@@ -55,9 +55,8 @@ type Options struct {
 
 // Service implements contract.Sessions and contract.Agents.
 type Service struct {
-	o     Options
-	since map[kagent.AgentRef]time.Time
-	// agents are the agents of the sessions kagent had at the last full read of its session list.
+	o      Options
+	since  map[kagent.AgentRef]time.Time
 	agents map[kagent.AgentRef]bool
 }
 
@@ -475,7 +474,6 @@ func (s *Service) subtree(ctx context.Context, id string) ([]string, error) {
 
 // SessionInterrupt implements contract.Sessions: it cancels the run that holds a session, which stops
 // the session and frees its slot, or the open turns of a session no run holds.
-// The held and queued runs of each session are cancelled first.
 func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInterruptIn) (contract.SessionInterruptOut, error) {
 	if _, err := getRow(ctx, s.o.Pool, in.ID); err != nil {
 		return contract.SessionInterruptOut{}, err

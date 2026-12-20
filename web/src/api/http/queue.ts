@@ -16,7 +16,6 @@ export interface QueueApi {
   releaseRun(id: string, reason?: string): Promise<void>
   listFailedRuns(): Promise<RunLine[]>
   cancelRun(id: string, reason?: string): Promise<void>
-  /** cancels every run in these states, and says how many were cancelled at once and how many were asked to stop */
   clearQueue(states: string[], reason?: string): Promise<{ cancelled: number; cancelRequested: number }>
   retryQueueRun(id: string, reason?: string): Promise<void>
   listQuotas(): Promise<Quota[]>

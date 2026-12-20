@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVE_STATES } from "@/api";
 import { actionsFor } from "./model";
 
 describe("actionsFor", () => {
@@ -9,7 +8,7 @@ describe("actionsFor", () => {
   });
 
   it("offers cancel for every active state", () => {
-    for (const state of ACTIVE_STATES) expect(actionsFor({ state })).toEqual(["cancel"]);
+    for (const state of ["running", "starting", "waiting_input", "waiting_approval", "recovering"]) expect(actionsFor({ state })).toEqual(["cancel"]);
     expect(actionsFor({ state: "recovering", waitReason: { code: "stop_not_confirmed" } })).toEqual(["release"]);
   });
 
