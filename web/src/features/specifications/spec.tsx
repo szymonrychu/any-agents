@@ -1,11 +1,11 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Anchor } from "@/features/rag/Related";
-import { Button, Isolate, Progress, Tabs, useSnackbar } from "@/ui";
+import { Button, Isolate, List, ListItem, Progress, useSnackbar } from "@/ui";
 import { specHref } from "./board";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
@@ -42,33 +42,73 @@ const BUILT_IN = DOC_TABS.map((t) => t.value);
 
 const topicLabel = (d: SpecDocRow) => `${d.kind === "research" ? "Research" : d.kind}: ${d.topic}`;
 
+export const sectionHref = (name: string, value: string) => `${specHref(name)}/s/${encodeURIComponent(value)}`;
+
+export const specTabs = (page: SpecPage) => [
+  { value: "overview", label: "Overview" },
+  ...docTabs(page),
+  { value: "graph", label: "Graph" },
+  { value: "tasks", label: "Tasks" },
+  { value: "decisions", label: "Decisions" },
+  { value: "comments", label: "Comments" },
+  { value: "history", label: "History" },
+];
+
+export function SpecSections({ name }: { name: string }) {
+  const q = useSpecPage(name);
+  const navigate = useNavigate();
+  const { section } = useParams({ strict: false });
+  const tab = section ?? "overview";
+  return (
+    <div className="list-pane">
+      <PaneHeader title={name} />
+      <QueryGate query={q} what="The specification did not load">
+        {(p) => (
+          <List kind="actions" label="Specification sections">
+            {specTabs(p).map((t) => (
+              <ListItem
+                key={t.value}
+                href={sectionHref(name, t.value)}
+                selected={t.value === tab}
+                onClick={(e) => {
+                  e.preventDefault();
+                  void navigate({ to: sectionHref(name, t.value) });
+                }}
+              >
+                {t.label}
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </QueryGate>
+    </div>
+  );
+}
+
 const docTabs = (page: SpecPage) => [
   ...DOC_TABS,
   ...page.docs.filter((d) => !BUILT_IN.includes(d.kind)).map((d) => ({ value: `doc:${d.kind}:${d.topic}`, label: topicLabel(d) })),
 ];
 
 export default function SpecRoute() {
-  const { spec } = useParams({ strict: false });
+  const { spec, section } = useParams({ strict: false });
   const q = useSpecPage(spec);
   return (
     <>
       <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.spec.title}, ${STATUS_LABEL[q.data.spec.status]}` : undefined} />
       <QueryGate query={q} what="The specification did not load">
-        {(p) => <SpecBody key={p.spec.name} page={p} />}
+        {(p) => <SpecBody key={p.spec.name} page={p} tab={section ? decodeURIComponent(section) : "overview"} />}
       </QueryGate>
     </>
   );
 }
 
-function SpecBody({ page }: { page: SpecPage }) {
-  const [tab, setTab] = useState("overview");
+function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
   const name = page.spec.name;
-  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "comments", label: "Comments" }, { value: "history", label: "History" }];
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
-      <Tabs label="Specification sections" tabs={tabs} value={tab} onChange={setTab} />
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="spc-panel">
+      <div className="spc-panel">
         {tab === "overview" ? (
           <Overview page={page} />
         ) : tab === "graph" ? (

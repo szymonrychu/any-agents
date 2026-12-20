@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
 import { QueryGate } from "@/app/LoadProblem";
 import { RailStack } from "@/app/RailStack";
@@ -11,7 +12,7 @@ import { Icon, Isolate, List, ListItem, Select, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
-import { STATUS_LABEL } from "./spec";
+import { STATUS_LABEL, SpecSections } from "./spec";
 import { TasksPage } from "./tasks";
 import "./specifications.css";
 
@@ -117,6 +118,11 @@ export default function Specifications() {
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
+  const roomy = atLeast(useBreakpoint(), "expanded");
+  const specName = !named && rest[0] ? decodeURIComponent(rest[0]) : undefined;
+  const plainSpec = !!specName && (rest.length === 1 || (rest.length === 3 && rest[1] === "s"));
+  const chosen = rest.length === 3;
+  const showDetail = detail && (!plainSpec || chosen || roomy);
   const body = detail && section.value === "board" ? <ListPage /> : section.page();
   const levels: RailLevel[] = [
     { id: "sections", title: "Kinds of specifications", href: "/specifications", content: <SectionsPane active={section.value} /> },
@@ -133,6 +139,7 @@ export default function Specifications() {
       backLabel: "Back to Specifications",
     },
   ];
-  if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
+  if (plainSpec) levels.push({ id: "spec-sections", title: "Sections of the specification", href: specHref(specName), content: <SpecSections name={specName} />, backLabel: `Back to ${section.label.toLowerCase()}` });
+  if (showDetail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: plainSpec ? "Back to the sections" : `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-medium">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
 }
