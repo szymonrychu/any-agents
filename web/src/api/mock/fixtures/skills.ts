@@ -13,7 +13,7 @@ const from = (path: string): SkillProvenance => ({
   url: `https://github.com/${SKILLS_REPO}/tree/${SKILLS_SHA}/${path}`,
 })
 
-const artifact = (name: string) => `harbor.example.com/skills/default/${name}@sha256:${'a'.repeat(64)}`
+const artifact = () => `harbor.example.com/skills/default/categories/eng@sha256:${'a'.repeat(64)}`
 
 const skill = (name: string, category: string, description: string, source: SkillProvenance | null, publishedAt: string, published = false): SkillDetail => ({
   name,
@@ -24,7 +24,7 @@ const skill = (name: string, category: string, description: string, source: Skil
   publishedAt,
   publishedBy: 'ada',
   source,
-  ...(published ? { artifact: artifact(name) } : {}),
+  ...(published ? { artifact: artifact(), artifactPath: name } : {}),
   markdown: `# ${name}\n\n${description}\n\n## Steps\n\n1. Read the request.\n2. Do the work.\n3. Report what changed.\n\n\`\`\`mermaid\nflowchart TD\n  A-->B\n\`\`\`\n`,
   files: [],
 })

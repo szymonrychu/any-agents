@@ -40,7 +40,7 @@ const setIn = (js: unknown, path: Path, value: unknown): unknown => {
 
 const PATH: Path = ["spec", "skills"];
 const desc = { path: PATH, key: "skills", title: "Skills", kind: "list", required: false, hints: [] } as never;
-const entry = (name: string) => ({ name, source: { oci: `harbor.example.com/skills/default/${name}@sha256:${"a".repeat(64)}` } });
+const entry = (name: string) => ({ name, source: { oci: `harbor.example.com/skills/default/categories/eng@sha256:${"a".repeat(64)}`, path: name } });
 
 async function setup() {
   let latest: unknown;
