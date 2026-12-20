@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { alert, frozen } from "./webhooks.helpers";
+import { alert, compact, frozen, inLane, showLanes } from "./webhooks.helpers";
 
 const list = (page: Page) => page.getByRole("navigation", { name: "Skills", exact: true });
 const choose = async (page: Page, menuitem: RegExp | string) => {
@@ -9,10 +9,11 @@ const choose = async (page: Page, menuitem: RegExp | string) => {
 };
 
 const sections = (page: Page) => page.getByRole("navigation", { name: "Skill sections", exact: true });
-const tab = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true }).click();
+const tab = async (page: Page, name: string) => (await inLane(page, sections(page))).getByRole("link", { name, exact: true }).click();
 async function area(page: Page, name: string | RegExp) {
   const lane = page.getByRole("navigation", { name: "Skills sections" });
-  if (!(await lane.isVisible())) await page.getByRole("button", { name: "Show Navigation" }).click();
+  if (compact(page)) await inLane(page, lane);
+  else if (!(await lane.isVisible())) await showLanes(page);
   await lane.getByRole("link", { name }).click();
 }
 
@@ -89,10 +90,12 @@ test.describe("skills", () => {
 
   test("a skill shows its sections as a lane and the current one is marked", async ({ page }) => {
     await page.goto(frozen("/skills/review-diff"));
+    await inLane(page, sections(page));
     for (const name of ["SKILL.md", "Files", "Versions", "History"]) await expect(sections(page).getByRole("link", { name, exact: true })).toBeVisible();
     await expect(sections(page).getByRole("link", { name: "SKILL.md", exact: true })).toHaveAttribute("aria-current", "page");
     await tab(page, "Files");
     await expect(page).toHaveURL(/\/skills\/review-diff\/files$/);
+    await inLane(page, sections(page));
     await expect(sections(page).getByRole("link", { name: "Files", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(sections(page).getByRole("link", { name: "SKILL.md", exact: true })).not.toHaveAttribute("aria-current", "page");
   });
@@ -121,7 +124,7 @@ test.describe("skills", () => {
     await expect(list(page).getByRole("link", { name: "bump-chart" })).toHaveCount(0);
     await list(page).getByRole("link", { name: "review-diff" }).click();
     await expect(page.getByTestId("skill-markdown")).toBeVisible();
-    await page.getByRole("button", { name: "Show Navigation" }).click();
+    await showLanes(page);
     await expect(list(page).getByRole("link", { name: "review-diff" })).toHaveAttribute("aria-current", "page");
     const detail = page.locator(".skl-detail");
     const pane = (await page.locator(".tab-panel").boundingBox())!;

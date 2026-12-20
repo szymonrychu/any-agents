@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconButton, NavigationBar, NavigationRail, RailTile, Tooltip, TopAppBar } from "@/ui";
+import type { ReactNode } from "react";
+import { IconButton, NavigationBar, RailTile, Tooltip, TopAppBar } from "@/ui";
 import type { NavDestination } from "@/ui";
 import { useBreakpoint } from "./breakpoints";
 import { isTypingTarget } from "./keyboard";
@@ -59,6 +60,7 @@ export function Shell() {
   const [leadEl, setLeadEl] = useState<HTMLElement | null>(null);
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [trailEl, setTrailEl] = useState<HTMLElement | null>(null);
+  const [modalEl, setModalEl] = useState<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const dest = destinationFor(pathname);
@@ -88,6 +90,16 @@ export function Shell() {
   }, [modalOpen]);
 
   useFocusHeadingOnNavigate(pathname, modalOpen);
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d || !modalOpen) return;
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element).closest("a");
+      if (link ? new URL(link.href).pathname === pathname : (e.target as Element).closest(".rail-tile:not([aria-haspopup])")) setModalOpen(false);
+    };
+    d.addEventListener("click", onClick);
+    return () => d.removeEventListener("click", onClick);
+  }, [modalOpen, pathname, setModalOpen]);
 
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
@@ -110,7 +122,14 @@ export function Shell() {
       <IconButton icon="menu" label="Open navigation" aria-keyshortcuts="[" onClick={() => setModalOpen(true)} />
     </Tooltip>
   );
-  const view: ShellView = { barMode, leadEl, titleEl, trailEl, railsExpanded };
+  const mainLane = (header?: ReactNode) => (
+    <RailLane title="Main" header={header}>
+      {DESTINATIONS.map((d) => (
+        <RailTile key={d.id} href={d.href} label={d.label} icon={d.icon} selected={d.id === dest?.id} />
+      ))}
+    </RailLane>
+  );
+  const view: ShellView = { barMode, leadEl, titleEl, trailEl, railsExpanded, modalEl };
 
   return (
     <ShellProvider api={api} view={view}>
@@ -133,13 +152,11 @@ export function Shell() {
           </header>
         )}
 
-        <div id={MAIN_RAIL_ID} className="shell__rail" hidden={!railVisible}>
-          <RailLane title="Main">
-            {DESTINATIONS.map((d) => (
-              <RailTile key={d.id} href={d.href} label={d.label} icon={d.icon} selected={d.id === dest?.id} />
-            ))}
-          </RailLane>
-        </div>
+        {!compact && (
+          <div id={MAIN_RAIL_ID} className="shell__rail" hidden={!railVisible}>
+            {mainLane()}
+          </div>
+        )}
 
         <main id="main" className="shell__main" tabIndex={-1}>
           <Outlet />
@@ -161,14 +178,10 @@ export function Shell() {
           }}
         >
           {modalOpen && (
-            <NavigationRail
-              label="All sections"
-              items={DESTINATIONS}
-              selectedId={dest?.id ?? null}
-              onNavigate={onNavigate}
-              expanded
-              header={<IconButton key="close" icon="menu_open" label="Close navigation" onClick={() => setModalOpen(false)} />}
-            />
+            <div className="shell__modal-lanes">
+              {mainLane(<IconButton key="close" icon="menu_open" label="Close navigation" onClick={() => setModalOpen(false)} />)}
+              <div ref={setModalEl} className="shell__modal-more" />
+            </div>
           )}
         </dialog>
       </div>

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { inLane } from "./webhooks.helpers";
 
 const Q = "?clock=frozen";
 
@@ -19,7 +20,7 @@ async function outside(page: Page, kind: string, name: string, from: string, to:
   );
 }
 
-/** Leaves the editor: the rail link on wide windows, the back arrow on narrow ones. */
+/** Leaves the editor: the rail link on wide windows, the menu modal on narrow ones. */
 async function leave(page: Page) {
   const wide = (page.viewportSize()?.width ?? 0) >= 600;
   if (wide) {
@@ -27,7 +28,10 @@ async function leave(page: Page) {
     if (await show.count()) await show.click();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Webhooks" }).click();
   }
-  else await page.getByRole("button", { name: /Back to the list/ }).click();
+  else {
+    const link = page.getByRole("dialog", { name: "Navigation" }).getByRole("link", { name: "Webhooks" });
+    await (await inLane(page, link)).click();
+  }
 }
 
 test.describe("settings frame", () => {
@@ -129,14 +133,19 @@ test.describe("nested rails", () => {
   test.describe("phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("the back arrow goes up one level at a time", async ({ page }) => {
-      await page.goto(`/settings/agents${Q}`);
-      await page.getByRole("link", { name: /^implementor/ }).first().click();
-      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
-      await page.getByRole("button", { name: /^Back to/ }).click();
-      await expect(page).toHaveURL(/\/settings\/agents$/);
-      await page.getByRole("button", { name: /^Back to/ }).click();
-      await expect(page).toHaveURL(/\/settings$/);
+    test("the detail fills the page and the app bar menu opens every lane in a modal", async ({ page }) => {
+      await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
+      await expect(page.getByRole("region", { name: "Details" })).toBeVisible();
+      await expect(kinds(page)).toHaveCount(0);
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      const modal = page.getByRole("dialog", { name: "Navigation" });
+      await expect(modal).toBeVisible();
+      await expect(modal.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+      await expect(modal.getByRole("link", { name: "Model configs" })).toHaveAttribute("aria-current", "page");
+      await expect(modal.getByRole("navigation", { name: "Model configs", exact: true }).getByRole("link", { name: /llama-local/ })).toHaveAttribute("aria-current", "page");
+      await modal.getByRole("link", { name: "Alerts" }).click();
+      await expect(page).toHaveURL(/\/settings\/alerts/);
+      await expect(modal).toBeHidden();
     });
   });
 });

@@ -81,5 +81,5 @@ export function TabPanel({ title, label, tabs, active, actions, list, inner, ten
       {children}
     </div>
   );
-  return <RailStack label={title} levels={levels} placeholder={placeholder} />;
+  return <RailStack label={title} levels={levels} placeholder={placeholder} placeholderBelowLane />;
 }

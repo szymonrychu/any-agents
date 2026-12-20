@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { showLanes } from "./webhooks.helpers";
 
 const Q = "?clock=frozen";
 
@@ -43,9 +44,7 @@ test.describe("Matrix objects", () => {
     await expect(page.getByRole("link", { name: /room-3f9a1c07be52/ })).toBeVisible();
     await page.getByRole("link", { name: /room-3f9a1c07be52/ }).click();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveAttribute("href", /^https:/);
-    const back = page.getByRole("button", { name: "Back to the list of objects" });
-    if (await back.isVisible()) await back.click();
-    else await page.getByRole("button", { name: "Show Navigation" }).click();
+    await showLanes(page);
     await page.getByRole("link", { name: /room-9b2d4e61a0c3/ }).click();
     await expect(page.getByText(/Not ready\. Paused: The chat is paused/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveCount(0);

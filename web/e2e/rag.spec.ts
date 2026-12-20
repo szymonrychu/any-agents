@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { frozen } from "./webhooks.helpers";
+import { frozen, inLane } from "./webhooks.helpers";
 
 const hitOf = (page: Page, path: string) => page.getByTestId("rag-search-hit").filter({ has: page.getByRole("heading", { name: `runbooks/${path}` }) });
 
@@ -133,11 +133,13 @@ test.describe("rag", () => {
     const collections = page.getByRole("navigation", { name: "Collections", exact: true });
     await collections.getByRole("link", { name: "runbooks", exact: true }).click();
     await expect(page.getByTestId("rag-collection")).toBeVisible();
+    await inLane(page, collections);
     await expect(collections.getByRole("link", { name: "runbooks", exact: true })).toHaveAttribute("aria-current", "page");
     await page.goto(frozen("/rag/jobs"));
     const jobs = page.getByRole("navigation", { name: "Jobs", exact: true });
     await jobs.getByRole("link", { name: /job-3/ }).click();
     await expect(page.getByTestId("rag-job")).toBeVisible();
+    await inLane(page, jobs);
     await expect(jobs.getByRole("link", { name: /job-3/ })).toHaveAttribute("aria-current", "page");
     await jobs.getByRole("button", { name: /^Filter/ }).click();
     await page.getByRole("menuitem", { name: "queued" }).click();
@@ -186,10 +188,12 @@ test.describe("rag", () => {
   test("the sections are a lane of icon tiles and the current one is marked", async ({ page }) => {
     await page.goto(frozen("/rag"));
     const lane = page.getByRole("navigation", { name: "RAG sections" });
+    await inLane(page, lane);
     for (const name of ["Graph", "Search", "Collections", "Meta", "Jobs"]) await expect(lane.getByRole("link", { name, exact: true })).toBeVisible();
     await expect(lane.getByRole("link", { name: "Graph", exact: true })).toHaveAttribute("aria-current", "page");
     await lane.getByRole("link", { name: "Meta", exact: true }).click();
     await expect(page).toHaveURL(/\/rag\/meta/);
+    await inLane(page, lane);
     await expect(lane.getByRole("link", { name: "Meta", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(lane.getByRole("link", { name: "Graph", exact: true })).not.toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("tab")).toHaveCount(0);

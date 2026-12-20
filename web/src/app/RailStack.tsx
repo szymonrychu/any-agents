@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { PaneContext, PaneHeader } from "./PaneHeader";
 import type { PaneInfo } from "./PaneHeader";
@@ -22,6 +23,7 @@ export interface RailLevel {
 export interface RailStackProps {
   levels: RailLevel[];
   placeholder?: ReactNode;
+  placeholderBelowLane?: boolean;
   label: string;
 }
 
@@ -32,11 +34,13 @@ interface LevelViewProps {
   /** A lane that fills a window without a detail names the page in the top app bar. */
   headed?: string;
   toggle?: ReactNode;
+  modal?: boolean;
+  tail?: ReactNode;
   onBack?: () => void;
   backLabel?: string;
 }
 
-function LevelView({ level, mode, heading, headed, toggle, onBack, backLabel }: LevelViewProps) {
+function LevelView({ level, mode, heading, headed, toggle, modal, tail, onBack, backLabel }: LevelViewProps) {
   const scroller = useRef<HTMLElement>(null);
   const saved = useRef(0);
   const [scrolled, setScrolled] = useState(false);
@@ -51,12 +55,12 @@ function LevelView({ level, mode, heading, headed, toggle, onBack, backLabel }: 
     () => ({
       role: mode === "detail" ? "detail" : "list",
       level: heading,
-      active: shown,
+      active: shown && !modal,
       scrolled,
       onBack,
       backLabel,
     }),
-    [mode, heading, shown, scrolled, onBack, backLabel],
+    [mode, heading, shown, modal, scrolled, onBack, backLabel],
   );
 
   const onScroll = (e: { currentTarget: HTMLElement }) => {
@@ -69,6 +73,7 @@ function LevelView({ level, mode, heading, headed, toggle, onBack, backLabel }: 
     <PaneContext value={pane}>
       {headed && <PaneHeader title={headed} />}
       {level.content}
+      {tail}
     </PaneContext>
   );
 
@@ -93,13 +98,13 @@ function LevelView({ level, mode, heading, headed, toggle, onBack, backLabel }: 
   );
 }
 
-export function RailStack({ levels, placeholder, label }: RailStackProps) {
+export function RailStack({ levels, placeholder, placeholderBelowLane, label }: RailStackProps) {
   const bp = useBreakpoint();
   const two = atLeast(bp, "expanded");
   const lanesOn = atLeast(bp, "medium");
   const navigate = useNavigate();
   const shell = useShellApi();
-  const { railsExpanded } = useShellView();
+  const { railsExpanded, modalEl } = useShellView();
   const stackId = useId();
   const kinds = levels.map((l) => l.kind);
   const layout = railLayout(kinds, bp, railsExpanded);
@@ -112,6 +117,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
     [],
   );
   const innermost = kinds.lastIndexOf("lane");
+  const modalLanes = bp === "compact" && modalEl ? modalEl : null;
 
   useEffect(() => (laneCount > 0 ? shell?.claimLanes(laneCount) : undefined), [shell, laneCount]);
 
@@ -142,11 +148,16 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
             heading={mode === "detail" || levels.length === 1 ? "h1" : "h2"}
             headed={alone ? (i === 0 ? label : level.title) : undefined}
             toggle={toggle}
-            onBack={(mode === "detail" || alone) && prev && layout.modes[i - 1] === "hidden" ? () => void navigate({ to: prev.href }) : undefined}
-            backLabel={level.backLabel ?? (prev ? `Back to ${prev.title}` : undefined)}
+            tail={!lanesOn && !hasDetail && i === innermost && placeholderBelowLane ? placeholder : undefined}
+            onBack={level.backLabel && (mode === "detail" || alone) && prev && layout.modes[i - 1] === "hidden" ? () => void navigate({ to: prev.href }) : undefined}
+            backLabel={level.backLabel}
           />
         );
       })}
+      {modalLanes &&
+        levels.map((level) =>
+          level.kind === "lane" ? createPortal(<LevelView key={level.id} level={level} mode="lane" heading="h2" modal />, modalLanes, level.id) : null,
+        )}
       {showPlaceholder && (
         <section className="rail-stack__detail" aria-label="Details">
           <PaneContext value={detailPane}>

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { frozen } from "./webhooks.helpers";
+import { frozen, inLane, showLanes } from "./webhooks.helpers";
 
 async function fitBoard(page: Page) {
   await expect(page.locator("[data-lane]").first()).toBeVisible();
@@ -19,6 +19,7 @@ async function dragCard(page: Page, name: string, to: Locator, at: "middle" | "t
 }
 
 const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Specification sections", exact: true }).getByRole("link", { name, exact: true });
+const pick = async (page: Page, name: string) => (await inLane(page, section(page, name))).click();
 const specs = (page: Page) => page.getByRole("navigation", { name: "Specifications", exact: true });
 const tasks = (page: Page) => page.getByRole("navigation", { name: "Tasks", exact: true });
 const choose = async (lane: Locator, page: Page, menuitem: RegExp | string) => {
@@ -34,16 +35,16 @@ test.describe("specifications", () => {
     await expect(page.getByRole("link", { name: /session-store/ })).toHaveCount(0);
     await specs(page).getByRole("link", { name: /queue-limits/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
-    await page.getByRole("button", { name: "Show Navigation" }).click();
+    await showLanes(page);
     await expect(specs(page).getByRole("link", { name: /queue-limits/ })).toBeVisible();
     await expect(specs(page).getByRole("link", { name: /queue-limits/ })).toHaveAttribute("aria-current", "page");
-    await section(page, "Plan").click();
+    await pick(page, "Plan");
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await expect(page.getByTestId("spec-doc").locator("figure.mermaid svg")).toBeVisible();
-    await section(page, "Tasks").click();
+    await pick(page, "Tasks");
     await expect(page.getByTestId("spec-tasks").getByRole("heading", { name: "In progress" })).toBeVisible();
     await expect(page.getByTestId("spec-tasks")).toContainText("Enforce the limit in the queue");
-    await section(page, "Decisions").click();
+    await pick(page, "Decisions");
     await expect(page.getByTestId("spec-decisions").getByRole("listitem").first()).toContainText("Where does the limit apply?");
   });
 
@@ -86,19 +87,19 @@ test.describe("specifications", () => {
     for (const name of ["Next step", "Progress", "Blockers", "Approval"]) await expect(overview.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(overview).toContainText("2 of 6 tasks done");
     await expect(overview).toContainText("No approval yet");
-    await section(page, "Plan").click();
+    await pick(page, "Plan");
     await expect(page.getByTestId("spec-outline")).toContainText("One template can starve the rest.");
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await page.getByRole("combobox", { name: "Version" }).click();
     await page.getByRole("option", { name: "Version 1" }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Draft: limit the runs of a pool.");
-    await section(page, "Research: prior-art").click();
+    await pick(page, "Research: prior-art");
     await expect(page.getByTestId("spec-outline")).toContainText("Token buckets");
     await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
     await page.getByRole("combobox", { name: "Version" }).click();
     await page.getByRole("option", { name: "Version 1" }).click();
     await expect(page.getByTestId("spec-doc")).not.toContainText("Leaky buckets");
-    await section(page, "Graph").click();
+    await pick(page, "Graph");
     await expect(page.getByRole("img", { name: "Specification graph" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" })).toBeVisible();
     const row = page.getByRole("table", { name: "Nodes" }).getByRole("row", { name: /T-4/ });
@@ -109,23 +110,27 @@ test.describe("specifications", () => {
 
   test("a specification shows its sections as a lane, documents and approvals keep it", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
+    await inLane(page, section(page, "Overview"));
     for (const name of ["Overview", "Plan", "Research: prior-art", "Tasks", "Decisions"]) await expect(section(page, name)).toBeVisible();
     await expect(section(page, "Overview")).toHaveAttribute("aria-current", "page");
-    await section(page, "Research: prior-art").click();
+    await pick(page, "Research: prior-art");
+    await inLane(page, section(page, "Overview"));
     await expect(section(page, "Research: prior-art")).toHaveAttribute("aria-current", "page");
     await page.goto(frozen("/specifications/queue-limits/docs/impl_plan"));
+    await inLane(page, section(page, "Overview"));
     await expect(section(page, "Implementation")).toHaveAttribute("aria-current", "page");
     await page.goto(frozen("/specifications/audit-export/approvals"));
+    await inLane(page, section(page, "Overview"));
     await expect(section(page, "Overview")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("spec-approvals")).toBeVisible();
   });
 
   test("cards document on a non-latest topic previews its own body", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
-    await section(page, "Research: prior-art").click();
+    await pick(page, "Research: prior-art");
     await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
     await expect(page.getByTestId("spec-doc")).not.toContainText("Throughput holds");
-    await section(page, "Research: benchmarks").click();
+    await pick(page, "Research: benchmarks");
     await expect(page.getByTestId("spec-doc")).toContainText("Throughput holds");
   });
 
@@ -137,6 +142,7 @@ test.describe("specifications", () => {
     await expect(list.getByRole("link")).toHaveCount(2);
     await expect(list.getByRole("link", { name: /Add the pool limit field/ })).toHaveCount(0);
     await list.getByRole("link", { name: /Show the limit in settings/ }).click();
+    await inLane(page, list);
     await expect(list.getByRole("link", { name: /Show the limit in settings/ })).toHaveAttribute("aria-current", "page");
     const task = page.getByTestId("spec-task");
     await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
@@ -166,13 +172,13 @@ test.describe("specifications", () => {
     await dragCard(page, "audit-export", column("Approved"));
     await expect(page).toHaveURL(/\/specifications\/audit-export\/approvals/);
     await page.goBack();
-    await page.getByRole("button", { name: "New specification" }).click();
+    await (await inLane(page, page.getByRole("button", { name: "New specification" }))).click();
     await page.getByRole("textbox", { name: "Name" }).fill("fresh-spec");
     await page.getByRole("textbox", { name: "Title" }).fill("A fresh spec");
     await page.getByRole("button", { name: "Create specification" }).click();
     await expect(column("Draft")).toContainText("fresh-spec");
     await page.goto(frozen("/specifications/queue-limits"));
-    await section(page, "Plan").click();
+    await pick(page, "Plan");
     await page.getByRole("button", { name: "Edit document" }).click();
     await page.getByRole("textbox", { name: "Markdown" }).fill("# Queue limits\n\nRewritten plan.\n");
     await page.getByRole("textbox", { name: "Version note" }).fill("rewrite");
@@ -182,7 +188,7 @@ test.describe("specifications", () => {
   });
   test("outline card add, split and publish", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
-    await section(page, "Implementation").click();
+    await pick(page, "Implementation");
     const outline = page.getByTestId("spec-outline");
     await page.getByRole("button", { name: "Actions for Implementation" }).click();
     await page.getByRole("menuitem", { name: "Add child" }).click();
@@ -213,7 +219,7 @@ test.describe("specifications", () => {
     await page.getByRole("button", { name: "Add edge" }).click();
     await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
     await page.goto(frozen("/specifications/queue-limits"));
-    await section(page, "Comments").click();
+    await pick(page, "Comments");
     await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Ship the limit first");
     await page.getByRole("button", { name: "Post comment" }).click();
     await expect(page.getByRole("list", { name: "Comments" })).toContainText("Ship the limit first");
@@ -229,7 +235,7 @@ test.describe("specifications", () => {
   test("board drag inside a lane reorders by priority", async ({ page }) => {
     await page.goto(frozen("/specifications"));
     const draft = page.getByRole("region", { name: "Draft", exact: true });
-    await page.getByRole("button", { name: "New specification" }).click();
+    await (await inLane(page, page.getByRole("button", { name: "New specification" }))).click();
     await page.getByRole("textbox", { name: "Name" }).fill("fresh-spec");
     await page.getByRole("textbox", { name: "Title" }).fill("A fresh spec");
     await page.getByRole("button", { name: "Create specification" }).click();

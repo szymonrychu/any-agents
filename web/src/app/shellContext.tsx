@@ -22,10 +22,11 @@ export interface ShellView {
   trailEl: HTMLElement | null;
   /** The global hamburger: every lane side by side, or only the innermost one. */
   railsExpanded: boolean;
+  modalEl: HTMLElement | null;
 }
 
 const ApiCtx = createContext<ShellApi | null>(null);
-const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, railsExpanded: false });
+const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, railsExpanded: false, modalEl: null });
 
 const RAIL_KEY = "console.rail.v1";
 
@@ -41,7 +42,7 @@ function writeExpanded(expanded: boolean) {
   try {
     localStorage.setItem(RAIL_KEY, expanded ? "expanded" : "collapsed");
   } catch {
-    /* storage is unavailable; the choice lasts until the page closes */
+    return;
   }
 }
 

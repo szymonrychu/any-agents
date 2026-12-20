@@ -72,7 +72,6 @@ export function MessagesView() {
       kind: "detail",
       title: open,
       href: "/messages",
-      backLabel: "Back to channels",
       content: (
         <div className="msg-detail">
           <div className="pane-tenant">{tenant}</div>

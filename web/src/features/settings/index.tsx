@@ -23,10 +23,10 @@ export default function Settings() {
   const levels: RailLevel[] = [{ id: "settings", kind: "lane", title: "Kinds of settings", href: "/settings", content: <KindsPane active={seg1} /> }];
   const secrets = kind?.id === SECRETS;
   if (kind && !secrets) {
-    levels.push({ id: kind.id, kind: "lane", title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} />, backLabel: "Back to Settings" });
+    levels.push({ id: kind.id, kind: "lane", title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} /> });
   }
   if (seg3 || page || secrets) {
-    levels.push({ id: "detail", kind: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? kind?.title ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
+    levels.push({ id: "detail", kind: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? kind?.title ?? seg1 ?? "", href: pathname, content: <Outlet /> });
   }
   return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-medium">Pick a kind to see its objects.</p>} />;
 }
