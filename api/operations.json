@@ -5435,6 +5435,16 @@
         "agent": {
           "description": "only sessions of this agent, as namespace/name",
           "type": "string"
+        },
+        "roots": {
+          "description": "only the trees under these root sessions, archived ones included",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "type": "object"
