@@ -4,6 +4,7 @@ import { APP_NAME } from "./config";
 
 interface ShellApi {
   hideNavBar: (hidden: boolean) => () => void;
+  foldMenu: (folded: boolean) => () => void;
   setTitle: (title: string | null) => void;
   /** A pane header with a back arrow took the menu button's place in the top app bar. */
   claimBack: () => () => void;
@@ -25,6 +26,7 @@ const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl
 /** State the shell reads: details that asked for the bar to go, the title override, back claims. */
 export function useShellState() {
   const [hiders, setHiders] = useState(0);
+  const [folders, setFolders] = useState(0);
   const [backs, setBacks] = useState(0);
   const [title, setTitle] = useState<string | null>(null);
   const api = useMemo<ShellApi>(
@@ -34,6 +36,11 @@ export function useShellState() {
         setHiders((n) => n + 1);
         return () => setHiders((n) => n - 1);
       },
+      foldMenu: (folded) => {
+        if (!folded) return () => {};
+        setFolders((n) => n + 1);
+        return () => setFolders((n) => n - 1);
+      },
       setTitle,
       claimBack: () => {
         setBacks((n) => n + 1);
@@ -42,7 +49,7 @@ export function useShellState() {
     }),
     [],
   );
-  return { api, barHidden: hiders > 0, backClaimed: backs > 0, title };
+  return { api, barHidden: hiders > 0, menuFolded: folders > 0, backClaimed: backs > 0, title };
 }
 
 export function ShellProvider({ api, view, children }: { api: ShellApi; view: ShellView; children: ReactNode }) {
@@ -68,6 +75,11 @@ export function useShellView(): ShellView {
 export function useHideNavBar(active = true): void {
   const shell = useShellApi();
   useEffect(() => shell?.hideNavBar(active), [shell, active]);
+}
+
+export function useFoldMenu(folded: boolean): void {
+  const shell = useShellApi();
+  useEffect(() => shell?.foldMenu(folded), [shell, folded]);
 }
 
 /** Sets the tab title, for example "2 need you - Dashboard". Without it the shell uses the section name. */

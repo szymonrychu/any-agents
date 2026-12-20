@@ -19,10 +19,14 @@ async function outside(page: Page, kind: string, name: string, from: string, to:
   );
 }
 
-/** Leaves the editor: the rail link on wide windows, the back arrow on narrow ones. */
+/** Leaves the editor: the main rail link (opened first when it is folded) on wide windows, the back arrow on narrow ones. */
 async function leave(page: Page) {
   const wide = (page.viewportSize()?.width ?? 0) >= 840;
-  if (wide) await page.getByRole("link", { name: "Webhooks" }).first().click();
+  if (wide) {
+    const menu = page.getByRole("button", { name: "Show Menu" });
+    if (await menu.count()) await menu.click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Webhooks" }).click();
+  }
   else await page.getByRole("button", { name: /Back to the list/ }).click();
 }
 
@@ -76,7 +80,7 @@ test.describe("nested rails", () => {
       await expect(page.getByRole("button", { name: "Show Kinds of settings" })).toHaveAttribute("aria-expanded", "false");
       expect((await agents.boundingBox())!.width).toBe(96);
       expect((await kinds(page).boundingBox())!.width).toBe(96);
-      const main = await page.getByRole("button", { name: "Show Navigation" }).boundingBox();
+      const main = await page.getByRole("button", { name: "Show Menu" }).boundingBox();
       const nested = await show.boundingBox();
       expect(Math.abs(main!.y - nested!.y)).toBeLessThanOrEqual(1);
       expect(main!.height).toBe(nested!.height);
@@ -87,6 +91,20 @@ test.describe("nested rails", () => {
       await links.first().click();
       await expect(page).not.toHaveURL(opened);
       await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("with the nested rails folded the main rail folds to Menu and expands to the destinations", async ({ page }) => {
+      await page.goto(`/settings/agents${Q}`);
+      await page.getByRole("group", { name: "Agents" }).getByRole("link").nth(1).click();
+      const show = page.getByRole("button", { name: "Show Menu" });
+      await expect(show).toHaveAttribute("aria-expanded", "false");
+      const main = page.getByRole("navigation", { name: "Main" });
+      await expect(main).toHaveCount(0);
+      expect((await page.locator("#main-rail").boundingBox())!.width).toBe(96);
+      await show.click();
+      await expect(page.getByRole("button", { name: "Fold Menu" })).toHaveAttribute("aria-expanded", "true");
+      await expect(main.getByRole("link", { name: "Queue" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Fold Menu" })).toBeFocused();
     });
 
     test("] folds and expands the agents rail, and types in a field", async ({ page }) => {
