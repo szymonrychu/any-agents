@@ -11,10 +11,11 @@ type ModuleID string
 
 // The modules.
 const (
-	ModuleRAG     ModuleID = "rag"
-	ModulePlugins ModuleID = "plugins"
-	ModuleSkills  ModuleID = "skills"
-	ModuleSpecs   ModuleID = "specs"
+	ModuleRAG      ModuleID = "rag"
+	ModulePlugins  ModuleID = "plugins"
+	ModuleSkills   ModuleID = "skills"
+	ModuleSpecs    ModuleID = "specs"
+	ModuleMessages ModuleID = "messages"
 )
 
 // ModuleStatus says how far a module is built.
@@ -35,7 +36,7 @@ type KagentInfo struct {
 
 // Module is a part of the console that may live elsewhere.
 type Module struct {
-	ID     ModuleID     `json:"id" jsonschema:"rag, skills or specs"`
+	ID     ModuleID     `json:"id" jsonschema:"rag, skills, specs or messages"`
 	Title  string       `json:"title" jsonschema:"name shown to a person"`
 	Status ModuleStatus `json:"status" jsonschema:"placeholder, external or native"`
 	URL    string       `json:"url,omitempty" jsonschema:"where an external module lives"`

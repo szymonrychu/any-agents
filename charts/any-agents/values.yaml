@@ -89,12 +89,14 @@ upstreams:
   rag: ""
   sdd: ""
   skills: ""
+  messages: ""
 
 # The views listeners of the same services, behind /api/<name>/views/, as absolute http(s) URLs. Empty switches that one off.
 upstreamViews:
   rag: ""
   sdd: ""
   skills: ""
+  messages: ""
 
 # Price per million tokens by model: {input, output, cacheRead}. A model without a price counts tokens and no cost.
 usage:

@@ -14,13 +14,14 @@
         "Module": {
           "properties": {
             "id": {
-              "description": "rag, skills or specs",
+              "description": "rag, skills, specs or messages",
               "type": "string",
               "x-extensible-enum": [
                 "rag",
                 "skills",
                 "plugins",
-                "specs"
+                "specs",
+                "messages"
               ]
             },
             "status": {

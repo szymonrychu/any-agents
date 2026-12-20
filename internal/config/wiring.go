@@ -98,9 +98,10 @@ type Matrix struct {
 }
 
 type Upstreams struct {
-	RAG    string `koanf:"rag"`
-	SDD    string `koanf:"sdd"`
-	Skills string `koanf:"skills"`
+	RAG      string `koanf:"rag"`
+	SDD      string `koanf:"sdd"`
+	Skills   string `koanf:"skills"`
+	Messages string `koanf:"messages"`
 }
 
 // keysMin is how long idempotency keys are kept at least.

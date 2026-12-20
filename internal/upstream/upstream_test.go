@@ -246,3 +246,27 @@ func TestMCPIsPassedThroughAndPointsClientsAtAnyAgents(t *testing.T) {
 		t.Fatalf("metadata = %+v", meta)
 	}
 }
+
+func TestMessagesReachesItsServiceWithTheTokenAndTenant(t *testing.T) {
+	var seen []*http.Request
+	up := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = append(seen, r) }))
+	defer up.Close()
+	s := front(t, person("access-token"), map[string]string{"messages": up.URL})
+	for _, path := range []string{"/api/messages/v1/channels", "/mcp/messages"} {
+		req, _ := http.NewRequest(http.MethodPost, s.URL+path, strings.NewReader("{}"))
+		req.Header.Set("X-Any-Messages-Tenant", "t")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	if len(seen) != 2 || seen[0].URL.Path != "/api/v1/channels" || seen[1].URL.Path != "/mcp" {
+		t.Fatalf("upstream saw %v", seen)
+	}
+	for _, r := range seen {
+		if r.Header.Get("Authorization") != "Bearer access-token" || r.Header.Get("X-Any-Messages-Tenant") != "t" {
+			t.Fatalf("headers = %v", r.Header)
+		}
+	}
+}
