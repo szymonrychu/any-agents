@@ -5078,6 +5078,19 @@ export type ProjectListResponses = {
          */
         items: Array<{
             /**
+             * the agents of the project
+             */
+            agents: Array<{
+                /**
+                 * agent, namespace/name
+                 */
+                name: string;
+                /**
+                 * true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment
+                 */
+                pinned?: boolean;
+            }>;
+            /**
              * project id
              */
             id: string;
@@ -5164,6 +5177,19 @@ export type ProjectCreateResponses = {
      */
     200: {
         /**
+         * the agents of the project
+         */
+        agents: Array<{
+            /**
+             * agent, namespace/name
+             */
+            name: string;
+            /**
+             * true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment
+             */
+            pinned?: boolean;
+        }>;
+        /**
          * project id
          */
         id: string;
@@ -5240,6 +5266,10 @@ export type ProjectDeleteResponse = ProjectDeleteResponses[keyof ProjectDeleteRe
 export type ProjectUpdateData = {
     body: {
         /**
+         * the whole list of unpinned agents (namespace/name) assigned to the project; refused for a pinned or global agent, and while an agent has runs in flight or an object names it
+         */
+        agents?: null | Array<string>;
+        /**
          * why, free text kept in the audit trail
          */
         reason?: string;
@@ -5285,6 +5315,19 @@ export type ProjectUpdateResponses = {
      * The result.
      */
     200: {
+        /**
+         * the agents of the project
+         */
+        agents: Array<{
+            /**
+             * agent, namespace/name
+             */
+            name: string;
+            /**
+             * true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment
+             */
+            pinned?: boolean;
+        }>;
         /**
          * project id
          */

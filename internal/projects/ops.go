@@ -70,6 +70,11 @@ func (s *Service) ProjectUpdate(ctx context.Context, in contract.ProjectUpdateIn
 		if err := lockRow(ctx, tx, in.ID); err != nil {
 			return err
 		}
+		pins, err := s.assignAgents(ctx, tx, in.ID, in.Agents)
+		if err != nil {
+			return err
+		}
+		info.Agents = pins
 		if _, err := tx.Exec(ctx, "UPDATE projects SET title = $2, updated_at = now() WHERE id = $1", in.ID, title); err != nil {
 			return err
 		}
@@ -173,7 +178,7 @@ func insertRepositories(ctx context.Context, tx pgx.Tx, id string, repos config.
 }
 
 func infoOf(id, title string, repos config.ProjectRepositories) contract.ProjectInfo {
-	return contract.ProjectInfo{ID: id, Title: title, ManagedBy: "console",
+	return contract.ProjectInfo{ID: id, Title: title, ManagedBy: "console", Agents: []contract.AgentPin{},
 		Repositories: contract.ProjectRepositories{GitHub: slices.Clone(repos.GitHub), GitLab: slices.Clone(repos.GitLab)}}
 }
 

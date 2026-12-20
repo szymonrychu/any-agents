@@ -32,11 +32,36 @@ type Service struct {
 	mask      Masker
 	projectOf func(agent string) string
 	declared  func(project string) bool
+	unpinned  func(agent string) bool
 }
 
 func (s *Service) SetProjectOf(f func(agent string) string) { s.projectOf = f }
 
 func (s *Service) SetDeclared(f func(project string) bool) { s.declared = f }
+
+func (s *Service) SetUnpinned(f func(agent string) bool) { s.unpinned = f }
+
+func (s *Service) bind(ctx context.Context, tx pgx.Tx, explicit, agent string) (*string, error) {
+	if s.unpinned == nil || !s.unpinned(agent) {
+		return s.bound(explicit, agent), nil
+	}
+	if err := store.Lock(ctx, tx, "agentproject:"+agent); err != nil {
+		return nil, err
+	}
+	var assigned string
+	err := tx.QueryRow(ctx, "SELECT project_id FROM project_agents WHERE agent = $1 FOR SHARE", agent).Scan(&assigned)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return s.bound(explicit, agent), nil
+	case err != nil:
+		return nil, err
+	case s.declared != nil && s.declared(assigned):
+		return nil, fmt.Errorf("%w: %s is assigned to %s, which the configuration now declares; its runs are refused until it is reassigned", ErrInvalid, agent, assigned)
+	case explicit != "" && explicit != assigned:
+		return nil, fmt.Errorf("%w: %s is assigned to the project %s, not %s", ErrInvalid, agent, assigned, explicit)
+	}
+	return &assigned, nil
+}
 
 func (s *Service) admit(ctx context.Context, tx pgx.Tx, project *string) error {
 	if project == nil || s.declared == nil || s.declared(*project) {
@@ -384,12 +409,15 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 			return Run{}, err
 		}
 	}
-	bound := s.bound(in.ProjectID, in.Agent)
+	bound, err := s.bind(ctx, tx, in.ProjectID, in.Agent)
+	if err != nil {
+		return Run{}, err
+	}
 	if err := s.admit(ctx, tx, bound); err != nil {
 		return Run{}, err
 	}
 	var id int64
-	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
+	err = tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
 			hold_until, hold_max_until, not_before, project, not_after, project_id, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $20, $21, $15) RETURNING id`,
@@ -759,7 +787,10 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		if old.State != StateFailed && old.State != StateCancelled {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, old.State)
 		}
-		bound := s.bound(old.ProjectID, old.Agent)
+		bound, err := s.bind(ctx, tx, old.ProjectID, old.Agent)
+		if err != nil {
+			return err
+		}
 		if err := s.admit(ctx, tx, bound); err != nil {
 			return err
 		}

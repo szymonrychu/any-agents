@@ -85,6 +85,8 @@ func TestSchedulesRepositoriesAndWebhookRulesNameTheirProject(t *testing.T) {
 		obj("Schedule", "s1", map[string]any{"project": "other"}),
 		obj("Schedule", "s2", map[string]any{}),
 		obj("Webhook", "w1", map[string]any{"rules": []any{map[string]any{"agent": "a"}, map[string]any{"agent": "b", "project": "blog"}}}),
+		obj("Schedule", "s3", map[string]any{"agent": "u"}),
+		obj("Repository", "r2", map[string]any{"agents": []any{"kagent/b"}, "gate": []any{map[string]any{"requesterAgents": []any{"kagent/u"}}}}),
 	)
 	got, err := projects.ClusterInUse(dyn, "ns")(t.Context(), "blog")
 	if err != nil {
@@ -92,5 +94,9 @@ func TestSchedulesRepositoriesAndWebhookRulesNameTheirProject(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"Repository r1", "Webhook w1"}) {
 		t.Fatalf("in use by %v", got)
+	}
+	got, err = projects.ClusterAgentInUse(dyn, "ns")(t.Context(), "kagent/u")
+	if err != nil || !slices.Equal(got, []string{"Repository r2", "Schedule s3"}) {
+		t.Fatalf("agent named by %v (%v)", got, err)
 	}
 }

@@ -20,6 +20,7 @@ type Row struct {
 	ID           string
 	Title        string
 	Repositories config.ProjectRepositories
+	Agents       []string
 }
 
 type Store struct {
@@ -46,24 +47,24 @@ func (s *Store) Invalidate() {
 	s.mu.Unlock()
 }
 
-func (s *Store) Rows(ctx context.Context) []Row {
+func (s *Store) Rows(ctx context.Context) ([]Row, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	if s.have && now.Sub(s.fetched) < cacheTTL {
-		return s.rows
+		return s.rows, true
 	}
 	rows, err := s.load(ctx)
 	if err == nil {
 		s.rows, s.good, s.fetched, s.have = rows, now, now, true
-		return rows
+		return rows, true
 	}
 	s.fetched = now
 	if s.have && now.Sub(s.good) <= staleTTL {
-		return s.rows
+		return s.rows, true
 	}
 	s.rows, s.have = nil, false
-	return nil
+	return nil, false
 }
 
 func (s *Store) Fresh(ctx context.Context) ([]Row, error) {
@@ -111,5 +112,22 @@ func (s *Store) load(ctx context.Context) ([]Row, error) {
 			rows[i].Repositories.GitHub = append(rows[i].Repositories.GitHub, path)
 		}
 	}
-	return rows, repos.Err()
+	if err := repos.Err(); err != nil {
+		return nil, err
+	}
+	agents, err := s.pool.Query(ctx, "SELECT project_id, agent FROM project_agents ORDER BY project_id, agent")
+	if err != nil {
+		return nil, err
+	}
+	defer agents.Close()
+	for agents.Next() {
+		var id, agent string
+		if err := agents.Scan(&id, &agent); err != nil {
+			return nil, err
+		}
+		if i, ok := index[id]; ok {
+			rows[i].Agents = append(rows[i].Agents, agent)
+		}
+	}
+	return rows, agents.Err()
 }

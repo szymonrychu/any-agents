@@ -23,10 +23,12 @@ func (s *Service) ProjectDelete(ctx context.Context, in contract.ProjectDeleteIn
 		case err != nil:
 			return err
 		}
-		if !s.declared(in.ID) {
-			if err := s.refuseWhileInUse(ctx, tx, in.ID); err != nil {
+		if s.declared(in.ID) {
+			if _, err := tx.Exec(ctx, "DELETE FROM project_agents WHERE project_id = $1", in.ID); err != nil {
 				return err
 			}
+		} else if err := s.refuseWhileInUse(ctx, tx, in.ID); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM projects WHERE id = $1", in.ID); err != nil {
 			return err
@@ -43,6 +45,13 @@ func (s *Service) refuseWhileInUse(ctx context.Context, tx pgx.Tx, id string) er
 	}
 	if active > 0 {
 		return ops.PreconditionFailed("the project %s has %d runs that are not finished; wait for them or cancel them", id, active)
+	}
+	var assigned int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM project_agents WHERE project_id = $1", id).Scan(&assigned); err != nil {
+		return err
+	}
+	if assigned > 0 {
+		return ops.PreconditionFailed("%d agents are assigned to the project %s; unassign them first", assigned, id)
 	}
 	if s.inUse == nil {
 		return ops.Unavailable("the cluster objects that name the project cannot be read")

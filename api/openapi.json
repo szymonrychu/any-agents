@@ -8076,6 +8076,26 @@
                   {
                     "data": {
                       "properties": {
+                        "agents": {
+                          "description": "the agents of the project",
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "description": "agent, namespace/name",
+                                "type": "string"
+                              },
+                              "pinned": {
+                                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "id": {
                           "description": "project id",
                           "type": "string"
@@ -8121,6 +8141,7 @@
                         "id",
                         "title",
                         "repositories",
+                        "agents",
                         "managed_by"
                       ],
                       "type": "object"
@@ -8131,6 +8152,26 @@
                   {
                     "data": {
                       "properties": {
+                        "agents": {
+                          "description": "the agents of the project",
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "description": "agent, namespace/name",
+                                "type": "string"
+                              },
+                              "pinned": {
+                                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "id": {
                           "description": "project id",
                           "type": "string"
@@ -8176,6 +8217,7 @@
                         "id",
                         "title",
                         "repositories",
+                        "agents",
                         "managed_by"
                       ],
                       "type": "object"
@@ -8186,6 +8228,26 @@
                   {
                     "data": {
                       "properties": {
+                        "agents": {
+                          "description": "the agents of the project",
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "description": "agent, namespace/name",
+                                "type": "string"
+                              },
+                              "pinned": {
+                                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "id": {
                           "description": "project id",
                           "type": "string"
@@ -8231,6 +8293,7 @@
                         "id",
                         "title",
                         "repositories",
+                        "agents",
                         "managed_by"
                       ],
                       "type": "object"
@@ -10101,6 +10164,26 @@
                       "description": "the page, in the order stated by the operation",
                       "items": {
                         "properties": {
+                          "agents": {
+                            "description": "the agents of the project",
+                            "items": {
+                              "properties": {
+                                "name": {
+                                  "description": "agent, namespace/name",
+                                  "type": "string"
+                                },
+                                "pinned": {
+                                  "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "id": {
                             "description": "project id",
                             "type": "string"
@@ -10146,6 +10229,7 @@
                           "id",
                           "title",
                           "repositories",
+                          "agents",
                           "managed_by"
                         ],
                         "type": "object"
@@ -10249,6 +10333,26 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "agents": {
+                      "description": "the agents of the project",
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "description": "agent, namespace/name",
+                            "type": "string"
+                          },
+                          "pinned": {
+                            "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "id": {
                       "description": "project id",
                       "type": "string"
@@ -10294,6 +10398,7 @@
                     "id",
                     "title",
                     "repositories",
+                    "agents",
                     "managed_by"
                   ],
                   "type": "object"
@@ -10396,6 +10501,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "agents": {
+                    "description": "the whole list of unpinned agents (namespace/name) assigned to the project; refused for a pinned or global agent, and while an agent has runs in flight or an object names it",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
                   "reason": {
                     "description": "why, free text kept in the audit trail",
                     "type": "string"
@@ -10451,6 +10566,26 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "agents": {
+                      "description": "the agents of the project",
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "description": "agent, namespace/name",
+                            "type": "string"
+                          },
+                          "pinned": {
+                            "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "id": {
                       "description": "project id",
                       "type": "string"
@@ -10496,6 +10631,7 @@
                     "id",
                     "title",
                     "repositories",
+                    "agents",
                     "managed_by"
                   ],
                   "type": "object"

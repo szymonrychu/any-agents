@@ -90,6 +90,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	}
 	ns, agents, access := a.Config.Namespace, a.Config.AgentNamespace, kube.NewAccess(dyn, 0)
 	a.Projects.SetInUse(projects.ClusterInUse(dyn, ns))
+	a.Projects.SetAgentInUse(projects.ClusterAgentInUse(dyn, ns))
 	a.Controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: agents, Log: a.Log,
 		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, Repositories: a.Projects.AllRepositories})
 	if err != nil {
