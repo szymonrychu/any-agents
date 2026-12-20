@@ -60,6 +60,7 @@ type Config struct {
 	ProjectsFeed              ProjectsFeed   `koanf:"projects_feed"`
 	Usage                     Usage          `koanf:"usage"`
 	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
+	ToolsSync                 ToolsSync      `koanf:"tools_sync"`
 	MessageRooms              MessageRooms   `koanf:"message_rooms"`
 }
 

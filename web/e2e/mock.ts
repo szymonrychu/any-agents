@@ -5,6 +5,7 @@ export interface MockHandle {
   tick(): void;
   api: { deleteSession(id: string): Promise<void> };
   setOffline(offline: boolean): void;
+  renameSkillTool(server: string, name: string, to: string): void;
   sim: { spawnFromSchedule(): void };
   /** A helper session changes a webhook or a schedule; `announce: false` keeps the event stream silent. */
   editTriggerOutside(kind: "webhook" | "schedule", id: string, patch: Record<string, unknown>, who?: string, announce?: boolean): void;

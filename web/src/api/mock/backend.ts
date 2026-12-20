@@ -49,6 +49,11 @@ export class MockBackend implements Backend {
     ;(this.api as MockApi).triggers.editOutside(kind, name, patch, announce)
   }
 
+  /** Test hook: a tool of a tool server is renamed, and every skill that references it reads the new name. */
+  renameSkillTool(server: string, name: string, to: string): void {
+    ;(this.api as MockApi).renameTool(server, name, to)
+  }
+
   /** One step of the world, by hand (tests, or a frozen page that needs a nudge). */
   tick(): void {
     this.sim.tick()

@@ -145,3 +145,28 @@ func isInvalid(err error) bool {
 	var e *ops.Error
 	return errors.As(err, &e) && e.Code == ops.CodeInvalid
 }
+
+func TestSessionSearchFiltersByToolName(t *testing.T) {
+	s := searchFixture(t)
+	ctx := t.Context()
+	for i, it := range []struct{ session, tool, text string }{
+		{"a1", "session_list", "listing for deploy"}, {"b1", "session_items", ""}, {"a1", "run_get", "deploy run"}, {"a1c", "session", "plain"},
+	} {
+		if _, err := s.o.Pool.Exec(ctx, `INSERT INTO session_items (session_id, item_id, seq, at, role, kind, text, tool) VALUES ($1, $2, $3, $4, 'agent', 'tool_call', NULLIF($5, ''), jsonb_build_object('call_id', $2::text, 'name', $6::text))`,
+			it.session, fmt.Sprintf("t%d", i), 100+i, t0.Add(time.Duration(20+i)*time.Minute), it.text, it.tool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for tool, want := range map[string][]string{"session_": {"t1", "t0"}, "session_*": {"t1", "t0"}, "run_get": {"t2"}, "session": {"t3"}} {
+		if got, _ := search(t, s, ctx, contract.SessionSearchIn{Tool: tool}); !slices.Equal(got, want) {
+			t.Errorf("tool %q = %v, want %v", tool, got, want)
+		}
+	}
+	got, out := search(t, s, ctx, contract.SessionSearchIn{Tool: "session_", Query: "deploy"})
+	if !slices.Equal(got, []string{"t0"}) || out.Items[0].SessionID != "a1" {
+		t.Errorf("tool and query = %v", got)
+	}
+	if _, err := s.SessionSearch(ctx, contract.SessionSearchIn{Tool: strings.Repeat("t", 129)}); !isInvalid(err) {
+		t.Errorf("long tool: err = %v", err)
+	}
+}

@@ -1,5 +1,5 @@
 import type { GraphStyle } from '@/ui'
-import type { DeletedSkill, RepoScan, SkillDetail, SkillEvent, SkillProvenance, SkillVersion } from '../../types'
+import type { DeletedSkill, RepoScan, SkillDetail, SkillEvent, SkillProposal, SkillProvenance, SkillTool, SkillVersion } from '../../types'
 
 export const SKILLS_REPO = 'example-org/agent-skills'
 export const SKILLS_SHA = '7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90a2b4c6d8'
@@ -29,12 +29,20 @@ const skill = (name: string, category: string, description: string, source: Skil
   files: [],
 })
 
+export const DIAGRAM_SKILL = 'triage-flow'
+
+export const diagramSkill = (): SkillDetail => ({
+  ...skill(DIAGRAM_SKILL, 'diagrams', 'Native skill: search the sessions, then triage.', null, '2026-12-06T10:00:00Z', true),
+  markdown: '# triage-flow\n\n```mermaid\nflowchart TD\n  T["{{tool:2}}"]:::tool\n  S("triage-alert"):::skill\n  T-->S\nclassDef tool fill:#e8f0fe,stroke:#1a56db,color:#111\nclassDef skill fill:#e6f4ea,stroke:#1e7e34,color:#111\n```\n',
+})
+
 export const SKILL_SEED: SkillDetail[] = [
   { ...skill('review-diff', 'review', 'Review a merge request diff against its spec.', from('skills/review-diff'), '2026-12-05T10:00:00Z', true), files: [{ path: 'scripts/diff-stats.sh', size: 31 }] },
   skill('check-spec', 'review', 'Check that a change covers every item of its spec.', from('skills/check-spec'), '2026-12-04T10:00:00Z', true),
   skill('bump-chart', 'charts', 'Bump a Helm chart and its appVersion together.', from('skills/bump-chart'), '2026-12-03T10:00:00Z', true),
   skill('triage-alert', 'ops', 'Native skill: triage a firing alert. Authored in any-skills.', null, '2026-12-02T10:00:00Z'),
   skill('write-runbook', 'ops', 'Native skill: write a runbook for a recurring failure.', null, '2026-12-01T10:00:00Z'),
+  diagramSkill(),
 ]
 
 export const LIVE_TEST_SEED: SkillDetail[] = [
@@ -55,6 +63,18 @@ export const SKILL_MENTIONS: Record<string, string[]> = {
   'check-spec': ['review-diff'],
   'triage-alert': ['write-runbook'],
 }
+
+export const SKILL_TOOLS: Record<string, string[]> = {
+  'review-diff': ['any-agents/session_get'],
+}
+
+export const SKILL_TOOL_LIST: SkillTool[] = [
+  { id: 1, server: 'any-agents', name: 'session_get', description: 'Read one session.', gone: false, usedBy: ['review-diff'] },
+  { id: 2, server: 'any-agents', name: 'session_search', description: 'Search the sessions of the project.', gone: false, usedBy: ['triage-flow'] },
+  { id: 3, server: 'any-agents', name: 'session_old', description: 'Removed in an earlier release.', gone: true, usedBy: ['triage-alert'] },
+]
+
+export const SKILL_PROPOSALS: SkillProposal[] = [{ skill: 'bump-chart', by: 'dreamer', at: '2026-12-19T04:00:00Z' }]
 
 export const SKILL_WRITER_DRAFTS = ['bump-chart']
 

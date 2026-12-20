@@ -190,10 +190,37 @@ type SessionListIn struct {
 // SessionSearchIn searches the transcripts.
 type SessionSearchIn struct {
 	ops.Page
-	Query     string    `json:"query" jsonschema:"text to find in the items, case insensitive, at most 200 characters"`
+	Query     string    `json:"query,omitempty" jsonschema:"text to find in the items, case insensitive, at most 200 characters; required unless tool is set"`
+	Tool      string    `json:"tool,omitempty" jsonschema:"only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters"`
 	Agent     string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
 	Since     time.Time `json:"since,omitempty" jsonschema:"only items at or after this time"`
 	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+}
+
+// SessionToolStatsIn selects the tool calls to count.
+type SessionToolStatsIn struct {
+	Agent     string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Since     time.Time `json:"since" jsonschema:"only tool calls at or after this time"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+}
+
+// ToolCount is how often one tool was called.
+type ToolCount struct {
+	Name  string `json:"name" jsonschema:"tool name"`
+	Count int    `json:"count" jsonschema:"tool calls"`
+}
+
+// ToolSequence is a run of tool calls that followed each other in a session.
+type ToolSequence struct {
+	Tools      []string `json:"tools" jsonschema:"the tool names in call order, 2 to 4"`
+	Count      int      `json:"count" jsonschema:"how often the run happened"`
+	SessionIDs []string `json:"session_ids" jsonschema:"up to 5 sessions it happened in"`
+}
+
+// SessionToolStats is the tool calls of the sessions in a period.
+type SessionToolStats struct {
+	Tools     []ToolCount    `json:"tools" jsonschema:"calls per tool, most called first"`
+	Sequences []ToolSequence `json:"sequences" jsonschema:"the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals"`
 }
 
 // SessionHit is one transcript item that matched a search.

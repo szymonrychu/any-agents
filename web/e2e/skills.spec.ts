@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { mock } from "./mock";
 import { alert, chooseProject, compact, frozen, inLane, showLanes } from "./webhooks.helpers";
 
 const list = (page: Page) => page.getByRole("navigation", { name: "Skills", exact: true });
@@ -36,10 +37,60 @@ test.describe("skills", () => {
     await expect(page.getByRole("button", { name: "Add to template" })).toHaveCount(0);
     await page.goto(frozen("/skills/review-diff"));
     await page.getByRole("button", { name: "Add to template" }).click();
-    await page.getByRole("combobox", { name: "Template" }).click();
-    await page.getByRole("option", { name: "coder" }).click();
+    await page.getByRole("checkbox", { name: "coder" }).check();
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByTestId("snackbar-live")).toContainText("Added to coder");
+    await expect(page.getByRole("list", { name: "Results" })).toContainText("coder: added check-spec, review-diff");
+  });
+
+  test("check two skills, add them with their dependencies to two templates at once @main", async ({ page }, info) => {
+    await page.goto(frozen("/skills/list"));
+    const lane = list(page).first();
+    await expect(lane).toBeVisible();
+    await lane.getByRole("button", { name: /^Filter/ }).click();
+    await page.getByRole("menuitem", { name: "Select skills", exact: true }).click();
+    const rows = page.locator(".skl-pick");
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const name = row.locator(".ui-choice span");
+      const box = (await row.getByRole("checkbox").boundingBox())!;
+      const text = (await name.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - (text.y + text.height / 2)), "checkbox and name share a row").toBeLessThanOrEqual(2);
+      expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), "name is not clipped").toBe(true);
+      expect(text.height, "name stays on one line").toBeLessThan(30);
+    }
+    await page.getByRole("checkbox", { name: "review-diff" }).check();
+    await page.getByRole("checkbox", { name: "bump-chart" }).check();
+    await expect(lane.getByText("2 selected")).toBeVisible();
+    await lane.getByRole("button", { name: "Add to templates" }).click();
+    await expect(page.getByRole("dialog", { name: "Add to templates" })).toBeVisible();
+    await expect(page.getByText("Adds 3 skills: review-diff, bump-chart; also adds check-spec (needed by review-diff)")).toBeVisible();
+    await page.getByRole("checkbox", { name: "coder" }).check();
+    await page.getByRole("checkbox", { name: "local-chat (inline template)" }).check();
+    await page.screenshot({ path: info.outputPath("add-dialog.png"), fullPage: true });
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const results = page.getByRole("list", { name: "Results" });
+    await expect(results).toContainText("coder: added check-spec, review-diff, bump-chart");
+    await expect(results).toContainText("local-chat: added check-spec, review-diff, bump-chart");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog", { name: "Add to templates" })).toHaveCount(0);
+  });
+
+  test("a diagram draws a tool as a rectangle and a skill as a rounded node, and follows a tool rename @main", async ({ page }, info) => {
+    await page.goto(frozen("/skills/triage-flow"));
+    const figure = page.getByTestId("skill-markdown").locator("figure.mermaid");
+    const tool = figure.locator("g.node.tool").first();
+    const skill = figure.locator("g.node.skill").first();
+    await expect(tool).toBeVisible();
+    await expect(skill).toBeVisible();
+    const radius = (n: typeof tool) => n.locator("rect").first().evaluate((e) => (e as SVGRectElement).rx.baseVal.value);
+    expect(await radius(tool)).toBe(0);
+    expect(await radius(skill)).toBeGreaterThan(0);
+    await expect(tool).toContainText("session_search");
+    await page.screenshot({ path: info.outputPath("diagram.png"), fullPage: true });
+    await mock(page, (m) => m.renameSkillTool("any-agents", "session_search", "history_search"));
+    await tab(page, "Versions");
+    await page.getByRole("button", { name: "Open version 1" }).click();
+    await expect(page.getByTestId("skill-version").locator("g.node.tool").first()).toContainText("history_search");
   });
 
   test("the project is the tenant", async ({ page }) => {
