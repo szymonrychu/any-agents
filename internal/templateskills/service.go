@@ -57,11 +57,12 @@ type target struct {
 	kind   string
 	plural string
 	path   []string
+	tools  []string
 }
 
 var targets = []target{
-	{"agenttemplate", "agenttemplates", []string{"spec", "skills"}},
-	{"agent", "agents", []string{"spec", "template", "inline", "skills"}},
+	{"agenttemplate", "agenttemplates", []string{"spec", "skills"}, []string{"spec", "tools"}},
+	{"agent", "agents", []string{"spec", "template", "inline", "skills"}, []string{"spec", "template", "inline", "tools"}},
 }
 
 func targetOf(kind string) (target, error) {
@@ -221,7 +222,7 @@ func (s *Service) TemplateSkillsAdd(ctx context.Context, in contract.TemplateSki
 
 	have := entries(l.obj, l.path)
 	merged := slices.Clone(have)
-	out := contract.TemplateSkillsAddOut{Added: []contract.AddedSkill{}, Already: []string{}, ResourceVersion: l.obj.GetResourceVersion()}
+	out := contract.TemplateSkillsAddOut{Added: []contract.AddedSkill{}, Already: []string{}, UnboundTools: []contract.UnboundSkillTools{}, ResourceVersion: l.obj.GetResourceVersion()}
 	for _, m := range members {
 		if slices.Contains(names(have), m.Name) {
 			out.Already = append(out.Already, m.Name)
@@ -233,11 +234,96 @@ func (s *Service) TemplateSkillsAdd(ctx context.Context, in contract.TemplateSki
 	if len(merged) > MaxSkills {
 		return contract.TemplateSkillsAddOut{}, ops.LimitReached("the template would carry %d skills, kagent accepts %d", len(merged), MaxSkills)
 	}
+	out.UnboundTools = unbound(members, bound(l.obj, l.tools))
 	if len(out.Added) == 0 {
 		return out, nil
 	}
 	out.ResourceVersion, err = s.write(ctx, l, merged, l.obj.GetResourceVersion())
 	return out, err
+}
+
+// bound maps a server to the tools the object binds from it; nil means every tool of the server.
+func bound(o *unstructured.Unstructured, path []string) map[string][]string {
+	raw, _, _ := unstructured.NestedSlice(o.Object, path...)
+	out := map[string][]string{}
+	for _, r := range raw {
+		b, _ := r.(map[string]any)
+		server, _, _ := unstructured.NestedString(b, "mcp", "server", "name")
+		if server == "" {
+			continue
+		}
+		listed, _, _ := unstructured.NestedStringSlice(b, "mcp", "tools")
+		if len(listed) == 0 {
+			out[server] = nil
+			continue
+		}
+		if have, all := out[server]; !all || have != nil {
+			out[server] = append(out[server], listed...)
+		}
+	}
+	return out
+}
+
+func unbound(members []upstream.ClosureSkill, bindings map[string][]string) []contract.UnboundSkillTools {
+	out := []contract.UnboundSkillTools{}
+	for _, m := range members {
+		var missing []string
+		for _, tool := range m.Tools {
+			server, name, _ := strings.Cut(tool, "/")
+			listed, has := bindings[server]
+			if !has || (listed != nil && !slices.Contains(listed, name)) {
+				missing = append(missing, tool)
+			}
+		}
+		if len(missing) > 0 {
+			out = append(out, contract.UnboundSkillTools{Skill: m.Name, Tools: missing})
+		}
+	}
+	return out
+}
+
+func (s *Service) TemplateSkillsRemove(ctx context.Context, in contract.TemplateSkillsRemoveIn) (contract.TemplateSkillsRemoveOut, error) {
+	l, err := s.load(ctx, in.Kind, in.Name)
+	if err != nil {
+		return contract.TemplateSkillsRemoveOut{}, err
+	}
+	if in.ResourceVersion != "" && in.ResourceVersion != l.obj.GetResourceVersion() {
+		return contract.TemplateSkillsRemoveOut{}, ops.Conflict("the object changed since you read it", nil)
+	}
+	have := entries(l.obj, l.path)
+	attached := names(have)
+	for _, n := range in.Skills {
+		if !slices.Contains(attached, n) {
+			return contract.TemplateSkillsRemoveOut{}, ops.Invalid("%s is not attached", n)
+		}
+	}
+	members, err := s.closure(ctx, l.tenant, attached)
+	if err != nil {
+		return contract.TemplateSkillsRemoveOut{}, err
+	}
+	needing := map[string][]string{}
+	for _, m := range members {
+		needing[m.Name] = m.RequiredBy
+	}
+	removed := slices.Clone(in.Skills)
+	for i := 0; i < len(removed); i++ {
+		for _, d := range needing[removed[i]] {
+			if !slices.Contains(removed, d) && slices.Contains(attached, d) {
+				removed = append(removed, d)
+			}
+		}
+	}
+	if !in.WithDependents && len(removed) > len(in.Skills) {
+		return contract.TemplateSkillsRemoveOut{}, ops.PreconditionFailed("%s needed by %s, remove them too with with_dependents", strings.Join(in.Skills, ", "), strings.Join(removed[len(in.Skills):], ", "))
+	}
+	kept := make([]map[string]any, 0, len(have))
+	for _, e := range have {
+		if !slices.Contains(removed, nameOf(e)) {
+			kept = append(kept, e)
+		}
+	}
+	rv, err := s.write(ctx, l, kept, l.obj.GetResourceVersion())
+	return contract.TemplateSkillsRemoveOut{Removed: removed, ResourceVersion: rv}, err
 }
 
 func (s *Service) TemplateSkillsList(ctx context.Context, in contract.TemplateSkillsListIn) (ops.List[contract.TemplateSkills], error) {

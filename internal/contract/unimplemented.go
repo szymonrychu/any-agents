@@ -404,3 +404,7 @@ func (Unimplemented) TemplateSkillsAdd(context.Context, TemplateSkillsAddIn) (Te
 func (Unimplemented) TemplateSkillsList(context.Context, TemplateSkillsListIn) (ops.List[TemplateSkills], error) {
 	return notBuilt[ops.List[TemplateSkills]]()
 }
+
+func (Unimplemented) TemplateSkillsRemove(context.Context, TemplateSkillsRemoveIn) (TemplateSkillsRemoveOut, error) {
+	return notBuilt[TemplateSkillsRemoveOut]()
+}

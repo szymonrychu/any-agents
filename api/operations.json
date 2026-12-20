@@ -16324,11 +16324,36 @@
         "resource_version": {
           "description": "the resource version after the write",
           "type": "string"
+        },
+        "unbound_tools": {
+          "description": "per skill of the closure, the tools it references that the template does not bind",
+          "items": {
+            "properties": {
+              "skill": {
+                "description": "skill name",
+                "type": "string"
+              },
+              "tools": {
+                "description": "server/name of the tools the skill references that the template does not bind",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "skill",
+              "tools"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [
         "added",
         "already",
+        "unbound_tools",
         "resource_version"
       ],
       "type": "object"
@@ -16336,6 +16361,78 @@
     "path": "/api/v1/template-skills/add",
     "role": "admin",
     "summary": "Attach skills to a template",
+    "tag": "skills"
+  },
+  {
+    "allow_agent": true,
+    "description": "Removes skills from an AgentTemplate or the inline template of an Agent. A skill that another attached skill needs is refused, naming the dependents, unless with_dependents removes them too.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "agenttemplate, or agent for the inline template of an Agent",
+          "type": "string"
+        },
+        "name": {
+          "description": "object name in the agent namespace",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "resource_version": {
+          "description": "the resource version you read; a changed object is a conflict",
+          "type": "string"
+        },
+        "skills": {
+          "description": "attached skills to remove",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "with_dependents": {
+          "description": "also remove the attached skills that need them; without it a needed skill is refused",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "skills"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "POST",
+    "name": "template_skills_remove",
+    "output": {
+      "properties": {
+        "removed": {
+          "description": "skills that were removed",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "resource_version": {
+          "description": "the resource version after the write",
+          "type": "string"
+        }
+      },
+      "required": [
+        "removed",
+        "resource_version"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/template-skills/remove",
+    "role": "admin",
+    "summary": "Detach skills from a template",
     "tag": "skills"
   },
   {

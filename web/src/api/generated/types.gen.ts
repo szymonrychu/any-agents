@@ -8230,10 +8230,82 @@ export type TemplateSkillsAddResponses = {
          * the resource version after the write
          */
         resource_version: string;
+        /**
+         * per skill of the closure, the tools it references that the template does not bind
+         */
+        unbound_tools: Array<{
+            /**
+             * skill name
+             */
+            skill: string;
+            /**
+             * server/name of the tools the skill references that the template does not bind
+             */
+            tools: Array<string>;
+        }>;
     };
 };
 
 export type TemplateSkillsAddResponse = TemplateSkillsAddResponses[keyof TemplateSkillsAddResponses];
+
+export type TemplateSkillsRemoveData = {
+    body: {
+        /**
+         * agenttemplate, or agent for the inline template of an Agent
+         */
+        kind: string;
+        /**
+         * object name in the agent namespace
+         */
+        name: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the resource version you read; a changed object is a conflict
+         */
+        resource_version?: string;
+        /**
+         * attached skills to remove
+         */
+        skills: null | Array<string>;
+        /**
+         * also remove the attached skills that need them; without it a needed skill is refused
+         */
+        with_dependents?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/template-skills/remove';
+};
+
+export type TemplateSkillsRemoveErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsRemoveError = TemplateSkillsRemoveErrors[keyof TemplateSkillsRemoveErrors];
+
+export type TemplateSkillsRemoveResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * skills that were removed
+         */
+        removed: Array<string>;
+        /**
+         * the resource version after the write
+         */
+        resource_version: string;
+    };
+};
+
+export type TemplateSkillsRemoveResponse = TemplateSkillsRemoveResponses[keyof TemplateSkillsRemoveResponses];
 
 export type UsageGetData = {
     body?: never;

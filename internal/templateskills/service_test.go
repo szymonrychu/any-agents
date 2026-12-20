@@ -226,3 +226,53 @@ func isForbidden(err error) bool {
 	e, ok := err.(*ops.Error)
 	return ok && e.Code == ops.CodeForbidden
 }
+
+func TestRemoveRefusesASkillThatAnAttachedOneNeeds(t *testing.T) {
+	e := setup(t, nil, "")
+	e.mk(t, "agenttemplates", "AgentTemplate", "t", map[string]any{})
+	if _, err := e.svc.TemplateSkillsAdd(person(), contract.TemplateSkillsAddIn{Kind: "agenttemplate", Name: "t", Skills: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.svc.TemplateSkillsRemove(person(), contract.TemplateSkillsRemoveIn{Kind: "agenttemplate", Name: "t", Skills: []string{"b"}})
+	if err == nil || !strings.Contains(err.Error(), "a") || len(e.skills(t, "agenttemplates", "t", "spec", "skills")) != 3 {
+		t.Fatalf("err = %v", err)
+	}
+	if e, ok := err.(*ops.Error); !ok || e.Code != ops.CodePreconditionFailed {
+		t.Fatalf("err = %#v, want precondition_failed", err)
+	}
+
+	out, err := e.svc.TemplateSkillsRemove(person(), contract.TemplateSkillsRemoveIn{Kind: "agenttemplate", Name: "t", Skills: []string{"b"}, WithDependents: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.Removed, []string{"b", "a"}) {
+		t.Errorf("removed = %v", out.Removed)
+	}
+	var left []string
+	for _, g := range e.skills(t, "agenttemplates", "t", "spec", "skills") {
+		left = append(left, g.(map[string]any)["name"].(string))
+	}
+	if !slices.Equal(left, []string{"c"}) {
+		t.Errorf("left = %v", left)
+	}
+}
+
+func TestAddReportsTheToolsTheTemplateDoesNotBind(t *testing.T) {
+	e := setup(t, nil, "")
+	e.sk.tools = map[string][]string{"a": {"gitlab/get_file_contents", "any-agents/template_skills_list", "any-agents/run_create"}}
+	bind := func(server string, tools ...any) map[string]any {
+		return map[string]any{"mcp": map[string]any{"server": map[string]any{"kind": "RemoteMCPServer", "name": server}, "tools": append([]any{}, tools...)}}
+	}
+	e.mk(t, "agenttemplates", "AgentTemplate", "explicit", map[string]any{"tools": []any{bind("any-agents", "template_skills_list")}})
+	e.mk(t, "agenttemplates", "AgentTemplate", "whole", map[string]any{"tools": []any{bind("any-agents"), bind("gitlab")}})
+
+	got, err := e.svc.TemplateSkillsAdd(person(), contract.TemplateSkillsAddIn{Kind: "agenttemplate", Name: "explicit", Skills: []string{"a"}})
+	if err != nil || len(got.UnboundTools) != 1 || got.UnboundTools[0].Skill != "a" ||
+		!slices.Equal(got.UnboundTools[0].Tools, []string{"gitlab/get_file_contents", "any-agents/run_create"}) {
+		t.Fatalf("explicit = %+v, %v", got.UnboundTools, err)
+	}
+	got, err = e.svc.TemplateSkillsAdd(person(), contract.TemplateSkillsAddIn{Kind: "agenttemplate", Name: "whole", Skills: []string{"a"}})
+	if err != nil || len(got.UnboundTools) != 0 {
+		t.Fatalf("whole = %+v, %v", got.UnboundTools, err)
+	}
+}

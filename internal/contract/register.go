@@ -259,6 +259,8 @@ func registerTemplateSkills(r *ops.Registry, s TemplateSkillsOps) {
 	const tag = "skills"
 	ops.Add(r, ops.Op{Name: "template_skills_add", Summary: "Attach skills to a template", Description: "Adds the skills and every skill they need (their published mentions) to an AgentTemplate or to the inline template of an Agent, digest-pinned, in one write. Skills the object has stay. More than 50 skills are refused; a stale resource_version is a conflict.",
 		Method: post, Path: "/template-skills/add", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsAdd)
+	ops.Add(r, ops.Op{Name: "template_skills_remove", Summary: "Detach skills from a template", Description: "Removes skills from an AgentTemplate or the inline template of an Agent. A skill that another attached skill needs is refused, naming the dependents, unless with_dependents removes them too.",
+		Method: post, Path: "/template-skills/remove", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsRemove)
 	ops.Add(r, ops.Op{Name: "template_skills_list", Summary: "List the skills of templates", Description: "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
 		Method: get, Path: "/template-skills", Kind: read, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsList)
 }
