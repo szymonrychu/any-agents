@@ -6,6 +6,7 @@ metadata:
   name: app-a
 spec:
   forge: GitHub
+  project: default
   url: https://github.com/example-owner/app-a
   readCredentialRef: {name: github-read, key: token}
   writeCredentialRef: {name: github-write, key: token}

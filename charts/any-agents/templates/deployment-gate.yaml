@@ -52,6 +52,14 @@ spec:
             - name: ANY_AGENTS_GATE_LFS_REPO_BYTES
               value: {{ int64 .Values.gate.lfs.repoBytes | quote }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
+            {{- with .Values.agents }}
+            - name: ANY_AGENTS_AGENTS
+              value: {{ toJson . | quote }}
+            {{- end }}
+            {{- with .Values.projects }}
+            - name: ANY_AGENTS_PROJECTS
+              value: {{ toJson . | quote }}
+            {{- end }}
             {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
             {{- with .Values.gate.extraEnv }}
             {{- toYaml . | nindent 12 }}

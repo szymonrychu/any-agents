@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/repourl"
 	"github.com/szymonrychu/any-agents/internal/schedule"
@@ -31,6 +32,7 @@ const (
 	ReasonSecretNotFound    = "SecretNotFound"
 	ReasonSecretTooShort    = "SecretTooShort"
 	ReasonNoAgents          = "NoAgents"
+	ReasonWrongProject      = "WrongProject"
 	ReasonDuplicateURL      = "DuplicateURL"
 	ReasonSecretNotReadable = "SecretNotReadable"
 )
@@ -185,6 +187,9 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 	if twins := c.sameRepository(r); len(twins) > 0 {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonDuplicateURL, "the push gate serves none of the objects that describe one repository, the others are: "+strings.Join(twins, ", "))}, nil
 	}
+	if problem := c.projectProblem(r); problem != "" {
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonWrongProject, problem)}, nil
+	}
 	if len(r.Spec.Agents) == 0 {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonNoAgents, "agents is empty: no agent may fetch or push, name them as namespace/name or use \"*\"")}, nil
 	}
@@ -205,6 +210,61 @@ func (c *Controllers) repositoryConditions(ctx context.Context, o *unstructured.
 		}
 	}
 	return []metav1.Condition{ready(metav1.ConditionTrue, ReasonReady, "the repository is usable")}, nil
+}
+
+func (c *Controllers) agentProject(agent string) string {
+	if c.ProjectOf == nil {
+		return config.DefaultProject
+	}
+	return c.ProjectOf(agent)
+}
+
+func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
+	project := r.Spec.Project
+	if _, ok := c.ProjectRepos[project]; !ok {
+		return fmt.Sprintf("the project %q is not declared", project)
+	}
+	if !c.listedIn(project, r) {
+		return fmt.Sprintf("the url is not one of the repositories of the project %q", project)
+	}
+	agents := slices.Clone(r.Spec.Agents)
+	for _, rule := range r.Spec.Gate {
+		agents = append(agents, rule.RequesterAgents...)
+	}
+	for _, a := range agents {
+		if a != "*" && c.agentProject(a) != project {
+			return fmt.Sprintf("the agent %s is not in the project %q", a, project)
+		}
+	}
+	return ""
+}
+
+func (c *Controllers) listedIn(project string, r v1alpha1.Repository) bool {
+	_, path, err := repourl.Canonical(r.Spec.URL)
+	if err != nil {
+		return false
+	}
+	entries := func(p config.ProjectRepositories) []string {
+		if r.Spec.Forge == v1alpha1.ProviderGitLab {
+			return p.GitLab
+		}
+		return p.GitHub
+	}
+	exact := func(list []string) bool {
+		return slices.ContainsFunc(list, func(e string) bool { return strings.EqualFold(e, path) })
+	}
+	if exact(entries(c.ProjectRepos[project])) {
+		return true
+	}
+	for other, p := range c.ProjectRepos {
+		if other != project && exact(entries(p)) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(entries(c.ProjectRepos[project]), func(e string) bool {
+		owner, star := strings.CutSuffix(e, "/*")
+		return star && len(path) > len(owner) && strings.EqualFold(path[:len(owner)+1], owner+"/")
+	})
 }
 
 // sameRepository names the other objects whose URL is the same repository.

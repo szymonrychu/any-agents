@@ -361,6 +361,7 @@ func TestRunPolicySchema(t *testing.T) {
 }
 
 const repositoryBase = `  forge: GitHub
+  project: default
   url: https://github.com/example-owner/app-a
   readCredentialRef: {name: github-read, key: token}
 `
@@ -369,6 +370,7 @@ func TestRepositorySchema(t *testing.T) {
 	runCases(t, "repositories", []schemaCase{
 		{name: "minimal", spec: repositoryBase},
 		{name: "GitLab with write credentials and gate rules", spec: `  forge: GitLab
+  project: default
   url: https://gitlab.com/example-owner/gl-app-a
   readCredentialRef: {name: gitlab-read, key: token}
   writeCredentialRef: {name: gitlab-write, key: token}
@@ -384,6 +386,7 @@ func TestRepositorySchema(t *testing.T) {
 		{name: "agents are a set", spec: repositoryBase + "  agents: [a/b, a/b]\n", want: "Duplicate"},
 		{name: "a requester agent has a namespace", spec: repositoryBase + "  gate: [{refs: [\"refs/heads/*\"], requesterAgents: [implementor]}]\n", want: "requesterAgents"},
 		{name: "forge is required", spec: strings.Replace(repositoryBase, "  forge: GitHub\n", "", 1), want: "forge"},
+		{name: "project is required", spec: strings.Replace(repositoryBase, "  project: default\n", "", 1), want: "project"},
 		{name: "forge is an enum", spec: strings.Replace(repositoryBase, "GitHub", "Bitbucket", 1), want: "forge"},
 		{name: "the url is https", spec: strings.Replace(repositoryBase, "https://", "http://", 1), want: "url"},
 		{name: "the url has no spaces", spec: strings.Replace(repositoryBase, "example-owner/app-a", "a b", 1), want: "url"},

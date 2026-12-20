@@ -14,7 +14,13 @@ func (c *Controllers) Repositories(ctx context.Context) ([]v1alpha1.Repository, 
 	if c.informers["repositories"] == nil || c.WaitSynced(ctx) != nil {
 		return nil, errors.New("controllers: the repositories are not known yet")
 	}
-	return all[v1alpha1.Repository](c, "repositories"), nil
+	var served []v1alpha1.Repository
+	for _, r := range all[v1alpha1.Repository](c, "repositories") {
+		if c.projectProblem(r) == "" {
+			served = append(served, r)
+		}
+	}
+	return served, nil
 }
 
 func (c *Controllers) Secret(ctx context.Context, namespace string, ref v1alpha1.SecretKeyReference) (string, error) {

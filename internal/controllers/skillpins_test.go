@@ -171,3 +171,55 @@ func TestSkillPins(t *testing.T) {
 	}
 	want("failed read removes nothing", tmpl("stale"), bundled("deleted", bundleRef("eng", 'a')))
 }
+
+func TestSkillPinsDropAPinOfAnotherProject(t *testing.T) {
+	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
+	ns := kubetest.Namespace(t)
+	foreign := func(project, name string) map[string]any {
+		return bundled(name, pinPrefix+"/"+project+"/categories/eng@"+digest('a'))
+	}
+	mk := func(plural, kind, name string, skills ...map[string]any) {
+		list := make([]any, len(skills))
+		for i := range skills {
+			list[i] = skills[i]
+		}
+		spec := map[string]any{"skills": list}
+		if plural == "agents" {
+			spec = map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"inline": spec}}
+		}
+		o := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": kind, "metadata": map[string]any{"name": name}, "spec": spec}}
+		if _, err := dyn.Resource(kagentGVR(plural)).Namespace(ns).Create(t.Context(), o, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("agents", "Agent", "of-a", foreign("a", "mine"), foreign("b", "theirs"), foreign("default", "shared"))
+	mk("agenttemplates", "AgentTemplate", "both", foreign("a", "mine"), foreign("default", "shared"))
+	users := map[string][]string{"agents/" + ns + "/of-a": {"a"}, "agenttemplates/" + ns + "/both": {"a", "b"}}
+	tenants := map[string]map[string]pin{}
+	for _, p := range []string{"a", "b", "default"} {
+		tenants[p] = map[string]pin{}
+		for _, n := range []string{"mine", "theirs", "shared"} {
+			tenants[p][n] = pin{pinPrefix + "/" + p + "/categories/eng@" + digest('a'), n}
+		}
+	}
+	srv := anySkills(t, tenants)
+	reader := upstream.SkillsReader{URL: srv.URL, Prefix: pinPrefix, HTTP: &http.Client{Transport: bearer{}}}
+	pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix, Current: reader.Current,
+		Users: func(plural, key string) []string { return users[plural+"/"+key] }})
+	if err := pins.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	names := func(plural, name string, path ...string) []string {
+		var out []string
+		for _, e := range skillsOf(t, dyn, ns, plural, name, path...) {
+			out = append(out, e.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+	if got := names("agents", "of-a", "spec", "template", "inline", "skills"); strings.Join(got, ",") != "mine,shared" {
+		t.Errorf("agent of a keeps %v", got)
+	}
+	if got := names("agenttemplates", "both", "spec", "skills"); strings.Join(got, ",") != "shared" {
+		t.Errorf("template of a and b keeps %v", got)
+	}
+}
