@@ -162,6 +162,15 @@ spec:
                     maxLength: 100
                     pattern: ^[A-Za-z0-9-]+$
                     type: string
+                  staleAfterPath:
+                    description: |-
+                      StaleAfterPath is the path of the JSON field, as names joined by dots,
+                      whose RFC 3339 time says when the delivery is no longer worth a run: a
+                      run not started by then is cancelled. Absent, or a value that is
+                      missing or not a time, means the run never goes stale.
+                    maxLength: 200
+                    pattern: ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$
+                    type: string
                 type: object
               projects:
                 description: |-

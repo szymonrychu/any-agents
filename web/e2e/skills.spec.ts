@@ -65,6 +65,7 @@ test.describe("skills", () => {
     await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /ops/ })).toBeVisible();
     await page.getByRole("searchbox", { name: "Find in graph" }).fill("triage-alert");
     await page.getByRole("searchbox", { name: "Find in graph" }).press("Enter");
+    await expect(page.getByRole("dialog", { name: "Skill preview" })).toBeVisible();
     const preview = page.getByTestId("skills-graph-preview");
     await expect(preview.getByRole("heading", { name: "triage-alert" })).toBeVisible();
     await preview.getByRole("link", { name: "Open skill" }).click();

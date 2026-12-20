@@ -159,6 +159,14 @@ type GenericSource struct {
 	// +kubebuilder:validation:MaxLength=200
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`
 	GroupKeyPath *string `json:"groupKeyPath,omitempty"`
+	// StaleAfterPath is the path of the JSON field, as names joined by dots,
+	// whose RFC 3339 time says when the delivery is no longer worth a run: a
+	// run not started by then is cancelled. Absent, or a value that is
+	// missing or not a time, means the run never goes stale.
+	// +optional
+	// +kubebuilder:validation:MaxLength=200
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`
+	StaleAfterPath *string `json:"staleAfterPath,omitempty"`
 }
 
 // GitLabProject is one listed GitLab project.

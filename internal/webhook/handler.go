@@ -114,6 +114,8 @@ type Work struct {
 	Policy string
 	// Window is the hold window of the group; zero means the policy decides.
 	Window time.Duration
+	// NotAfter is the time after which the run is stale; nil means never.
+	NotAfter *time.Time
 }
 
 // Delivery is an accepted delivery: authentic, well formed and taken by at
@@ -430,7 +432,7 @@ func workOf(m Matched) (Work, error) {
 	if err != nil {
 		return Work{}, err
 	}
-	w := Work{Rule: m.Rule.Name, Agent: m.Rule.Agent, Group: group, Prompt: prompt, Window: window}
+	w := Work{Rule: m.Rule.Name, Agent: m.Rule.Agent, Group: group, Prompt: prompt, Window: window, NotAfter: m.Event.StaleAfter}
 	if m.Rule.PolicyRef != nil {
 		w.Policy = m.Rule.PolicyRef.Name
 	}

@@ -39,16 +39,73 @@ test.describe("rag", () => {
     await expect(graph).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /runbooks/ })).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /decisions/ })).toBeVisible();
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.getByRole("searchbox", { name: "Find in graph" }).fill("queue/quota.md");
     await page.getByRole("searchbox", { name: "Find in graph" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Document preview" });
+    await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const preview = page.getByTestId("rag-graph-preview");
     await expect(preview.getByRole("heading", { name: "runbooks/queue/quota.md" })).toBeVisible();
     await expect(preview).toContainText("A pool stops taking runs");
     await expect(preview).toContainText("owner");
     await expect(preview.getByRole("list", { name: "Linked from" })).toBeVisible();
     await expect(preview.getByRole("list", { name: "Similar documents" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole("searchbox", { name: "Find in graph" }).press("Enter");
+    await expect(dialog).toBeVisible();
     await preview.getByRole("link", { name: "Open document" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue/quota.md" })).toBeVisible();
+  });
+
+  test("the graph goes fullscreen and Escape leaves it", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    const graph = page.getByRole("img", { name: "Document graph" });
+    await expect(graph).toBeVisible();
+    const toggle = page.getByRole("button", { name: "Fullscreen" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const view = page.viewportSize()!;
+    await expect.poll(async () => (await graph.boundingBox())!.width).toBeGreaterThanOrEqual(view.width - 1);
+    await expect.poll(async () => (await graph.boundingBox())!.height).toBeGreaterThanOrEqual(view.height * 0.7);
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("the graph refits when its container is resized", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    await expect(page.getByRole("img", { name: "Document graph" })).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 400 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          let x0 = Infinity;
+          let y0 = Infinity;
+          let x1 = -1;
+          let y1 = -1;
+          let w = 0;
+          let h = 0;
+          for (const c of document.querySelectorAll<HTMLCanvasElement>('[aria-label="Document graph"] canvas')) {
+            const ctx = c.getContext("2d");
+            if (!ctx || !c.width) continue;
+            w = c.width;
+            h = c.height;
+            const d = ctx.getImageData(0, 0, c.width, c.height).data;
+            for (let i = 3; i < d.length; i += 4) {
+              if (!d[i]) continue;
+              const p = (i - 3) / 4;
+              x0 = Math.min(x0, p % c.width);
+              x1 = Math.max(x1, p % c.width);
+              y0 = Math.min(y0, Math.floor(p / c.width));
+              y1 = Math.max(y1, Math.floor(p / c.width));
+            }
+          }
+          return x1 >= 0 && x0 > 0 && y0 > 0 && x1 < w - 1 && y1 < h - 1;
+        }),
+      )
+      .toBe(true);
   });
 
   test("document line view marks the chunk", async ({ page }) => {
