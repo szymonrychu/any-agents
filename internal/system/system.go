@@ -209,7 +209,7 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 		(SELECT 'alerts_blocked', 0, 'alerts are not sent: ' || CASE reason WHEN 'owner_room_unset' THEN 'the Matrix connector knows no room of the owner'
 		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL, '', NULL
 		  FROM alert_outbox WHERE state = 'refused' AND $4 ORDER BY alert_outbox.id LIMIT 1)) t
-		WHERE $5 = '' OR project_id = $5
+		WHERE $5 = '' OR project_id = $5 OR (project_id IS NULL AND kind IN ('kagent_unavailable', 'alerts_blocked'))
 		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from, s.o.Alerts, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Attention]{}, err
