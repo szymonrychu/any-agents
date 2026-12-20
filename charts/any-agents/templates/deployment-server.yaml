@@ -54,11 +54,23 @@ spec:
             - name: ANY_AGENTS_FORGE_EXPIRE
               value: {{ .Values.forge.expire | quote }}
             {{- end }}
-            {{- if .Values.deliver.serviceAccounts }}
+            {{- if or .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts }}
             - name: ANY_AGENTS_DELIVER_LISTEN
               value: {{ printf "0.0.0.0:%v" .Values.server.ports.deliver | quote }}
+            {{- with .Values.deliver.serviceAccounts }}
             - name: ANY_AGENTS_DELIVER_SERVICE_ACCOUNTS
-              value: {{ join "," .Values.deliver.serviceAccounts | quote }}
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.deliver.wakeServiceAccounts }}
+            - name: ANY_AGENTS_DELIVER_WAKE_SERVICE_ACCOUNTS
+              value: {{ join "," . | quote }}
+            - name: ANY_AGENTS_DELIVER_WAKE_AGENTS
+              value: {{ join "," $.Values.deliver.wakeAgents | quote }}
+            {{- end }}
+            - name: ANY_AGENTS_DELIVER_RECENT_WITHIN
+              value: {{ .Values.deliver.recentWithin | quote }}
+            - name: ANY_AGENTS_DELIVER_WAKE_SPAWNS_PER_HOUR
+              value: {{ .Values.deliver.wakeSpawnsPerHour | quote }}
             {{- end }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
@@ -77,7 +89,7 @@ spec:
             {{- if .Values.forge.serviceAccounts }}
             - {name: forge, containerPort: {{ .Values.server.ports.forge }}}
             {{- end }}
-            {{- if .Values.deliver.serviceAccounts }}
+            {{- if or .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts }}
             - {name: deliver, containerPort: {{ .Values.server.ports.deliver }}}
             {{- end }}
             - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
