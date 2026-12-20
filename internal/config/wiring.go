@@ -169,7 +169,7 @@ func defaultWiring(c *Config) {
 	c.Auth.Mode = ModeLoopback
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
 	c.Forge = Forge{Listen: "127.0.0.1:8086", Tools: []string{"create_pull_request", "merge_pull_request", "create_merge_request", "merge_merge_request"}, Expire: 24 * time.Hour}
-	c.Deliver = Deliver{Listen: "127.0.0.1:8087"}
+	c.Deliver = Deliver{Listen: "127.0.0.1:8087", RecentWithin: time.Hour, WakeSpawnsPerHour: 3}
 	c.Namespace, c.AgentNamespace = brand.Name, "kagent"
 	c.Retention = Retention{Events: 30 * 24 * time.Hour, Audit: 365 * 24 * time.Hour, Keys: keysMin, Visits: 90 * 24 * time.Hour, Quotas: 7 * 24 * time.Hour,
 		Transcripts: 30 * 24 * time.Hour, Deliveries: 30 * 24 * time.Hour, Runs: 30 * 24 * time.Hour}
