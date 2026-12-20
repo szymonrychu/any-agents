@@ -5,7 +5,8 @@ import { PaneContext } from "./PaneHeader";
 import type { PaneInfo } from "./PaneHeader";
 import { isTypingTarget } from "./keyboard";
 import { atLeast, useBreakpoint } from "./breakpoints";
-import { RailToggle } from "./RailToggle";
+import { FoldedRail } from "./RailToggle";
+import { useFoldMenu } from "./shellContext";
 import { railLayout } from "./railLayout";
 import type { LevelMode } from "./railLayout";
 
@@ -68,13 +69,11 @@ function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel
 
   if (thin) {
     return (
-      <section className="rail-stack__rail" aria-label={level.title} data-expanded={expanded ? "" : undefined}>
-        <RailToggle name={level.title} expanded={expanded} controls={bodyId} shortcut="]" onToggle={onToggle} />
-        {!expanded && <span className="rail-stack__rail-title type-label-medium">{level.title}</span>}
+      <FoldedRail name={level.title} expanded={expanded} controls={bodyId} shortcut="]" onToggle={onToggle}>
         <div id={bodyId} ref={scroller as RefObject<HTMLDivElement>} className="rail-stack__body" hidden={!expanded} onScroll={onScroll}>
           {content}
         </div>
-      </section>
+      </FoldedRail>
     );
   }
 
@@ -115,6 +114,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const modeOf = (i: number): LevelMode => layout.modes[i] ?? "hidden";
   const innermostThin = layout.modes.lastIndexOf("thin");
   const innermostId = innermostThin >= 0 ? levels[innermostThin]?.id : undefined;
+  useFoldMenu(innermostThin >= 0);
 
   useEffect(() => {
     if (innermostId === undefined) return;

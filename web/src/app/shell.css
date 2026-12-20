@@ -39,6 +39,10 @@
   background: var(--md-sys-color-surface);
 }
 
+.shell[data-rail="folded"] .shell__rail {
+  width: var(--app-rail-collapsed);
+}
+
 .shell__rail m3e-nav-rail {
   flex: 1;
   min-height: 0;
