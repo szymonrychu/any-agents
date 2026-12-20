@@ -206,12 +206,12 @@ function ClearButton({ what, states, count }: { what: string; states: readonly s
   const clear = useClearQueue();
   const snackbar = useSnackbar();
   const [asking, setAsking] = useState(false);
-  if (!canClear || count === 0) return null;
+  if (!canClear) return null;
   const done = () => setAsking(false);
   return (
     <>
       <div className="page__actions">
-        <Button variant="tonal" size="medium" onClick={() => setAsking(true)}>
+        <Button variant="tonal" size="medium" disabled={count === 0} onClick={() => setAsking(true)}>
           Clear {what}
         </Button>
       </div>
