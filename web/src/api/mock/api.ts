@@ -162,6 +162,15 @@ const clone = <T>(v: T): T => structuredClone(v)
 const META_PAGE = 50
 const PAST_PAGE = 50
 
+const SCAN_KEYS = ['repo', 'version', 'folder']
+const IMPORT_KEYS = ['repo', 'version', 'sha', 'skills', 'category', 'publish']
+const PICK_KEYS = ['path', 'name', 'category']
+
+function refuseUnknownKeys(body: object, allowed: string[]): void {
+  const key = Object.keys(body).find((k) => !allowed.includes(k))
+  if (key) throw new ApiError({ code: 'validation', status: 400, message: `invalid JSON body: json: unknown field "${key}"` })
+}
+
 function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
 }
@@ -1348,14 +1357,18 @@ export class MockApi implements ConsoleApi {
   listDeletedSkills(): Promise<DeletedSkill[]> { return this.call(null, () => clone(this.deletedSkills)) }
   scanSkillRepo(input: RepoScanInput): Promise<RepoScan> {
     return this.call(null, () => {
+      refuseUnknownKeys(input, SCAN_KEYS)
       if (input.repo !== SKILLS_REPO) throw new ApiError({ code: 'not_found', message: 'That repository could not be read.' })
       return clone({ ...SCANNABLE_REPO, version: input.version || SCANNABLE_REPO.version })
     })
   }
   importSkills(input: RepoImportInput): Promise<RepoImport> {
     return this.call(null, () => {
+      refuseUnknownKeys(input, IMPORT_KEYS)
+      input.skills.forEach((pick) => refuseUnknownKeys(pick, PICK_KEYS))
+      const scanned = input.repo === SKILLS_REPO ? SCANNABLE_REPO : null
       const results = input.skills.map((pick) => {
-        const found = SCANNABLE_REPO.skills.find((x) => x.path === pick.path)
+        const found = scanned?.skills.find((x) => x.path === pick.path)
         if (!found || found.status === 'blocked' || found.status === 'taken') return { path: pick.path, skill: found?.skill ?? '', result: 'refused' as const, reason: found?.problems[0] ?? 'Not in the scan.' }
         const source = { repo: input.repo, path: pick.path, version: input.version, sha: input.sha, modified: false, url: `https://github.com/${input.repo}/tree/${input.sha}/${pick.path}` }
         const row: SkillDetail = { name: found.name, description: found.description, category: pick.category || input.category || found.category, version: 1, manualOnly: false, publishedAt: '2026-12-06T10:00:00Z', publishedBy: 'ada', source, markdown: `# ${found.name}\n\n${found.description}\n`, files: [] }
