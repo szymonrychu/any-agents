@@ -69,6 +69,7 @@ type Run struct {
 	SessionID         string      `json:"session_id,omitempty" jsonschema:"the kagent session, once it started"`
 	ParentRunID       string      `json:"parent_run_id,omitempty" jsonschema:"the run that asked for this one"`
 	ParentSessionID   string      `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this run"`
+	Room              string      `json:"room,omitempty" jsonschema:"the any-messages room the session shares with the session that started it, in run_create only"`
 	ApprovalID        string      `json:"approval_id,omitempty" jsonschema:"what a person has to decide while the run waits for one; in run_get and run_list only"`
 	Attempt           int         `json:"attempt" jsonschema:"number of the current attempt"`
 	MaxAttempts       int         `json:"max_attempts" jsonschema:"attempts allowed"`

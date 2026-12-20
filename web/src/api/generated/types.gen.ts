@@ -1558,6 +1558,10 @@ export type Run = {
      */
     queued_at: string;
     /**
+     * the any-messages room the session shares with the session that started it, in run_create only
+     */
+    room?: string;
+    /**
      * the kagent session, once it started
      */
     session_id?: string;
@@ -6008,6 +6012,10 @@ export type RunCreateResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6195,6 +6203,10 @@ export type RunCancelResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6339,6 +6351,10 @@ export type RunMoveResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6479,6 +6495,10 @@ export type RunReleaseResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6618,6 +6638,10 @@ export type RunRetryResponses = {
          * when it entered the queue
          */
         queued_at: string;
+        /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
         /**
          * the kagent session, once it started
          */
@@ -7135,6 +7159,10 @@ export type ScheduleRunResponses = {
          * when it entered the queue
          */
         queued_at: string;
+        /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
         /**
          * the kagent session, once it started
          */

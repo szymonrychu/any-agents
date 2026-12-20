@@ -2328,6 +2328,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "room": {
+            "description": "the any-messages room the session shares with the session that started it, in run_create only",
+            "type": "string"
+          },
           "session_id": {
             "description": "the kagent session, once it started",
             "type": "string"
@@ -6260,6 +6264,10 @@
                           "format": "date-time",
                           "type": "string"
                         },
+                        "room": {
+                          "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                          "type": "string"
+                        },
                         "session_id": {
                           "description": "the kagent session, once it started",
                           "type": "string"
@@ -6422,6 +6430,10 @@
                         "queued_at": {
                           "description": "when it entered the queue",
                           "format": "date-time",
+                          "type": "string"
+                        },
+                        "room": {
+                          "description": "the any-messages room the session shares with the session that started it, in run_create only",
                           "type": "string"
                         },
                         "session_id": {
@@ -11337,6 +11349,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                      "type": "string"
+                    },
                     "session_id": {
                       "description": "the kagent session, once it started",
                       "type": "string"
@@ -11627,6 +11643,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                      "type": "string"
+                    },
                     "session_id": {
                       "description": "the kagent session, once it started",
                       "type": "string"
@@ -11849,6 +11869,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                      "type": "string"
+                    },
                     "session_id": {
                       "description": "the kagent session, once it started",
                       "type": "string"
@@ -12065,6 +12089,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                      "type": "string"
+                    },
                     "session_id": {
                       "description": "the kagent session, once it started",
                       "type": "string"
@@ -12279,6 +12307,10 @@
                     "queued_at": {
                       "description": "when it entered the queue",
                       "format": "date-time",
+                      "type": "string"
+                    },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
                       "type": "string"
                     },
                     "session_id": {
@@ -13065,6 +13097,10 @@
                     "queued_at": {
                       "description": "when it entered the queue",
                       "format": "date-time",
+                      "type": "string"
+                    },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
                       "type": "string"
                     },
                     "session_id": {

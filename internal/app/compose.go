@@ -160,7 +160,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		known[ref.Namespace+"/"+ref.Name] = true
 	}
 	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots,
-		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite})
+		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, Rooms: a.Config.MessageRooms.Enabled()})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
 	agents := make([]kagent.AgentRef, 0, len(setups))
@@ -335,6 +335,15 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 	}
 	if err := recordStart(ctx, c.pool, r, messageID); err != nil {
 		return queue.Started{}, err
+	}
+	if r.ContinueSessionID == "" {
+		room, err := rooms.RoomOfRun(ctx, c.pool, r.ID)
+		if err != nil {
+			return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
+		}
+		if room != "" {
+			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children; post there with message_post."
+		}
 	}
 	st, err := c.inner.Start(ctx, r, messageID)
 	if errors.Is(err, queue.ErrUnclear) || errors.Is(err, queue.ErrStartInvalid) {
