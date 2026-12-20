@@ -49,7 +49,7 @@ func registerSystem(r *ops.Registry, s System) {
 	ops.Add(r, ops.Op{Name: "system_get", Summary: "Describe the service", Description: "Name, version, whether kagent is reachable, feature switches and the modules with where each lives.",
 		Method: get, Path: "/system", Kind: read, Role: viewer, Tag: tag}, s.SystemGet)
 	ops.Add(r, ops.Op{Name: "me_get", Summary: "Describe the caller", Description: "The actor, its roles, the operations it may call, its login session and its last marked visit.",
-		Method: get, Path: "/me", Kind: read, Role: viewer, Tag: tag}, s.MeGet)
+		Method: get, Path: "/me", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.MeGet)
 	ops.Add(r, ops.Op{Name: "visit_mark", Summary: "Mark a visit", Description: "Keeps the time of the caller's last visit on the server, per person.",
 		Method: post, Path: "/me/visit", Kind: write, Role: viewer, Tag: tag}, s.VisitMark)
 	ops.Add(r, ops.Op{Name: "attention_list", Summary: "List what waits for a person", Description: "Approvals, questions, failed runs, failed triggers, stops that are not confirmed and an outage of kagent, oldest first.",

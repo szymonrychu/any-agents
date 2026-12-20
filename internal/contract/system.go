@@ -64,6 +64,7 @@ type Me struct {
 	Operations  []string    `json:"operations" jsonschema:"names of the operations the caller may call"`
 	Session     SessionInfo `json:"session" jsonschema:"the caller's login"`
 	LastVisitAt *time.Time  `json:"last_visit_at,omitempty" jsonschema:"the last visit marked by this person"`
+	ProjectID   string      `json:"project_id,omitempty" jsonschema:"the project the caller's session is bound to; only for an agent"`
 }
 
 // VisitMarkIn marks a visit.

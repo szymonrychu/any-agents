@@ -21,6 +21,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -51,6 +52,8 @@ type Options struct {
 	Configured config.Upstreams
 	Upstreams  func(context.Context) []contract.Health
 	Prices     map[string]config.Price
+	// SessionProject is the project a session is bound to.
+	SessionProject func(ctx context.Context, id string) (string, error)
 }
 
 // Service implements contract.System.
@@ -124,6 +127,13 @@ func (s *Service) MeGet(ctx context.Context, _ contract.None) (contract.Me, erro
 		if a.Allows(op.Op) {
 			me.Operations = append(me.Operations, op.Name)
 		}
+	}
+	if id, ok := signin.SessionOf(a); ok && s.o.SessionProject != nil {
+		project, err := s.o.SessionProject(ctx, id)
+		if err != nil {
+			return me, err
+		}
+		me.ProjectID = project
 	}
 	if at, err := s.lastVisit(ctx, a.Subject); err != nil {
 		return me, err

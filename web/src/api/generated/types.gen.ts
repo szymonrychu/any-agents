@@ -4528,6 +4528,10 @@ export type MeGetResponses = {
          */
         operations: Array<string>;
         /**
+         * the project the caller's session is bound to; only for an agent
+         */
+        project_id?: string;
+        /**
          * viewer, operator, admin; none for an agent
          */
         roles: Array<string>;

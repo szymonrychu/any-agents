@@ -185,7 +185,11 @@ func (a *App) compose(_ context.Context, o Options) error {
 
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
 		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Configured: a.Config.Upstreams, Operations: func() []*ops.Operation { return a.Registry.Operations() },
-		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices})
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices,
+		SessionProject: func(ctx context.Context, id string) (string, error) {
+			_, project, err := a.Sessions.SessionScope(ctx, id)
+			return project, err
+		}})
 
 	changes := gatelink.Changes{Records: gitgate.NewRecords(a.Pool, a.Clock)}
 	if g := a.Config.Gate; g.URL != "" {

@@ -33,6 +33,6 @@ func (a *App) composeDeliver(o Options) error {
 		return fmt.Errorf("deliver listener: %w", err)
 	}
 	a.OnClose(func() { _ = ln.Close() })
-	a.deliver, a.deliverServer = ln, httpapi.NewServer(deliver.Handler(deliver.Options{Sessions: a.Sessions, Reviewer: rv, ServiceAccounts: d.ServiceAccounts}))
+	a.deliver, a.deliverServer = ln, httpapi.NewServer(deliver.Handler(deliver.Options{Sessions: a.Sessions, Scopes: a.Sessions, Reviewer: rv, ServiceAccounts: d.ServiceAccounts}))
 	return nil
 }
