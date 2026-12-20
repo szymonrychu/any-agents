@@ -20,7 +20,14 @@ type Options struct {
 	Store        *Store
 }
 
-type Service struct{ o Options }
+type Service struct {
+	o     Options
+	inUse func(ctx context.Context, project string) ([]string, error)
+}
+
+func (s *Service) SetInUse(f func(ctx context.Context, project string) ([]string, error)) {
+	s.inUse = f
+}
 
 func New(o Options) *Service { return &Service{o: o} }
 

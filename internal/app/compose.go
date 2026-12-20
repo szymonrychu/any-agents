@@ -123,6 +123,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Projects = projects.New(projectOpts)
 	a.Services.Projects = a.Projects
 	a.Queue.SetProjectOf(a.Projects.ProjectOf)
+	a.Queue.SetDeclared(func(id string) bool { _, ok := projectOpts.Titles[id]; return ok })
 	a.AddLoop(Loop{Name: "project backfill", Run: func(ctx context.Context) error {
 		return every(ctx, backfillEvery, func(ctx context.Context) error {
 			_, err := a.Projects.Backfill(ctx, a.Pool)

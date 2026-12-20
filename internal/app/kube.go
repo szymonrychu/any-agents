@@ -19,6 +19,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/plugins"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/upstream"
@@ -96,6 +97,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	for id, p := range declared {
 		repos[id] = p.Repositories
 	}
+	a.Projects.SetInUse(projects.ClusterInUse(dyn, ns))
 	a.Controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: agents, Log: a.Log,
 		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, ProjectRepos: repos})
 	if err != nil {

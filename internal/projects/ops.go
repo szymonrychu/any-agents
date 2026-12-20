@@ -84,25 +84,6 @@ func (s *Service) ProjectUpdate(ctx context.Context, in contract.ProjectUpdateIn
 	return info, err
 }
 
-func (s *Service) ProjectDelete(ctx context.Context, in contract.ProjectDeleteIn) (contract.Ack, error) {
-	err := s.write(ctx, func(tx pgx.Tx) error {
-		title, err := lockRowTitle(ctx, tx, in.ID)
-		switch {
-		case errors.Is(err, errNoRow) && s.declared(in.ID):
-			return ops.ManagedByCode("the project %s is declared in code and cannot be deleted here", in.ID)
-		case errors.Is(err, errNoRow):
-			return ops.NotFound("there is no console project %s", in.ID)
-		case err != nil:
-			return err
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM projects WHERE id = $1", in.ID); err != nil {
-			return err
-		}
-		return appendEvent(ctx, tx, "project.deleted", infoOf(in.ID, title, config.ProjectRepositories{}))
-	})
-	return contract.Ack{OK: err == nil}, err
-}
-
 var errNoRow = errors.New("no such project")
 
 func lockRowTitle(ctx context.Context, tx pgx.Tx, id string) (string, error) {

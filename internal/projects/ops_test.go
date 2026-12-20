@@ -1,6 +1,7 @@
 package projects_test
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ func opsService(t *testing.T) (*projects.Service, *pgxpool.Pool) {
 		Reserved:     []string{"default", "mtg", "retired"},
 		Store:        projects.NewStore(pool, time.Now),
 	})
+	s.SetInUse(func(context.Context, string) ([]string, error) { return nil, nil })
 	return s, pool
 }
 

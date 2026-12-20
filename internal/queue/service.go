@@ -31,9 +31,24 @@ type Service struct {
 	policy    atomic.Pointer[Policy]
 	mask      Masker
 	projectOf func(agent string) string
+	declared  func(project string) bool
 }
 
 func (s *Service) SetProjectOf(f func(agent string) string) { s.projectOf = f }
+
+func (s *Service) SetDeclared(f func(project string) bool) { s.declared = f }
+
+func (s *Service) admit(ctx context.Context, tx pgx.Tx, project *string) error {
+	if project == nil || s.declared == nil || s.declared(*project) {
+		return nil
+	}
+	var one int
+	err := tx.QueryRow(ctx, "SELECT 1 FROM projects WHERE id = $1 FOR SHARE", *project).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%w: the project %s does not exist", ErrInvalid, *project)
+	}
+	return err
+}
 
 func (s *Service) projectID(agent string) *string {
 	if s.projectOf == nil {
@@ -369,6 +384,10 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 			return Run{}, err
 		}
 	}
+	bound := s.bound(in.ProjectID, in.Agent)
+	if err := s.admit(ctx, tx, bound); err != nil {
+		return Run{}, err
+	}
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
@@ -376,7 +395,7 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $20, $21, $15) RETURNING id`,
 		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.Policy().MaxPromptBytes), jsonArg(reason),
 		parent, in.ParentSessionID, continueSession, s.Policy().Recovery.MaxAttempts, actor.Subject, now,
-		holdUntil, holdMax, in.NotBefore, in.Project, in.NotAfter, s.bound(in.ProjectID, in.Agent)).Scan(&id)
+		holdUntil, holdMax, in.NotBefore, in.Project, in.NotAfter, bound).Scan(&id)
 	if err != nil {
 		return Run{}, err
 	}
@@ -740,12 +759,16 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		if old.State != StateFailed && old.State != StateCancelled {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, old.State)
 		}
+		bound := s.bound(old.ProjectID, old.Agent)
+		if err := s.admit(ctx, tx, bound); err != nil {
+			return err
+		}
 		var newID int64
 		err = tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, parent_run_id,
 				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, project_id, updated_at)
 			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $15, $13) RETURNING id`,
 			old.Title, old.Agent, old.Source, old.SourceRef, old.Priority, old.GroupKey, old.Prompt, old.ID,
-			old.ParentSessionID, old.SessionID, s.Policy().Recovery.MaxAttempts, actor.Subject, now, old.Project, s.bound(old.ProjectID, old.Agent)).Scan(&newID)
+			old.ParentSessionID, old.SessionID, s.Policy().Recovery.MaxAttempts, actor.Subject, now, old.Project, bound).Scan(&newID)
 		if err != nil {
 			return err
 		}
