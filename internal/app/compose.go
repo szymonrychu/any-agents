@@ -25,6 +25,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/rooms"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/sessions"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -172,6 +173,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, ProjectOf: a.Projects.ProjectOf, Binding: a.Projects.Binding, CanWrite: a.Projects.CanWrite, TranscriptRetention: a.Config.Retention.Transcripts})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
+	a.addMessageRooms()
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions, ProjectOf: a.Projects.ProjectOf, AgentNamespace: a.Config.AgentNamespace})
@@ -260,6 +262,23 @@ func (a *App) compose(_ context.Context, o Options) error {
 		})
 	}})
 	return nil
+}
+
+func (a *App) addMessageRooms() {
+	m := a.Config.MessageRooms
+	if !m.Enabled() {
+		return
+	}
+	a.AddLoop(Loop{Name: "message rooms", Run: func(ctx context.Context) error {
+		rec := &rooms.Reconciler{Pool: a.Pool, Client: rooms.Client{URL: a.Config.Upstreams.Messages, HTTP: upstream.ServiceClient(ctx, m.TokenURL, m.ClientID, m.ClientSecret.Plain())},
+			Scope: a.Sessions.SessionScope, Trigger: m.Trigger, Log: a.Log}
+		return every(ctx, m.Interval, func(ctx context.Context) error {
+			if err := rec.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("message rooms", "err", transcript.Mask(err.Error()))
+			}
+			return nil
+		})
+	}})
 }
 
 // poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
