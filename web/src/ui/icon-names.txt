@@ -89,3 +89,8 @@ hard_drive
 meeting_room
 lock_person
 key
+view_kanban
+list
+task_alt
+label
+work_history

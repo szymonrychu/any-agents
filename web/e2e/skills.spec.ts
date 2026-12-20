@@ -3,7 +3,11 @@ import { expect, test } from "./fixtures";
 import { alert, frozen } from "./webhooks.helpers";
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
-const area = (page: Page, name: string | RegExp) => page.getByRole("tab", { name, exact: true }).click();
+async function area(page: Page, name: string | RegExp) {
+  const lane = page.getByRole("navigation", { name: "Skills sections" });
+  if (!(await lane.isVisible())) await page.getByRole("button", { name: "Show Navigation" }).click();
+  await lane.getByRole("link", { name }).click();
+}
 
 test.describe("skills", () => {
   test("scan a repository, import two skills, add a published one to a template @main", async ({ page }) => {
@@ -169,7 +173,7 @@ test.describe("skills", () => {
     await alert(page, "Delete triage-alert?").getByRole("button", { name: "Delete" }).click();
     await expect(page).toHaveURL(/\/skills\/list/);
     await expect(page.getByRole("link", { name: "triage-alert" })).toHaveCount(0);
-    await area(page, /^Deleted/);
+    await area(page, /Deleted$/);
     await page.getByRole("button", { name: "Restore triage-alert" }).click();
     await page.getByRole("button", { name: "Restore skill" }).click();
     await area(page, "Skills");

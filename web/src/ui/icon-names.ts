@@ -88,6 +88,11 @@ export const iconNames = [
   "hard_drive",
   "meeting_room",
   "lock_person",
-  "key"
+  "key",
+  "view_kanban",
+  "list",
+  "task_alt",
+  "label",
+  "work_history"
 ] as const;
 export type IconName = (typeof iconNames)[number];

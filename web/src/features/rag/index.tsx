@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import type { IconName } from "@/ui";
 import { TabPanel } from "@/app/TabPanel";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { CollectionsPage } from "./collections";
@@ -13,16 +14,17 @@ interface Section {
   value: string;
   label: string;
   to: string;
+  icon: IconName;
   wide?: boolean;
   page: () => ReactNode;
 }
 
 const SECTIONS: Section[] = [
-  { value: "graph", label: "Graph", to: "/rag", wide: true, page: () => <GraphPage /> },
-  { value: "search", label: "Search", to: "/rag/search", page: () => <SearchPage /> },
-  { value: "collections", label: "Collections", to: "/rag/collections", page: () => <CollectionsPage /> },
-  { value: "meta", label: "Meta", to: "/rag/meta", page: () => <MetaPage /> },
-  { value: "jobs", label: "Jobs", to: "/rag/jobs", page: () => <JobsPage /> },
+  { value: "graph", icon: "account_tree", label: "Graph", to: "/rag", wide: true, page: () => <GraphPage /> },
+  { value: "search", icon: "search", label: "Search", to: "/rag/search", page: () => <SearchPage /> },
+  { value: "collections", icon: "folder", label: "Collections", to: "/rag/collections", page: () => <CollectionsPage /> },
+  { value: "meta", icon: "label", label: "Meta", to: "/rag/meta", page: () => <MetaPage /> },
+  { value: "jobs", icon: "work_history", label: "Jobs", to: "/rag/jobs", page: () => <JobsPage /> },
 ];
 
 export default function Rag() {
@@ -39,7 +41,7 @@ export default function Rag() {
       active={section.value}
       tenant={<TenantPicker service="rag" />}
       fill={!!section.wide}
-      detail={detail ? { back: section.to, backLabel: `Back to ${section.label.toLowerCase()}`, content: <Outlet /> } : undefined}
+      detail={detail ? <Outlet /> : undefined}
     >
       {section.page()}
     </TabPanel>

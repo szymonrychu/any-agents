@@ -4,9 +4,10 @@ import { useState } from "react";
 import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
-import { PanelFrame, TabPanel } from "@/app/TabPanel";
+import { TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, TextField, useSnackbar } from "@/ui";
+import { Button, Dialog, IconButton, Isolate, List, ListItem, RailTile, SearchField, Select, TextField, useSnackbar } from "@/ui";
+import type { IconName } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { AddToTemplate } from "./AddToTemplate";
 import { DeletedPage } from "./deleted";
@@ -197,16 +198,17 @@ interface Section {
   value: string;
   label: string;
   to: string;
+  icon: IconName;
   admin?: boolean;
   wide?: boolean;
   page: () => ReactNode;
 }
 
 const SECTIONS: Section[] = [
-  { value: "graph", label: "Graph", to: BASE, wide: true, page: () => <GraphPage /> },
-  { value: "skills", label: "Skills", to: `${BASE}/list`, page: () => <HomePage /> },
-  { value: "history", label: "History", to: `${BASE}/history`, page: () => <HistoryPage /> },
-  { value: "deleted", label: "Deleted", to: `${BASE}/deleted`, admin: true, page: () => <DeletedPage /> },
+  { value: "graph", icon: "account_tree", label: "Graph", to: BASE, wide: true, page: () => <GraphPage /> },
+  { value: "skills", icon: "bolt", label: "Skills", to: `${BASE}/list`, page: () => <HomePage /> },
+  { value: "history", icon: "history", label: "History", to: `${BASE}/history`, page: () => <HistoryPage /> },
+  { value: "deleted", icon: "delete", label: "Deleted", to: `${BASE}/deleted`, admin: true, page: () => <DeletedPage /> },
 ];
 
 export default function Skills() {
@@ -221,36 +223,27 @@ export default function Skills() {
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
   const skillOpen = !named && rest.length > 0;
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
-  return skillOpen ? (
-    <PanelFrame>
-      <Outlet />
-    </PanelFrame>
-  ) : (
-    <TabPanel
-      title="Skills"
-      label="Skills sections"
-      tabs={shown.map((s) => ({ ...s, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
-      active={section.value}
-      tenant={<TenantPicker service="skills" />}
-      fill={!!section.wide}
-      actions={
-        <>
-          {write && (
-            <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-              New skill
-            </Button>
-          )}
-          {canTemplate && (
-            <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-              Import
-            </Button>
-          )}
-        </>
-      }
-    >
-      {section.page()}
+  return (
+    <>
+      <TabPanel
+        title="Skills"
+        label="Skills sections"
+        tabs={shown.map((s) => ({ ...s, badge: s.admin && deleted ? deleted : undefined }))}
+        active={section.value}
+        tenant={<TenantPicker service="skills" />}
+        fill={!!section.wide}
+        detail={skillOpen ? <Outlet /> : undefined}
+        actions={
+          <>
+            {write && <RailTile label="New" aria-label="New skill" icon="add" onClick={() => setCreating(true)} />}
+            {canTemplate && <RailTile label="Import" aria-label="Import skills" icon="upload" onClick={() => setImporting(true)} />}
+          </>
+        }
+      >
+        {section.page()}
+      </TabPanel>
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
-    </TabPanel>
+    </>
   );
 }

@@ -166,13 +166,25 @@ test.describe("rag", () => {
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("You are not in a write group for decisions.");
   });
 
-  test("rag and skills open on a tabbed panel with the graph filling it", async ({ page }) => {
+  test("the sections are a lane of icon tiles and the current one is marked", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    const lane = page.getByRole("navigation", { name: "RAG sections" });
+    for (const name of ["Graph", "Search", "Collections", "Meta", "Jobs"]) await expect(lane.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(lane.getByRole("link", { name: "Graph", exact: true })).toHaveAttribute("aria-current", "page");
+    await lane.getByRole("link", { name: "Meta", exact: true }).click();
+    await expect(page).toHaveURL(/\/rag\/meta/);
+    await expect(lane.getByRole("link", { name: "Meta", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(lane.getByRole("link", { name: "Graph", exact: true })).not.toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("tab")).toHaveCount(0);
+  });
+
+  test("rag and skills open on a lane of sections with the graph filling the detail", async ({ page }) => {
     for (const size of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
       await page.setViewportSize(size);
       for (const path of ["/rag", "/skills"]) {
         await page.goto(frozen(path));
         const where = `${path} at ${size.width}`;
-        await expect(page.getByRole("tab", { name: "Graph", selected: true })).toBeVisible();
+        if (size.width >= 600) await expect(page.getByRole("navigation", { name: path === "/rag" ? "RAG sections" : "Skills sections" }).getByRole("link", { name: "Graph", exact: true })).toHaveAttribute("aria-current", "page");
         const stage = page.locator(".ui-graph__stage");
         await expect(stage).toBeVisible();
         const client = await page.evaluate(() => document.documentElement.clientWidth);
