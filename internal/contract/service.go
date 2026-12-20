@@ -48,6 +48,7 @@ type Agents interface {
 type Sessions interface {
 	SessionList(ctx context.Context, in SessionListIn) (ops.List[Session], error)
 	SessionSearch(ctx context.Context, in SessionSearchIn) (ops.List[SessionHit], error)
+	SessionToolStats(ctx context.Context, in SessionToolStatsIn) (SessionToolStats, error)
 	SessionTree(ctx context.Context, in SessionTreeIn) (SessionTree, error)
 	SessionGet(ctx context.Context, in SessionIDIn) (Session, error)
 	SessionItems(ctx context.Context, in SessionItemsIn) (ops.List[Item], error)

@@ -5476,6 +5476,101 @@
     "tag": "sessions"
   },
   {
+    "allow_agent": true,
+    "description": "How often each tool was called since a time, and the 20 most frequent runs of 2 to 4 consecutive tool calls with up to 5 example sessions each; filter by agent.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "description": "only sessions of this agent, as namespace/name",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
+        "since": {
+          "description": "only tool calls at or after this time",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "session_tool_stats",
+    "output": {
+      "properties": {
+        "sequences": {
+          "description": "the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals",
+          "items": {
+            "properties": {
+              "count": {
+                "description": "how often the run happened",
+                "type": "integer"
+              },
+              "session_ids": {
+                "description": "up to 5 sessions it happened in",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "tools": {
+                "description": "the tool names in call order, 2 to 4",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "tools",
+              "count",
+              "session_ids"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tools": {
+          "description": "calls per tool, most called first",
+          "items": {
+            "properties": {
+              "count": {
+                "description": "tool calls",
+                "type": "integer"
+              },
+              "name": {
+                "description": "tool name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "count"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools",
+        "sequences"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/sessions/tool-stats",
+    "role": "viewer",
+    "summary": "Count tool calls",
+    "tag": "sessions"
+  },
+  {
     "allow_agent": false,
     "description": "Sessions nested under the session that started them, in groups by project, else by agent.",
     "input": {

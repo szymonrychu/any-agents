@@ -94,6 +94,10 @@ func (Unimplemented) SessionList(context.Context, SessionListIn) (ops.List[Sessi
 	return notBuilt[ops.List[Session]]()
 }
 
+func (Unimplemented) SessionToolStats(context.Context, SessionToolStatsIn) (SessionToolStats, error) {
+	return notBuilt[SessionToolStats]()
+}
+
 func (Unimplemented) SessionSearch(context.Context, SessionSearchIn) (ops.List[SessionHit], error) {
 	return notBuilt[ops.List[SessionHit]]()
 }

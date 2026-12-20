@@ -111,6 +111,8 @@ func registerSessions(r *ops.Registry, s Sessions) {
 		Method: get, Path: "/sessions", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionList)
 	ops.Add(r, ops.Op{Name: "session_search", Summary: "Search transcripts", Description: "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.",
 		Method: get, Path: "/sessions/search", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionSearch)
+	ops.Add(r, ops.Op{Name: "session_tool_stats", Summary: "Count tool calls", Description: "How often each tool was called since a time, and the 20 most frequent runs of 2 to 4 consecutive tool calls with up to 5 example sessions each; filter by agent.",
+		Method: get, Path: "/sessions/tool-stats", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionToolStats)
 	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
 		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)
 	ops.Add(r, ops.Op{Name: "session_get", Summary: "Get a session", Method: get, Path: "/sessions/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionGet)

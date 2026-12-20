@@ -7366,6 +7366,75 @@ export type SessionSearchResponses = {
 
 export type SessionSearchResponse = SessionSearchResponses[keyof SessionSearchResponses];
 
+export type SessionToolStatsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * only sessions of this agent, as namespace/name
+         */
+        agent?: string;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
+         * only tool calls at or after this time
+         */
+        since: string;
+    };
+    url: '/api/v1/sessions/tool-stats';
+};
+
+export type SessionToolStatsErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type SessionToolStatsError = SessionToolStatsErrors[keyof SessionToolStatsErrors];
+
+export type SessionToolStatsResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals
+         */
+        sequences: Array<{
+            /**
+             * how often the run happened
+             */
+            count: number;
+            /**
+             * up to 5 sessions it happened in
+             */
+            session_ids: Array<string>;
+            /**
+             * the tool names in call order, 2 to 4
+             */
+            tools: Array<string>;
+        }>;
+        /**
+         * calls per tool, most called first
+         */
+        tools: Array<{
+            /**
+             * tool calls
+             */
+            count: number;
+            /**
+             * tool name
+             */
+            name: string;
+        }>;
+    };
+};
+
+export type SessionToolStatsResponse = SessionToolStatsResponses[keyof SessionToolStatsResponses];
+
 export type SessionDeleteData = {
     body?: never;
     path: {

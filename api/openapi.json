@@ -13553,6 +13553,127 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/sessions/tool-stats": {
+      "get": {
+        "description": "How often each tool was called since a time, and the 20 most frequent runs of 2 to 4 consecutive tool calls with up to 5 example sessions each; filter by agent.",
+        "operationId": "session_tool_stats",
+        "parameters": [
+          {
+            "description": "only sessions of this agent, as namespace/name",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "description": "only sessions of this agent, as namespace/name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only tool calls at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "description": "only tool calls at or after this time",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sequences": {
+                      "description": "the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals",
+                      "items": {
+                        "properties": {
+                          "count": {
+                            "description": "how often the run happened",
+                            "type": "integer"
+                          },
+                          "session_ids": {
+                            "description": "up to 5 sessions it happened in",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "tools": {
+                            "description": "the tool names in call order, 2 to 4",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "tools",
+                          "count",
+                          "session_ids"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tools": {
+                      "description": "calls per tool, most called first",
+                      "items": {
+                        "properties": {
+                          "count": {
+                            "description": "tool calls",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "description": "tool name",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools",
+                    "sequences"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Count tool calls",
+        "tags": [
+          "sessions"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "session_tool_stats",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/sessions/{id}": {
       "delete": {
         "description": "Deletes the session and its transcript. A working session or one with children needs force.",
