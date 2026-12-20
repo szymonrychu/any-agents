@@ -10,6 +10,7 @@ import type {
   SkillCardPatch,
   SkillCardPlace,
   SkillCategory,
+  SkillClosureEntry,
   SkillChanges,
   SkillCreateInput,
   SkillDetail,
@@ -34,6 +35,7 @@ export interface SkillsApi {
   getSkill(name: string, version?: number): Promise<SkillDetail>
   getSkillFile(name: string, path: string, version?: number): Promise<string>
   getSkillView(name: string): Promise<SkillView>
+  getSkillsClosure(names: string[]): Promise<SkillClosureEntry[]>
   getSkillsGraph(drafts: boolean): Promise<SkillGraph>
   getSkillsGraphStyle(): Promise<GraphStyle>
   getSkillsRoles(): Promise<string[]>
@@ -242,6 +244,11 @@ export const skillsApi: SkillsApi = {
   getSkillFile: (name, path, version) => text(`/skills/${encodeURIComponent(name)}/files/${encoded(path)}${version ? `?version=${version}` : ''}`),
   async getSkillView(name) {
     return skillViewOf(await views.call<WireView>(`/skill/${encodeURIComponent(name)}`))
+  },
+  async getSkillsClosure(names) {
+    const q = new URLSearchParams(names.map((n) => ['skill', n]))
+    const c = await call<{ skills: { name: string; category: string; version: number; artifact?: string; artifact_path?: string; requested: boolean; required_by: string[]; tools: string[] }[] }>(`/closure?${q}`)
+    return c.skills.map((s) => ({ name: s.name, category: s.category, version: s.version, artifact: s.artifact ?? '', artifactPath: s.artifact_path ?? '', requested: s.requested, requiredBy: s.required_by, tools: s.tools }))
   },
   async getSkillsGraph(drafts) {
     return skillGraphOf(await views.call<SkillGraph>(`/graph${drafts ? '?drafts=true' : ''}`))

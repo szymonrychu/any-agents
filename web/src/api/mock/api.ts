@@ -53,6 +53,7 @@ import {
   type RagRelated,
   type RagSearchInput,
   type SkillCategory,
+  type SkillClosureEntry,
   type SpecApproval,
   type SpecApprovalInput,
   type SpecBoardColumn,
@@ -135,7 +136,7 @@ import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask,
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
-import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
 import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import type { SkillCardNode } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
@@ -1235,6 +1236,33 @@ export class MockApi implements ConsoleApi {
   private skillEdges() {
     const names = new Set(this.skillRows.map((s) => s.name))
     return this.skillRows.flatMap((s) => (SKILL_MENTIONS[s.name] ?? []).filter((t) => names.has(t)).map((t) => ({ source: s.name, target: t })))
+  }
+  getSkillsClosure(names: string[]): Promise<SkillClosureEntry[]> {
+    return this.call(null, () => {
+      const needs = (n: string) => (SKILL_MENTIONS[n] ?? []).filter((t) => this.skillRows.some((s) => s.name === t))
+      const order: string[] = []
+      const seen = new Set<string>()
+      const visit = (n: string) => {
+        if (seen.has(n)) return
+        seen.add(n)
+        needs(n).forEach(visit)
+        order.push(n)
+      }
+      names.forEach(visit)
+      const rows = order.map((n) => this.skillOf(n))
+      const unpublished = rows.filter((s) => !s.artifact).map((s) => s.name)
+      if (unpublished.length > 0) throw new ApiError({ code: 'conflict', message: `Not published: ${unpublished.join(', ')}.`, status: 409 })
+      return rows.map((s) => ({
+        name: s.name,
+        category: s.category,
+        version: s.version,
+        artifact: s.artifact ?? '',
+        artifactPath: s.artifactPath ?? '',
+        requested: names.includes(s.name),
+        requiredBy: order.filter((o) => needs(o).includes(s.name)),
+        tools: SKILL_TOOLS[s.name] ?? [],
+      }))
+    })
   }
   getSkillsGraph(drafts: boolean): Promise<SkillGraph> {
     return this.call(null, () => {

@@ -56,6 +56,10 @@ export const SKILL_MENTIONS: Record<string, string[]> = {
   'triage-alert': ['write-runbook'],
 }
 
+export const SKILL_TOOLS: Record<string, string[]> = {
+  'review-diff': ['any-agents/session_get'],
+}
+
 export const SKILL_WRITER_DRAFTS = ['bump-chart']
 
 export const SKILL_ROLES = ['reader', 'writer', 'admin']

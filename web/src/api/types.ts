@@ -876,6 +876,17 @@ export interface SkillSummary {
   artifactPath?: string
 }
 
+export interface SkillClosureEntry {
+  name: string
+  category: string
+  version: number
+  artifact: string
+  artifactPath: string
+  requested: boolean
+  requiredBy: string[]
+  tools: string[]
+}
+
 export interface SkillFile {
   path: string
   size: number
