@@ -62,7 +62,7 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	_ = rc.SetReadDeadline(deadline)
 	_ = rc.SetWriteDeadline(deadline.Add(10 * time.Second))
 
-	t, err := g.find(ctx, "https://"+path, agent.String())
+	t, err := g.find(ctx, "https://"+path, agent.String(), agent.SessionID)
 	if err != nil {
 		g.fail(w, r, err, ops.Internal())
 		return

@@ -191,3 +191,33 @@ func TestAgentReadsAndStartsRefuseAnAgentOfAnotherProject(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalAgents(t *testing.T) {
+	tpl := `"template":"kagent/t"`
+	agents := `{"kagent/g":{` + tpl + `},"kagent/a":{` + tpl + `},"kagent/p":{` + tpl + `,"project":"mtg"}}`
+	projects := `{"default":{"title":"D"},"mtg":{"title":"M"}}`
+	load := func(global string) (*config.Config, error) {
+		return config.Load([]string{brand.EnvPrefix + "PROJECTS=" + projects, brand.EnvPrefix + "AGENTS=" + agents, brand.EnvPrefix + "GLOBAL=" + global,
+			brand.EnvPrefix + `AGENT_STARTS={"kagent/g":["kagent/p","kagent/a"]}`}, nil)
+	}
+	c, err := load(`{"agents":{"kagent/g":{"grants":{"*":"read","mtg":"write"},"matrix":"mtg"}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	global, _ := c.GlobalMap()
+	if g := global["kagent/g"]; g.Matrix != "mtg" || g.Grants["mtg"] != "write" || g.Grants["*"] != "read" {
+		t.Fatalf("global = %+v", global)
+	}
+	for name, in := range map[string]string{
+		"not an agent":        `{"agents":{"kagent/x":{}}}`,
+		"agent with project":  `{"agents":{"kagent/p":{}}}`,
+		"grant on undeclared": `{"agents":{"kagent/g":{"grants":{"nope":"read"}}}}`,
+		"grant is not a role": `{"agents":{"kagent/g":{"grants":{"mtg":"admin"}}}}`,
+		"matrix undeclared":   `{"agents":{"kagent/g":{"matrix":"nope"}}}`,
+		"matrix is global":    `{"agents":{"kagent/g":{"matrix":"global"}}}`,
+	} {
+		if _, err := load(in); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

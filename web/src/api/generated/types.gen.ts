@@ -5896,6 +5896,10 @@ export type RunCreateData = {
          */
         project?: string;
         /**
+         * the project the run is bound to; required for a global agent, which needs a write grant on it
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;

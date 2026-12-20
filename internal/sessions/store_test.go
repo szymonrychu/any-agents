@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
@@ -190,8 +191,9 @@ func TestItemsPageBackFromTheTailAndForwardFromItsCursor(t *testing.T) {
 func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
 	w := newWatcher(t)
 	pool := w.s.o.Pool
-	of := projects.New(projects.Options{Agents: map[string]string{"agents/chat": "mtg"}})
-	w.s.o.ProjectOf = of.ProjectOf
+	of := projects.New(projects.Options{Titles: map[string]string{"mtg": "M", "default": "D"}, Agents: map[string]string{"agents/chat": "mtg"},
+		Global: map[string]config.GlobalAgent{"agents/matrix": {Matrix: "mtg"}, "agents/free": {}}})
+	w.s.o.Binding = of.Binding
 	q, err := queue.New(pool, new(store.Clock), queue.Policy{}, queue.NoMask)
 	if err != nil {
 		t.Fatal(err)
@@ -219,11 +221,29 @@ func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
 	if p := projectOf("s3"); p == nil || *p != "default" {
 		t.Fatalf("unknown agent project_id = %v", p)
 	}
+	for id, agent := range map[string]string{"g1": "matrix", "g2": "free"} {
+		if err := w.s.adopt(t.Context(), kagent.Session{ID: id, Name: "n", Agent: kagent.AgentRef{Namespace: "agents", Name: agent}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := projectOf("g1"); p == nil || *p != "mtg" {
+		t.Fatalf("adopted global agent with a matrix project: %v", p)
+	}
+	if p := projectOf("g2"); p == nil || *p != "global" {
+		t.Fatalf("adopted global agent without one: %v", p)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin)
+		VALUES ('g3', 'g3', 'agents/matrix', 'idle', 'g3', '{}', now(), now(), 'console')`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET project_id = 'default' WHERE id = 's2'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := projects.Backfill(t.Context(), pool, map[string]string{"agents/chat": "mtg"}); err != nil {
+	if _, err := of.Backfill(t.Context(), pool); err != nil {
 		t.Fatal(err)
+	}
+	if p := projectOf("g3"); p != nil {
+		t.Fatalf("a global agent's unbound session was given %s", *p)
 	}
 	if p := projectOf("s1"); p == nil || *p != "mtg" {
 		t.Fatalf("backfilled project_id = %v", p)
@@ -274,5 +294,30 @@ func TestAnAgentSeesOnlySessionsOfItsProject(t *testing.T) {
 	}
 	if _, err := s.SessionSend(agent, contract.SessionSendIn{ID: "b1", Text: "hi"}); err == nil {
 		t.Fatal("session_send into another project was accepted")
+	}
+}
+
+func TestAdoptTakesTheBindingOfTheRunThatOwnsTheSession(t *testing.T) {
+	w := newWatcher(t)
+	pool := w.s.o.Pool
+	of := projects.New(projects.Options{Titles: map[string]string{"mtg": "M", "a": "A"}, Global: map[string]config.GlobalAgent{"agents/matrix": {Matrix: "mtg"}}})
+	w.s.o.Binding = of.Binding
+	q, err := queue.New(pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := q.Enqueue(t.Context(), store.System, queue.EnqueueInput{Agent: "agents/matrix", Source: "manual", Prompt: "x", ProjectID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE runs SET session_id = 's9' WHERE id = $1", res.Run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s9", Name: "n", Agent: kagent.AgentRef{Namespace: "agents", Name: "matrix"}}); err != nil {
+		t.Fatal(err)
+	}
+	var p string
+	if err := pool.QueryRow(t.Context(), "SELECT project_id FROM sessions WHERE id = 's9'").Scan(&p); err != nil || p != "a" {
+		t.Fatalf("adopted project_id = %q, %v", p, err)
 	}
 }

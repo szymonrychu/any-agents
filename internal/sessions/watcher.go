@@ -235,6 +235,10 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 		}
 		created = ks.CreatedAt
 	}
+	project := w.s.projectID(run.Agent)
+	if run.ProjectID != "" {
+		project = &run.ProjectID
+	}
 	return store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
 		parent, root := (*string)(nil), run.SessionID
 		if run.ParentSessionID != "" {
@@ -245,7 +249,7 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, run_id, parent_session_id, root_session_id, project, creator, created_at, last_activity_at, origin, project_id)
 			VALUES ($1, $2, $3, 'working', $4, $5, $6, $7, $8, $9, now(), 'console', $10) ON CONFLICT (id) DO NOTHING`,
-			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(runs.ActorOfSubject(run.CreatedBy)), created, w.s.projectID(run.Agent))
+			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(runs.ActorOfSubject(run.CreatedBy)), created, project)
 		if err != nil {
 			return err
 		}

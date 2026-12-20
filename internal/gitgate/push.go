@@ -39,6 +39,7 @@ type toPush struct {
 	State        string
 	ApprovalID   *int64
 	Agent        string
+	SessionID    string
 	Repository   string
 	RepoURL      string
 	Ref          string
@@ -77,7 +78,7 @@ func (g *Gate) forward(ctx context.Context, id int64, tell bool) (contract.Chang
 func (g *Gate) forwardClaimed(ctx context.Context, id int64, tell bool) (contract.ChangeState, string, error) {
 	var c toPush
 	err := store.InTx(ctx, g.o.Pool, func(tx pgx.Tx) (err error) {
-		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, repository, repo_url, ref, head_sha, upstream_sha, force, push_attempts, push_started_at IS NOT NULL AS push_started
+		c, err = store.One[toPush](ctx, tx, `SELECT id, state, approval_id, agent, session_id, repository, repo_url, ref, head_sha, upstream_sha, force, push_attempts, push_started_at IS NOT NULL AS push_started
 			FROM changes WHERE id = $1 AND NOT forge AND state IN ('approved', 'pushing') FOR UPDATE`, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("change %d is not approved", id)
@@ -138,7 +139,7 @@ func (g *Gate) release(id int64) {
 // pushToForge returns an error when it is not known how the push went or when it
 // may work later, else the outcome.
 func (g *Gate) pushToForge(ctx context.Context, c toPush) (outcome, error) {
-	t, err := g.find(ctx, c.RepoURL, c.Agent)
+	t, err := g.find(ctx, c.RepoURL, c.Agent, c.SessionID)
 	if e, ok := errors.AsType[*ops.Error](err); ok && e.Code == ops.CodeNotFound {
 		return outcome{state: contract.ChangeFailed, reason: "there is no Repository object any more that lets " + c.Agent + " use it"}, nil
 	}

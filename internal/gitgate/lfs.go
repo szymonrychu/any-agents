@@ -198,7 +198,7 @@ func (g *Gate) serveLFS(w http.ResponseWriter, r *http.Request) {
 	_ = rc.SetReadDeadline(deadline)
 	_ = rc.SetWriteDeadline(deadline.Add(10 * time.Second))
 
-	t, err := g.find(ctx, "https://"+strings.TrimSuffix(prefix, ".git"), agent.String())
+	t, err := g.find(ctx, "https://"+strings.TrimSuffix(prefix, ".git"), agent.String(), agent.SessionID)
 	if err != nil {
 		g.fail(w, r, err, ops.Internal())
 		return
@@ -686,7 +686,7 @@ func (g *Gate) lfsContent(ctx context.Context, c changeRow, o lfsObject) (string
 		return string(b), nil
 	}
 	gone := ops.NotFound("this Git LFS object is not kept at the gate, and the forge does not have it")
-	t, err := g.find(ctx, c.RepoURL, c.Agent)
+	t, err := g.find(ctx, c.RepoURL, c.Agent, c.SessionID)
 	if err != nil {
 		return "", gone
 	}

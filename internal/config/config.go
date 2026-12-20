@@ -31,6 +31,7 @@ type Config struct {
 	Agents     string `koanf:"agents"`
 	AgentsFile string `koanf:"agentsfile"`
 	Projects   string `koanf:"projects"`
+	Global     string `koanf:"global"`
 	Limits     Limits `koanf:"limits"`
 	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
 	AgentStarts      string `koanf:"agent_starts"`

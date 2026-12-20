@@ -60,6 +60,10 @@ spec:
             - name: ANY_AGENTS_PROJECTS
               value: {{ toJson . | quote }}
             {{- end }}
+            {{- if .Values.global.agents }}
+            - name: ANY_AGENTS_GLOBAL
+              value: {{ toJson .Values.global | quote }}
+            {{- end }}
             {{- include "any-agents.gateKeyEnv" . | nindent 12 }}
             {{- with .Values.gate.extraEnv }}
             {{- toYaml . | nindent 12 }}

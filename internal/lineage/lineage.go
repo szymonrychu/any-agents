@@ -3,10 +3,12 @@ package lineage
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -40,10 +42,12 @@ func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf f
 	if own == "" {
 		return Scope{}, nil
 	}
-	project := Project(ctx, projectOf, "")
+	project, err := Project(ctx, db, projectOf, "")
+	if err != nil {
+		return Scope{}, err
+	}
 	wider := reads[signin.AgentOf(a)]
 	var rows pgx.Rows
-	var err error
 	switch {
 	case slices.Contains(wider, "*") && project == "":
 		return Scope{All: true}, nil
@@ -60,11 +64,24 @@ func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf f
 	return Scope{IDs: ids}, err
 }
 
-func Project(ctx context.Context, projectOf func(string) string, requested string) string {
-	if a, ok := ops.ActorFrom(ctx); ok && a.Kind == ops.ActorAgent && projectOf != nil {
-		return projectOf(signin.AgentOf(a))
+func Project(ctx context.Context, db store.DB, projectOf func(string) string, requested string) (string, error) {
+	a, ok := ops.ActorFrom(ctx)
+	if !ok || a.Kind != ops.ActorAgent || projectOf == nil {
+		return requested, nil
 	}
-	return requested
+	project := projectOf(signin.AgentOf(a))
+	if project != config.GlobalProject {
+		return project, nil
+	}
+	session, _ := signin.SessionOf(a)
+	var bound *string
+	if err := db.QueryRow(ctx, `SELECT project_id FROM sessions WHERE id = $1`, session).Scan(&bound); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if bound == nil || *bound == "" {
+		return config.GlobalProject, nil
+	}
+	return *bound, nil
 }
 
 func Depth(ctx context.Context, db store.DB, session string) (int, error) {

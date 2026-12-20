@@ -7,6 +7,7 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
@@ -22,20 +23,21 @@ var usageSteps = map[contract.UsageRange]struct {
 
 const usageSQL = `
 WITH ev AS (
-	SELECT agent, created_at AS at, '' AS model, 1 AS sessions, 0 AS ok, 0 AS bad, 0::float8 AS secs, 0::bigint AS tin, 0::bigint AS tout, 0::bigint AS tcached FROM sessions
+	SELECT agent, COALESCE(project_id, '') AS project, created_at AS at, '' AS model, 1 AS sessions, 0 AS ok, 0 AS bad, 0::float8 AS secs, 0::bigint AS tin, 0::bigint AS tout, 0::bigint AS tcached FROM sessions
 	UNION ALL
-	SELECT agent, finished_at, '', 0, (state = 'succeeded')::int, (state = 'failed')::int, 0, 0, 0, 0 FROM runs
+	SELECT agent, COALESCE(project_id, ''), finished_at, '', 0, (state = 'succeeded')::int, (state = 'failed')::int, 0, 0, 0, 0 FROM runs
 		WHERE state IN ('succeeded', 'failed') AND finished_at IS NOT NULL
 	UNION ALL
-	SELECT r.agent, a.ended_at, '', 0, 0, 0, extract(epoch FROM a.ended_at - a.started_at), 0, 0, 0
+	SELECT r.agent, COALESCE(r.project_id, ''), a.ended_at, '', 0, 0, 0, extract(epoch FROM a.ended_at - a.started_at), 0, 0, 0
 		FROM run_attempts a JOIN runs r ON r.id = a.run_id WHERE a.started_at IS NOT NULL AND a.ended_at IS NOT NULL
 	UNION ALL
-	SELECT agent, at, model, 0, 0, 0, 0, input_tokens, output_tokens + reasoning_tokens, cached_input_tokens FROM turn_usage
+	SELECT u.agent, COALESCE(s.project_id, ''), u.at, u.model, 0, 0, 0, 0, u.input_tokens, u.output_tokens + u.reasoning_tokens, u.cached_input_tokens
+		FROM turn_usage u LEFT JOIN sessions s ON s.id = u.session_id
 )
-SELECT agent, model, floor(extract(epoch FROM at - $1::timestamptz) / $2::float8)::int AS idx,
+SELECT agent, project, model, floor(extract(epoch FROM at - $1::timestamptz) / $2::float8)::int AS idx,
 	sum(sessions)::int AS sessions, sum(ok)::int AS ok, sum(bad)::int AS bad, round(sum(secs))::int AS secs,
 	sum(tin)::bigint AS tin, sum(tout)::bigint AS tout, sum(tcached)::bigint AS tcached
-FROM ev WHERE at >= $1::timestamptz AND at < $3::timestamptz GROUP BY agent, model, idx`
+FROM ev WHERE at >= $1::timestamptz AND at < $3::timestamptz GROUP BY agent, project, model, idx`
 
 func cost(p config.Price, in, out, cached int64) float64 {
 	return (float64(in-cached)*p.Input + float64(cached)*p.CacheRead + float64(out)*p.Output) / 1e6
@@ -51,9 +53,14 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 	if err != nil {
 		return contract.Usage{}, err
 	}
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return contract.Usage{}, err
+	}
 	first := now.UTC().Truncate(r.step).Add(-time.Duration(r.buckets-1) * r.step)
 	rows, err := store.Many[struct {
 		Agent    string `db:"agent"`
+		Project  string `db:"project"`
 		Model    string `db:"model"`
 		Idx      int    `db:"idx"`
 		Sessions int    `db:"sessions"`
@@ -79,7 +86,7 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 	tokens := map[string]int64{}
 	unpriced := map[string]bool{}
 	for _, row := range rows {
-		if in.ProjectID != "" && s.o.ProjectOf != nil && s.o.ProjectOf(row.Agent) != in.ProjectID {
+		if pin != "" && row.Project != pin {
 			continue
 		}
 		price, priced := s.o.Prices[row.Model]

@@ -75,11 +75,11 @@ func NewGate(ctx context.Context, cfg *config.Config, o Options) (_ *GateProcess
 	if err != nil {
 		return nil, err
 	}
-	_, agentProjects, err := projectMaps(cfg)
+	projectOpts, err := projectOptions(cfg)
 	if err != nil {
 		return nil, err
 	}
-	projectOf := projects.New(projects.Options{Agents: agentProjects}).ProjectOf
+	projectOf := projects.New(projectOpts).ProjectOf
 	repos := map[string]config.ProjectRepositories{}
 	for id, p := range declared {
 		repos[id] = p.Repositories

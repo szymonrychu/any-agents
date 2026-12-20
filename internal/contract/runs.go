@@ -146,6 +146,7 @@ type RunCreateIn struct {
 	Prompt          string    `json:"prompt" jsonschema:"what the agent is asked to do"`
 	Title           string    `json:"title,omitempty" jsonschema:"short title; defaults to the start of the prompt"`
 	Project         string    `json:"project,omitempty" jsonschema:"free text that groups the session tree"`
+	ProjectID       string    `json:"project_id,omitempty" jsonschema:"the project the run is bound to; required for a global agent, which needs a write grant on it"`
 	Priority        int       `json:"priority,omitempty" jsonschema:"higher runs first; default 0"`
 	ParentSessionID string    `json:"parent_session_id,omitempty" jsonschema:"the session that asks for this run"`
 	IdempotencyKey  string    `json:"idempotency_key,omitempty" jsonschema:"client generated; kept 24 h, the same key and input gives the same run"`

@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/repourl"
@@ -75,7 +77,7 @@ func (t *target) remote() string { return t.url + ".git" }
 
 // find returns the configured repository with this URL for an agent. One that the
 // agent may not use is not told apart from one that does not exist.
-func (g *Gate) find(ctx context.Context, want, agent string) (*target, error) {
+func (g *Gate) find(ctx context.Context, want, agent, session string) (*target, error) {
 	key := repourl.Key(want)
 	if key == "" {
 		return nil, errNoRepository
@@ -85,12 +87,16 @@ func (g *Gate) find(ctx context.Context, want, agent string) (*target, error) {
 		g.log.ErrorContext(ctx, "list repositories", "error", err)
 		return nil, ops.Unavailable("the list of repositories cannot be read, try again")
 	}
+	project, err := g.projectOf(ctx, agent, session)
+	if err != nil {
+		return nil, err
+	}
 	var found []v1alpha1.Repository
 	allowed := false
 	for _, r := range list {
 		if repourl.Key(r.Spec.URL) == key {
 			found = append(found, r)
-			allowed = allowed || g.mayUse(r, agent)
+			allowed = allowed || mayUseIn(r, agent, project)
 		}
 	}
 	if !allowed {
@@ -116,12 +122,28 @@ func mayUse(agents []string, agent string) bool {
 	return slices.Contains(agents, "*") || slices.Contains(agents, agent)
 }
 
-func (g *Gate) mayUse(r v1alpha1.Repository, agent string) bool {
-	project := "default"
-	if g.o.ProjectOf != nil {
-		project = g.o.ProjectOf(agent)
-	}
+const globalProject = "global"
+
+func mayUseIn(r v1alpha1.Repository, agent, project string) bool {
 	return r.Spec.Project == project && mayUse(r.Spec.Agents, agent)
+}
+
+func (g *Gate) projectOf(ctx context.Context, agent, session string) (string, error) {
+	if g.o.ProjectOf == nil {
+		return "default", nil
+	}
+	project := g.o.ProjectOf(agent)
+	if project != globalProject {
+		return project, nil
+	}
+	var bound *string
+	if err := g.o.Pool.QueryRow(ctx, "SELECT project_id FROM sessions WHERE id = $1", session).Scan(&bound); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if bound == nil || *bound == "" {
+		return globalProject, nil
+	}
+	return *bound, nil
 }
 
 // credential reads a token for the repository from its Secret, for the use
