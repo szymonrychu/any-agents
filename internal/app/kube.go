@@ -173,7 +173,7 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 	}
 	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
 		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Closure: reader.Closure, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
 		return every(ctx, f.Interval, func(ctx context.Context) error {
 			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
