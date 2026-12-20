@@ -14,9 +14,14 @@ export interface RailTileProps {
   leading?: ReactNode;
   selected?: boolean;
   badge?: ReactNode;
-  onClick?: () => void;
+  /** A button tile runs it. A link tile runs it instead of navigating to `href`, for a click that needs more than the path. */
+  onClick?: (e: MouseEvent) => void;
+  disabled?: boolean;
   /** A longer accessible name that starts with the visible label, for example "New model config" on a "New" tile. */
   "aria-label"?: string;
+  "aria-haspopup"?: "menu";
+  "aria-expanded"?: boolean;
+  "aria-controls"?: string;
 }
 
 /** Height in whole rows: the tile grows with its wrapped text so every lane stays on the shared row grid. */
@@ -40,7 +45,7 @@ function useRows() {
   return { tile, body, rows };
 }
 
-export function RailTile({ label, href, icon, leading, selected = false, badge, onClick, "aria-label": ariaLabel }: RailTileProps) {
+export function RailTile({ label, href, icon, leading, selected = false, badge, onClick, disabled, "aria-label": ariaLabel, ...aria }: RailTileProps) {
   const navigate = useNavigate();
   const { tile, body, rows } = useRows();
   const glyph = icon ? <Icon name={icon} filled={selected} /> : leading;
@@ -68,7 +73,8 @@ export function RailTile({ label, href, icon, leading, selected = false, badge, 
     const go = (e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
-      void navigate({ to: href });
+      if (onClick) onClick(e);
+      else void navigate({ to: href });
     };
     return (
       <a ref={tile as never} className="rail-tile type-label-medium" href={href} aria-label={ariaLabel} aria-current={selected ? "page" : undefined} style={style} onClick={go}>
@@ -77,7 +83,7 @@ export function RailTile({ label, href, icon, leading, selected = false, badge, 
     );
   }
   return (
-    <button ref={tile as never} type="button" aria-label={ariaLabel} className="rail-tile type-label-medium" style={style} onClick={onClick}>
+    <button ref={tile as never} type="button" disabled={disabled} aria-label={ariaLabel} {...aria} className="rail-tile type-label-medium" style={style} onClick={onClick}>
       {content}
     </button>
   );

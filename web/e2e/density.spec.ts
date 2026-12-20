@@ -7,8 +7,8 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 const SPACES = ["/", "/agents", "/queue", "/webhooks", "/schedules", "/rag", "/skills", "/plugins", "/specifications", "/settings"];
-const FINE = { project: "desktop-1440", button: 28, field: 44, twoLine: 60, row: 60 };
-const COARSE = { project: "phone-390", button: 32, field: 48, twoLine: 64, row: 64 };
+const FINE = { project: "desktop-1440", button: 28, field: 44, twoLine: 60 };
+const COARSE = { project: "phone-390", button: 32, field: 48, twoLine: 64 };
 
 for (const size of SIZES) {
   test.describe(`${size.width}x${size.height}`, () => {
@@ -21,12 +21,12 @@ for (const size of SIZES) {
         expect(overflow).toBeLessThanOrEqual(0);
       });
     }
-    test("first agent row is compact", async ({ page }) => {
+    test("an agent tile is a whole number of lane rows", async ({ page }) => {
       await page.goto("/agents");
-      const row = page.locator(".agent-row").first();
-      await expect(row).toBeVisible();
-      const box = await row.boundingBox();
-      expect(box?.height ?? Infinity).toBeLessThanOrEqual(size.width < 600 ? COARSE.row : FINE.row);
+      const tile = page.getByRole("navigation", { name: "Agents list" }).getByRole("link").first();
+      await expect(tile).toBeVisible();
+      const [height, unit] = await tile.evaluate((el) => [el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).minHeight)] as const);
+      expect(Math.abs(height / unit - Math.round(height / unit))).toBeLessThan(0.02);
     });
   });
 }

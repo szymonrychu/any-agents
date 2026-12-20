@@ -2,13 +2,12 @@ import { Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-rou
 import { useRef, useState } from "react";
 import type { Session } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
-import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { useChildSelected } from "@/app/useChildSelected";
-import { Button, Fab } from "@/ui";
+import { Fab } from "@/ui";
 import { ActiveTabs } from "./ActiveTabs";
 import { AgentsList } from "./AgentsList";
-import { ConnectionBanner, OFFLINE_REASON, useOnline } from "./Connection";
+import { ConnectionBanner, useOnline } from "./Connection";
 import { StartAgentDialog } from "./StartAgentDialog";
 import { useActiveTabs } from "./lib/useAgentRoots";
 import { useSwipe } from "./lib/useSwipe";
@@ -64,7 +63,12 @@ export default function Agents() {
         backTo={fromDashboard ? "/" : "/agents"}
         backLabel={fromDashboard ? "Back to the dashboard" : "Back to the list"}
         listLabel="Agents list"
-        placeholder={<p className="type-body-medium">Pick an agent to follow it.</p>}
+        placeholder={
+          <>
+            <ConnectionBanner />
+            <p className="type-body-medium">Pick an agent to follow it.</p>
+          </>
+        }
         detail={
           <>
             <ConnectionBanner />
@@ -73,27 +77,10 @@ export default function Agents() {
           </>
         }
         list={
-          <div className="agents-list-pane">
-            <PaneHeader
-              title="Agents"
-              actions={
-                !compact ? (
-                  <>
-                    <Button variant="filled" icon="add" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "agents-start-why"} onClick={online ? start : undefined}>
-                      Start an agent
-                    </Button>
-                    {!online && (
-                      <span id="agents-start-why" className="visually-hidden">
-                        {OFFLINE_REASON}
-                      </span>
-                    )}
-                  </>
-                ) : undefined
-              }
-            />
-            {!selected && <ConnectionBanner />}
+          <>
+            {!selected && compact && <ConnectionBanner />}
             <AgentsList selectedId={sessionId ?? null} onStart={start} />
-          </div>
+          </>
         }
       />
       {compact && !selected && <Fab icon="add" label="Start an agent" className="agents-fab" disabled={!online} onClick={start} />}

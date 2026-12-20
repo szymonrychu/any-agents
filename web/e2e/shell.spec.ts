@@ -13,7 +13,11 @@ async function goTo(page: Page, label: string) {
     await openMenu(page);
     await page.getByRole("dialog", { name: "Navigation" }).getByRole("link", { name: label }).click();
   } else {
-    await page.getByRole("navigation", { name: /Main/ }).getByRole("link", { name: label }).click();
+    const rail = page.getByRole("navigation", { name: /Main/ });
+    const show = page.getByRole("button", { name: "Show Navigation" });
+    await expect(rail.or(show)).toBeVisible();
+    if (await show.isVisible()) await show.click();
+    await rail.getByRole("link", { name: label }).click();
   }
 }
 
@@ -117,13 +121,13 @@ test("skip link jumps to the main content", async ({ page, browserName }) => {
   await expect(page.locator("#main")).toBeFocused();
 });
 
-test("list and detail: two panes when wide, one with a back button when narrow", async ({ page }) => {
+test("list and detail: the lane stays beside the detail from 600 px, a back button below", async ({ page }) => {
   // The agents list is the real one now (tree of sessions on the mock), no longer the two sample rows.
   await page.goto("/agents?clock=frozen");
-  await page.getByRole("treeitem", { name: /Library cleanup/ }).click();
+  await page.getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Library cleanup/ }).click();
   await expect(page).toHaveURL(/\/agents\/s-4k$/);
-  const other = page.getByRole("treeitem", { name: /Rotate Registry robot token/ });
-  if (width(page) >= 840) {
+  const other = page.getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Rotate Registry robot token/ });
+  if (width(page) >= 600) {
     await expect(other).toBeVisible();
   } else {
     await expect(other).toBeHidden();
