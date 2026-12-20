@@ -60,11 +60,10 @@ test("/agents with no active agent says to pick one", async ({ page }) => {
   await expect(page).toHaveURL(/\/agents(\?|$)/);
 });
 
-test("sub-agents show as tiles right after their selected root", async ({ page }) => {
+test("sub-agents show as tiles right after their root", async ({ page }) => {
   test.skip(width(page) < 600, "the lane folds away on a phone once an agent is open");
   await page.goto("/agents?clock=frozen");
-  await expect(rowOf(page, /Check chart consumers/)).toHaveCount(0);
-  await rowOf(page, /Rotate Registry robot token/).click();
+  await expect(rowOf(page, /Check chart consumers/)).toBeVisible();
   const names = await rows(page).allInnerTexts();
   const root = names.findIndex((n) => n.includes("Rotate Registry"));
   expect(names[root + 1]).toContain("Check chart consumers of the Registry robot secret");

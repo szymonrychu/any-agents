@@ -57,7 +57,6 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   const roots = useMemo(() => sortRoots(layout, byId, order).filter((r) => byId.has(r.id)), [layout, byId, order]);
   const groupOfRoot = useMemo(() => new Map(layout.groups.flatMap((g) => g.roots.map((r): [string, GroupId] => [r.id, g.group]))), [layout]);
-  const opened = selectedId ? roots.find((r) => r.id === selectedId || below(r).some((d) => d.id === selectedId)) : undefined;
 
   const open = (id: string) => void navigate({ to: "/agents/$sessionId", params: { sessionId: id }, search: (prev) => (prev.agent ? { agent: prev.agent } : {}) });
   const setAgent = (agent: string) => {
@@ -76,7 +75,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
     const out = [];
     if (order === "state" && i > 0 && groupOfRoot.get(root.id) !== groupOfRoot.get(roots[i - 1]!.id)) out.push(<RailDivider key={`divider-${root.id}`} />);
     out.push(tile(root.id));
-    if (root === opened) for (const d of below(root)) if (byId.has(d.id)) out.push(tile(d.id));
+    for (const d of below(root)) if (byId.has(d.id)) out.push(tile(d.id));
     return out;
   });
 
