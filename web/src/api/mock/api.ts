@@ -1448,7 +1448,7 @@ export class MockApi implements ConsoleApi {
   listSpecApprovals(name: string): Promise<SpecApproval[]> { return this.call(null, () => clone(sddApprovals(this.sdd, name))) }
   approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval> { return this.call(null, () => clone(sddApprove(this.sdd, name, input.verdict, input.note))) }
   listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => sortDecisions(clone(sddDecisions(this.sdd, name)))) }
-  decideSpec(input: SpecDecideInput): Promise<SpecDecision> { return this.call(null, () => clone(sddDecide(this.sdd, input.id, input.chosen, input.note))) }
+  decideSpec(input: SpecDecideInput): Promise<SpecDecision> { return this.call(null, () => clone(sddDecide(this.sdd, input))) }
   listSpecTasks(filter: SpecTasksFilter = {}): Promise<SpecTask[]> { return this.call(null, () => sddTasks(this.sdd, filter)) }
   getSpecTask(id: number): Promise<SpecTaskDetail> { return this.call(null, () => sddTask(this.sdd, id)) }
   listSpecHistory(input: SpecHistoryInput = {}): Promise<SpecEvent[]> { return this.call(null, () => clone(sddHistory(this.sdd, input, HISTORY_PAGE))) }

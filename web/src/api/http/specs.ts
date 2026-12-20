@@ -241,6 +241,8 @@ interface WireDecision {
   options?: string[]
   recommended: number
   chosen: number
+  answer?: string
+  info_request?: string
   note?: string
   replaced_by?: number
   withdrawn?: boolean
@@ -252,8 +254,10 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   options: d.options ?? [],
   recommended: d.recommended,
   chosen: d.chosen,
+  answer: d.answer ?? '',
+  infoRequest: d.info_request ?? '',
   note: d.note ?? '',
-  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen < 0 ? 'open' : 'decided',
+  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open',
 })
 
 export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
@@ -364,7 +368,7 @@ export const specsApi: SpecsApi = {
     return sortDecisions((await v1.call<WireDecision[]>(`/decisions?spec=${seg(name)}`)).map(decisionOf))
   },
   async decideSpec(input) {
-    return decisionOf(await v1.post<WireDecision>(`/decisions/${input.id}/decide`, { chosen: input.chosen, note: input.note }))
+    return decisionOf(await v1.post<WireDecision>(`/decisions/${input.id}/decide`, { chosen: input.chosen, answer: input.answer || undefined, ask: input.ask || undefined, note: input.note || undefined }))
   },
   async listSpecTasks(filter = {}) {
     const blocked = filter.blocked === undefined ? undefined : String(filter.blocked)

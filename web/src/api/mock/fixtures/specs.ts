@@ -12,6 +12,7 @@ import type {
   SpecCardTreeInput,
   SpecComment,
   SpecCreateInput,
+  SpecDecideInput,
   SpecDecision,
   SpecDocGroup,
   SpecDocInput,
@@ -117,6 +118,8 @@ const decision = (id: number, question: string, chosen: number): SpecDecision =>
   options: ['Per pool', 'Global'],
   recommended: 0,
   chosen,
+  answer: '',
+  infoRequest: '',
   note: '',
   state: chosen < 0 ? 'open' : 'decided',
 })
@@ -362,10 +365,11 @@ export const sddApprove = (s: SddState, name: string, verdict: SpecApproval['ver
 
 export const sddDecisions = (s: SddState, name: string): SpecDecision[] => s.decisions.filter((d) => d.spec === byName(s, name).name).map((d) => d.decision)
 
-export const sddDecide = (s: SddState, id: number, chosen: number, note: string): SpecDecision => {
-  const found = s.decisions.find((d) => d.decision.id === id)
-  if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${id} does not exist.` })
-  Object.assign(found.decision, { chosen, note, state: 'decided' })
+export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => {
+  const found = s.decisions.find((d) => d.decision.id === input.id)
+  if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${input.id} does not exist.` })
+  if (input.ask) found.decision.infoRequest = input.ask
+  else Object.assign(found.decision, { chosen: input.chosen ?? -1, answer: input.answer ?? '', infoRequest: '', note: input.note ?? '', state: 'decided' })
   return found.decision
 }
 

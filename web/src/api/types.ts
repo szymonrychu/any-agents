@@ -1531,8 +1531,10 @@ export interface SpecHistoryInput {
 
 export interface SpecDecideInput {
   id: number
-  chosen: number
-  note: string
+  chosen?: number
+  answer?: string
+  ask?: string
+  note?: string
 }
 
 export interface SpecDecision {
@@ -1541,6 +1543,8 @@ export interface SpecDecision {
   options: string[]
   recommended: number
   chosen: number
+  answer: string
+  infoRequest: string
   note: string
   state: 'open' | 'decided' | 'retired'
 }
