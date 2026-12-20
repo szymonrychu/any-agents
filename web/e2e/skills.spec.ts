@@ -26,10 +26,11 @@ test.describe("skills", () => {
     await page.getByRole("textbox", { name: "Repository" }).fill("example-org/agent-skills");
     await page.getByRole("button", { name: "Scan" }).click();
     await expect(page.getByTestId("scan-result")).toContainText("triage-alert");
-    await expect(page.getByRole("checkbox", { name: "triage-alert" })).toBeDisabled();
+    await expect(page.getByRole("checkbox", { name: "triage-alert" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
     await page.getByRole("checkbox", { name: "lint-values" }).check();
     await page.getByRole("checkbox", { name: "summarise-findings" }).check();
-    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: /^Import 2$/ }).click();
     await expect(page.getByTestId("import-result")).toContainText("lint-values: imported");
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("link", { name: "lint-values" }).click();
@@ -263,5 +264,110 @@ test.describe("skills", () => {
         expect(scroll).toBeLessThanOrEqual(client);
       }
     }
+  });
+});
+
+const PLUGIN_SHA = "b3f1c9e2a47d58106fe3a9c2d4b7e815f0a6c3d9";
+
+async function scanPlugins(page: Page) {
+  await page.goto(frozen("/skills/list"));
+  await page.getByRole("button", { name: "Import skills" }).click();
+  await page.getByRole("textbox", { name: "Repository" }).fill("example-org/agent-plugins");
+  await page.getByRole("button", { name: "Scan" }).click();
+  await expect(page.getByTestId("scan-result")).toBeVisible();
+}
+
+const irow = (page: Page, path: string) => page.locator(`.skl-irow[data-path="${path}"]`);
+
+test.describe("skills import dialog", () => {
+  test("import dialog shows a scan summary and a category select @main", async ({ page }) => {
+    await scanPlugins(page);
+    const result = page.getByTestId("scan-result");
+    await expect(result.getByText(PLUGIN_SHA, { exact: true })).toHaveCount(0);
+    await expect(result.getByRole("link", { name: `commit ${PLUGIN_SHA.slice(0, 7)}` })).toHaveAttribute("href", `https://github.com/example-org/agent-plugins/tree/${PLUGIN_SHA}`);
+    await expect(result).toContainText("7 skills found in example-org/agent-plugins at main");
+    await expect(page.getByRole("textbox", { name: "Category for new skills" })).toHaveCount(0);
+    const category = page.getByRole("combobox", { name: "Category", exact: true });
+    await expect(category).toContainText("Plugin folder");
+    await category.click();
+    await expect(page.getByRole("option", { name: "Proposed by the repository" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "review", exact: true })).toBeVisible();
+    await page.getByRole("option", { name: "New category..." }).click();
+    await expect(page.getByRole("textbox", { name: "New category" })).toHaveCount(1);
+  });
+
+  test("import list is grouped, one line per row and blocks duplicates @main", async ({ page }) => {
+    await scanPlugins(page);
+    const heads = ["pstack (2)", "harness/pstack/claude-code (2)", "tools (2)"];
+    for (const h of heads) await expect(page.getByRole("checkbox", { name: h, exact: true })).toBeVisible();
+    await expect(page.locator(".skl-irow").first()).toBeHidden();
+    for (let i = 0; i < heads.length; i++) await page.locator(".skl-group__head [aria-expanded=false]").first().click();
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(7);
+    for (const check of await page.locator(".skl-irow input[type=checkbox], .skl-irow m3e-checkbox").all()) expect(await check.evaluate((e) => (e as HTMLInputElement).checked ?? false)).toBe(false);
+
+    const groups = await page.locator(".skl-group").all();
+    for (const [i, g] of groups.entries()) {
+      const head = (await g.locator(".skl-group__head").boundingBox())!;
+      const next = groups[i + 1] ? (await groups[i + 1]!.locator(".skl-group__head").boundingBox())!.y : Infinity;
+      for (const r of await g.locator(".skl-irow").all()) {
+        const box = (await r.boundingBox())!;
+        expect(box.y, "row sits under its header").toBeGreaterThanOrEqual(head.y + head.height - 1);
+        expect(box.y, "row sits above the next header").toBeLessThan(next);
+      }
+    }
+
+    const plugin = page.getByRole("checkbox", { name: "pstack (2)", exact: true });
+    await plugin.check();
+    await expect(irow(page, "pstack/skills/review").getByRole("checkbox")).toBeChecked();
+    await expect(irow(page, "pstack/skills/plan").getByRole("checkbox")).toBeChecked();
+    await irow(page, "pstack/skills/plan").getByRole("checkbox").uncheck();
+    expect(await plugin.evaluate((e) => (e as HTMLInputElement).indeterminate || e.getAttribute("aria-checked") === "mixed")).toBe(true);
+    await plugin.uncheck();
+    await expect(irow(page, "tools/review-diff").getByRole("checkbox")).toBeDisabled();
+    await expect(irow(page, "tools/review-diff").getByRole("checkbox")).not.toBeChecked();
+
+    for (const r of await page.locator(".skl-irow").all()) {
+      const d = r.locator(".skl-irow__desc");
+      const { h, lh } = await d.evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
+      expect(h, "description is one line").toBeLessThanOrEqual(lh * 1.6);
+      await expect(r.locator(".skl-irow__status:not(.skl-irow__status--tag)")).toHaveText(/^(new|update|unchanged|edited|taken|blocked)$/);
+    }
+    const long = irow(page, "harness/pstack/claude-code/skills/long-notes");
+    expect(await long.locator(".skl-irow__desc").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    await long.getByRole("button", { name: "more" }).click();
+    const grown = await long.locator(".skl-irow__desc").evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
+    expect(grown.h).toBeGreaterThan(grown.lh * 2);
+    await expect(irow(page, "pstack/skills/plan")).toContainText("manual only");
+    await expect(irow(page, "tools/format-diff").getByRole("link", { name: "check-spec" })).toHaveAttribute("href", "/skills/check-spec");
+
+    const search = page.getByRole("searchbox", { name: "Search skills" });
+    await search.fill("review");
+    const shown = page.locator(".skl-irow:visible");
+    expect(await shown.count()).toBeGreaterThanOrEqual(2);
+    for (const r of await shown.all()) {
+      const text = `${await r.getAttribute("data-path")} ${await r.innerText()}`;
+      expect(text.toLowerCase()).toContain("review");
+    }
+    await page.getByRole("button", { name: "Select all shown" }).click();
+    await expect(page.getByRole("button", { name: /^Import \d+$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+    await search.fill("");
+
+    const importBtn = page.getByRole("button", { name: /^Import( \d+)?$/ });
+    const a = irow(page, "pstack/skills/review");
+    const b = irow(page, "harness/pstack/claude-code/skills/review");
+    await a.getByRole("checkbox").check();
+    await b.getByRole("checkbox").check();
+    await expect(b).toContainText("same name as pstack/skills/review");
+    await expect(a).toContainText("same name as harness/pstack/claude-code/skills/review");
+    await expect(importBtn).toBeDisabled();
+    await b.getByRole("textbox", { name: "New name" }).fill("review-claude-code");
+    await expect(importBtn).toBeEnabled();
+    const taken = irow(page, "tools/triage-alert");
+    await taken.getByRole("checkbox").check();
+    await expect(importBtn).toBeDisabled();
+    await taken.getByRole("textbox", { name: "New name" }).fill("triage-alert-2");
+    await expect(importBtn).toBeEnabled();
   });
 });

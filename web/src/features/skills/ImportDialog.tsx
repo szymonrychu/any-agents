@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useImportSkills, useScanSkillRepo } from "@/api";
 import type { RepoImport, RepoScan, RepoScanInput } from "@/api";
-import { Banner, Button, Checkbox, Dialog, Isolate, TextField } from "@/ui";
-import { importInput, importRows } from "./model";
+import { useSkillCategories } from "@/api";
+import { Banner, Button, Dialog, Isolate, Select, TextField } from "@/ui";
+import { ImportList } from "./ImportList";
+import { defaultCategoryMode, importBlocked, importInput, importRows } from "./model";
+import type { CategoryMode, Pick } from "./model";
 
 export function ImportDialog({
   open,
@@ -16,8 +19,10 @@ export function ImportDialog({
     version: "main",
     folder: "",
   });
-  const [category, setCategory] = useState("");
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [choice, setChoice] = useState<string | null>(null);
+  const [fresh, setFresh] = useState("");
+  const [picks, setPicks] = useState<ReadonlyMap<string, Pick>>(new Map());
+  const categories = useSkillCategories().data ?? [];
   const scan = useScanSkillRepo();
   const run = useImportSkills();
   const found: RepoScan | undefined = scan.data;
@@ -25,13 +30,21 @@ export function ImportDialog({
   const set = (patch: Partial<RepoScanInput>) => {
     scan.reset();
     run.reset();
-    setChosen(new Set());
+    setPicks(new Map());
+    setChoice(null);
     setSource((s) => ({ ...s, ...patch }));
   };
-  const toggle = (path: string, on: boolean) =>
-    setChosen(
-      (c) => new Set(on ? [...c, path] : [...c].filter((p) => p !== path)),
-    );
+  const toggle = (paths: string[], on: boolean) =>
+    setPicks((m) => {
+      const next = new Map(m);
+      paths.forEach((p) => (on ? next.set(p, m.get(p) ?? { rename: "" }) : next.delete(p)));
+      return next;
+    });
+  const rename = (path: string, name: string) => setPicks((m) => new Map(m).set(path, { rename: name }));
+  const rows = found ? importRows(found, picks) : [];
+  const picked = choice ?? (found ? defaultCategoryMode(found).kind : "proposed");
+  const mode: CategoryMode =
+    picked === "plugin" ? { kind: "plugin" } : picked === "proposed" ? { kind: "proposed" } : { kind: "named", name: picked === "new" ? fresh.trim() : picked.slice(2) };
   const error = run.error ?? scan.error;
 
   return (
@@ -44,22 +57,14 @@ export function ImportDialog({
           <Button variant="text" onClick={onClose}>
             Close
           </Button>
+          {!done && found && picks.size > 0 && <span className="type-body-medium">{picks.size} selected</span>}
           {!done && (
             <Button
               variant="filled"
-              disabled={!found || chosen.size === 0 || run.isPending}
-              onClick={() =>
-                found &&
-                run.mutate(
-                  importInput(
-                    found,
-                    new Map([...chosen].map((path) => [path, { rename: "" }])),
-                    category ? { kind: "named", name: category } : { kind: "proposed" },
-                  ),
-                )
-              }
+              disabled={!found || picks.size === 0 || importBlocked(rows, picks) || run.isPending}
+              onClick={() => found && run.mutate(importInput(found, picks, mode))}
             >
-              Import
+              {picks.size > 0 ? `Import ${picks.size}` : "Import"}
             </Button>
           )}
         </>
@@ -116,33 +121,33 @@ export function ImportDialog({
           </Button>
         </div>
         {found && (
-          <div data-testid="scan-result">
-            <p className="type-body-medium skl-mono">{found.sha}</p>
-            {found.problems.map((p) => (
-              <p key={p} className="type-body-medium">
-                {p}
-              </p>
-            ))}
-            <TextField
-              label="Category for new skills"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
+          <div data-testid="scan-result" className="skl-scan">
+            <p className="type-body-medium">
+              {found.skills.length} {found.skills.length === 1 ? "skill" : "skills"} found in <Isolate>{found.repo}</Isolate> at <Isolate>{found.version}</Isolate>,{" "}
+              <a className="skl-mono" href={`https://github.com/${found.repo}/tree/${found.sha}`} target="_blank" rel="noreferrer">
+                commit {found.sha.slice(0, 7)}
+              </a>
+            </p>
+            {found.problems.length > 0 && (
+              <Banner tone="warning">
+                {found.problems.map((p) => (
+                  <span key={p}>{p} </span>
+                ))}
+              </Banner>
+            )}
+            <Select
+              label="Category"
+              value={picked}
+              onChange={setChoice}
+              options={[
+                { value: "proposed", label: "Proposed by the repository" },
+                { value: "plugin", label: "Plugin folder" },
+                ...categories.map((c) => ({ value: `c:${c.name}`, label: c.name })),
+                { value: "new", label: "New category..." },
+              ]}
             />
-            {importRows(found).map(({ skill, selectable, reason }) => (
-              <div key={skill.path} className="skl-row">
-                <Checkbox
-                  label={skill.name}
-                  checked={chosen.has(skill.path)}
-                  disabled={!selectable || !!done}
-                  onChange={(on) => toggle(skill.path, on)}
-                />
-                <p className="type-body-small skl-muted">
-                  <Isolate>{reason || skill.description}</Isolate>
-                </p>
-              </div>
-            ))}
+            {picked === "new" && <TextField label="New category" value={fresh} onChange={(e) => setFresh(e.target.value)} autoComplete="off" spellCheck={false} />}
+            <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} />
           </div>
         )}
         {done && (
