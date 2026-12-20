@@ -68,7 +68,7 @@ export function ImportList({
       onRevealed();
     });
     return () => cancelAnimationFrame(frame);
-  }, [reveal]);
+  }, [reveal, rows, onRevealed]);
   const revealed = reveal ? rows.find((r) => r.skill.path === reveal.path)?.group : undefined;
   const free = shown.filter((r) => r.selectable).map((r) => r.skill.path);
 
