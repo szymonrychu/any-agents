@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { Session } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { PaneHeader } from "@/app/PaneHeader";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
@@ -10,7 +11,37 @@ import { AgentsList } from "./AgentsList";
 import { ConnectionBanner, OFFLINE_REASON, useOnline } from "./Connection";
 import { StartAgentDialog } from "./StartAgentDialog";
 import { useActiveTabs } from "./lib/useAgentRoots";
+import { useSwipe } from "./lib/useSwipe";
 import "./agents.css";
+
+interface DetailPanelProps {
+  tabs: readonly Session[];
+  sessionId: string | null;
+  swipe: boolean;
+  onOpen: (id: string) => void;
+}
+
+function DetailPanel({ tabs, sessionId, swipe, onOpen }: DetailPanelProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const at = tabs.findIndex((s) => s.id === sessionId);
+  const step = (by: number) => {
+    const to = tabs[at + by];
+    if (to) onOpen(to.id);
+  };
+  useSwipe(ref, { enabled: swipe && at >= 0, onPrev: () => step(-1), onNext: () => step(1) });
+  const hasTab = at >= 0;
+  return (
+    <div
+      ref={ref}
+      className="agents-detail"
+      role={hasTab ? "tabpanel" : undefined}
+      id={hasTab ? `panel-agent-${sessionId}` : undefined}
+      aria-labelledby={hasTab ? `tab-agent-${sessionId}` : undefined}
+    >
+      <Outlet />
+    </div>
+  );
+}
 
 export default function Agents() {
   const selected = useChildSelected("/agents");
@@ -24,7 +55,6 @@ export default function Agents() {
   const tabs = useActiveTabs(sessionId ?? null);
   const navigate = useNavigate();
   const openSession = (id: string) => void navigate({ to: "/agents/$sessionId", params: { sessionId: id }, search: (prev) => (prev.agent ? { agent: prev.agent } : {}) });
-  const hasTab = tabs.some((s) => s.id === sessionId);
 
   const start = () => setStartOpen(true);
   return (
@@ -39,14 +69,7 @@ export default function Agents() {
           <>
             <ConnectionBanner />
             <ActiveTabs sessions={tabs} selectedId={sessionId ?? null} onSelect={openSession} />
-            <div
-              className="agents-detail"
-              role={hasTab ? "tabpanel" : undefined}
-              id={hasTab ? `panel-agent-${sessionId}` : undefined}
-              aria-labelledby={hasTab ? `tab-agent-${sessionId}` : undefined}
-            >
-              <Outlet />
-            </div>
+            <DetailPanel tabs={tabs} sessionId={sessionId ?? null} swipe={!atLeast(bp, "expanded")} onOpen={openSession} />
           </>
         }
         list={
