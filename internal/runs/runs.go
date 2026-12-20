@@ -44,7 +44,8 @@ type Options struct {
 	Starts      map[string][]string
 	StartsDepth int
 	// Reads says which agents an agent may also read the runs of, as Starts does for starting.
-	Reads map[string][]string
+	Reads     map[string][]string
+	ProjectOf func(agent string) string
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -161,11 +162,11 @@ func (s *Service) toRun(r queue.Run) contract.Run { return ToRun(r, s.o.Mask) }
 // RunList implements contract.Runs.
 func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[contract.Run], error) {
 	f := queue.ListFilter{Agent: in.Agent, GroupKey: in.GroupKey, Source: string(in.Source), SourceRef: in.SourceRef, SessionID: in.SessionID,
-		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor}
+		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor, ProjectID: lineage.Project(ctx, s.o.ProjectOf, in.ProjectID)}
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -217,11 +218,14 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
 	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
+		return contract.RunDetail{}, ops.NotFound("run not found")
+	}
+	if pin := lineage.Project(ctx, s.o.ProjectOf, ""); pin != "" && r.ProjectID != pin {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
 	one := []contract.Run{s.toRun(r)}
@@ -240,7 +244,7 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if d.Deliveries, err = s.deliveries(ctx, r); err != nil {
 		return d, err
 	}
-	quotas, err := s.quotas(ctx)
+	quotas, err := s.quotas(ctx, "")
 	if err != nil {
 		return d, err
 	}
@@ -343,6 +347,9 @@ func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contra
 	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
 		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)
 	}
+	if s.o.ProjectOf != nil && s.o.ProjectOf(signin.AgentOf(actor)) != s.o.ProjectOf(agentString(target)) {
+		return ops.Forbidden("this agent may not start %s: it belongs to another project", agentString(target))
+	}
 	own, _ := signin.SessionOf(actor)
 	depth, err := lineage.Depth(ctx, s.o.Pool, own)
 	if err != nil {
@@ -396,12 +403,12 @@ func (s *Service) RunMove(ctx context.Context, in contract.RunMoveIn) (contract.
 }
 
 // QueueGet implements contract.Queue.
-func (s *Service) QueueGet(ctx context.Context, _ contract.None) (contract.QueueState, error) {
-	return s.queueState(ctx)
+func (s *Service) QueueGet(ctx context.Context, in contract.QueueGetIn) (contract.QueueState, error) {
+	return s.queueState(ctx, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
 }
 
-func (s *Service) queueState(ctx context.Context) (contract.QueueState, error) {
-	snap, err := s.o.Queue.Snapshot(ctx)
+func (s *Service) queueState(ctx context.Context, project string) (contract.QueueState, error) {
+	snap, err := s.o.Queue.Snapshot(ctx, project)
 	if err != nil {
 		return contract.QueueState{}, err
 	}
@@ -418,7 +425,9 @@ func (s *Service) queueState(ctx context.Context) (contract.QueueState, error) {
 			st.Paused, st.PauseReason = true, s.o.Mask(p.Reason)
 			continue
 		}
-		st.PausedAgents = append(st.PausedAgents, agentRef(p.Agent))
+		if s.inProject(p.Agent, project) {
+			st.PausedAgents = append(st.PausedAgents, agentRef(p.Agent))
+		}
 	}
 	for _, w := range snap.Waiting {
 		item := contract.QueueItem{Position: w.Position, RunID: strconv.FormatInt(w.RunID, 10), Title: s.o.Mask(w.Title), Agent: agentRef(w.Agent),
@@ -455,7 +464,7 @@ func (s *Service) QueuePause(ctx context.Context, in contract.QueuePauseIn) (con
 	if err := s.o.Queue.Pause(ctx, store.ActorFrom(ctx), agent, in.Reason); err != nil {
 		return contract.QueueState{}, mapErr(err)
 	}
-	return s.queueState(ctx)
+	return s.queueState(ctx, "")
 }
 
 // QueueResume implements contract.Queue.
@@ -467,7 +476,7 @@ func (s *Service) QueueResume(ctx context.Context, in contract.QueueResumeIn) (c
 	if err := s.o.Queue.Resume(ctx, store.ActorFrom(ctx), agent); err != nil {
 		return contract.QueueState{}, mapErr(err)
 	}
-	return s.queueState(ctx)
+	return s.queueState(ctx, "")
 }
 
 // QueueClear implements contract.Queue.
@@ -521,21 +530,27 @@ func (s *Service) toQuota(u queue.QuotaUsage) quotaRow {
 	return quotaRow{Quota: q, group: u.GroupKey}
 }
 
-func (s *Service) quotas(ctx context.Context) ([]quotaRow, error) {
+func (s *Service) inProject(agent, project string) bool {
+	return project == "" || s.o.ProjectOf == nil || s.o.ProjectOf(agent) == project
+}
+
+func (s *Service) quotas(ctx context.Context, project string) ([]quotaRow, error) {
 	usage, err := s.o.Queue.Quotas(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]quotaRow, len(usage))
-	for i, u := range usage {
-		out[i] = s.toQuota(u)
+	out := make([]quotaRow, 0, len(usage))
+	for _, u := range usage {
+		if s.inProject(u.Agent, project) {
+			out = append(out, s.toQuota(u))
+		}
 	}
 	return out, nil
 }
 
 // Exhausted lists the quotas that are used up, for the dashboard.
-func (s *Service) Exhausted(ctx context.Context) ([]contract.Quota, error) {
-	rows, err := s.quotas(ctx)
+func (s *Service) Exhausted(ctx context.Context, project string) ([]contract.Quota, error) {
+	rows, err := s.quotas(ctx, project)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +565,7 @@ func (s *Service) Exhausted(ctx context.Context) ([]contract.Quota, error) {
 
 // QuotaList implements contract.Queue.
 func (s *Service) QuotaList(ctx context.Context, in contract.QuotaListIn) (ops.List[contract.Quota], error) {
-	rows, err := s.quotas(ctx)
+	rows, err := s.quotas(ctx, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
 	if err != nil {
 		return ops.List[contract.Quota]{}, err
 	}
@@ -612,7 +627,7 @@ func (s *Service) Rewrite(ctx context.Context, e store.Event) (json.RawMessage, 
 		return json.Marshal(s.toRun(r))
 	case e.Type == "queue.updated":
 		// Every client of the stream asks for it: one value per second serves them all.
-		st, err := s.queueEvent.Get(ctx, s.queueState)
+		st, err := s.queueEvent.Get(ctx, func(ctx context.Context) (contract.QueueState, error) { return s.queueState(ctx, "") })
 		if err != nil {
 			return nil, events.Transient(err) // the state of the queue could not be read: the event is fine
 		}

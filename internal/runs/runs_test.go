@@ -246,7 +246,7 @@ func TestQueueGetPauseResumeAndWaitReasons(t *testing.T) {
 		}
 	}
 	exec(`UPDATE runs SET wait_reason = '{"code":"no_slot","message":"No free slot in pool \"default\"","since":"2026-12-16T10:00:00Z"}' WHERE id = 2`)
-	st, err := svc.QueueGet(ctx, contract.None{})
+	st, err := svc.QueueGet(ctx, contract.QueueGetIn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,5 +368,51 @@ func TestRewriteTellsABrokenPayloadFromAStateThatCannotBeReadNow(t *testing.T) {
 	svc.DB().Close()
 	if _, err := svc.Rewrite(t.Context(), store.Event{ID: 2, Type: "queue.updated", Data: []byte(`{}`)}); !events.IsTransient(err) {
 		t.Fatalf("without the database = %v, want a transient error", err)
+	}
+}
+
+func TestAnAgentStartsOnlyAgentsOfItsProjectAndReadsOnlyItsRuns(t *testing.T) {
+	pool := storetest.New(t)
+	clock := &store.Clock{}
+	q, err := queue.New(pool, clock, queue.Policy{}, transcript.Mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectOf := func(a string) string {
+		if a == "kagent/reviewer" {
+			return "b"
+		}
+		return "a"
+	}
+	q.SetProjectOf(projectOf)
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: projectOf, StartsDepth: 3,
+		Agents: map[string]bool{"kagent/implementor": true, "kagent/reviewer": true}, Starts: map[string][]string{"kagent/implementor": {"*"}},
+		Reads: map[string][]string{"kagent/implementor": {"*"}}})
+	if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+		VALUES ('s1', 's1', 'kagent/implementor', 'idle', 's1', '{}', now(), now(), 'console', 'a')`); err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "reviewer"}, Prompt: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:s1", Name: "kagent/implementor"})
+	if _, err := svc.RunCreate(caller, contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "reviewer"}, Prompt: "y"}); code(err) != ops.CodeForbidden {
+		t.Fatalf("start across projects: %v", err)
+	}
+	if _, err := svc.RunCreate(caller, contract.RunCreateIn{Agent: agent, Prompt: "z"}); err != nil {
+		t.Fatalf("start inside the project: %v", err)
+	}
+	if _, err := svc.RunGet(caller, contract.RunIDIn{ID: other.ID}); code(err) != ops.CodeNotFound {
+		t.Fatalf("run of another project: %v", err)
+	}
+	list, err := svc.RunList(caller, contract.RunListIn{ProjectID: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range list.Items {
+		if r.ProjectID != "a" {
+			t.Fatalf("run of project %s listed for an agent of a", r.ProjectID)
+		}
 	}
 }

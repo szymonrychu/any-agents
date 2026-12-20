@@ -245,7 +245,7 @@ type fakeSource struct {
 	sessions []string
 }
 
-func (f *fakeSource) Events(_ context.Context, after string) (<-chan httpapi.Event, error) {
+func (f *fakeSource) Events(_ context.Context, after, _ string) (<-chan httpapi.Event, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.after = append(f.after, after)
@@ -673,7 +673,7 @@ type ctxSource struct {
 	done   chan struct{}
 }
 
-func (c *ctxSource) Events(ctx context.Context, _ string) (<-chan httpapi.Event, error) {
+func (c *ctxSource) Events(ctx context.Context, _ string, _ string) (<-chan httpapi.Event, error) {
 	ch := make(chan httpapi.Event, len(c.events))
 	for _, e := range c.events {
 		ch <- e
@@ -683,7 +683,7 @@ func (c *ctxSource) Events(ctx context.Context, _ string) (<-chan httpapi.Event,
 }
 
 func (c *ctxSource) SessionStream(ctx context.Context, _, _ string) (<-chan httpapi.Event, error) {
-	return c.Events(ctx, "")
+	return c.Events(ctx, "", "")
 }
 
 type challengeErr struct{ err *ops.Error }

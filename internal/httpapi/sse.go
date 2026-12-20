@@ -30,7 +30,7 @@ var ErrCursorTooOld = errors.New("cursor too old")
 // cursor (empty means from now), then live ones, until ctx ends or it closes the
 // channel. The channel is the source's to close.
 type EventSource interface {
-	Events(ctx context.Context, after string) (<-chan Event, error)
+	Events(ctx context.Context, after, project string) (<-chan Event, error)
 	SessionStream(ctx context.Context, sessionID, after string) (<-chan Event, error)
 }
 
@@ -84,7 +84,7 @@ func MountStreams(m *Mux, src EventSource, o Options) {
 	}
 	s := streamer{heartbeat: hb, skew: skew, identity: o.Identity}
 	m.Handle(http.MethodGet, EventsPath, Authenticated(o.Auth, s.handler(func(r *http.Request, after string) (<-chan Event, error) {
-		return src.Events(r.Context(), after)
+		return src.Events(r.Context(), after, r.URL.Query().Get("project_id"))
 	})))
 	m.Handle(http.MethodGet, SessionStreamPath, Authenticated(o.Auth, s.handler(func(r *http.Request, after string) (<-chan Event, error) {
 		return src.SessionStream(r.Context(), r.PathValue("id"), after)

@@ -153,7 +153,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		known[ref.Namespace+"/"+ref.Name] = true
 	}
 	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots,
-		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads})
+		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads, ProjectOf: a.Projects.ProjectOf})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
 	agents := make([]kagent.AgentRef, 0, len(setups))
@@ -168,7 +168,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools
-	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions})
+	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions, ProjectOf: a.Projects.ProjectOf, AgentNamespace: a.Config.AgentNamespace})
 
 	up, views := a.Config.Upstreams, a.Config.UpstreamViews
 	if up != (config.Upstreams{}) {
@@ -185,7 +185,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 
 	a.Services.System = system.New(system.Options{Pool: a.Pool, Queue: a.Queue, Runs: a.Runs, Kagent: a.Kagent, Capacity: a.Capacity, Events: a.Events,
 		Mask: transcript.Mask, Clock: a.Clock, Alerts: a.Config.Matrix.URL != "", Configured: a.Config.Upstreams, Operations: func() []*ops.Operation { return a.Registry.Operations() },
-		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices,
+		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices, ProjectOf: a.Projects.ProjectOf,
 		SessionProject: func(ctx context.Context, id string) (string, error) {
 			_, project, err := a.Sessions.SessionScope(ctx, id)
 			return project, err

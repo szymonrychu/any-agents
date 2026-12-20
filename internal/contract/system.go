@@ -115,6 +115,11 @@ type Attention struct {
 // AttentionListIn lists what waits for the caller.
 type AttentionListIn struct {
 	ops.Page
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+}
+
+type DashboardGetIn struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // HealthStatus is the state of a component.
@@ -185,6 +190,7 @@ type AuditListIn struct {
 	Operation string    `json:"operation,omitempty" jsonschema:"only calls of this operation"`
 	Target    string    `json:"target,omitempty" jsonschema:"only calls on this target path"`
 	Since     time.Time `json:"since,omitempty" jsonschema:"only calls at or after this time"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // AuditRecord is one audited call.
@@ -202,8 +208,9 @@ type AuditRecord struct {
 
 // EventListIn reads the event log.
 type EventListIn struct {
-	After  string    `json:"after,omitempty" jsonschema:"return events after this cursor (the next_cursor of the previous call)"`
-	Topics []string  `json:"topics,omitempty" jsonschema:"only events of these types, e.g. run.updated"`
-	Wait   string    `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) for a new event"`
-	Limit  ops.Limit `json:"limit,omitempty" jsonschema:"page size, 1 to 200 (default 50)"`
+	After     string    `json:"after,omitempty" jsonschema:"return events after this cursor (the next_cursor of the previous call)"`
+	Topics    []string  `json:"topics,omitempty" jsonschema:"only events of these types, e.g. run.updated"`
+	Wait      string    `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) for a new event"`
+	Limit     ops.Limit `json:"limit,omitempty" jsonschema:"page size, 1 to 200 (default 50)"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
