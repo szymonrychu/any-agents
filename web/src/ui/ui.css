@@ -315,7 +315,7 @@ textarea {
   padding-inline: var(--app-margin);
 }
 
-.ui-graph--full {
+.ui-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 70;
@@ -323,12 +323,12 @@ textarea {
   background: var(--md-sys-color-surface);
 }
 
-.ui-graph--full .ui-graph__bar,
-.ui-graph--full .ui-graph__legend {
+.ui-fullscreen .ui-graph__bar,
+.ui-fullscreen .ui-graph__legend {
   padding-inline: var(--app-margin);
 }
 
-.ui-graph--full .ui-graph__stage {
+.ui-fullscreen .ui-graph__stage {
   min-height: 0;
   border-radius: 0;
 }
