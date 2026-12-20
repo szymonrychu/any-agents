@@ -127,6 +127,9 @@ func validateGeneric(g *v1alpha1.GenericSource) []error {
 	if g.GroupKeyPath != nil && !keyPath.MatchString(*g.GroupKeyPath) {
 		errs = append(errs, fmt.Errorf("generic groupKeyPath: %q is not names joined by dots", *g.GroupKeyPath))
 	}
+	if g.StaleAfterPath != nil && !keyPath.MatchString(*g.StaleAfterPath) {
+		errs = append(errs, fmt.Errorf("generic staleAfterPath: %q is not names joined by dots", *g.StaleAfterPath))
+	}
 	return errs
 }
 

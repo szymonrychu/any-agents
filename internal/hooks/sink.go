@@ -177,7 +177,7 @@ func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, del
 		}
 		res, err := s.Queue.EnqueueTx(ctx, tx, actor, queue.EnqueueInput{
 			Title: w.Title, Agent: s.AgentNamespace + "/" + w.Agent, Source: "webhook", SourceRef: hook + "/" + w.Rule,
-			GroupKey: w.Group, Prompt: w.Prompt, Priority: settings.Priority, Hold: s.hold(settings, w.Window),
+			GroupKey: w.Group, Prompt: w.Prompt, Priority: settings.Priority, Hold: s.hold(settings, w.Window), NotAfter: w.NotAfter,
 			Event: &queue.EventRef{Kind: "webhook", Ref: ref, Summary: summary, DeliveryID: &deliveryID},
 		})
 		if err != nil {
