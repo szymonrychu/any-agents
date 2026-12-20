@@ -470,6 +470,16 @@ func (s *Service) QueueResume(ctx context.Context, in contract.QueueResumeIn) (c
 	return s.queueState(ctx)
 }
 
+// QueueClear implements contract.Queue.
+func (s *Service) QueueClear(ctx context.Context, in contract.QueueClearIn) (contract.QueueClearOut, error) {
+	states := make([]queue.State, len(in.States))
+	for i, st := range in.States {
+		states[i] = queue.State(st)
+	}
+	res, err := s.o.Queue.Clear(ctx, store.ActorFrom(ctx), queue.ClearFilter{States: states, SessionID: in.SessionID})
+	return contract.QueueClearOut{Cancelled: res.Cancelled, CancelRequested: res.CancelRequested}, mapErr(err)
+}
+
 // QuotaKey is the key of the quota of one group of one agent: opaque and safe in a path.
 func QuotaKey(agent, group string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(agent + "\n" + group))

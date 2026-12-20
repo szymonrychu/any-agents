@@ -492,15 +492,88 @@ func finish(ctx context.Context, tx pgx.Tx, id int64, to State, o Outcome, now t
 // nothing was sent, and stops the session first when something was.
 func (s *Service) Cancel(ctx context.Context, actor store.Actor, id int64) (Run, error) {
 	return s.change(ctx, actor, id, nil, func(tx pgx.Tx, r Run, now time.Time) error {
-		switch {
-		case r.State.Terminal():
+		if r.State.Terminal() {
 			return fmt.Errorf("%w: run %d is %s", ErrConflict, id, r.State)
-		case r.State.Active():
-			_, err := tx.Exec(ctx, "UPDATE runs SET cancel_requested_at = COALESCE(cancel_requested_at, $2), updated_at = $2 WHERE id = $1", id, now)
+		}
+		return cancelTx(ctx, tx, actor, r, now)
+	})
+}
+
+func cancelTx(ctx context.Context, tx pgx.Tx, actor store.Actor, r Run, now time.Time) error {
+	if r.State.Active() {
+		_, err := tx.Exec(ctx, "UPDATE runs SET cancel_requested_at = COALESCE(cancel_requested_at, $2), updated_at = $2 WHERE id = $1", r.ID, now)
+		return err
+	}
+	return finish(ctx, tx, r.ID, StateCancelled, Outcome{Code: "cancelled", Message: "cancelled by " + actor.Subject}, now)
+}
+
+// ClearFilter selects the runs Clear cancels: those in States (every state that has not finished
+// when empty), of the session SessionID when it is set.
+type ClearFilter struct {
+	States    []State
+	SessionID string
+}
+
+// ClearResult counts what Clear did.
+type ClearResult struct {
+	Cancelled       int
+	CancelRequested int
+}
+
+// Clear cancels the matching runs in one transaction the way Cancel does: held and queued runs at
+// once, the others by a stored request the dispatcher settles.
+func (s *Service) Clear(ctx context.Context, actor store.Actor, f ClearFilter) (ClearResult, error) {
+	states := make([]string, 0, len(f.States))
+	for _, st := range f.States {
+		if st.Terminal() {
+			return ClearResult{}, fmt.Errorf("%w: state %s has finished", ErrInvalid, st)
+		}
+		states = append(states, string(st))
+	}
+	var out ClearResult
+	err := store.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		out = ClearResult{}
+		now, err := s.now(ctx, tx)
+		if err != nil {
 			return err
 		}
-		return finish(ctx, tx, id, StateCancelled, Outcome{Code: "cancelled", Message: "cancelled by " + actor.Subject}, now)
+		rows, err := tx.Query(ctx, `SELECT id FROM runs WHERE state NOT IN ('succeeded', 'failed', 'cancelled')
+			AND (cardinality($1::text[]) = 0 OR state = ANY($1)) AND ($2 = '' OR session_id = $2 OR continue_session_id = $2)
+			ORDER BY id`, states, f.SessionID)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			r, err := getRun(ctx, tx, id, true)
+			if err != nil {
+				return err
+			}
+			if r.State.Terminal() {
+				continue
+			}
+			if err := cancelTx(ctx, tx, actor, r, now); err != nil {
+				return err
+			}
+			if r.State.Active() {
+				out.CancelRequested++
+			} else {
+				out.Cancelled++
+			}
+			updated, err := getRun(ctx, tx, id, false)
+			if err != nil {
+				return err
+			}
+			if err := runEvent(ctx, tx, "run.updated", updated, actor); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+	return out, err
 }
 
 // Release ends a run whose session could not be stopped, for an admin who takes the responsibility:

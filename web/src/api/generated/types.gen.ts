@@ -5008,6 +5008,53 @@ export type QueueGetResponses = {
 
 export type QueueGetResponse = QueueGetResponses[keyof QueueGetResponses];
 
+export type QueueClearData = {
+    body?: {
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * only the runs of this session
+         */
+        session_id?: string;
+        /**
+         * only runs in these states, any state that has not finished; empty means all of them
+         */
+        states?: null | Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/queue/clear';
+};
+
+export type QueueClearErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type QueueClearError = QueueClearErrors[keyof QueueClearErrors];
+
+export type QueueClearResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * active runs that got a cancel request
+         */
+        cancel_requested: number;
+        /**
+         * held and queued runs cancelled at once
+         */
+        cancelled: number;
+    };
+};
+
+export type QueueClearResponse = QueueClearResponses[keyof QueueClearResponses];
+
 export type QueuePauseData = {
     body: {
         /**

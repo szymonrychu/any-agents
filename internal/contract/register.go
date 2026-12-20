@@ -89,6 +89,8 @@ func registerQueue(r *ops.Registry, s Queue) {
 		Method: post, Path: "/queue/pause", Kind: write, Role: oper, Tag: tag}, s.QueuePause)
 	ops.Add(r, ops.Op{Name: "queue_resume", Summary: "Resume the queue", Description: "Lets held runs start again, for one agent or for all.",
 		Method: post, Path: "/queue/resume", Kind: write, Role: oper, Tag: tag}, s.QueueResume)
+	ops.Add(r, ops.Op{Name: "queue_clear", Summary: "Clear the queue", Description: "Cancels every run that has not finished, or those in the given states, or those of one session, in one call. Held and queued runs are cancelled at once; the others get a cancel request that the dispatcher settles, as run_cancel does.",
+		Method: post, Path: "/queue/clear", Kind: destr, Role: oper, Tag: tag}, s.QueueClear)
 	ops.Add(r, ops.Op{Name: "quota_list", Summary: "List quotas", Description: "Run quotas with their usage in the current window.",
 		Method: get, Path: "/quotas", Kind: read, Role: viewer, Tag: tag}, s.QuotaList)
 	ops.Add(r, ops.Op{Name: "quota_reset", Summary: "Reset a quota", Description: "Sets the usage of a quota back to zero.",
