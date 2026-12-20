@@ -12,18 +12,55 @@ import (
 )
 
 type Options struct {
-	Titles map[string]string
-	Agents map[string]string
-	Global map[string]config.GlobalAgent
+	Titles       map[string]string
+	Agents       map[string]string
+	Global       map[string]config.GlobalAgent
+	Repositories map[string]config.ProjectRepositories
+	Store        *Store
 }
 
 type Service struct{ o Options }
 
 func New(o Options) *Service { return &Service{o: o} }
 
-func (s *Service) ProjectList(_ context.Context, in contract.ProjectListIn) (ops.List[contract.ProjectInfo], error) {
-	ids := make([]string, 0, len(s.o.Titles))
-	for id := range s.o.Titles {
+type entry struct {
+	title    string
+	repos    config.ProjectRepositories
+	managed  string
+	shadowed bool
+}
+
+func (s *Service) view(ctx context.Context) map[string]entry {
+	out := make(map[string]entry, len(s.o.Titles))
+	for id, title := range s.o.Titles {
+		out[id] = entry{title: title, repos: s.o.Repositories[id], managed: "helm"}
+	}
+	if s.o.Store == nil {
+		return out
+	}
+	for _, r := range s.o.Store.Rows(ctx) {
+		if e, declared := out[r.ID]; declared {
+			e.shadowed = true
+			out[r.ID] = e
+			continue
+		}
+		out[r.ID] = entry{title: r.Title, repos: r.Repositories, managed: "console"}
+	}
+	return out
+}
+
+func (s *Service) AllRepositories() map[string]config.ProjectRepositories {
+	out := map[string]config.ProjectRepositories{}
+	for id, e := range s.view(context.Background()) {
+		out[id] = e.repos
+	}
+	return out
+}
+
+func (s *Service) ProjectList(ctx context.Context, in contract.ProjectListIn) (ops.List[contract.ProjectInfo], error) {
+	view := s.view(ctx)
+	ids := make([]string, 0, len(view))
+	for id := range view {
 		if id > in.Cursor {
 			ids = append(ids, id)
 		}
@@ -36,7 +73,9 @@ func (s *Service) ProjectList(_ context.Context, in contract.ProjectListIn) (ops
 			out.NextCursor = ids[i-1]
 			break
 		}
-		out.Items = append(out.Items, contract.ProjectInfo{ID: id, Title: s.o.Titles[id]})
+		e := view[id]
+		out.Items = append(out.Items, contract.ProjectInfo{ID: id, Title: e.title, ManagedBy: e.managed, Shadowed: e.shadowed,
+			Repositories: contract.ProjectRepositories{GitHub: e.repos.GitHub, GitLab: e.repos.GitLab}})
 	}
 	return out, nil
 }
@@ -68,7 +107,10 @@ func (s *Service) Binding(agent string) string {
 
 func (s *Service) CanWrite(agent, project string) bool {
 	g, ok := s.o.Global[agent]
-	if _, declared := s.o.Titles[project]; !ok || !declared {
+	if !ok {
+		return false
+	}
+	if _, known := s.view(context.Background())[project]; !known {
 		return false
 	}
 	role, ok := g.Grants[project]

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -42,6 +43,29 @@ func (c *Config) ProjectMap() (map[string]Project, error) {
 	return out, nil
 }
 
+func (c *Config) Reserved() ([]string, error) {
+	declared, err := c.ProjectMap()
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for id := range declared {
+		set[id] = true
+	}
+	for _, id := range c.ProjectsReserved {
+		if !projectID.MatchString(id) || id == "global" || id == "all" {
+			return nil, fmt.Errorf("projects_reserved: %q is not a valid project id", id)
+		}
+		set[id] = true
+	}
+	out := make([]string, 0, len(set))
+	for id := range set {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 type GlobalAgent struct {
 	Grants map[string]string `json:"grants,omitempty"`
 	Matrix string            `json:"matrix,omitempty"`
@@ -74,6 +98,9 @@ func (c *Config) AgentProject(e AgentEntry) string {
 func (c *Config) validateProjects() error {
 	projects, err := c.ProjectMap()
 	if err != nil {
+		return err
+	}
+	if _, err := c.Reserved(); err != nil {
 		return err
 	}
 	agents, err := c.AgentMap()

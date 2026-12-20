@@ -5082,6 +5082,27 @@ export type ProjectListResponses = {
              */
             id: string;
             /**
+             * helm for a project declared in code (read-only), console for one created in the web UI
+             */
+            managed_by: string;
+            /**
+             * the repositories of the project
+             */
+            repositories: {
+                /**
+                 * GitHub repositories, owner/repo, or owner* for a declared project
+                 */
+                github: Array<string>;
+                /**
+                 * GitLab repositories, group/path
+                 */
+                gitlab: Array<string>;
+            };
+            /**
+             * a console project of this id is stored but inert, because the id is declared in code
+             */
+            shadowed?: boolean;
+            /**
              * display title
              */
             title: string;

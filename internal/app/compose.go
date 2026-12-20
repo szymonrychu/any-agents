@@ -91,9 +91,10 @@ func projectOptions(c *config.Config) (projects.Options, error) {
 	if err != nil {
 		return projects.Options{}, err
 	}
-	o := projects.Options{Titles: map[string]string{}, Agents: map[string]string{}, Global: global}
+	o := projects.Options{Titles: map[string]string{}, Agents: map[string]string{}, Global: global, Repositories: map[string]config.ProjectRepositories{}}
 	for id, p := range declared {
 		o.Titles[id] = p.Title
+		o.Repositories[id] = p.Repositories
 	}
 	for name, e := range entries {
 		if _, isGlobal := global[name]; !isGlobal {
@@ -118,6 +119,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	projectOpts.Store = projects.NewStore(a.Pool, nil)
 	a.Projects = projects.New(projectOpts)
 	a.Services.Projects = a.Projects
 	a.Queue.SetProjectOf(a.Projects.ProjectOf)

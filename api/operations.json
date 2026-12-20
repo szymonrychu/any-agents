@@ -16395,6 +16395,38 @@
                 "description": "project id",
                 "type": "string"
               },
+              "managed_by": {
+                "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+                "type": "string"
+              },
+              "repositories": {
+                "description": "the repositories of the project",
+                "properties": {
+                  "github": {
+                    "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "gitlab": {
+                    "description": "GitLab repositories, group/path",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "github",
+                  "gitlab"
+                ],
+                "type": "object"
+              },
+              "shadowed": {
+                "description": "a console project of this id is stored but inert, because the id is declared in code",
+                "type": "boolean"
+              },
               "title": {
                 "description": "display title",
                 "type": "string"
@@ -16402,7 +16434,9 @@
             },
             "required": [
               "id",
-              "title"
+              "title",
+              "repositories",
+              "managed_by"
             ],
             "type": "object"
           },
