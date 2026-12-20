@@ -15331,6 +15331,119 @@
         "x-role": "admin"
       }
     },
+    "/api/v1/tool-catalogue": {
+      "get": {
+        "description": "The operations of this service (server any-agents, with their former names), the tools every RemoteMCPServer reported as discovered, and, for a server that reported none, the tool names templates bind from it. By server and name.",
+        "operationId": "tool_catalogue_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "only this tool server; empty for all",
+            "in": "query",
+            "name": "server",
+            "required": false,
+            "schema": {
+              "description": "only this tool server; empty for all",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "description": {
+                            "description": "what the tool does, empty for a bound tool",
+                            "type": "string"
+                          },
+                          "formerly": {
+                            "description": "names the tool had before a rename",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "description": "tool name",
+                            "type": "string"
+                          },
+                          "server": {
+                            "description": "tool server name; any-agents for this service's own operations",
+                            "type": "string"
+                          },
+                          "source": {
+                            "description": "registry for an operation of this service, discovered for a tool the MCP server reported, bound for a name a template binds from a server that reported none",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "server",
+                          "name",
+                          "description",
+                          "formerly",
+                          "source"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the tools the system exposes",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "tool_catalogue_list",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",

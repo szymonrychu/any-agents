@@ -131,4 +131,5 @@ type Service interface {
 	Plugins
 	Projects
 	TemplateSkillsOps
+	ToolCatalogueOps
 }

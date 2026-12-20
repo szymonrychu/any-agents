@@ -19,10 +19,12 @@ import (
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/lineage"
+	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/templateskills"
+	"github.com/szymonrychu/any-agents/internal/toolcatalogue"
 	"github.com/szymonrychu/any-agents/internal/upstream"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
@@ -138,6 +140,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	if err := a.addTemplateSkills(access); err != nil {
 		return nil, nil, err
 	}
+	a.Services.ToolCatalogueOps = toolcatalogue.New(toolcatalogue.Options{Access: access, Namespace: a.Config.AgentNamespace, Operations: func() []*ops.Operation { return a.Registry.Operations() }})
 	if err := a.addSkillPins(dyn); err != nil {
 		return nil, nil, err
 	}

@@ -408,3 +408,7 @@ func (Unimplemented) TemplateSkillsList(context.Context, TemplateSkillsListIn) (
 func (Unimplemented) TemplateSkillsRemove(context.Context, TemplateSkillsRemoveIn) (TemplateSkillsRemoveOut, error) {
 	return notBuilt[TemplateSkillsRemoveOut]()
 }
+
+func (Unimplemented) ToolCatalogueList(context.Context, ToolCatalogueListIn) (ops.List[CatalogueTool], error) {
+	return notBuilt[ops.List[CatalogueTool]]()
+}

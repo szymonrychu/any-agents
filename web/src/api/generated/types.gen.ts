@@ -8307,6 +8307,74 @@ export type TemplateSkillsRemoveResponses = {
 
 export type TemplateSkillsRemoveResponse = TemplateSkillsRemoveResponses[keyof TemplateSkillsRemoveResponses];
 
+export type ToolCatalogueListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * only this tool server; empty for all
+         */
+        server?: string;
+    };
+    url: '/api/v1/tool-catalogue';
+};
+
+export type ToolCatalogueListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ToolCatalogueListError = ToolCatalogueListErrors[keyof ToolCatalogueListErrors];
+
+export type ToolCatalogueListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * what the tool does, empty for a bound tool
+             */
+            description: string;
+            /**
+             * names the tool had before a rename
+             */
+            formerly: Array<string>;
+            /**
+             * tool name
+             */
+            name: string;
+            /**
+             * tool server name; any-agents for this service's own operations
+             */
+            server: string;
+            /**
+             * registry for an operation of this service, discovered for a tool the MCP server reported, bound for a name a template binds from a server that reported none
+             */
+            source: string;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type ToolCatalogueListResponse = ToolCatalogueListResponses[keyof ToolCatalogueListResponses];
+
 export type UsageGetData = {
     body?: never;
     path?: never;

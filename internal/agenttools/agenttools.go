@@ -24,7 +24,7 @@ import (
 )
 
 // Default is the set of operations agents may call until someone saves another.
-var Default = []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "template_skills_add", "template_skills_list"}
+var Default = []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "template_skills_add", "template_skills_list", "tool_catalogue_list"}
 
 const cacheTTL = 15 * time.Second
 

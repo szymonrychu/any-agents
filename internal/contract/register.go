@@ -42,6 +42,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerPlugins(reg, svc)
 	registerProjects(reg, svc)
 	registerTemplateSkills(reg, svc)
+	registerToolCatalogue(reg, svc)
 	return reg.Err()
 }
 
@@ -263,4 +264,9 @@ func registerTemplateSkills(r *ops.Registry, s TemplateSkillsOps) {
 		Method: post, Path: "/template-skills/remove", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsRemove)
 	ops.Add(r, ops.Op{Name: "template_skills_list", Summary: "List the skills of templates", Description: "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
 		Method: get, Path: "/template-skills", Kind: read, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsList)
+}
+
+func registerToolCatalogue(r *ops.Registry, s ToolCatalogueOps) {
+	ops.Add(r, ops.Op{Name: "tool_catalogue_list", Summary: "List the tools the system exposes", Description: "The operations of this service (server any-agents, with their former names), the tools every RemoteMCPServer reported as discovered, and, for a server that reported none, the tool names templates bind from it. By server and name.",
+		Method: get, Path: "/tool-catalogue", Kind: read, Role: viewer, AllowAgent: true, Tag: "skills"}, s.ToolCatalogueList)
 }
