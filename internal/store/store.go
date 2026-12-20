@@ -110,6 +110,9 @@ func InTx(ctx context.Context, p *pgxpool.Pool, f func(pgx.Tx) error) error {
 	})
 }
 
+// AgentLock is the lock key that serialises the assignment of an agent and the admission of its runs.
+func AgentLock(agent string) string { return "agentproject:" + agent }
+
 // Lock waits for the advisory lock of key and holds it until the transaction ends.
 func Lock(ctx context.Context, tx pgx.Tx, key string) error {
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", brand.Name+":"+key)

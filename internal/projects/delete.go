@@ -51,6 +51,9 @@ func (s *Service) refuseWhileInUse(ctx context.Context, tx pgx.Tx, id string) er
 		return err
 	}
 	if assigned > 0 {
+		if assigned == 1 {
+			return ops.PreconditionFailed("1 agent is assigned to the project %s; unassign it first", id)
+		}
 		return ops.PreconditionFailed("%d agents are assigned to the project %s; unassign them first", assigned, id)
 	}
 	if s.inUse == nil {

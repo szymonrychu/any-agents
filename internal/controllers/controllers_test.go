@@ -258,6 +258,23 @@ func TestAProjectThatAppearsLaterMakesTheScheduleReady(t *testing.T) {
 	r.ready(t, "schedules", "late", isReady)
 }
 
+func TestAProjectThatAppearsLaterMakesTheRepositoryReady(t *testing.T) {
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
+	r.secret(t, "github-read", map[string]any{"token": "x"})
+	r.secret(t, "github-write", map[string]any{"token": "x"})
+	o := example(t, "repository-app-a.yaml")
+	_ = unstructured.SetNestedField(o.Object, "blog", "spec", "project")
+	_ = unstructured.SetNestedStringSlice(o.Object, []string{"kagent/dreamer"}, "spec", "agents")
+	unstructured.RemoveNestedField(o.Object, "spec", "gate")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), notReady("WrongProject"))
+
+	next := maps.Clone(*r.repos.Load())
+	next["blog"] = config.ProjectRepositories{GitHub: []string{"example-owner/app-a"}}
+	r.repos.Store(&next)
+	r.ready(t, "repositories", o.GetName(), isReady)
+}
+
 func TestAWebhookRuleOfAGlobalAgentNeedsAProject(t *testing.T) {
 	r := start(t)
 	for _, p := range []string{"reviewer-limits", "implementor-limits"} {

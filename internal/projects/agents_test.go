@@ -3,6 +3,7 @@ package projects_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,7 +138,7 @@ func TestAProjectWithAssignedAgentsCannotBeDeleted(t *testing.T) {
 	if err := e.assign(t, "kagent/u"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.ProjectDelete(t.Context(), contract.ProjectDeleteIn{ID: "blog"}); code(err) != string(ops.CodePreconditionFailed) {
+	if _, err := e.svc.ProjectDelete(t.Context(), contract.ProjectDeleteIn{ID: "blog"}); code(err) != string(ops.CodePreconditionFailed) || !strings.Contains(err.Error(), "1 agent is assigned") {
 		t.Fatalf("delete = %v", err)
 	}
 	if err := e.assign(t); err != nil {
@@ -145,5 +146,25 @@ func TestAProjectWithAssignedAgentsCannotBeDeleted(t *testing.T) {
 	}
 	if _, err := e.svc.ProjectDelete(t.Context(), contract.ProjectDeleteIn{ID: "blog"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestARunOfAnAgentThatLeftItsProjectIsNotRetriedIntoIt(t *testing.T) {
+	e := newAgentEnv(t)
+	if err := e.assign(t, "kagent/u"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.enqueue("kagent/u")
+	if err != nil || res.Run.ProjectID != "blog" {
+		t.Fatalf("%+v %v", res.Run, err)
+	}
+	if _, err := e.pool.Exec(t.Context(), "UPDATE runs SET state = 'failed'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.assign(t); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.queue.Retry(t.Context(), store.Actor{Subject: "t", Kind: "person", Via: "api"}, res.Run.ID); !errors.Is(err, queue.ErrInvalid) {
+		t.Fatalf("err = %v", err)
 	}
 }
