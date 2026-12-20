@@ -1,0 +1,38 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"net"
+
+	"github.com/szymonrychu/any-agents/internal/deliver"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
+	"github.com/szymonrychu/any-agents/internal/httpapi"
+)
+
+// composeDeliver builds the operation through which the messages service sends into sessions; it is off without
+// ServiceAccounts. Its listener is its own: the public one and the one of the agents never serve it.
+func (a *App) composeDeliver(o Options) error {
+	d := a.Config.Deliver
+	if len(d.ServiceAccounts) == 0 {
+		return nil
+	}
+	rc, err := clusterConfig(a.Config.Kubeconfig, o)
+	if err != nil {
+		return err
+	}
+	if rc == nil {
+		return errors.New("deliver.service_accounts needs access to Kubernetes to review the tokens")
+	}
+	rv, err := forgecalls.NewKubeReviewer(rc, deliver.Audience)
+	if err != nil {
+		return fmt.Errorf("kubernetes: %w", err)
+	}
+	ln, err := net.Listen("tcp", d.Listen)
+	if err != nil {
+		return fmt.Errorf("deliver listener: %w", err)
+	}
+	a.OnClose(func() { _ = ln.Close() })
+	a.deliver, a.deliverServer = ln, httpapi.NewServer(deliver.Handler(deliver.Options{Sessions: a.Sessions, Reviewer: rv, ServiceAccounts: d.ServiceAccounts}))
+	return nil
+}

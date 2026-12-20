@@ -26,7 +26,7 @@ func TestATokenOfAnotherAudienceIsNotAccepted(t *testing.T) {
 	}
 	for audiences, ok := range map[string]bool{forgecalls.Audience: true, "other": false} {
 		srv := answer(audiences)
-		rv, err := forgecalls.NewKubeReviewer(&rest.Config{Host: srv.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}})
+		rv, err := forgecalls.NewKubeReviewer(&rest.Config{Host: srv.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}}, forgecalls.Audience)
 		if err != nil {
 			t.Fatal(err)
 		}

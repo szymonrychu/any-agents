@@ -1,4 +1,4 @@
-export type TenantService = 'rag' | 'skills' | 'sdd'
+export type TenantService = 'rag' | 'skills' | 'sdd' | 'messages'
 
 const storageKey = (service: TenantService) => `any-agents.tenant.${service}`
 const listeners = new Set<(service: TenantService) => void>()

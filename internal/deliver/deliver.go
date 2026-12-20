@@ -1,0 +1,77 @@
+// Package deliver is the operation through which the messages service sends into a session: one route,
+// POST /sessions/{id}/messages, for the ServiceAccounts of the setting, that calls SessionSend and nothing else.
+package deliver
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/forgecalls"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/store"
+)
+
+// Audience is the audience of the tokens of the callers.
+const Audience = brand.Name + "-deliver"
+
+const maxBody = 256 << 10
+
+// Sender sends a message into a session.
+type Sender interface {
+	SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error)
+}
+
+// Options are the sessions, the reviewer of the tokens and the callers (namespace/name).
+type Options struct {
+	Sessions        Sender
+	Reviewer        forgecalls.Reviewer
+	ServiceAccounts []string
+}
+
+type request struct {
+	Text           string `json:"text"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+// Handler serves the operation; every other route is not found.
+func Handler(o Options) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /sessions/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		account, refused := forgecalls.Authorize(r, o.Reviewer, o.ServiceAccounts)
+		if refused != nil {
+			write(w, refused.HTTPStatus(), ops.Envelope(refused))
+			return
+		}
+		var in request
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&in) != nil {
+			e := ops.Invalid("the request must be {text, idempotency_key}")
+			write(w, e.HTTPStatus(), ops.Envelope(e))
+			return
+		}
+		as := ops.WithActor(r.Context(), ops.Actor{Subject: store.System.Subject, Name: account, Kind: ops.ActorSystem, Via: ops.ViaAPI})
+		out, err := o.Sessions.SessionSend(as, contract.SessionSendIn{ID: r.PathValue("id"), Text: in.Text, IdempotencyKey: in.IdempotencyKey})
+		if err != nil {
+			e, _ := ops.FromError(err)
+			write(w, e.HTTPStatus(), ops.Envelope(e))
+			return
+		}
+		write(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		e := ops.NotFound("no such route %s %s", r.Method, r.URL.Path)
+		write(w, http.StatusNotFound, ops.Envelope(e))
+	})
+	return mux
+}
+
+func write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

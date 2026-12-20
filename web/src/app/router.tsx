@@ -21,6 +21,8 @@ const review = createRoute({ getParentRoute: () => root, errorComponent: RouteEr
 const approval = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "approvals/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "ApprovalAddress") });
 const run = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "runs/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "RunAddress") });
 
+const messages = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "messages", component: lazyRouteComponent(() => import("@/features/messages")) });
+
 const webhooks = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "webhooks", component: lazyRouteComponent(() => import("@/features/webhooks")) });
 const webhooksIndex = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "/", component: () => null });
 const webhook = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/webhooks/detail")) });
@@ -80,6 +82,7 @@ const routeTree = root.addChildren([
   review,
   approval,
   run,
+  messages,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
   rag.addChildren([ragIndex, ragGraph, ragSearch, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),

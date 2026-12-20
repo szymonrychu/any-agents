@@ -21,6 +21,7 @@ export { HISTORY_PAGE } from './http/specs'
 export { SKILLS_HISTORY_PAGE } from './http/skills'
 export type { SkillEntry } from './http/skills'
 export type { Target } from './http/sessions'
+export type { Channel, ChannelMember, ChannelMessage, ChannelUnread } from './http/messages'
 
 /**
  * The implementation the app runs on: the server's own API. Dev and the e2e build run the in-memory mock,

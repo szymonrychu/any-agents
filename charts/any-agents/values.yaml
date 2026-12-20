@@ -77,6 +77,11 @@ forge:
   # How long an approval that nobody used, and a refusal, counts.
   expire: 24h
 
+# The call through which any-messages sends its messages into sessions: POST /sessions/{id}/messages, nothing else. Off
+# until serviceAccounts lists the callers (namespace/name); their tokens must have the audience any-agents-deliver.
+deliver:
+  serviceAccounts: []
+
 # The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
 matrix:
   url: ""
@@ -89,12 +94,14 @@ upstreams:
   rag: ""
   sdd: ""
   skills: ""
+  messages: ""
 
 # The views listeners of the same services, behind /api/<name>/views/, as absolute http(s) URLs. Empty switches that one off.
 upstreamViews:
   rag: ""
   sdd: ""
   skills: ""
+  messages: ""
 
 # Price per million tokens by model: {input, output, cacheRead}. A model without a price counts tokens and no cost.
 usage:
@@ -154,6 +161,8 @@ server:
     webhook: 8081
     # The forge call listener: only the tool proxy reaches it (networkPolicy.ingress.proxy), only with forge.serviceAccounts.
     forge: 8086
+    # The deliver listener: only any-messages reaches it (networkPolicy.ingress.deliver), only with deliver.serviceAccounts.
+    deliver: 8087
     metrics: 9090
   service:
     type: ClusterIP
@@ -269,6 +278,8 @@ networkPolicy:
           matchLabels: {kubernetes.io/metadata.name: monitoring}
     # Who reaches the forge call port: the tool proxy. Nobody until you list it.
     proxy: []
+    # Who reaches the deliver port: any-messages. Nobody until you list it.
+    deliver: []
     # Who reaches the git port and the agents port: the sandboxes of the agents. Nobody until you list them.
     sandboxes: []
   egress:

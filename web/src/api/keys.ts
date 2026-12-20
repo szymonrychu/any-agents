@@ -1,5 +1,5 @@
 /** Query keys of the data layer. Hooks, mutations and the stream reducer all use these. */
-export type ServiceRoot = 'rag' | 'skills' | 'sdd'
+export type ServiceRoot = 'rag' | 'skills' | 'sdd' | 'messages'
 const svc = <const T extends readonly unknown[]>(service: ServiceRoot, ...rest: T) => ['svc', service, ...rest] as const
 
 export const serviceRoot = (service: ServiceRoot) => ['svc', service] as const
@@ -83,6 +83,12 @@ export const keys = {
   specTask: (id: number) => svc('sdd', 'task', id),
   specComments: (target: string) => svc('sdd', 'comments', target),
   specHistory: (spec: string, task: number, after: number) => svc('sdd', 'history', spec, task, after),
+  messagesWhoami: svc('messages', 'whoami'),
+  messageChannels: (archived: boolean) => svc('messages', 'channels', archived),
+  messageHistory: (channel: string) => svc('messages', 'history', channel),
+  messageThread: (channel: string, id: string) => svc('messages', 'thread', channel, id),
+  messageMembers: (channel: string) => svc('messages', 'members', channel),
+  messageUnread: svc('messages', 'unread'),
   schedules: ['schedules'] as const,
   schedule: (name: string) => ['schedule', name] as const,
   schedulePreview: (cron: string, tz: string) => ['schedule-preview', cron, tz] as const,

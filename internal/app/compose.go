@@ -138,8 +138,8 @@ func (a *App) compose(_ context.Context, o Options) error {
 
 	up, views := a.Config.Upstreams, a.Config.UpstreamViews
 	if up != (config.Upstreams{}) {
-		if a.Upstream, err = upstream.New(upstream.Options{Services: map[string]string{"rag": up.RAG, "sdd": up.SDD, "skills": up.Skills},
-			Views:     map[string]string{"rag": views.RAG, "sdd": views.SDD, "skills": views.Skills},
+		if a.Upstream, err = upstream.New(upstream.Options{Services: map[string]string{"rag": up.RAG, "sdd": up.SDD, "skills": up.Skills, "messages": up.Messages},
+			Views:     map[string]string{"rag": views.RAG, "sdd": views.SDD, "skills": views.Skills, "messages": views.Messages},
 			PublicURL: a.Config.PublicURL, Issuer: a.Config.Auth.Issuer, Log: a.Log}); err != nil {
 			return err
 		}
@@ -165,6 +165,9 @@ func (a *App) compose(_ context.Context, o Options) error {
 	}
 	if a.forgeCalls != nil {
 		deciders[contract.ApprovalForge] = a.forgeCalls
+	}
+	if err := a.composeDeliver(o); err != nil {
+		return err
 	}
 	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: deciders})
 	a.AddLoop(Loop{Name: "asks", Run: waiting.Run})

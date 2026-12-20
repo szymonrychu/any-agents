@@ -73,6 +73,9 @@ type App struct {
 	forgeServer *http.Server
 	forgeCalls  *forgecalls.Service
 
+	deliver       net.Listener
+	deliverServer *http.Server
+
 	webhooks      net.Listener
 	webhookServer *http.Server
 
@@ -183,6 +186,7 @@ func (a *App) Start(ctx context.Context) {
 		wg.Go(func() { a.runCluster(ctx) })
 		wg.Go(func() { a.runWebhooks(ctx) })
 		wg.Go(func() { a.runForge(ctx) })
+		wg.Go(func() { a.serveOwn(ctx, "deliver listener", a.deliver, a.deliverServer) })
 		_ = a.Leader.Run(ctx)
 		wg.Wait()
 	}()

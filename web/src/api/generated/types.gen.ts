@@ -1171,7 +1171,7 @@ export type MatrixWaiting = {
 
 export type Module = {
     /**
-     * rag, skills or specs
+     * rag, skills, specs or messages
      */
     id: string;
     /**

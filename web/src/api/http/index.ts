@@ -7,6 +7,7 @@ import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
 import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
+import { messagesApi } from './messages'
 import { pluginsApi } from './plugins'
 import { ragApi } from './rag'
 import { skillsApi } from './skills'
@@ -37,6 +38,7 @@ const api: ConsoleApi = {
   ...skillsApi,
   ...ragApi,
   ...specsApi,
+  ...messagesApi,
 }
 
 const events: EventMappers = mergeMappers(

@@ -547,24 +547,30 @@ func (s *Service) caller(r *http.Request) *ops.Error {
 	if !s.Enabled() {
 		return ops.Forbidden("this operation is switched off")
 	}
+	_, err := Authorize(r, s.o.Reviewer, s.o.ServiceAccounts)
+	return err
+}
+
+// Authorize reviews the bearer token of r and returns its ServiceAccount (namespace/name) when accounts lists it.
+func Authorize(r *http.Request, rv Reviewer, accounts []string) (string, *ops.Error) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
-		return ops.Unauthenticated("a ServiceAccount token is needed")
+		return "", ops.Unauthenticated("a ServiceAccount token is needed")
 	}
-	user, err := s.o.Reviewer.Review(r.Context(), token)
+	user, err := rv.Review(r.Context(), token)
 	if err != nil {
 		e, _ := ops.FromError(err)
 		if e.Code == ops.CodeUnavailable {
-			return e
+			return "", e
 		}
-		return ops.Unauthenticated("the token is not accepted")
+		return "", ops.Unauthenticated("the token is not accepted")
 	}
 	rest, ok := strings.CutPrefix(user, "system:serviceaccount:")
 	ns, name, _ := strings.Cut(rest, ":")
-	if !ok || !slices.Contains(s.o.ServiceAccounts, ns+"/"+name) {
-		return ops.Forbidden("this caller may not use the operation")
+	if !ok || !slices.Contains(accounts, ns+"/"+name) {
+		return "", ops.Forbidden("this caller may not use the operation")
 	}
-	return nil
+	return ns + "/" + name, nil
 }
 
 // refusal is the body of every error: it says refused, so that nothing but an explicit allow can be read as one.

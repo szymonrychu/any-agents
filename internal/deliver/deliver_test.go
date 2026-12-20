@@ -1,0 +1,92 @@
+package deliver_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/deliver"
+	"github.com/szymonrychu/any-agents/internal/ops"
+)
+
+type reviewer map[string]string
+
+func (r reviewer) Review(_ context.Context, token string) (string, error) {
+	if u, ok := r[token]; ok {
+		return u, nil
+	}
+	return "", ops.Unauthenticated("unknown token")
+}
+
+type sessions struct {
+	sent  []contract.SessionSendIn
+	actor ops.Actor
+}
+
+func (s *sessions) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
+	s.actor, _ = ops.ActorFrom(ctx)
+	s.sent = append(s.sent, in)
+	return contract.SessionSendOut{Disposition: contract.QueuedSend, RunID: "7"}, nil
+}
+
+func serve(t *testing.T) (*httptest.Server, *sessions) {
+	t.Helper()
+	s := &sessions{}
+	h := deliver.Handler(deliver.Options{Sessions: s, ServiceAccounts: []string{"rag/any-messages"},
+		Reviewer: reviewer{"messages": "system:serviceaccount:rag:any-messages", "other": "system:serviceaccount:rag:any-rag"}})
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv, s
+}
+
+func call(t *testing.T, srv *httptest.Server, method, path, token string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(`{"text":"<channel/>","idempotency_key":"wake:default:9:s1"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	return res
+}
+
+func TestTheMessagesServiceSendsToASession(t *testing.T) {
+	srv, s := serve(t)
+	res := call(t, srv, http.MethodPost, "/sessions/s1/messages", "messages")
+	var out contract.SessionSendOut
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	if res.StatusCode != http.StatusOK || out.Disposition != contract.QueuedSend {
+		t.Fatalf("status %d, out %+v", res.StatusCode, out)
+	}
+	if len(s.sent) != 1 || s.sent[0] != (contract.SessionSendIn{ID: "s1", Text: "<channel/>", IdempotencyKey: "wake:default:9:s1"}) {
+		t.Fatalf("sent %+v", s.sent)
+	}
+	if s.actor.Kind != ops.ActorSystem {
+		t.Fatalf("sent as %+v", s.actor)
+	}
+}
+
+func TestAnotherServiceAccountIsRefused(t *testing.T) {
+	srv, s := serve(t)
+	if res := call(t, srv, http.MethodPost, "/sessions/s1/messages", "other"); res.StatusCode != http.StatusForbidden || len(s.sent) != 0 {
+		t.Fatalf("status %d, sent %+v", res.StatusCode, s.sent)
+	}
+}
+
+func TestEveryOtherRouteIsNotFound(t *testing.T) {
+	srv, s := serve(t)
+	for _, r := range [][2]string{{http.MethodGet, "/sessions/s1/messages"}, {http.MethodPost, "/sessions/s1/interrupt"},
+		{http.MethodPost, "/sessions/s1/messages/x"}, {http.MethodPost, "/forge/check"}, {http.MethodDelete, "/sessions/s1"}} {
+		if res := call(t, srv, r[0], r[1], "messages"); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: status %d", r[0], r[1], res.StatusCode)
+		}
+	}
+	if len(s.sent) != 0 {
+		t.Fatalf("sent %+v", s.sent)
+	}
+}

@@ -44,7 +44,7 @@ func registerEnums(r *ops.Registry) {
 	ops.EnumOf(r, LineContext, LineAdd, LineDel)
 	ops.EnumOf(r, DeliveryAccepted, DeliveryIgnored, DeliveryRejected, DeliveryFailed)
 	ops.EnumOf(r, Usage24h, Usage7d, Usage30d)
-	ops.EnumOf(r, ModuleRAG, ModuleSkills, ModulePlugins, ModuleSpecs)
+	ops.EnumOf(r, ModuleRAG, ModuleSkills, ModulePlugins, ModuleSpecs, ModuleMessages)
 	ops.EnumOf(r, ModulePlaceholder, ModuleExternal, ModuleNative)
 	ops.EnumOf(r, AttentionApprovePush, AttentionApproveTool, AttentionAnswerQuestion, AttentionApproveForge, AttentionFailedRun,
 		AttentionFailedTrigger, AttentionConnectorLogin, AttentionStopNotConfirmed, AttentionKagentUnavailable, AttentionAlertsBlocked)

@@ -17,7 +17,7 @@ async function goTo(page: Page, label: string) {
   }
 }
 
-test("all 10 entries are reachable and move focus to the heading @main", async ({ page }) => {
+test("all 11 entries are reachable and move focus to the heading @main", async ({ page }) => {
   await page.goto("/");
   for (const label of ENTRIES.slice(1)) {
     await goTo(page, label);
@@ -26,21 +26,21 @@ test("all 10 entries are reachable and move focus to the heading @main", async (
   }
 });
 
-test("compact shows a bar of four and a menu with all ten", async ({ page }) => {
+test("compact shows a bar of four and a menu with all eleven", async ({ page }) => {
   test.skip(width(page) >= 600, "compact only");
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(4);
   await openMenu(page);
-  await expect(page.getByRole("dialog", { name: "Navigation" }).getByRole("link")).toHaveCount(10);
+  await expect(page.getByRole("dialog", { name: "Navigation" }).getByRole("link")).toHaveCount(11);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
 });
 
-test("medium has a thin rail with all ten and the navigation toggle", async ({ page }) => {
+test("medium has a thin rail with all eleven and the navigation toggle", async ({ page }) => {
   test.skip(width(page) < 600 || width(page) >= 840, "medium only");
   await page.goto("/");
   const rail = page.getByRole("navigation", { name: "Main" });
-  await expect(rail.getByRole("link")).toHaveCount(10);
+  await expect(rail.getByRole("link")).toHaveCount(11);
   await expect(page.getByRole("button", { name: /(Show|Fold) Navigation/ })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
 });
@@ -154,8 +154,8 @@ test("every destination and control of the navigation is a Tab stop, in visual o
   if (w >= 600) {
     await expect(page.getByRole("button", { name: /(Show|Fold) Navigation/ })).toBeVisible();
     const names = await tabNames(page, "Settings");
-    const rail = names.filter((n) => !n.startsWith("Skip") && /^((?:Show|Fold) Navigation|Dashboard|Agents|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings)\b/.test(n));
-    expect(rail.map((n) => n.replace(/^(?:Show|Fold) /, "").replace(/\s.*$/, ""))).toEqual(["Navigation", "Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]);
+    const rail = names.filter((n) => !n.startsWith("Skip") && /^((?:Show|Fold) Navigation|Dashboard|Agents|Messages|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings)\b/.test(n));
+    expect(rail.map((n) => n.replace(/^(?:Show|Fold) /, "").replace(/\s.*$/, ""))).toEqual(["Navigation", "Dashboard", "Agents", "Messages", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]);
   } else if (w < 600) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" }).focus();
     const names = [await focusedName(page)];
@@ -163,14 +163,14 @@ test("every destination and control of the navigation is a Tab stop, in visual o
       await page.keyboard.press("Tab");
       names.push(await focusedName(page));
     }
-    expect(names.map((n) => n.split(" ")[0])).toEqual(["Dashboard", "Agents", "Queue", "Webhooks"]);
+    expect(names.map((n) => n.split(" ")[0])).toEqual(["Dashboard", "Agents", "Messages", "Queue"]);
     await openMenu(page);
     const menu: string[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 13; i++) {
       await page.keyboard.press("Tab");
       menu.push((await focusedName(page)).split(" ")[0]!);
     }
-    for (const l of ["Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]) expect(menu).toContain(l);
+    for (const l of ["Dashboard", "Agents", "Messages", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]) expect(menu).toContain(l);
     expect(menu.indexOf("Dashboard")).toBeLessThan(menu.indexOf("Settings"));
   }
 });

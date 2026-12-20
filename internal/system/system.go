@@ -91,6 +91,7 @@ func modules(u config.Upstreams) []contract.Module {
 		{ID: contract.ModuleSkills, Title: "Skills", Status: nativeWhen(u.Skills)},
 		{ID: contract.ModulePlugins, Title: "Plugins", Status: contract.ModuleNative},
 		{ID: contract.ModuleSpecs, Title: "Specs", Status: nativeWhen(u.SDD)},
+		{ID: contract.ModuleMessages, Title: "Messages", Status: nativeWhen(u.Messages)},
 	}
 }
 

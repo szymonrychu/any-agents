@@ -141,6 +141,7 @@ import { checkAgainstSchema } from './schemaCheck'
 import { CRD_SCHEMAS } from './schemas'
 import type { Simulation } from './sim'
 import { MockTriggers } from './triggers'
+import { MessagesMock } from './messages'
 import { configKinds } from './world'
 
 const MOCK_SECRETS = [
@@ -197,6 +198,7 @@ export class MockApi implements ConsoleApi {
   constructor(private readonly core: Core, private readonly sim: Simulation) {
     this.area = new AreaMock(core)
     this.triggers = new MockTriggers(core, sim)
+    this.messages = new MessagesMock(core)
     this.plugins = SCANNABLE.slice(0, PLUGIN_SEED_COUNT).map((p, i) => ({
       ...p,
       id: `pl-${i + 1}`,
@@ -818,6 +820,24 @@ export class MockApi implements ConsoleApi {
       this.core.emit({ type: 'config.changed', kind: id, namespace, name, deleted: true }, this.core.person())
     })
   }
+
+  // ----- any-messages: see ./messages -----
+  readonly messages: MessagesMock
+  getMessagesWhoami: ConsoleApi['getMessagesWhoami'] = () => this.messages.getMessagesWhoami()
+  listMessagesTenants: ConsoleApi['listMessagesTenants'] = () => this.messages.listMessagesTenants()
+  listChannels: ConsoleApi['listChannels'] = (a) => this.messages.listChannels(a)
+  listMessages: ConsoleApi['listMessages'] = (c, b) => this.messages.listMessages(c, b)
+  getMessageThread: ConsoleApi['getMessageThread'] = (c, id) => this.messages.getMessageThread(c, id)
+  postMessage: ConsoleApi['postMessage'] = (c, i) => this.messages.postMessage(c, i)
+  listChannelMembers: ConsoleApi['listChannelMembers'] = (c) => this.messages.listChannelMembers(c)
+  listUnread: ConsoleApi['listUnread'] = () => this.messages.listUnread()
+  markChannel: ConsoleApi['markChannel'] = (c, cur) => this.messages.markChannel(c, cur)
+  createChannel: ConsoleApi['createChannel'] = (i) => this.messages.createChannel(i)
+  archiveChannel: ConsoleApi['archiveChannel'] = (n) => this.messages.archiveChannel(n)
+  unarchiveChannel: ConsoleApi['unarchiveChannel'] = (n) => this.messages.unarchiveChannel(n)
+  inviteToChannel: ConsoleApi['inviteToChannel'] = (c, i) => this.messages.inviteToChannel(c, i)
+  removeFromChannel: ConsoleApi['removeFromChannel'] = (c, m) => this.messages.removeFromChannel(c, m)
+  streamMessages: ConsoleApi['streamMessages'] = (fn) => this.messages.streamMessages(fn)
 
   // ----- webhooks and schedules: see ./triggers -----
   readonly triggers: MockTriggers

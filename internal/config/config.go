@@ -52,6 +52,7 @@ type Config struct {
 	StartPaused               bool      `koanf:"start_paused"`
 	Gate                      Gate      `koanf:"gate"`
 	Forge                     Forge     `koanf:"forge"`
+	Deliver                   Deliver   `koanf:"deliver"`
 	Usage                     Usage     `koanf:"usage"`
 }
 

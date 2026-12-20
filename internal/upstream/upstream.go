@@ -24,7 +24,7 @@ const (
 	probeTimeout = 2 * time.Second
 )
 
-var known = []string{"rag", "sdd", "skills"}
+var known = []string{"rag", "sdd", "skills", "messages"}
 
 type Options struct {
 	Services  map[string]string

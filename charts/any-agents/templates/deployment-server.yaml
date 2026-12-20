@@ -54,6 +54,12 @@ spec:
             - name: ANY_AGENTS_FORGE_EXPIRE
               value: {{ .Values.forge.expire | quote }}
             {{- end }}
+            {{- if .Values.deliver.serviceAccounts }}
+            - name: ANY_AGENTS_DELIVER_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.deliver | quote }}
+            - name: ANY_AGENTS_DELIVER_SERVICE_ACCOUNTS
+              value: {{ join "," .Values.deliver.serviceAccounts | quote }}
+            {{- end }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
             {{- if .Values.gateKey.existingSecret.name }}
@@ -70,6 +76,9 @@ spec:
             - {name: webhook, containerPort: {{ .Values.server.ports.webhook }}}
             {{- if .Values.forge.serviceAccounts }}
             - {name: forge, containerPort: {{ .Values.server.ports.forge }}}
+            {{- end }}
+            {{- if .Values.deliver.serviceAccounts }}
+            - {name: deliver, containerPort: {{ .Values.server.ports.deliver }}}
             {{- end }}
             - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
           livenessProbe:
