@@ -5,10 +5,9 @@ import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { QueryGate } from "@/app/LoadProblem";
-import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
-import { Icon, Isolate, List, ListItem, Select, Tabs, TextField } from "@/ui";
+import { Icon, Isolate, List, ListItem, Select, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
@@ -72,52 +71,68 @@ function ListPage() {
 interface Section {
   value: string;
   label: string;
+  blurb: string;
   to: string;
-  wide?: boolean;
   page: () => ReactNode;
 }
 
 const SECTIONS: Section[] = [
-  { value: "board", label: "Board", to: "/specifications", wide: true, page: () => <BoardPage /> },
-  { value: "list", label: "List", to: "/specifications/list", page: () => <ListPage /> },
-  { value: "tasks", label: "Tasks", to: "/specifications/tasks", page: () => <TasksPage /> },
-  { value: "history", label: "History", to: "/specifications/history", page: () => <HistoryPage /> },
+  { value: "board", label: "Board", blurb: "Every specification by status", to: "/specifications", page: () => <BoardPage /> },
+  { value: "list", label: "List", blurb: "Filter by status, label or reference", to: "/specifications/list", page: () => <ListPage /> },
+  { value: "tasks", label: "Tasks", blurb: "Work across specifications", to: "/specifications/tasks", page: () => <TasksPage /> },
+  { value: "history", label: "History", blurb: "What changed and who did it", to: "/specifications/history", page: () => <HistoryPage /> },
 ];
+
+function SectionsPane({ active }: { active: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="list-pane">
+      <PaneHeader title="Specifications" />
+      <div className="spc-tenant">
+        <TenantPicker service="sdd" />
+      </div>
+      <List kind="actions" label="Specifications areas">
+        {SECTIONS.map((s) => (
+          <ListItem
+            key={s.value}
+            href={s.to}
+            selected={s.value === active}
+            supporting={s.blurb}
+            onClick={(e) => {
+              e.preventDefault();
+              void navigate({ to: s.to });
+            }}
+          >
+            {s.label}
+          </ListItem>
+        ))}
+      </List>
+    </div>
+  );
+}
 
 export default function Specifications() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const roomy = atLeast(useBreakpoint(), "expanded");
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
-  const inWide = !!section.wide && !detail && roomy;
-  const panel = (
-    <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
-      {section.page()}
-    </div>
-  );
+  const body = detail && section.value === "board" ? <ListPage /> : section.page();
   const levels: RailLevel[] = [
+    { id: "sections", title: "Kinds of specifications", href: "/specifications", content: <SectionsPane active={section.value} /> },
     {
-      id: "list",
-      title: "Specifications",
+      id: section.value,
+      title: section.label,
       href: section.to,
       content: (
         <div className="list-pane">
-          <PaneHeader title="Specifications" actions={<TenantPicker service="sdd" />} />
-          <Tabs
-            label="Specifications areas"
-            tabs={SECTIONS.map((s) => ({ value: `area-${s.value}`, label: s.label }))}
-            value={`area-${section.value}`}
-            onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
-          />
-          {!inWide && panel}
+          <PaneHeader title={section.label} />
+          {body}
         </div>
       ),
+      backLabel: "Back to Specifications",
     },
   ];
-  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Specifications" subtitle={section.label} />{panel}</> });
   if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
   return <RailStack label="Specifications" levels={levels} placeholder={<p className="type-body-medium">Pick a specification to read its plan, tasks and the decisions that wait for you.</p>} />;
 }

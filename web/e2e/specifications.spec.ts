@@ -79,6 +79,15 @@ test.describe("specifications", () => {
     await expect(row).toContainText("T-3");
   });
 
+  test("cards document on a non-latest topic previews its own body", async ({ page }) => {
+    await page.goto(frozen("/specifications/queue-limits"));
+    await page.getByRole("tab", { name: "Research: prior-art" }).click();
+    await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
+    await expect(page.getByTestId("spec-doc")).not.toContainText("Throughput holds");
+    await page.getByRole("tab", { name: "Research: benchmarks" }).click();
+    await expect(page.getByTestId("spec-doc")).toContainText("Throughput holds");
+  });
+
   test("tasks filter and detail", async ({ page }) => {
     await page.goto(frozen("/specifications/tasks"));
     const list = page.getByRole("list", { name: "Tasks" });

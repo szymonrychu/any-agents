@@ -128,11 +128,12 @@ const seed = (): SddState => ({
     spec(1, 'queue-limits', 'Queue limits per pool', 'in_progress', ['queue'], '', {
       plan: [{ note: 'first draft', body: '# Queue limits\n\nDraft: limit the runs of a pool.\n' }, { note: 'agreed', body: QUEUE_PLAN_V2 }],
       impl_plan: [{ note: 'steps', body: '# Implementation\n\n1. Add the limit to the pool.\n2. Enforce it in the queue.\n' }],
-      research: [{ topic: 'prior-art', note: 'survey', body: '# Prior art\n\nToken buckets smooth bursts.\n' }, { topic: 'prior-art', note: 'adds leaky buckets', body: '# Prior art\n\nToken buckets smooth bursts. Leaky buckets cap the rate.\n' }],
+      research: [{ topic: 'prior-art', note: 'survey', body: '# Prior art\n\nToken buckets smooth bursts.\n' }, { topic: 'prior-art', note: 'adds leaky buckets', body: '# Prior art\n\nToken buckets smooth bursts. Leaky buckets cap the rate.\n' }, { topic: 'benchmarks', note: 'load run', body: '# Benchmarks\n\nThroughput holds at ten thousand runs per minute.\n' }],
     }, [
       { kind: 'plan', topic: '', cards: [card(1, 'Queue limits', 'Cap how many runs a pool takes at once.', [card(2, 'Problem', 'One template can starve the rest.'), card(3, 'Approach', 'A limit per pool.', [card(4, 'Per pool', 'Each pool carries its own limit.')])])] },
       { kind: 'impl_plan', topic: '', cards: [card(5, 'Implementation', 'Two steps.', [card(6, 'Add the limit', 'A field on the pool.'), card(7, 'Enforce it', 'The queue checks the limit.')])] },
       { kind: 'research', topic: 'prior-art', cards: [card(8, 'Prior art', 'How other queues cap work.', [card(9, 'Token buckets', 'Smooth bursts.')])] },
+      { kind: 'research', topic: 'benchmarks', cards: [card(10, 'Benchmarks', 'Load numbers.', [card(11, 'Throughput', 'Ten thousand runs per minute.')])] },
     ]),
     spec(2, 'session-store', 'Keep session usage in the store', 'done', ['usage'], '', {
       plan: [{ note: 'agreed', body: '# Session store\n\nKeep usage in the any-agents store.\n' }],
