@@ -21,6 +21,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -45,13 +46,14 @@ type Options struct {
 	// Leader says whether some replica holds the lock of the leader.
 	Leader func(context.Context) (bool, error)
 	// BeatMaxAge is how old the last round of a loop may be before it counts as stuck (30 s).
-	BeatMaxAge time.Duration
-	Clock      *store.Clock
-	Alerts     bool
-	Configured config.Upstreams
-	Upstreams  func(context.Context) []contract.Health
-	Prices     map[string]config.Price
-	ProjectOf  func(agent string) string
+	BeatMaxAge     time.Duration
+	Clock          *store.Clock
+	Alerts         bool
+	Configured     config.Upstreams
+	Upstreams      func(context.Context) []contract.Health
+	Prices         map[string]config.Price
+	ProjectOf      func(agent string) string
+	SessionProject func(ctx context.Context, id string) (string, error)
 }
 
 // Service implements contract.System.
@@ -125,6 +127,13 @@ func (s *Service) MeGet(ctx context.Context, _ contract.None) (contract.Me, erro
 		if a.Allows(op.Op) {
 			me.Operations = append(me.Operations, op.Name)
 		}
+	}
+	if id, ok := signin.SessionOf(a); ok && s.o.SessionProject != nil {
+		project, err := s.o.SessionProject(ctx, id)
+		if err != nil {
+			return me, err
+		}
+		me.ProjectID = project
 	}
 	if at, err := s.lastVisit(ctx, a.Subject); err != nil {
 		return me, err

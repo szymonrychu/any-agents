@@ -33,10 +33,19 @@ func (s *sessions) SessionSend(ctx context.Context, in contract.SessionSendIn) (
 	return contract.SessionSendOut{Disposition: contract.QueuedSend, RunID: "7"}, nil
 }
 
+type scopes map[string][2]string
+
+func (s scopes) SessionScope(_ context.Context, id string) (string, string, error) {
+	if v, ok := s[id]; ok {
+		return v[0], v[1], nil
+	}
+	return "", "", ops.NotFound("session not found")
+}
+
 func serve(t *testing.T) (*httptest.Server, *sessions) {
 	t.Helper()
 	s := &sessions{}
-	h := deliver.Handler(deliver.Options{Sessions: s, ServiceAccounts: []string{"rag/any-messages"},
+	h := deliver.Handler(deliver.Options{Sessions: s, Scopes: scopes{"s1": {"ns/a", "a"}}, ServiceAccounts: []string{"rag/any-messages"},
 		Reviewer: reviewer{"messages": "system:serviceaccount:rag:any-messages", "other": "system:serviceaccount:rag:any-rag"}})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -45,7 +54,12 @@ func serve(t *testing.T) (*httptest.Server, *sessions) {
 
 func call(t *testing.T, srv *httptest.Server, method, path, token string) *http.Response {
 	t.Helper()
-	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(`{"text":"<channel/>","idempotency_key":"wake:default:9:s1"}`))
+	return callBody(t, srv, method, path, token, `{"tenant":"a","text":"<channel/>","idempotency_key":"wake:default:9:s1"}`)
+}
+
+func callBody(t *testing.T, srv *httptest.Server, method, path, token, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -75,6 +89,35 @@ func TestAnotherServiceAccountIsRefused(t *testing.T) {
 	srv, s := serve(t)
 	if res := call(t, srv, http.MethodPost, "/sessions/s1/messages", "other"); res.StatusCode != http.StatusForbidden || len(s.sent) != 0 {
 		t.Fatalf("status %d, sent %+v", res.StatusCode, s.sent)
+	}
+}
+
+func TestADeliveryForAnotherTenantIsRefused(t *testing.T) {
+	srv, s := serve(t)
+	res := callBody(t, srv, http.MethodPost, "/sessions/s1/messages", "messages", `{"tenant":"b","text":"x","idempotency_key":"k"}`)
+	if res.StatusCode != http.StatusForbidden || len(s.sent) != 0 {
+		t.Fatalf("status %d, sent %+v", res.StatusCode, s.sent)
+	}
+}
+
+func TestADeliveryWithoutTenantIsRefused(t *testing.T) {
+	srv, s := serve(t)
+	res := callBody(t, srv, http.MethodPost, "/sessions/s1/messages", "messages", `{"text":"x","idempotency_key":"k"}`)
+	if res.StatusCode != http.StatusBadRequest || len(s.sent) != 0 {
+		t.Fatalf("status %d, sent %+v", res.StatusCode, s.sent)
+	}
+}
+
+func TestTheScopeOfASessionIsItsAgentAndProject(t *testing.T) {
+	srv, _ := serve(t)
+	res := call(t, srv, http.MethodGet, "/sessions/s1/scope", "messages")
+	var out map[string]string
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	if res.StatusCode != http.StatusOK || out["agent"] != "ns/a" || out["project_id"] != "a" {
+		t.Fatalf("status %d, out %+v", res.StatusCode, out)
+	}
+	if res := call(t, srv, http.MethodGet, "/sessions/s1/scope", "other"); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("another account: status %d", res.StatusCode)
 	}
 }
 

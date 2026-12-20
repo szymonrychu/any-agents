@@ -62,7 +62,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true,
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {
@@ -415,5 +415,23 @@ func TestAgentToolSettingsAreForPeopleOnlyAndPutNeedsAdmin(t *testing.T) {
 	put, _ := reg.Lookup("agent_tools_put")
 	if get.AllowAgent || put.AllowAgent || get.Kind != ops.KindRead || get.Role != ops.RoleViewer || put.Kind != ops.KindWrite || put.Role != ops.RoleAdmin {
 		t.Fatalf("get %+v put %+v", get.Op, put.Op)
+	}
+}
+
+type denyAll struct{}
+
+func (denyAll) AgentToolEnabled(context.Context, string) (bool, error) { return false, nil }
+
+func TestMeGetIsNotGatedByTheAgentToolSettings(t *testing.T) {
+	reg := ops.NewRegistry(ops.Options{Auditor: ops.Discard{}, AgentGate: denyAll{}})
+	if err := contract.Register(reg, contract.Unimplemented{}); err != nil {
+		t.Fatal(err)
+	}
+	op, _ := reg.Lookup("me_get")
+	agent := ops.WithActor(context.Background(), ops.Actor{Subject: "session:s1", Kind: ops.ActorAgent, Via: ops.ViaMCP})
+	_, err := op.Invoke(agent, nil)
+	var oe *ops.Error
+	if errors.As(err, &oe) && oe.Code == ops.CodeForbidden {
+		t.Fatalf("me_get refused to an agent: %v", err)
 	}
 }

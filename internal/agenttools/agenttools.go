@@ -98,7 +98,7 @@ func (s *Service) list(ctx context.Context) (contract.AgentToolList, error) {
 	}
 	out := contract.AgentToolList{Tools: []contract.AgentTool{}}
 	for _, op := range s.o.Operations() {
-		if op.AllowAgent {
+		if op.AllowAgent && !op.AgentUngated {
 			out.Tools = append(out.Tools, contract.AgentTool{Name: op.Name, Kind: op.Kind, Summary: op.Summary, Enabled: set[op.Name]})
 		}
 	}
@@ -115,7 +115,7 @@ func (s *Service) AgentToolsGet(ctx context.Context, _ contract.None) (contract.
 func (s *Service) AgentToolsPut(ctx context.Context, in contract.AgentToolsPutIn) (contract.AgentToolList, error) {
 	callable := map[string]bool{}
 	for _, op := range s.o.Operations() {
-		if op.AllowAgent {
+		if op.AllowAgent && !op.AgentUngated {
 			callable[op.Name] = true
 		}
 	}

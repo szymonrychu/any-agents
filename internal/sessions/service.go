@@ -319,6 +319,17 @@ func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (cont
 	return s.toSession(r), nil
 }
 
+func (s *Service) SessionScope(ctx context.Context, id string) (string, string, error) {
+	r, err := getRow(ctx, s.o.Pool, id)
+	if err != nil {
+		return "", "", err
+	}
+	if r.ProjectID == "" && s.o.ProjectOf != nil {
+		return r.Agent, s.o.ProjectOf(r.Agent), nil
+	}
+	return r.Agent, r.ProjectID, nil
+}
+
 // readable is the session when the actor may read it; the others are not found.
 func (s *Service) readable(ctx context.Context, id string) (row, error) {
 	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)

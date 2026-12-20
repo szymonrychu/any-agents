@@ -1,5 +1,6 @@
-// Package deliver is the operation through which the messages service sends into a session: one route,
-// POST /sessions/{id}/messages, for the ServiceAccounts of the setting, that calls SessionSend and nothing else.
+// Package deliver is the operation through which the messages service sends into a session, for the ServiceAccounts
+// of the setting: POST /sessions/{id}/messages calls SessionSend for a tenant that is the session's project, and
+// GET /sessions/{id}/scope reads the agent and project of a session.
 package deliver
 
 import (
@@ -24,14 +25,20 @@ type Sender interface {
 	SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error)
 }
 
+type Scoper interface {
+	SessionScope(ctx context.Context, id string) (agent, projectID string, err error)
+}
+
 // Options are the sessions, the reviewer of the tokens and the callers (namespace/name).
 type Options struct {
 	Sessions        Sender
+	Scopes          Scoper
 	Reviewer        forgecalls.Reviewer
 	ServiceAccounts []string
 }
 
 type request struct {
+	Tenant         string `json:"tenant"`
 	Text           string `json:"text"`
 	IdempotencyKey string `json:"idempotency_key"`
 }
@@ -49,7 +56,21 @@ func Handler(o Options) http.Handler {
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 		dec.DisallowUnknownFields()
 		if dec.Decode(&in) != nil {
-			e := ops.Invalid("the request must be {text, idempotency_key}")
+			e := ops.Invalid("the request must be {tenant, text, idempotency_key}")
+			write(w, e.HTTPStatus(), ops.Envelope(e))
+			return
+		}
+		if in.Tenant == "" {
+			e := ops.Invalid("tenant is required")
+			write(w, e.HTTPStatus(), ops.Envelope(e))
+			return
+		}
+		_, project, err := o.Scopes.SessionScope(r.Context(), r.PathValue("id"))
+		if err == nil && project != in.Tenant {
+			err = ops.Forbidden("the session belongs to another project")
+		}
+		if err != nil {
+			e, _ := ops.FromError(err)
 			write(w, e.HTTPStatus(), ops.Envelope(e))
 			return
 		}
@@ -61,6 +82,19 @@ func Handler(o Options) http.Handler {
 			return
 		}
 		write(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("GET /sessions/{id}/scope", func(w http.ResponseWriter, r *http.Request) {
+		if _, refused := forgecalls.Authorize(r, o.Reviewer, o.ServiceAccounts); refused != nil {
+			write(w, refused.HTTPStatus(), ops.Envelope(refused))
+			return
+		}
+		agent, project, err := o.Scopes.SessionScope(r.Context(), r.PathValue("id"))
+		if err != nil {
+			e, _ := ops.FromError(err)
+			write(w, e.HTTPStatus(), ops.Envelope(e))
+			return
+		}
+		write(w, http.StatusOK, map[string]string{"agent": agent, "project_id": project})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		e := ops.NotFound("no such route %s %s", r.Method, r.URL.Path)

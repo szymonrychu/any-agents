@@ -9067,6 +9067,10 @@
                       },
                       "type": "array"
                     },
+                    "project_id": {
+                      "description": "the project the caller's session is bound to; only for an agent",
+                      "type": "string"
+                    },
                     "roles": {
                       "description": "viewer, operator, admin; none for an agent",
                       "items": {
@@ -9121,7 +9125,7 @@
         "tags": [
           "system"
         ],
-        "x-allow-agent": false,
+        "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "me_get",
         "x-role": "viewer"

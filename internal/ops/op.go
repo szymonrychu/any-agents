@@ -29,7 +29,8 @@ type Op struct {
 	// Role is the lowest role that may call it.
 	Role Role
 	// AllowAgent lets a kagent agent call it as well.
-	AllowAgent bool
+	AllowAgent   bool
+	AgentUngated bool
 	// Tag groups the operation in the generated document.
 	Tag string
 }
