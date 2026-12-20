@@ -77,6 +77,8 @@ type App struct {
 
 	deliver       net.Listener
 	deliverServer *http.Server
+	feed          net.Listener
+	feedServer    *http.Server
 
 	webhooks      net.Listener
 	webhookServer *http.Server
@@ -189,6 +191,7 @@ func (a *App) Start(ctx context.Context) {
 		wg.Go(func() { a.runWebhooks(ctx) })
 		wg.Go(func() { a.runForge(ctx) })
 		wg.Go(func() { a.serveOwn(ctx, "deliver listener", a.deliver, a.deliverServer) })
+		wg.Go(func() { a.serveOwn(ctx, "projects feed listener", a.feed, a.feedServer) })
 		_ = a.Leader.Run(ctx)
 		wg.Wait()
 	}()

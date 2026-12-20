@@ -66,6 +66,10 @@ func (s *Store) Rows(ctx context.Context) []Row {
 	return nil
 }
 
+func (s *Store) Fresh(ctx context.Context) ([]Row, error) {
+	return s.load(ctx)
+}
+
 func (s *Store) load(ctx context.Context) ([]Row, error) {
 	ctx, cancel := context.WithTimeout(ctx, readWait)
 	defer cancel()
