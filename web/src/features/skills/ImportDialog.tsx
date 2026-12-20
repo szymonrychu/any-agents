@@ -92,13 +92,13 @@ export function ImportDialog({
       className="skl-import"
       title="Import skills"
       actions={
-        <>
+        <div className="skl-import__actions">
           <Button variant="text" onClick={onClose}>
             Close
           </Button>
           {!done && found && picks.size > 0 && <span className="type-body-medium">{picks.size} selected</span>}
           {!done && renames.length > 0 && (
-            <Button variant="text" data-testid="import-why" onClick={() => setReveal({ path: renames[0]!.skill.path })}>
+            <Button variant="text" className="skl-import__why" data-testid="import-why" onClick={() => setReveal({ path: renames[0]!.skill.path })}>
               {`Rename ${todo} ${todo === 1 ? "duplicate" : "duplicates"} to import`}
             </Button>
           )}
@@ -111,7 +111,7 @@ export function ImportDialog({
               {picks.size > 0 ? `Import ${picks.size}` : "Import"}
             </Button>
           )}
-        </>
+        </div>
       }
     >
       <form

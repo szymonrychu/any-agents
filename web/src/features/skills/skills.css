@@ -248,3 +248,23 @@
   max-height: 40dvh;
   overflow: auto;
 }
+
+.skl-import__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  width: 100%;
+  position: relative;
+}
+
+.skl-import__actions > :first-child {
+  margin-inline-end: auto;
+}
+
+.skl-import__why {
+  flex: 1 1 14rem;
+  white-space: normal;
+  text-align: end;
+}
