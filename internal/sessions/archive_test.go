@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
 	"github.com/szymonrychu/any-agents/internal/transcript"
@@ -120,5 +121,20 @@ func TestASyncOfAnUntouchedOldSessionDoesNotUnarchiveIt(t *testing.T) {
 	}
 	if archivedIDs(t, s)["old"] {
 		t.Fatal("the sync of a new turn left the session archived")
+	}
+}
+
+func TestSessionTreeOfRootsIncludesArchived(t *testing.T) {
+	s := archiveFixture(t, tree{"old", "old-c", 25, "idle"}, tree{"other", "other-c", 25, "idle"})
+	if _, err := s.ArchiveIdle(t.Context(), 24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.SessionTree(t.Context(), contract.SessionTreeIn{Roots: []string{"old"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Groups) != 1 || len(got.Groups[0].Sessions) != 1 || got.Groups[0].Sessions[0].ID != "old" ||
+		len(got.Groups[0].Sessions[0].Children) != 1 || got.Groups[0].Sessions[0].Children[0].ID != "old-c" {
+		t.Fatalf("tree = %+v; want old with child old-c only", got)
 	}
 }
