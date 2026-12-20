@@ -1,4 +1,4 @@
-import type { RepoImport, RepoImportInput, RepoScan, RepoSkill, SkillEntry } from "@/api";
+import type { RepoImportInput, RepoScan, RepoSkill } from "@/api";
 
 export interface ImportRow {
   skill: RepoSkill;
@@ -28,10 +28,4 @@ export function importInput(scan: RepoScan, chosen: ReadonlySet<string>, categor
     category,
     skills: scan.skills.filter((s) => chosen.has(s.path)).map((s) => ({ path: s.path, name: s.name, category: "", overwrite: s.status === "update" })),
   };
-}
-
-export function importedEntries(scan: RepoScan, done: RepoImport): SkillEntry[] {
-  return done.results
-    .filter((r) => r.skill && (r.result === "imported" || r.result === "updated" || r.result === "unchanged"))
-    .map((r) => ({ name: r.skill, source: { git: { url: `https://github.com/${scan.repo}`, commit: scan.sha }, path: r.path } }));
 }

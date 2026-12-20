@@ -40,8 +40,7 @@ const setIn = (js: unknown, path: Path, value: unknown): unknown => {
 
 const PATH: Path = ["spec", "skills"];
 const desc = { path: PATH, key: "skills", title: "Skills", kind: "list", required: false, hints: [] } as never;
-const SHA = "7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90a2b4c6d8";
-const entry = (name: string) => ({ name, source: { git: { url: "https://github.com/example-org/agent-skills", commit: SHA }, path: `skills/${name}` } });
+const entry = (name: string) => ({ name, source: { oci: `harbor.example.com/skills/default/${name}@sha256:${"a".repeat(64)}` } });
 
 async function setup() {
   let latest: unknown;
@@ -68,17 +67,17 @@ async function setup() {
 }
 
 describe("skills widget", () => {
-  it("picking an imported skill writes its pinned git source", async () => {
+  it("picking an imported skill writes its pinned oci artifact", async () => {
     const value = await setup();
     fireEvent.change(screen.getByLabelText("Add a skill"), { target: { value: "bump-chart" } });
     expect(value()).toEqual([entry("bump-chart")]);
   });
 
-  it("shows a native skill disabled with the reason", async () => {
+  it("shows an unpublished skill disabled with the reason", async () => {
     await setup();
     const option = screen.getByRole("option", { name: /triage-alert/ }) as HTMLOptionElement;
     expect(option.disabled).toBe(true);
-    expect(option.textContent).toContain("cannot be mounted");
+    expect(option.textContent).toContain("not published yet");
   });
 
   it("Add category adds every mountable skill of the category once", async () => {

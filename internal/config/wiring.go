@@ -104,11 +104,36 @@ type Upstreams struct {
 	Messages string `koanf:"messages"`
 }
 
+// SkillsFollower keeps the any-skills pins of the templates current. It is off while RepositoryPrefix
+// is empty; it reads any-skills as its own client of the identity provider (client credentials).
+type SkillsFollower struct {
+	RepositoryPrefix string        `koanf:"repository_prefix"`
+	Interval         time.Duration `koanf:"interval"`
+	ClientID         string        `koanf:"client_id"`
+	ClientSecret     Secret        `koanf:"client_secret"`
+	TokenURL         string        `koanf:"token_url"`
+}
+
+func (c *Config) validateSkillsFollower() error {
+	f := c.SkillsFollower
+	if f.RepositoryPrefix == "" {
+		return nil
+	}
+	if f.Interval <= 0 {
+		return errors.New("skills_follower.interval must be positive")
+	}
+	if c.Upstreams.Skills == "" || f.ClientID == "" || f.ClientSecret == "" || f.TokenURL == "" {
+		return errors.New("skills_follower.repository_prefix is set: upstreams.skills, skills_follower.client_id, client_secret and token_url are required")
+	}
+	return nil
+}
+
 // keysMin is how long idempotency keys are kept at least.
 const keysMin = 24 * time.Hour
 
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
+	c.SkillsFollower.Interval = time.Minute
 	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
@@ -209,6 +234,9 @@ func (c *Config) validateWiring() error {
 	}
 	if c.Limits.Poll == 0 {
 		return errors.New("limits.poll must be positive")
+	}
+	if err := c.validateSkillsFollower(); err != nil {
+		return err
 	}
 	if err := c.validateGate(); err != nil {
 		return err

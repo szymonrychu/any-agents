@@ -13,7 +13,9 @@ const from = (path: string): SkillProvenance => ({
   url: `https://github.com/${SKILLS_REPO}/tree/${SKILLS_SHA}/${path}`,
 })
 
-const skill = (name: string, category: string, description: string, source: SkillProvenance | null, publishedAt: string): SkillDetail => ({
+const artifact = (name: string) => `harbor.example.com/skills/default/${name}@sha256:${'a'.repeat(64)}`
+
+const skill = (name: string, category: string, description: string, source: SkillProvenance | null, publishedAt: string, published = false): SkillDetail => ({
   name,
   description,
   category,
@@ -22,14 +24,15 @@ const skill = (name: string, category: string, description: string, source: Skil
   publishedAt,
   publishedBy: 'ada',
   source,
+  ...(published ? { artifact: artifact(name) } : {}),
   markdown: `# ${name}\n\n${description}\n\n## Steps\n\n1. Read the request.\n2. Do the work.\n3. Report what changed.\n\n\`\`\`mermaid\nflowchart TD\n  A-->B\n\`\`\`\n`,
   files: [],
 })
 
 export const SKILL_SEED: SkillDetail[] = [
-  { ...skill('review-diff', 'review', 'Review a merge request diff against its spec.', from('skills/review-diff'), '2026-12-05T10:00:00Z'), files: [{ path: 'scripts/diff-stats.sh', size: 31 }] },
-  skill('check-spec', 'review', 'Check that a change covers every item of its spec.', from('skills/check-spec'), '2026-12-04T10:00:00Z'),
-  skill('bump-chart', 'charts', 'Bump a Helm chart and its appVersion together.', from('skills/bump-chart'), '2026-12-03T10:00:00Z'),
+  { ...skill('review-diff', 'review', 'Review a merge request diff against its spec.', from('skills/review-diff'), '2026-12-05T10:00:00Z', true), files: [{ path: 'scripts/diff-stats.sh', size: 31 }] },
+  skill('check-spec', 'review', 'Check that a change covers every item of its spec.', from('skills/check-spec'), '2026-12-04T10:00:00Z', true),
+  skill('bump-chart', 'charts', 'Bump a Helm chart and its appVersion together.', from('skills/bump-chart'), '2026-12-03T10:00:00Z', true),
   skill('triage-alert', 'ops', 'Native skill: triage a firing alert. Authored in any-skills.', null, '2026-12-02T10:00:00Z'),
   skill('write-runbook', 'ops', 'Native skill: write a runbook for a recurring failure.', null, '2026-12-01T10:00:00Z'),
 ]

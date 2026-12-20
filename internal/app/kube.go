@@ -20,6 +20,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
+	"github.com/szymonrychu/any-agents/internal/upstream"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
 
@@ -123,7 +124,25 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		}
 		return a.Schedules.Run(ctx)
 	}})
+	a.addSkillPins(dyn)
 	return a.Controllers, hk.Sink(), nil
+}
+
+func (a *App) addSkillPins(dyn dynamic.Interface) {
+	f := a.Config.SkillsFollower
+	if f.RepositoryPrefix == "" {
+		return
+	}
+	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
+		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Log: a.Log})
+		return every(ctx, f.Interval, func(ctx context.Context) error {
+			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
+			}
+			return nil
+		})
+	}})
 }
 
 type noHooks struct{}

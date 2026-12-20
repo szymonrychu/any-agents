@@ -1,0 +1,154 @@
+package controllers_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+
+	"github.com/szymonrychu/any-agents/internal/controllers"
+	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
+	"github.com/szymonrychu/any-agents/internal/upstream"
+)
+
+const pinPrefix = "harbor.example.com/skills"
+
+func digest(c byte) string { return "sha256:" + strings.Repeat(string(c), 64) }
+
+func ociRef(name string, c byte) string { return pinPrefix + "/default/" + name + "@" + digest(c) }
+
+func kagentGVR(plural string) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: "api.kagent.dev", Version: "v1alpha3", Resource: plural}
+}
+
+func oci(name, ref string) map[string]any {
+	return map[string]any{"name": name, "source": map[string]any{"oci": ref}}
+}
+
+func gitEntry(name string) map[string]any {
+	return map[string]any{"name": name, "source": map[string]any{"git": map[string]any{"url": "https://github.com/o/r", "commit": strings.Repeat("a", 40)}, "path": "skills/" + name}}
+}
+
+func anySkills(t *testing.T, tenants map[string]map[string]string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			http.Error(w, "no token", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/tenants":
+			names := []string{}
+			for n := range tenants {
+				names = append(names, n)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenants": names, "default": "default"})
+		case "/api/v1/skills":
+			out := []map[string]any{}
+			for name, art := range tenants[r.Header.Get("X-Any-Skills-Tenant")] {
+				out = append(out, map[string]any{"name": name, "artifact": art})
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type bearer struct{}
+
+func (bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer tok")
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func skillsOf(t *testing.T, dyn dynamic.Interface, ns, plural, name string, path ...string) []any {
+	t.Helper()
+	o, err := dyn.Resource(kagentGVR(plural)).Namespace(ns).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ := unstructured.NestedSlice(o.Object, path...)
+	return got
+}
+
+func TestSkillPins(t *testing.T) {
+	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
+	ns := kubetest.Namespace(t)
+	mk := func(plural, kind, name string, spec map[string]any) {
+		o := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": kind, "metadata": map[string]any{"name": name}, "spec": spec}}
+		if _, err := dyn.Resource(kagentGVR(plural)).Namespace(ns).Create(t.Context(), o, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(e ...map[string]any) []any {
+		out := make([]any, len(e))
+		for i := range e {
+			out[i] = e[i]
+		}
+		return out
+	}
+	mk("agenttemplates", "AgentTemplate", "old", map[string]any{"skills": list(oci("review", ociRef("review", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "current", map[string]any{"skills": list(oci("review", ociRef("review", 'b')))})
+	mk("agenttemplates", "AgentTemplate", "gone", map[string]any{"skills": list(oci("review", ociRef("review", 'a')), oci("deleted", ociRef("deleted", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "foreign", map[string]any{"skills": list(oci("x", "harbor.example.com/other/x@"+digest('a')), gitEntry("g"))})
+	mk("agenttemplates", "AgentTemplate", "unexported", map[string]any{"skills": list(oci("fresh", ociRef("fresh", 'a')))})
+	mk("agents", "Agent", "inline", map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"inline": map[string]any{"skills": list(oci("review", ociRef("review", 'a')))}}})
+
+	mk("agenttemplates", "AgentTemplate", "badref", map[string]any{"skills": list(oci("evil", ociRef("evil", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "hidden", map[string]any{"skills": list(oci("secret", pinPrefix+"/other/secret@"+digest('a')))})
+	srv := anySkills(t, map[string]map[string]string{"default": {"review": ociRef("review", 'b'), "fresh": "", "evil": "evil.example.com/x@" + digest('c')}})
+	reader := upstream.SkillsReader{URL: srv.URL, Prefix: pinPrefix, HTTP: &http.Client{Transport: bearer{}}}
+	pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix, Current: reader.Current})
+
+	rv := func(name string) string {
+		o, err := dyn.Resource(kagentGVR("agenttemplates")).Namespace(ns).Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.GetResourceVersion()
+	}
+	before := rv("current")
+	if err := pins.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	want := func(what string, got []any, w ...map[string]any) {
+		t.Helper()
+		g, _ := json.Marshal(got)
+		e, _ := json.Marshal(list(w...))
+		if string(g) != string(e) {
+			t.Errorf("%s: skills = %s, want %s", what, g, e)
+		}
+	}
+	tmpl := func(name string) []any { return skillsOf(t, dyn, ns, "agenttemplates", name, "spec", "skills") }
+	want("old digest", tmpl("old"), oci("review", ociRef("review", 'b')))
+	want("inline agent", skillsOf(t, dyn, ns, "agents", "inline", "spec", "template", "inline", "skills"), oci("review", ociRef("review", 'b')))
+	want("gone skill", tmpl("gone"), oci("review", ociRef("review", 'b')))
+	want("foreign and git", tmpl("foreign"), oci("x", "harbor.example.com/other/x@"+digest('a')), gitEntry("g"))
+	want("not exported yet", tmpl("unexported"), oci("fresh", ociRef("fresh", 'a')))
+	want("artifact outside the repository", tmpl("badref"), oci("evil", ociRef("evil", 'a')))
+	want("tenant the follower cannot see", tmpl("hidden"), oci("secret", pinPrefix+"/other/secret@"+digest('a')))
+	if rv("current") != before {
+		t.Error("a template that was already current was written")
+	}
+
+	mk("agenttemplates", "AgentTemplate", "stale", map[string]any{"skills": list(oci("deleted", ociRef("deleted", 'a')))})
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	broken := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix,
+		Current: upstream.SkillsReader{URL: down.URL, Prefix: pinPrefix, HTTP: &http.Client{}}.Current})
+	if err := broken.Pass(t.Context()); err == nil {
+		t.Error("a failed read did not fail the pass")
+	}
+	want("failed read removes nothing", tmpl("stale"), oci("deleted", ociRef("deleted", 'a')))
+}

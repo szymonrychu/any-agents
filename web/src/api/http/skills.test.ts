@@ -1,17 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import type { SkillSummary } from '../types'
-import { mountable, skillGraphOf, skillViewOf } from './skills'
+import { mountable, sameEntry, skillEntry, skillGraphOf, skillViewOf } from './skills'
 
 const base: SkillSummary = { name: 'x', description: '', category: 'c', version: 1, manualOnly: false, publishedAt: '', publishedBy: '', source: null }
-const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'a'.repeat(40), modified: false, url: '' }
+const ART = `harbor.example.com/skills/default/x@sha256:${'a'.repeat(64)}`
 
-describe('mountable', () => {
-  it('is true only with repo, sha and path provenance', () => {
-    expect(mountable({ ...base, source })).toBe(true)
+describe('skillEntry', () => {
+  it('mounts the artifact of a published skill', () => {
+    expect(skillEntry({ ...base, artifact: ART })).toEqual({ name: 'x', source: { oci: ART } })
+    expect(mountable({ ...base, artifact: ART })).toBe(true)
+  })
+
+  it('mounts the artifact of a modified import, not GitHub', () => {
+    const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'b'.repeat(40), modified: true, url: '' }
+    expect(skillEntry({ ...base, source, artifact: ART })).toEqual({ name: 'x', source: { oci: ART } })
+  })
+
+  it('gives null for a skill without an artifact', () => {
+    const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'b'.repeat(40), modified: false, url: '' }
+    expect(skillEntry({ ...base, source })).toBeNull()
     expect(mountable(base)).toBe(false)
-    expect(mountable({ ...base, source: { ...source, sha: '' } })).toBe(false)
-    expect(mountable({ ...base, source: { ...source, path: '' } })).toBe(false)
-    expect(mountable({ ...base, source: { ...source, repo: '' } })).toBe(false)
+  })
+
+  it('sameEntry compares name and oci ref', () => {
+    const e = { name: 'x', source: { oci: ART } }
+    expect(sameEntry({ name: 'x', source: { oci: ART } }, e)).toBe(true)
+    expect(sameEntry({ name: 'x', source: { oci: ART.replace('a', 'b') } }, e)).toBe(false)
   })
 })
 
