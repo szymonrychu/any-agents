@@ -35,7 +35,7 @@ func (a *App) composeForge(o Options, records *gitgate.Records) (*forgecalls.Ser
 		if rc == nil {
 			return nil, fmt.Errorf("forge.service_accounts needs access to Kubernetes to review the tokens")
 		}
-		if opts.Reviewer, err = forgecalls.NewKubeReviewer(rc); err != nil {
+		if opts.Reviewer, err = forgecalls.NewKubeReviewer(rc, forgecalls.Audience); err != nil {
 			return nil, fmt.Errorf("kubernetes: %w", err)
 		}
 	}
@@ -61,21 +61,26 @@ func (a *App) ForgeAddr() net.Addr { return a.forge.Addr() }
 func (a *App) Forge() *forgecalls.Service { return a.forgeCalls }
 
 func (a *App) runForge(ctx context.Context) {
-	if a.forgeServer == nil {
+	a.serveOwn(ctx, "forge listener", a.forge, a.forgeServer)
+}
+
+// serveOwn serves the listener of an operation until ctx ends; a nil server is an operation that is off.
+func (a *App) serveOwn(ctx context.Context, name string, ln net.Listener, srv *http.Server) {
+	if srv == nil {
 		return
 	}
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
-		if err := a.forgeServer.Serve(a.forge); ctx.Err() == nil && err != http.ErrServerClosed {
-			a.Log.Error("forge listener", "err", err)
+		if err := srv.Serve(ln); ctx.Err() == nil && err != http.ErrServerClosed {
+			a.Log.Error(name, "err", err)
 		}
 	}()
 	<-ctx.Done()
 	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgeStop)
 	defer cancel()
-	if err := a.forgeServer.Shutdown(stop); err != nil {
-		_ = a.forgeServer.Close()
+	if err := srv.Shutdown(stop); err != nil {
+		_ = srv.Close()
 	}
 	<-ended
 }

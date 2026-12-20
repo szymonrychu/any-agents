@@ -13,6 +13,9 @@ spec:
     {{- if .Values.forge.serviceAccounts }}
     - {name: forge, port: {{ .Values.server.ports.forge }}, targetPort: forge}
     {{- end }}
+    {{- if .Values.deliver.serviceAccounts }}
+    - {name: deliver, port: {{ .Values.server.ports.deliver }}, targetPort: deliver}
+    {{- end }}
     - {name: metrics, port: {{ .Values.server.ports.metrics }}, targetPort: metrics}
   selector:
     {{- include "any-agents.selectorLabels" (dict "root" . "component" "server") | nindent 4 }}

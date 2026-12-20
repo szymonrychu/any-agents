@@ -166,6 +166,9 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if a.forgeCalls != nil {
 		deciders[contract.ApprovalForge] = a.forgeCalls
 	}
+	if err := a.composeDeliver(o); err != nil {
+		return err
+	}
 	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: deciders})
 	a.AddLoop(Loop{Name: "asks", Run: waiting.Run})
 

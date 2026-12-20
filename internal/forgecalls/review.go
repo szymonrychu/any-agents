@@ -16,23 +16,26 @@ import (
 // Audience is the audience of the tokens of the callers.
 const Audience = brand.Name + "-forge"
 
-type kubeReviewer struct{ c kubernetes.Interface }
+type kubeReviewer struct {
+	c        kubernetes.Interface
+	audience string
+}
 
-// NewKubeReviewer checks tokens with TokenReview of the cluster.
-func NewKubeReviewer(rc *rest.Config) (Reviewer, error) {
+// NewKubeReviewer checks tokens of the audience with TokenReview of the cluster.
+func NewKubeReviewer(rc *rest.Config, audience string) (Reviewer, error) {
 	c, err := kubernetes.NewForConfig(rc)
 	if err != nil {
 		return nil, err
 	}
-	return kubeReviewer{c}, nil
+	return kubeReviewer{c, audience}, nil
 }
 
 func (k kubeReviewer) Review(ctx context.Context, token string) (string, error) {
-	res, err := k.c.AuthenticationV1().TokenReviews().Create(ctx, &authv1.TokenReview{Spec: authv1.TokenReviewSpec{Token: token, Audiences: []string{Audience}}}, metav1.CreateOptions{})
+	res, err := k.c.AuthenticationV1().TokenReviews().Create(ctx, &authv1.TokenReview{Spec: authv1.TokenReviewSpec{Token: token, Audiences: []string{k.audience}}}, metav1.CreateOptions{})
 	if err != nil {
 		return "", ops.Unavailable("the cluster cannot review the token")
 	}
-	if !res.Status.Authenticated || res.Status.Error != "" || !slices.Contains(res.Status.Audiences, Audience) {
+	if !res.Status.Authenticated || res.Status.Error != "" || !slices.Contains(res.Status.Audiences, k.audience) {
 		return "", ops.Unauthenticated("the token is not valid for this operation")
 	}
 	return res.Status.User.Username, nil
