@@ -3,6 +3,8 @@ import type { ConsoleApi } from '../client'
 import {
   ApiError,
   type AgentOption,
+  type GlobalOverview,
+  type ProjectOption,
   type Usage,
   type UsageBucket,
   type UsageRange,
@@ -50,7 +52,6 @@ import {
   type RagRef,
   type RagRelated,
   type RagSearchInput,
-  type TenantList,
   type SkillCategory,
   type SpecApproval,
   type SpecApprovalInput,
@@ -323,6 +324,24 @@ export class MockApi implements ConsoleApi {
       const agents = [...byAgent].sort(([a], [b]) => a.localeCompare(b)).map(([agent, buckets]) => ({ agent, buckets }))
       const agentsWithoutUsage = agents.filter((a) => a.buckets.every((b) => b.inputTokens + b.outputTokens === 0)).map((a) => a.agent)
       return { range, stepSeconds: step / 1000, total, agents, agentsWithoutUsage, unpricedModels: [] }
+    })
+  }
+
+  // ----- projects -----
+  listProjects(): Promise<ProjectOption[]> {
+    return this.call(null, () => [
+      { id: 'default', title: 'Default' },
+      { id: 'live-test', title: 'Live test' },
+      { id: 'trading', title: 'Trading' },
+    ])
+  }
+  getGlobalOverview(): Promise<GlobalOverview> {
+    return this.call('sessions', () => {
+      const global = new Set(['chat-agent', 'reporter'])
+      const bound = ['default', 'trading', 'global']
+      const agents = this.w.agents.filter((a) => global.has(a.name)).map((a) => ({ ...a, live: { queued: 0, running: 0, sessions: 0 } }))
+      const sessions = this.w.sessions.filter((x) => global.has(x.agent) && !x.archived).map((x, i) => ({ id: x.id, agent: x.agent, state: x.state, projectId: bound[i % bound.length]! }))
+      return clone({ agents, sessions })
     })
   }
 
@@ -824,7 +843,6 @@ export class MockApi implements ConsoleApi {
   // ----- any-messages: see ./messages -----
   readonly messages: MessagesMock
   getMessagesWhoami: ConsoleApi['getMessagesWhoami'] = () => this.messages.getMessagesWhoami()
-  listMessagesTenants: ConsoleApi['listMessagesTenants'] = () => this.messages.listMessagesTenants()
   listChannels: ConsoleApi['listChannels'] = (a) => this.messages.listChannels(a)
   listMessages: ConsoleApi['listMessages'] = (c, b) => this.messages.listMessages(c, b)
   getMessageThread: ConsoleApi['getMessageThread'] = (c, id) => this.messages.getMessageThread(c, id)
@@ -1434,8 +1452,6 @@ export class MockApi implements ConsoleApi {
   listSpecTasks(filter: SpecTasksFilter = {}): Promise<SpecTask[]> { return this.call(null, () => sddTasks(this.sdd, filter)) }
   getSpecTask(id: number): Promise<SpecTaskDetail> { return this.call(null, () => sddTask(this.sdd, id)) }
   listSpecHistory(input: SpecHistoryInput = {}): Promise<SpecEvent[]> { return this.call(null, () => clone(sddHistory(this.sdd, input, HISTORY_PAGE))) }
-  listSkillsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'live-test'], default: 'default' })) }
-  listRagTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default', 'archive'], default: 'default' })) }
   private ragWrite<T>(collection: string, fn: () => T): Promise<T> {
     return this.call(null, () => {
       if (collection === 'decisions') throw new ApiError({ code: 'forbidden', message: 'You are not in a write group for decisions.', status: 403 })
@@ -1517,5 +1533,4 @@ export class MockApi implements ConsoleApi {
   removeSpecEdge(edge: SpecEdge): Promise<void> { return this.call(null, () => sddRemoveEdge(this.sdd, edge)) }
   listSpecComments(target: string): Promise<SpecComment[]> { return this.call(null, () => clone(sddComments(this.sdd, target))) }
   addSpecComment(target: string, body: string): Promise<SpecComment> { return this.call(null, () => clone(sddAddComment(this.sdd, target, body))) }
-  listSpecsTenants(): Promise<TenantList> { return this.call(null, () => ({ tenants: ['default'], default: 'default' })) }
 }

@@ -20,7 +20,6 @@ import type {
   RagSearchInput,
   RagSpan,
   RagVia,
-  TenantList,
 } from '../types'
 import { upstreamCall } from './upstream'
 
@@ -34,7 +33,6 @@ export interface RagApi {
   findRagByMeta(input: RagMetaInput): Promise<RagMetaPage>
   listRagJobs(input?: RagJobsInput): Promise<RagJob[]>
   getRagJob(id: string): Promise<RagJob>
-  listRagTenants(): Promise<TenantList>
   createRagCollection(input: RagCollectionInput): Promise<RagCollection>
   deleteRagCollection(name: string): Promise<void>
   uploadRagDocuments(collection: string, files: File[]): Promise<RagUpload>
@@ -207,7 +205,6 @@ export const ragApi: RagApi = {
   async getRagJob(id) {
     return jobOf(await v1.call<WireJob>(`/jobs/${encodeURIComponent(id)}`))
   },
-  listRagTenants: () => v1.call<TenantList>('/tenants'),
   async createRagCollection(input) {
     const c = await v1.post<{ name: string; fts_language: string; created_at: string }>('/collections', { name: input.name, embedder: input.embedder, fts_language: input.ftsLanguage || undefined })
     return { name: c.name, ftsLanguage: c.fts_language, createdAt: c.created_at }

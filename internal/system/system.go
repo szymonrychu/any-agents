@@ -375,7 +375,7 @@ func (s *Service) DashboardGet(ctx context.Context, in contract.DashboardGetIn) 
 		(SELECT count(*) FROM run_attempts t JOIN runs r ON r.id = t.run_id WHERE t.kind = 'recover' AND t.started_at > now() - interval '24 hours' AND ($1 = '' OR r.project_id = $1))::int,
 		(SELECT count(*) FROM deliveries d WHERE d.outcome = 'accepted' AND d.replayed_by IS NULL AND d.received_at > now() - interval '24 hours' AND ($1 = '' OR EXISTS (
 			SELECT 1 FROM run_events e JOIN runs r ON r.id = e.run_id WHERE e.delivery_id = d.id AND r.project_id = $1)))::int,
-		(SELECT count(*) FROM deliveries d WHERE d.outcome = 'ignored' AND d.replayed_by IS NULL AND d.received_at > now() - interval '24 hours' AND $1 = '')::int,
+		(SELECT count(*) FROM deliveries d WHERE d.outcome = 'ignored' AND d.replayed_by IS NULL AND d.received_at > now() - interval '24 hours' AND $1 IN ('', 'global'))::int,
 		(SELECT count(*) FROM runs WHERE last_refusal = 'quota' AND updated_at > now() - interval '24 hours' AND ($1 = '' OR project_id = $1))::int`, in.ProjectID).
 		Scan(&d.ApprovalsPending, &d.Last24h.RunsSucceeded, &d.Last24h.RunsFailed, &d.Last24h.Recovered,
 			&d.Last24h.DeliveriesAccepted, &d.Last24h.DeliveriesIgnored, &d.Last24h.QuotaHits); err != nil {

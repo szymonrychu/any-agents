@@ -6,7 +6,8 @@ import type { NavDestination } from "@/ui";
 import { useBreakpoint } from "./breakpoints";
 import { isTypingTarget } from "./keyboard";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
-import { RailLane } from "./RailLane";
+import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
+import { RailDivider, RailLane } from "./RailLane";
 import { MAIN_RAIL_ID } from "./RailToggle";
 import { mainRailShown } from "./railLayout";
 import { ShellProvider, documentTitle, useShellState } from "./shellContext";
@@ -122,8 +123,9 @@ export function Shell() {
       <IconButton icon="menu" label="Open navigation" aria-keyshortcuts="[" onClick={() => setModalOpen(true)} />
     </Tooltip>
   );
-  const mainLane = (header?: ReactNode) => (
+  const mainLane = (header?: ReactNode, top?: ReactNode) => (
     <RailLane title="Main" header={header}>
+      {top}
       {DESTINATIONS.map((d) => (
         <RailTile key={d.id} href={d.href} label={d.label} icon={d.icon} selected={d.id === dest?.id} />
       ))}
@@ -147,14 +149,25 @@ export function Shell() {
                 </span>
               }
               title={<span ref={setTitleEl} className="shell__title" />}
-              trailing={<span ref={setTrailEl} className="shell__trail" />}
+              trailing={
+                <>
+                  <span ref={setTrailEl} className="shell__trail" />
+                  {compact && <ProjectSwitcher bar />}
+                </>
+              }
             />
           </header>
         )}
 
         {!compact && (
           <div id={MAIN_RAIL_ID} className="shell__rail" hidden={!railVisible}>
-            {mainLane()}
+            {mainLane(
+              undefined,
+              <>
+                <ProjectSwitcher />
+                <RailDivider />
+              </>,
+            )}
           </div>
         )}
 

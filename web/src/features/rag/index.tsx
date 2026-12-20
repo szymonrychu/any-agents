@@ -2,7 +2,7 @@ import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { IconName } from "@/ui";
 import { TabPanel } from "@/app/TabPanel";
-import { TenantPicker } from "../tenants/TenantPicker";
+import { ProjectGate } from "../projects/ProjectGate";
 import { CollectionsLane } from "./collections";
 import { GraphPage } from "./graph";
 import { JobsLane } from "./jobs";
@@ -29,6 +29,14 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Rag() {
+  return (
+    <ProjectGate title="RAG">
+      <RagPanel />
+    </ProjectGate>
+  );
+}
+
+function RagPanel() {
   const { pathname } = useLocation();
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "graph" && s.value === rest[0]);
@@ -40,7 +48,6 @@ export default function Rag() {
       label="RAG sections"
       tabs={SECTIONS}
       active={section.value}
-      tenant={<TenantPicker service="rag" />}
       fill={!!section.wide}
       list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
       detail={detail ? <Outlet /> : undefined}

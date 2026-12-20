@@ -1032,9 +1032,21 @@ export interface SkillPublishInput {
   override: boolean
 }
 
-export interface TenantList {
-  tenants: string[]
-  default: string
+export interface ProjectOption {
+  id: string
+  title: string
+}
+
+export interface GlobalSession {
+  id: string
+  agent: string
+  state: OpenString<SessionState>
+  projectId: string
+}
+
+export interface GlobalOverview {
+  agents: AgentOption[]
+  sessions: GlobalSession[]
 }
 
 export interface SkillsHome {

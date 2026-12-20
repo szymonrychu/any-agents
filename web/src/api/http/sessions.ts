@@ -18,6 +18,7 @@ import {
   sessionRename,
   sessionSend,
   sessionTree,
+  type Agent,
   type Approval,
   type Item,
   type SessionItemsData,
@@ -38,6 +39,7 @@ import type {
   TranscriptPage,
 } from '../types'
 import { allPages, ok, type EventMappers } from './core'
+import { projectScope } from './tenants'
 import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, toSession } from './map'
 
 /** Where an approval or a run is shown, for the address routes. */
@@ -87,18 +89,20 @@ const PAGE = 50
 
 let agents: { name: string; namespace: string }[] = []
 
+export const toAgentOption = (a: Agent): AgentOption => ({
+  name: a.name,
+  namespace: a.namespace,
+  description: [a.harness, a.model].filter(Boolean).join(', '),
+  ready: a.ready,
+  reason: a.reason ?? '',
+  warnings: a.warnings,
+  live: a.live,
+})
+
 async function loadAgents(): Promise<AgentOption[]> {
-  const list = await allPages((cursor) => agentList({ ...ok, query: { cursor, limit: 200 } }).then((r) => r.data))
+  const list = await allPages((cursor) => agentList({ ...ok, query: { cursor, limit: 200, ...projectScope() } }).then((r) => r.data))
   agents = list.map((a) => ({ name: a.name, namespace: a.namespace }))
-  return list.map((a) => ({
-    name: a.name,
-    namespace: a.namespace,
-    description: [a.harness, a.model].filter(Boolean).join(', '),
-    ready: a.ready,
-    reason: a.reason ?? '',
-    warnings: a.warnings,
-    live: a.live,
-  }))
+  return list.map(toAgentOption)
 }
 
 async function namespaceOf(name: string): Promise<string> {
@@ -195,7 +199,7 @@ function mergeByTime(items: TranscriptItem[], extra: TranscriptItem[]): Transcri
 }
 
 async function queueByRun() {
-  const { data } = await queueGet(ok)
+  const { data } = await queueGet({ ...ok, query: projectScope() })
   return new Map(data.waiting.map((w) => [w.run_id, w]))
 }
 
@@ -221,7 +225,7 @@ async function sessionOf(id: string): Promise<Session> {
 
 /** The sessions below the given roots: the list only pages roots, the tree has the rest. */
 async function childrenOf(roots: string[]): Promise<Session[]> {
-  const { data } = await sessionTree({ ...ok, query: { roots } })
+  const { data } = await sessionTree({ ...ok, query: { roots, ...projectScope() } })
   const below = (nodes: SessionNode[]): Session[] => nodes.flatMap((n) => (roots.includes(n.id) ? flattenTree(n.children ?? []) : below(n.children ?? [])))
   return data.groups.flatMap((g) => below(g.sessions))
 }
@@ -230,7 +234,7 @@ export const sessionsApi: SessionsApi = {
   listAgents: loadAgents,
 
   async listSessions() {
-    const [{ data: tree }, queue] = await Promise.all([sessionTree({ ...ok, query: { active: true } }), queueGet(ok).then((r) => r.data)])
+    const [{ data: tree }, queue] = await Promise.all([sessionTree({ ...ok, query: { active: true, ...projectScope() } }), queueGet({ ...ok, query: projectScope() }).then((r) => r.data)])
     const sessions = tree.groups.flatMap((g) => flattenTree(g.sessions))
     const byRun = new Map(sessions.filter((s) => s.runId).map((s) => [s.runId!, s]))
     const waitingRuns = new Map(queue.waiting.map((w) => [w.run_id, w]))
@@ -269,7 +273,7 @@ export const sessionsApi: SessionsApi = {
   },
 
   async listPastSessions({ cursor, archived }) {
-    const { data } = await sessionList({ ...ok, query: { root_only: true, limit: PAGE, archived, ...(cursor ? { cursor } : {}) } })
+    const { data } = await sessionList({ ...ok, query: { root_only: true, limit: PAGE, archived, ...projectScope(), ...(cursor ? { cursor } : {}) } })
     const parents = new Set(data.items.filter((s) => s.child_count > 0).map((s) => s.id))
     const kids = parents.size > 0 ? await childrenOf([...parents]) : []
     return { sessions: [...data.items.map((s) => toSession(s)), ...kids], nextCursor: data.next_cursor }
@@ -281,7 +285,7 @@ export const sessionsApi: SessionsApi = {
     const namespace = await namespaceOf(input.agent)
     const { data } = await runCreate({
       ...ok,
-      body: { agent: { name: input.agent, namespace }, prompt: input.prompt, idempotency_key: crypto.randomUUID(), ...(input.project ? { project: input.project } : {}) },
+      body: { agent: { name: input.agent, namespace }, prompt: input.prompt, idempotency_key: crypto.randomUUID(), ...projectScope(), ...(input.project ? { project: input.project } : {}) },
     })
     return fromRun(data)
   },

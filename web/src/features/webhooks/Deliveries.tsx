@@ -9,7 +9,7 @@ export interface DeliveriesProps {
   webhook: string;
   now: number;
   /** Puts a delivery's event and payload in the test. */
-  onTestWith: (event: string, payload: Record<string, unknown>) => void;
+  onTestWith?: (event: string, payload: Record<string, unknown>) => void;
 }
 
 /** The latest deliveries: what became of each in words, the payload when asked for, replay. */
@@ -18,7 +18,7 @@ export function Deliveries({ webhook, now, onTestWith }: DeliveriesProps) {
   const [open, setOpen] = useState<string | null>(null);
   if (q.error && !q.data) return <ErrorState what="The deliveries did not load" error={q.error} onRetry={() => void q.refetch()} />;
   if (!q.data) return <p className="type-body-medium trg-muted">Loading the deliveries.</p>;
-  if (q.data.length === 0) return <p className="type-body-medium trg-muted">Nothing has been delivered yet.</p>;
+  if (q.data.length === 0) return <p className="type-body-medium trg-muted">{webhook ? "Nothing has been delivered yet." : "Nothing was ignored."}</p>;
   return (
     <>
     <List kind="actions" label="Deliveries" className="trg-runs">
@@ -78,7 +78,7 @@ function DeliveryDetail({ webhook, id, all, now, onOpen, onTestWith }: { webhook
         </details>
       )}
       <div className="trg-delivery__actions">
-        {d?.payload && (
+        {d?.payload && onTestWith && (
           <Button variant="text" size="small" onClick={() => onTestWith(d.event, d.payload!)}>
             Test with this payload
           </Button>

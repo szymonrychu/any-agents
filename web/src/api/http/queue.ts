@@ -2,6 +2,7 @@ import { auditList, queueClear, queueGet, queuePause, queueResume, quotaList, qu
 import { ACTIVE_STATES } from '../areaTypes'
 import type { AuditFilter, AuditPage, PauseInput, Quota, QueueState, RunLine, WaitReason } from '../areaTypes'
 import { known } from '../time'
+import { projectScope } from './tenants'
 import { allPages, ok, type EventMappers } from './core'
 
 export interface QueueApi {
@@ -71,10 +72,10 @@ const quotaFromWire = (q: { key: string; agent?: { name: string; namespace: stri
 
 export const queueApi: QueueApi = {
   async getQueue() {
-    return queueFromWire((await queueGet(ok)).data)
+    return queueFromWire((await queueGet({ ...ok, query: projectScope() })).data)
   },
   async listActiveRuns() {
-    const lists = await Promise.all(ACTIVE_STATES.map((state) => allPages(async (cursor) => (await runList({ ...ok, query: { state, ...(cursor ? { cursor } : {}) } })).data)))
+    const lists = await Promise.all(ACTIVE_STATES.map((state) => allPages(async (cursor) => (await runList({ ...ok, query: { state, ...projectScope(), ...(cursor ? { cursor } : {}) } })).data)))
     return lists.flat().map(runLine)
   },
   async pauseQueue(input) {
@@ -90,7 +91,7 @@ export const queueApi: QueueApi = {
     await runRelease({ ...ok, path: { id }, body: reason ? { reason } : {} })
   },
   async listFailedRuns() {
-    const lists = await Promise.all(['failed', 'cancelled'].map(async (state) => (await runList({ ...ok, query: { state, limit: 10 } })).data.items))
+    const lists = await Promise.all(['failed', 'cancelled'].map(async (state) => (await runList({ ...ok, query: { state, limit: 10, ...projectScope() } })).data.items))
     return lists.flat().map(runLine)
   },
   async cancelRun(id, reason) {
@@ -104,14 +105,14 @@ export const queueApi: QueueApi = {
     await runRetry({ ...ok, path: { id }, body: reason ? { reason } : {} })
   },
   async listQuotas() {
-    const items = await allPages(async (cursor) => (await quotaList({ ...ok, query: cursor ? { cursor } : {} })).data)
+    const items = await allPages(async (cursor) => (await quotaList({ ...ok, query: { ...projectScope(), ...(cursor ? { cursor } : {}) } })).data)
     return items.map(quotaFromWire)
   },
   async resetQuota(key, reason) {
     return quotaFromWire((await quotaReset({ ...ok, path: { key }, body: reason ? { reason } : {} })).data)
   },
   async listAudit(filter, cursor) {
-    const { data } = await auditList({ ...ok, query: { limit: 50, ...(filter.actor ? { actor: filter.actor } : {}), ...(filter.operation ? { operation: filter.operation } : {}), ...(cursor ? { cursor } : {}) } })
+    const { data } = await auditList({ ...ok, query: { limit: 50, ...projectScope(), ...(filter.actor ? { actor: filter.actor } : {}), ...(filter.operation ? { operation: filter.operation } : {}), ...(cursor ? { cursor } : {}) } })
     return {
       items: data.items.map((a) => ({
         id: a.id,

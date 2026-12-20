@@ -14,6 +14,7 @@ import {
   type Session as WireSession,
 } from '../generated'
 import type { AttentionItem, Dashboard, HealthPart, QueueSummary, ServerEventInput } from '../types'
+import { projectScope } from './tenants'
 import { allPages, ok, type EventMappers } from './core'
 import { known } from '../time'
 import { toForgeApproval } from './forge'
@@ -113,7 +114,7 @@ const DAY = 24 * 3600 * 1000
 async function finishedSince(since: string) {
   const states = ['succeeded', 'failed'] as const
   const lists = await Promise.all(
-    states.map((state) => allPages((cursor) => runList({ ...ok, query: { state, since, cursor, limit: 200 } }).then((r) => r.data))),
+    states.map((state) => allPages((cursor) => runList({ ...ok, query: { state, since, cursor, limit: 200, ...projectScope() } }).then((r) => r.data))),
   )
   return lists
     .flat()
@@ -125,11 +126,11 @@ async function finishedSince(since: string) {
 export const dashboardApi: DashboardApi = {
   async getDashboard() {
     const [{ data: d }, me, attention, working, queue] = await Promise.all([
-      dashboardGet(ok),
+      dashboardGet({ ...ok, query: projectScope() }),
       meGet(ok).then((r) => r.data),
-      allPages((cursor) => attentionList({ ...ok, query: { cursor, limit: 200 } }).then((r) => r.data)),
-      allPages((cursor) => sessionList({ ...ok, query: { state: 'working', cursor, limit: 200 } }).then((r) => r.data)),
-      queueGet(ok).then((r) => r.data),
+      allPages((cursor) => attentionList({ ...ok, query: { cursor, limit: 200, ...projectScope() } }).then((r) => r.data)),
+      allPages((cursor) => sessionList({ ...ok, query: { state: 'working', cursor, limit: 200, ...projectScope() } }).then((r) => r.data)),
+      queueGet({ ...ok, query: projectScope() }).then((r) => r.data),
     ])
     const since = known(me.last_visit_at) ?? new Date(Date.now() - DAY).toISOString()
     const items = await Promise.all(attention.map(toAttention))

@@ -59,9 +59,9 @@ for (const t of [FINE, COARSE]) {
     });
 
     test("text field", async ({ page }) => {
-      await page.goto("/skills");
-      await expect(page.locator("m3e-form-field").first()).toBeVisible();
-      expect(await height(page, "m3e-form-field")).toBe(t.field);
+      await page.goto("/rag/meta");
+      await expect(page.locator("m3e-form-field:visible").first()).toBeVisible();
+      expect(await height(page, "m3e-form-field:visible")).toBe(t.field);
     });
 
     test("rail tiles have the fixed lane width and row height", async ({ page }) => {

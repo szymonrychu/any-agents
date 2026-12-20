@@ -1,5 +1,6 @@
 import type { StreamHandlers, StreamTransport } from '../client'
 import type { ServerEvent, Actor } from '../types'
+import { getProject } from './tenants'
 import { errorFromResponse, handleUnauthorized, markSignedIn, wasSignedIn, type EventMappers } from './core'
 
 export interface SseFrame {
@@ -137,7 +138,7 @@ function open(url: string, after: string | null, handlers: StreamHandlers, mappe
 /** The real transport: streaming fetch, so Last-Event-ID, 401 and 503 are seen as they are. */
 export function createHttpTransport(events: EventMappers, sessionEvents: EventMappers, watchdogMs = WATCHDOG_MS): StreamTransport {
   return {
-    connect: (after, h) => open('/api/v1/events', after, h, events, {}, watchdogMs),
+    connect: (after, h) => open(`/api/v1/events${getProject() ? `?project_id=${encodeURIComponent(getProject())}` : ''}`, after, h, events, {}, watchdogMs),
     connectSession: (id, after, h) => open(`/api/v1/sessions/${encodeURIComponent(id)}/stream`, after, h, sessionEvents, { sessionId: id }, watchdogMs),
   }
 }

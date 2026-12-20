@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
-import { isApiError, isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
+import { GLOBAL_PROJECT, isApiError, isRealTime, useConnection, useDashboard, useMarkVisit, useProjects } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle } from "@/app/shellContext";
@@ -12,6 +12,8 @@ import { age, ago, plural, shapeState, stateWord } from "@/features/agents/lib/f
 import { useNow } from "@/features/agents/lib/now";
 import { useDelayed } from "@/features/agents/lib/useDelayed";
 import { Button, Icon, Isolate, Skeleton, StateShape, capitalize } from "@/ui";
+import { Deliveries } from "@/features/webhooks/Deliveries";
+import { GlobalView } from "@/features/projects/GlobalView";
 import { LiveAgentsBlock } from "./LiveAgents";
 import { UsageBlock } from "./Usage";
 import type { Decision } from "./model";
@@ -208,6 +210,41 @@ function LoadBlock({ data }: { data: DashboardData }) {
   );
 }
 
+function Decisions({ attention, now }: { attention: readonly AttentionItem[]; now: number }) {
+  if (attention.length === 0) return null;
+  return (
+    <section aria-labelledby="dash-decisions">
+      <h2 id="dash-decisions" className="visually-hidden">
+        What needs you, oldest first
+      </h2>
+      <ul className="decisions">
+        {orderDecisions(attention).map((a, i) => (
+          <DecisionRow key={a.id} item={a} now={now} first={i === 0} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function GlobalAlerts() {
+  const data = useDashboard().data;
+  const now = useNow();
+  if (!data) return null;
+  return (
+    <>
+      <Decisions attention={data.attention} now={now} />
+      <SystemBlock data={data} now={now} />
+      <section aria-labelledby="dash-ignored" className="dash-block">
+        <h2 id="dash-ignored" className="type-title-small">
+          Ignored webhook calls
+        </h2>
+        <p className="type-body-medium">{plural(data.last24h.deliveriesIgnored, "call")} ignored in the last 24 hours.</p>
+        <Deliveries webhook="" now={now} />
+      </section>
+    </>
+  );
+}
+
 function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const now = useNow();
   const navigate = useNavigate();
@@ -218,7 +255,6 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const installationEmpty = total === 0 && needYou === 0;
   const sentence = installationEmpty && !unknown ? "No agents yet" : headline(needYou, !unknown);
   const calm = needYou === 0;
-  const decisions = orderDecisions(data.attention);
   const working = [...data.working].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
@@ -240,18 +276,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
       ) : (
         <div className="dash-grid">
           <div className="dash-main">
-            {needYou > 0 && (
-              <section aria-labelledby="dash-decisions">
-                <h2 id="dash-decisions" className="visually-hidden">
-                  What needs you, oldest first
-                </h2>
-                <ul className="decisions">
-                  {decisions.map((a, i) => (
-                    <DecisionRow key={a.id} item={a} now={now} first={i === 0} />
-                  ))}
-                </ul>
-              </section>
-            )}
+            <Decisions attention={data.attention} now={now} />
             <LiveAgentsBlock working={data.working} attention={data.attention} />
             {working.length > 0 && (
               <section aria-labelledby="dash-working" className="dash-section">
@@ -312,6 +337,11 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
 }
 
 export default function Dashboard() {
+  const { chosen } = useProjects();
+  return chosen === GLOBAL_PROJECT ? <GlobalView alerts={<GlobalAlerts />} /> : <ProjectDashboard />;
+}
+
+function ProjectDashboard() {
   const q = useDashboard();
   const conn = useConnection();
   const slow = useDelayed(q.isLoading);

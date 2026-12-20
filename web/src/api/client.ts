@@ -7,6 +7,7 @@ import type { ForgeApi } from './http/forge'
 import type { MatrixApi } from './http/matrix'
 import type { MessagesApi } from './http/messages'
 import type { PluginsApi } from './http/plugins'
+import type { ProjectsApi } from './http/projects'
 import type { RagApi } from './http/rag'
 import type { SkillsApi } from './http/skills'
 import type { SpecsApi } from './http/specs'
@@ -39,6 +40,7 @@ export type ConsoleApi = AccountApi &
   QueueApi &
   UsageApi &
   PluginsApi &
+  ProjectsApi &
   SkillsApi &
   RagApi &
   SpecsApi &

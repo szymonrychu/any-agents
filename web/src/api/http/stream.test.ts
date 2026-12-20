@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StreamHandlers } from '../client'
 import type { EventMappers } from './core'
+import { setProject } from './tenants'
 import { SseParser, createHttpTransport } from './stream'
 
 const enc = new TextEncoder()
@@ -33,7 +34,10 @@ function handlers() {
 const mappers: EventMappers = { 'attention.resolved': (d) => [{ type: 'attention.resolved', itemId: (d as { id: string }).id }] }
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setProject('')
+})
 
 describe('the event stream over HTTP', () => {
   it('resumes with Last-Event-ID and hands out each event with its cursor', async () => {
@@ -61,6 +65,17 @@ describe('the event stream over HTTP', () => {
     createHttpTransport(mappers, {}).connect(null, b.h)
     await settle()
     expect(b.log).toEqual(['open', 'close paused'])
+  })
+
+  it('the main stream asks for the chosen project only', async () => {
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => sse([': heartbeat\n\n'], true))
+    vi.stubGlobal('fetch', fetchMock)
+    setProject('trading')
+    const { h } = handlers()
+    const conn = createHttpTransport(mappers, {}).connect(null, h)
+    await settle()
+    conn.close()
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/events?project_id=trading')
   })
 
   it('401 is signed out, 503 carries Retry-After', async () => {

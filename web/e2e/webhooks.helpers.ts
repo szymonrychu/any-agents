@@ -44,3 +44,12 @@ export async function inLane(page: Page, nav: Locator): Promise<Locator> {
 
 /** The hamburger of the lanes: "Show Navigation" from 600 px, the app bar menu below. */
 export const showLanes = (page: Page) => page.getByRole("button", { name: compact(page) ? "Open navigation" : "Show Navigation" }).click();
+
+export const projectTrigger = (page: Page) => page.getByRole("button", { name: /^Project, / });
+
+export async function chooseProject(page: Page, name: string) {
+  const shown = await projectTrigger(page).waitFor({ timeout: 3000 }).then(() => true, () => false);
+  if (!shown && !compact(page)) await showLanes(page);
+  await projectTrigger(page).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}

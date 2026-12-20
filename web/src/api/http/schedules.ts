@@ -1,6 +1,7 @@
 import { scheduleDelete, scheduleGet, scheduleList, schedulePreview, schedulePut, scheduleRun, scheduleSetPaused } from '../generated'
 import type * as Wire from '../generated/types.gen'
 import { ApiError, type Schedule, type StartedRun, type TriggerWrite } from '../types'
+import { projectScope } from './tenants'
 import { allPages, ok, type EventMappers } from './core'
 import { toConditions, toManagedBy } from './managed'
 
@@ -32,7 +33,7 @@ export function toSchedule(s: Wire.Schedule): Schedule {
 }
 
 export const schedulesApi: SchedulesApi = {
-  listSchedules: () => allPages(async (cursor) => (await scheduleList({ ...ok, query: { limit: 200, ...(cursor ? { cursor } : {}) } })).data).then((l) => l.map(toSchedule)),
+  listSchedules: () => allPages(async (cursor) => (await scheduleList({ ...ok, query: { limit: 200, ...projectScope(), ...(cursor ? { cursor } : {}) } })).data).then((l) => l.map(toSchedule)),
   async getSchedule(name) {
     return toSchedule((await scheduleGet({ ...ok, path: { name } })).data)
   },

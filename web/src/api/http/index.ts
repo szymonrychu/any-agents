@@ -9,6 +9,7 @@ import { forgeApi } from './forge'
 import { matrixApi, matrixEvents } from './matrix'
 import { messagesApi } from './messages'
 import { pluginsApi } from './plugins'
+import { projectsApi } from './projects'
 import { ragApi } from './rag'
 import { skillsApi } from './skills'
 import { specsApi } from './specs'
@@ -35,6 +36,7 @@ const api: ConsoleApi = {
   ...queueApi,
   ...usageApi,
   ...pluginsApi,
+  ...projectsApi,
   ...skillsApi,
   ...ragApi,
   ...specsApi,

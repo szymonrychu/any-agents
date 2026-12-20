@@ -1,4 +1,4 @@
-import { ApiError, type TenantList } from '../types'
+import { ApiError } from '../types'
 import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnread, InviteInput, MessagePage, MessagesApi, MessagesWhoami, MessageThread, PostInput } from '../http/messages'
 import { getTenant } from '../http/tenants'
 import type { Core } from './core'
@@ -79,9 +79,6 @@ export class MessagesMock implements MessagesApi {
 
   getMessagesWhoami(): Promise<MessagesWhoami> {
     return this.core.call(null, () => ({ subject: 'owner', name: 'owner', roles: this.admin() ? ['reader', 'member', 'admin'] : ['reader', 'member'] }))
-  }
-  listMessagesTenants(): Promise<TenantList> {
-    return this.core.call(null, () => ({ tenants: ['default', 'team'], default: 'default' }))
   }
   listChannels(includeArchived: boolean): Promise<Channel[]> {
     return this.core.call(null, () => clone(this.channels.filter((c) => includeArchived || c.state === 'open')))
