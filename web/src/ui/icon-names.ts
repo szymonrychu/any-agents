@@ -74,6 +74,8 @@ export const iconNames = [
   "inbox",
   "done_all",
   "upload",
-  "download"
+  "download",
+  "fullscreen",
+  "fullscreen_exit"
 ] as const;
 export type IconName = (typeof iconNames)[number];

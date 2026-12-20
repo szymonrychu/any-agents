@@ -75,3 +75,5 @@ inbox
 done_all
 upload
 download
+fullscreen
+fullscreen_exit

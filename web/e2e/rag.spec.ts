@@ -51,6 +51,21 @@ test.describe("rag", () => {
     await expect(page.getByRole("heading", { level: 1, name: "queue/quota.md" })).toBeVisible();
   });
 
+  test("the graph goes fullscreen and Escape leaves it", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    const graph = page.getByRole("img", { name: "Document graph" });
+    await expect(graph).toBeVisible();
+    const toggle = page.getByRole("button", { name: "Fullscreen" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const view = page.viewportSize()!;
+    await expect.poll(async () => (await graph.boundingBox())!.width).toBeGreaterThanOrEqual(view.width - 1);
+    await expect.poll(async () => (await graph.boundingBox())!.height).toBeGreaterThanOrEqual(view.height * 0.7);
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("document line view marks the chunk", async ({ page }) => {
     await page.goto(frozen("/rag/search"));
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
