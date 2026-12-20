@@ -4,9 +4,10 @@ import { CodeBlock } from "./CodeBlock";
 
 let seq = 0;
 
-/** Parses mermaid's SVG so a strict CSP accepts it: <style> goes to an adopted stylesheet, style= attributes go through the CSSOM. */
+/** Parses mermaid's SVG so a strict CSP accepts it: <style> goes to an adopted stylesheet, style= attributes are renamed before parsing (WebKit reports parsed style attributes as violations) and applied through the CSSOM. */
 function toNode(svg: string): { node: Node; sheets: CSSStyleSheet[] } {
-  const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+  const renamed = svg.replace(/(<[^<>]*?\s)style=/g, "$1data-mstyle=");
+  const root = new DOMParser().parseFromString(renamed, "image/svg+xml").documentElement;
   const sheets: CSSStyleSheet[] = [];
   root.querySelectorAll("style").forEach((s) => {
     const sheet = new CSSStyleSheet();
@@ -14,15 +15,12 @@ function toNode(svg: string): { node: Node; sheets: CSSStyleSheet[] } {
     sheets.push(sheet);
     s.remove();
   });
-  const styled = [root, ...root.querySelectorAll("[style]")].filter((e) => e.hasAttribute("style"));
-  const saved = styled.map((e) => [e.getAttribute("style") ?? "", e] as const);
-  styled.forEach((e) => e.removeAttribute("style"));
-  const node = document.importNode(root, true);
-  const all = (r: Element) => [r, ...r.querySelectorAll("*")];
-  const source = all(root);
-  const target = all(node as Element) as (Element & ElementCSSInlineStyle)[];
-  for (const [css, el] of saved) {
-    const style = target[source.indexOf(el)]!.style;
+  const node = document.importNode(root, true) as Element;
+  for (const el of [node, ...node.querySelectorAll("[data-mstyle]")]) {
+    const css = el.getAttribute("data-mstyle");
+    if (css === null) continue;
+    el.removeAttribute("data-mstyle");
+    const style = (el as Element & ElementCSSInlineStyle).style;
     for (const decl of css.split(";")) {
       const at = decl.indexOf(":");
       if (at < 1) continue;
