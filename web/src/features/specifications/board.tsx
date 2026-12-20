@@ -50,22 +50,27 @@ export function BoardPage() {
   const reorder = useMoveSpec();
   const fullscreen = useFullscreen();
   const scroller = useRef<HTMLDivElement>(null);
-  const refocus = useRef<string | null>(null);
+  const refocus = useRef<{ name: string; lane: SpecStatus } | null>(null);
   const columns = board.data ?? [];
   const zoom = useBoardZoom(scroller, columns.length);
   const find = (name: string) => columns.flatMap((c) => c.specs).find((s) => s.name === name);
-  const fail = (e: Error) => snackbar.show({ message: e.message });
+  const fail = (e: Error) => {
+    refocus.current = null;
+    snackbar.show({ message: e.message });
+  };
   const move = (spec: SpecBoardCard, status: SpecStatus) => update.mutate({ name: spec.name, patch: { status } }, { onError: fail });
   const place = (name: string, relativeTo: string, position: "before" | "after") => {
-    refocus.current = name;
+    refocus.current = { name, lane: find(name)!.status };
     reorder.mutate({ name, relativeTo, position }, { onError: fail });
   };
   const drop = (status: SpecStatus, name: string) => {
     const spec = find(name);
     if (!spec || spec.status === status) return;
-    refocus.current = name;
     if (status === "approved" && spec.status === "review") void navigate({ href: `${specHref(name)}/approvals` });
-    else if (spec.moves.includes(status)) move(spec, status);
+    else if (spec.moves.includes(status)) {
+      refocus.current = { name, lane: status };
+      move(spec, status);
+    }
     else snackbar.show({ message: `${name} cannot move from ${STATUS_LABEL[spec.status]} to ${STATUS_LABEL[status]}.` });
   };
   const dropOn = (name: string, over: Over) => {
@@ -99,9 +104,12 @@ export function BoardPage() {
   };
 
   useEffect(() => {
-    if (!refocus.current) return;
-    scroller.current?.querySelector<HTMLElement>(`[data-spec="${CSS.escape(refocus.current)}"]`)?.focus();
-    refocus.current = null;
+    const want = refocus.current;
+    const el = want && scroller.current?.querySelector<HTMLElement>(`[data-lane="${want.lane}"] [data-spec="${CSS.escape(want.name)}"]`);
+    if (el) {
+      el.focus();
+      refocus.current = null;
+    }
   });
 
   return (

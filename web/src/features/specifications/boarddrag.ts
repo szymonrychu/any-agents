@@ -6,7 +6,7 @@ const HOLD_MS = 300;
 const MOUSE_SLOP = 4;
 const TOUCH_SLOP = 8;
 const EDGE = 40;
-const SCROLL_STEP = 14;
+const SCROLL_STEP = 6;
 
 export interface Over {
   status: SpecStatus;
@@ -65,12 +65,6 @@ export function useCardDrag(scroller: RefObject<HTMLElement | null>, onDrop: (na
     const lift = () => {
       live = true;
       window.addEventListener("touchmove", block, { passive: false });
-      scroll = window.setInterval(() => {
-        if (edge) {
-          scroller.current?.scrollBy({ left: edge * SCROLL_STEP });
-          update();
-        }
-      }, 16);
       update();
     };
     const block = (ev: TouchEvent) => ev.preventDefault();
@@ -96,6 +90,15 @@ export function useCardDrag(scroller: RefObject<HTMLElement | null>, onDrop: (na
       }
       const box = scroller.current?.getBoundingClientRect();
       edge = box ? (at.x < box.left + EDGE ? -1 : at.x > box.right - EDGE ? 1 : 0) : 0;
+      if (edge && scroll === undefined) {
+        scroll = window.setInterval(() => {
+          scroller.current?.scrollBy({ left: edge * SCROLL_STEP });
+          update();
+        }, 16);
+      } else if (!edge && scroll !== undefined) {
+        window.clearInterval(scroll);
+        scroll = undefined;
+      }
       update();
     };
     const up = (ev: PointerEvent) => {

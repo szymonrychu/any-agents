@@ -216,5 +216,6 @@ test.describe("specifications", () => {
     await page.getByTestId("spec-card").filter({ hasText: "fresh-spec" }).focus();
     await page.keyboard.press("Alt+ArrowDown");
     await expect(draft.getByTestId("spec-card")).toHaveText([/plugin-catalogue/, /fresh-spec/]);
+    await expect(draft.getByTestId("spec-card").filter({ hasText: "fresh-spec" })).toBeFocused();
   });
 });

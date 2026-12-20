@@ -17,7 +17,8 @@ export function useBoardZoom(scroller: RefObject<HTMLElement | null>, lanes: num
       const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const gap = parseFloat(getComputedStyle(el.firstElementChild ?? el).columnGap) || 0;
-      const natural = lanes * 16 * rem + Math.max(0, lanes - 1) * gap;
+      const lane = parseFloat(style.getPropertyValue("--spc-lane")) * rem;
+      const natural = lanes * lane + Math.max(0, lanes - 1) * gap;
       setMin(Math.min(1, Math.max(0.1, room / natural)));
     };
     fit();
