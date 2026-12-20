@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,6 +24,7 @@ type SkillsReader struct {
 	URL    string
 	Prefix string
 	HTTP   *http.Client
+	Log    *slog.Logger
 }
 
 // Current maps <Prefix>/<tenant>/<skill> to the artifact of its current version; the value is empty
@@ -43,6 +45,9 @@ func (r SkillsReader) Current(ctx context.Context) (current map[string]string, r
 			Artifact string `json:"artifact"`
 		}
 		if err := r.get(ctx, "/api/v1/skills", tenant, &skills); err != nil {
+			if r.Log != nil {
+				r.Log.Warn("skills of a tenant were not read, its pins stay as they are", "tenant", tenant, "err", err)
+			}
 			continue
 		}
 		read = append(read, tenant)
