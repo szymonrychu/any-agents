@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,9 +102,21 @@ func projectOptions(c *config.Config) (projects.Options, error) {
 		o.Repositories[id] = p.Repositories
 	}
 	for name, e := range entries {
-		if _, isGlobal := global[name]; !isGlobal {
-			o.Agents[name] = c.AgentProject(e)
+		if _, isGlobal := global[name]; isGlobal {
+			continue
 		}
+		if e.Project == "" {
+			o.Unpinned = append(o.Unpinned, name)
+		} else {
+			o.Agents[name] = e.Project
+		}
+	}
+	slices.Sort(o.Unpinned)
+	if o.Reads, err = c.AgentReadMap(); err != nil {
+		return projects.Options{}, err
+	}
+	if o.Starts, err = c.AgentStartMap(); err != nil {
+		return projects.Options{}, err
 	}
 	return o, nil
 }
@@ -127,6 +140,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.Projects = projects.New(projectOpts)
 	a.Services.Projects = a.Projects
 	a.Queue.SetProjectOf(a.Projects.ProjectOf)
+	a.Queue.SetUnpinned(a.Projects.Unpinned)
 	a.Queue.SetDeclared(func(id string) bool { _, ok := projectOpts.Titles[id]; return ok })
 	a.AddLoop(Loop{Name: "project backfill", Run: func(ctx context.Context) error {
 		return every(ctx, backfillEvery, func(ctx context.Context) error {

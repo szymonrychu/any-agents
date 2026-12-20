@@ -36,9 +36,10 @@ func (s *Service) Feed(ctx context.Context) (Feed, error) {
 	for id, title := range s.o.Titles {
 		view[id] = entry{title: title, repos: s.o.Repositories[id], managed: "helm"}
 	}
+	var rows []Row
 	if s.o.Store != nil {
-		rows, err := s.o.Store.Fresh(ctx)
-		if err != nil {
+		var err error
+		if rows, err = s.o.Store.Fresh(ctx); err != nil {
 			return Feed{}, err
 		}
 		for _, r := range rows {
@@ -48,9 +49,12 @@ func (s *Service) Feed(ctx context.Context) (Feed, error) {
 		}
 	}
 	agents := map[string][]string{}
+	short := func(agent string) string { return agent[strings.LastIndex(agent, "/")+1:] }
 	for agent, project := range s.o.Agents {
-		short := agent[strings.LastIndex(agent, "/")+1:]
-		agents[project] = append(agents[project], short)
+		agents[project] = append(agents[project], short(agent))
+	}
+	for agent, project := range s.place(rows, true) {
+		agents[project] = append(agents[project], short(agent))
 	}
 	out := Feed{Projects: make(map[string]FeedProject, len(view)), Global: FeedGlobal{Agents: map[string]FeedGlobalAgent{}}}
 	for id, e := range view {
