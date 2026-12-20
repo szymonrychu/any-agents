@@ -60,7 +60,6 @@ describe("project switcher", () => {
   it("choosing a project writes the project key and the four tenant keys", async () => {
     mount();
     await screen.findByRole("button", { name: /^Project, Default/ });
-    await waitFor(() => expect(read("any-agents.project")).toBe("default"));
     fireEvent.click(await screen.findByText("Trading"));
     await waitFor(() => expect(read("any-agents.project")).toBe("trading"));
     for (const s of SERVICES) expect(read(`any-agents.tenant.${s}`)).toBe("trading");

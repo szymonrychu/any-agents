@@ -32,11 +32,13 @@ const SERVICES: TenantService[] = ['rag', 'skills', 'sdd', 'messages']
 const PROJECT_KEY = 'any-agents.project'
 const projectListeners = new Set<() => void>()
 
+export const DEFAULT_PROJECT = 'default'
+
 export function getProject(): string {
   try {
-    return localStorage.getItem(PROJECT_KEY) ?? ''
+    return localStorage.getItem(PROJECT_KEY) || DEFAULT_PROJECT
   } catch {
-    return ''
+    return DEFAULT_PROJECT
   }
 }
 
