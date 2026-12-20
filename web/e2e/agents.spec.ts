@@ -27,12 +27,6 @@ test("the list is a lane of tiles with full titles in group order, and the selec
   if (width(page) >= 600) await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-current", "page");
 });
 
-test("child sessions show under their root while another root is selected", async ({ page }) => {
-  test.skip(width(page) < 600, "a phone shows the list alone");
-  await page.goto("/agents/s-registry?clock=frozen");
-  await expect(rowOf(page, /Write cursor tests for the history endpoint/)).toBeVisible();
-});
-
 test("every active agent is a tab above the open one, and the selected tab follows the route", async ({ page }) => {
   test.skip(width(page) < 840, "the strip sits in the detail pane");
   await page.goto("/agents/s-registry?clock=frozen");
@@ -66,11 +60,10 @@ test("/agents with no active agent says to pick one", async ({ page }) => {
   await expect(page).toHaveURL(/\/agents(\?|$)/);
 });
 
-test("sub-agents show as tiles right after their selected root", async ({ page }) => {
+test("sub-agents show as tiles right after their root", async ({ page }) => {
   test.skip(width(page) < 600, "the lane folds away on a phone once an agent is open");
   await page.goto("/agents?clock=frozen");
-  await expect(rowOf(page, /Check chart consumers/)).toHaveCount(0);
-  await rowOf(page, /Rotate Registry robot token/).click();
+  await expect(rowOf(page, /Check chart consumers/)).toBeVisible();
   const names = await rows(page).allInnerTexts();
   const root = names.findIndex((n) => n.includes("Rotate Registry"));
   expect(names[root + 1]).toContain("Check chart consumers of the Registry robot secret");
