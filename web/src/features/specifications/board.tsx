@@ -37,11 +37,14 @@ function Card({ spec, onMove }: { spec: SpecBoardCard; onMove: (status: SpecStat
         e.dataTransfer.effectAllowed = "move";
       }}
     >
-      <h3 className="type-title-small spc-card__title">
-        <Anchor to={specHref(spec.name)}>
-          <Isolate>{spec.name}</Isolate>
-        </Anchor>
-      </h3>
+      <div className="spc-card__head">
+        <h3 className="type-title-small spc-card__title">
+          <Anchor to={specHref(spec.name)}>
+            <Isolate>{spec.name}</Isolate>
+          </Anchor>
+        </h3>
+        <MoveMenu spec={spec} onMove={onMove} />
+      </div>
       <p className="type-body-small spc-muted">
         <Isolate>{spec.title}</Isolate>
       </p>
@@ -49,7 +52,6 @@ function Card({ spec, onMove }: { spec: SpecBoardCard; onMove: (status: SpecStat
       <p className="type-label-small spc-muted">{`${spec.progress.done} of ${spec.progress.total} tasks done`}</p>
       {spec.labels.length > 0 && <p className="type-label-small">{spec.labels.join(", ")}</p>}
       {spec.blocked && <p className="type-label-small">Blocked</p>}
-      <MoveMenu spec={spec} onMove={onMove} />
       {spec.status === "review" && (
         <Anchor to={`${specHref(spec.name)}/approvals`} label={`Review ${spec.name}`}>
           Review
@@ -78,7 +80,7 @@ export function BoardPage() {
   };
   return (
     <div className="spc-page">
-      <div className="spc-filters">
+      <div className="spc-filters spc-filters--row">
         <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
           New specification
         </Button>
