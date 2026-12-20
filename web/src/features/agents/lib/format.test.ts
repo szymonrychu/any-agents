@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { age, ago, clock, duration, mostUrgent, plural, shapeState, startedByText, stateChangeText, stateWord } from "./format";
+import { age, ago, clock, duration, plural, shapeState, startedByText, stateChangeText, stateWord } from "./format";
 
 const base = Date.parse("2026-12-16T12:00:00Z");
 const before = (ms: number) => new Date(base - ms).toISOString();
@@ -11,12 +11,6 @@ describe("format", () => {
     expect(shapeState("brand_new")).toBe("unknown");
     expect(stateWord("queued")).toBe("Waiting in queue");
     expect(stateWord("???")).toBe("Unknown");
-  });
-
-  it("finds the most urgent state", () => {
-    expect(mostUrgent(["done", "working", "needs_you"])).toBe("needs_you");
-    expect(mostUrgent(["done", "stopped"])).toBe("stopped");
-    expect(mostUrgent([])).toBeNull();
   });
 
   it("writes ages in plain words", () => {

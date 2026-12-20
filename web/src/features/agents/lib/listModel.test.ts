@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/api";
-import { activeRoots, applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine } from "./listModel";
+import { activeRoots, applyFilters, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, sortRoots } from "./listModel";
 
 const H = 3_600_000;
 const MIN = 60_000;
@@ -15,7 +15,6 @@ function s(id: string, state: string, extra: Partial<Session> = {}): Session {
   };
 }
 const byId = (list: Session[]) => new Map(list.map((x) => [x.id, x]));
-const none = { sessions: new Map<string, boolean>(), collapsedGroups: new Set<never>() };
 
 describe("agents list model", () => {
   it("puts a parent in the group of the most urgent state below it", () => {
@@ -25,27 +24,11 @@ describe("agents list model", () => {
     expect(groupOf(["done", "failed"])).toBeNull();
   });
 
-  it("groups roots and nests children, with a parent open when a child needs you", () => {
+  it("groups roots and keeps children under them", () => {
     const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued")];
     const layout = layoutOf(list, NOW);
     expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued"]);
-    const rows = flatten(layout, byId(list), none);
-    expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c"]);
-    const b = rows.find((r) => r.key === "s:b")!;
-    expect(b.expanded).toBe(false);
-    expect(b.below).toEqual({ count: 1, urgent: "done", urgentCount: 1 });
-    expect(rows.find((r) => r.key === "s:a1")!.level).toBe(3);
-    expect(defaultOpen(layout.groups[0]!.roots[0]!, byId(list))).toBe(true);
-  });
-
-  it("lets the person open, close and fold groups", () => {
-    const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("q", "queued")];
-    const layout = layoutOf(list, NOW);
-    const open =flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
-    expect(open.map((r) => r.key)).toContain("s:b1");
-    const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["queued"]) });
-    expect(folded.map((r) => r.key)).not.toContain("s:q");
-    expect(folded.find((r) => r.key === "g:queued")!.expanded).toBe(false);
+    expect(layout.groups[1]!.roots[0]!.children.map((c) => c.id)).toEqual(["b1"]);
   });
 
   it("orders working rows by start so that they do not shuffle", () => {
@@ -64,27 +47,15 @@ describe("agents list model", () => {
     expect(layoutIds(old).has("a")).toBe(true);
   });
 
-  it("treats a missing parent as a root and drops rows with no data", () => {
+  it("treats a missing parent as a root", () => {
     const list = [s("orphan", "working", { parentId: "gone" })];
     const layout = layoutOf(list, NOW);
     expect(layout.groups[0]!.roots.map((r) => r.id)).toEqual(["orphan"]);
-    expect(flatten(layout, new Map(), none)).toEqual([]);
   });
 
-  it("writes the line under the title for each state", () => {
-    expect(rowLine(s("a", "needs_you", { waitingFor: "approve_push" }))).toBe("Waiting for you: approve push");
-    expect(rowLine(s("a", "working", { liveLine: "Running tests" }))).toBe("Running tests");
-    expect(rowLine(s("a", "queued", { queuePosition: 2 }))).toBe("Number 2 in the queue");
-    expect(rowLine(s("a", "failed", { failure: { reason: "x", message: "Out of memory" } }))).toBe("Out of memory");
-    expect(rowLine(s("a", "future"))).toBe("Unknown state");
-    expect(belowText({ count: 2, urgent: "needs_you", urgentCount: 1 })).toBe("2 children, 1 needs you");
-    expect(belowText({ count: 1, urgent: "done", urgentCount: 1 })).toBe("1 child, done");
-  });
-
-  it("filters by search, state, agent and who started it", () => {
-    const list = [s("a", "working", { title: "Rotate token" }), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
+  it("filters by state, agent and who started it", () => {
+    const list = [s("a", "working"), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
     expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["a", "b"]);
-    expect(applyFilters(list, { ...NO_FILTERS, search: "rotate" }).map((x) => x.id)).toEqual(["a"]);
     expect(applyFilters(list, { ...NO_FILTERS, states: ["waiting"] }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, agent: "reviewer" }).map((x) => x.id)).toEqual(["b"]);
     expect(applyFilters(list, { ...NO_FILTERS, startedBy: "webhook" }).map((x) => x.id)).toEqual(["b"]);
@@ -140,5 +111,23 @@ describe("agents list model", () => {
     const merged = mergePast([], [s("p", "done"), s("q", "done"), s("p", "done")]);
     expect(merged.map((x) => x.id)).toEqual(["p", "q"]);
     expect(layoutOf(merged, NOW).groups[0]!.roots.map((r) => r.id).sort()).toEqual(["p", "q"]);
+  });
+
+  it("orders the roots by state, last activity, newest, oldest and name", () => {
+    const at = (created: number, updated: number, title: string) => ({ title, createdAt: new Date(NOW - created * H).toISOString(), updatedAt: new Date(NOW - updated * H).toISOString() });
+    const list = [
+      s("w", "working", at(5, 4, "Mango")),
+      s("n", "needs_you", at(9, 1, "banana")),
+      s("d", "done", at(2, 2.5, "Apple")),
+      s("q", "queued", at(1, 0.5, "cherry")),
+    ];
+    const layout = layoutOf(list, NOW);
+    const ids = (order: Parameters<typeof sortRoots>[2]) => sortRoots(layout, byId(list), order).map((r) => r.id);
+    expect(ids("state")).toEqual(layout.groups.flatMap((g) => g.roots.map((r) => r.id)));
+    expect(ids("state")).toEqual(["n", "w", "q", "d"]);
+    expect(ids("activity")).toEqual(["q", "n", "d", "w"]);
+    expect(ids("newest")).toEqual(["q", "d", "w", "n"]);
+    expect(ids("oldest")).toEqual(["n", "w", "d", "q"]);
+    expect(ids("name")).toEqual(["d", "n", "q", "w"]);
   });
 });

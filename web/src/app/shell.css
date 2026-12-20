@@ -20,7 +20,7 @@
 }
 
 .shell[data-topbar="true"]:not([data-rail="none"]) {
-  grid-template-areas: "rail top" "rail main" "rail bar";
+  grid-template-areas: "top top" "rail main" "rail bar";
 }
 
 .shell__top {
@@ -39,14 +39,13 @@
   background: var(--md-sys-color-surface);
 }
 
-.shell[data-rail="folded"] .shell__rail {
-  width: var(--app-rail-collapsed);
+.shell__rail[hidden] {
+  display: none;
 }
 
-.shell__rail m3e-nav-rail {
+.shell__rail .rail-lane {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  width: var(--app-rail-width);
 }
 
 .shell__main {
@@ -89,12 +88,12 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   transform: none;
 }
 
-/* Modal expanded rail on compact windows, and a peek when the rail is hidden. */
+/* The compact navigation modal: every lane side by side. */
 .shell__modal-rail {
   position: fixed;
   inset: 0 auto 0 0;
-  width: min(22.5rem, calc(100vw - 3.5rem));
-  max-width: none;
+  width: fit-content;
+  max-width: calc(100vw - 3.5rem);
   height: 100dvh;
   max-height: none;
   margin: 0;
@@ -104,7 +103,22 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--md-sys-elevation-level3);
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.shell__modal-lanes {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+}
+
+.shell__modal-more {
+  display: contents;
+}
+
+.shell__modal-lanes .rail-lane {
+  flex: none;
+  width: var(--app-rail-width);
 }
 
 .shell__modal-rail:not([open]) {
@@ -113,11 +127,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 
 .shell__modal-rail::backdrop {
   background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
-}
-
-.shell__modal-rail m3e-nav-rail {
-  --m3e-nav-rail-expanded-width: 100%;
-  width: 100%;
 }
 
 /* Pages */
@@ -167,24 +176,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   display: none;
 }
 
-/* Rail text and sizes from the Material spec: expanded label-large and 40 high, collapsed label-medium and 64 high. */
-.shell m3e-nav-rail {
-  --m3e-nav-rail-top-space: var(--app-rail-top);
-  --m3e-nav-rail-expanded-item-height: 2.5rem;
-  --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-large-font-size);
-  --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-large-line-height);
-  --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-large-font-weight);
-  --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-large-tracking);
-}
-
-.shell[data-rail="collapsed"] m3e-nav-rail {
-  --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-medium-font-size);
-  --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-medium-line-height);
-  --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-medium-font-weight);
-  --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-medium-tracking);
-  --m3e-nav-item-spacing: 0.25rem;
-}
-
 .page__body {
   display: flex;
   flex-direction: column;
@@ -221,6 +212,51 @@ h1[data-page-heading]:focus-visible {
 }
 
 
+/* Lanes of tiles */
+.rail-lane {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--app-rail-top);
+}
+
+.rail-lane[hidden] {
+  display: none;
+}
+
+.rail-lane__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--app-rail-header);
+}
+
+.rail-lane__tiles {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rail-lane__note {
+  padding-inline: var(--app-space-2);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.rail-divider {
+  width: 60%;
+  height: 0;
+  margin: var(--app-space-2) auto;
+  border: 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
 /* Nested rails */
 .rail-stack {
   display: grid;
@@ -235,36 +271,10 @@ h1[data-page-heading]:focus-visible {
   padding-inline-end: var(--app-margin);
 }
 
-.rail-stack__list,
-.rail-stack__detail,
-.rail-stack__body {
+.rail-stack__detail {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-.rail-stack__rail {
-  padding-top: var(--app-rail-top);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-height: 0;
-  min-width: 0;
-}
-
-.rail-stack__rail[data-expanded] {
-  align-items: stretch;
-}
-
-.rail-stack__rail-title {
-  writing-mode: vertical-rl;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.rail-stack__body {
-  flex: 1;
-  min-height: 0;
 }
 
 .rail-stack [hidden] {
@@ -277,6 +287,10 @@ h1[data-page-heading]:focus-visible {
   background: var(--pane-color);
 }
 
+.pane-header + .rail-stack__placeholder {
+  height: calc(100% - var(--app-app-bar-height));
+}
+
 .rail-stack__placeholder {
   display: grid;
   place-items: center;
@@ -284,12 +298,6 @@ h1[data-page-heading]:focus-visible {
   padding: var(--app-space-4);
   color: var(--md-sys-color-on-surface-variant);
   text-align: center;
-}
-
-/* Expanded rail items fill the rail, as in the Material spec. */
-.shell[data-rail="expanded"] .shell__rail m3e-nav-item,
-.shell__modal-rail m3e-nav-item {
-  align-self: stretch;
 }
 
 .shell__top m3e-app-bar {
@@ -324,13 +332,6 @@ h1[data-page-heading]:focus-visible {
   box-sizing: border-box;
 }
 
-.tab-panel[data-wide] {
-  margin-inline-end: var(--app-margin);
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--md-sys-color-surface-container-low);
-  --pane-color: var(--md-sys-color-surface-container-low);
-}
-
 .list-pane--fill {
   display: flex;
   flex-direction: column;
@@ -355,12 +356,16 @@ h1[data-page-heading]:focus-visible {
   display: none;
 }
 
-.pane-back {
-  padding: var(--app-space-2) var(--app-margin) 0;
-}
-
 @media (max-width: 37.49rem) {
   :is(.pane-tenant, .rag-filters, .spc-filters) m3e-form-field {
     width: 100%;
   }
+}
+
+.panel-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-3);
+  width: 100%;
 }

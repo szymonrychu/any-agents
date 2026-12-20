@@ -7,8 +7,8 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 const SPACES = ["/", "/agents", "/queue", "/webhooks", "/schedules", "/rag", "/skills", "/plugins", "/specifications", "/settings"];
-const FINE = { project: "desktop-1440", button: 28, field: 44, twoLine: 60, row: 60 };
-const COARSE = { project: "phone-390", button: 32, field: 48, twoLine: 64, row: 64 };
+const FINE = { project: "desktop-1440", button: 28, field: 44, twoLine: 60 };
+const COARSE = { project: "phone-390", button: 32, field: 48, twoLine: 64 };
 
 for (const size of SIZES) {
   test.describe(`${size.width}x${size.height}`, () => {
@@ -21,12 +21,12 @@ for (const size of SIZES) {
         expect(overflow).toBeLessThanOrEqual(0);
       });
     }
-    test("first agent row is compact", async ({ page }) => {
+    test("an agent tile is a whole number of lane rows", async ({ page }) => {
       await page.goto("/agents");
-      const row = page.locator(".agent-row").first();
-      await expect(row).toBeVisible();
-      const box = await row.boundingBox();
-      expect(box?.height ?? Infinity).toBeLessThanOrEqual(size.width < 600 ? COARSE.row : FINE.row);
+      const tile = page.getByRole("navigation", { name: "Agents list" }).getByRole("link").first();
+      await expect(tile).toBeVisible();
+      const [height, unit] = await tile.evaluate((el) => [el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).minHeight)] as const);
+      expect(Math.abs(height / unit - Math.round(height / unit))).toBeLessThan(0.02);
     });
   });
 }
@@ -59,14 +59,19 @@ for (const t of [FINE, COARSE]) {
       expect(await height(page, header)).toBe(48);
     });
 
-    test("text field and list row", async ({ page }) => {
+    test("text field", async ({ page }) => {
       await page.goto("/skills");
       await expect(page.locator("m3e-form-field").first()).toBeVisible();
       expect(await height(page, "m3e-form-field")).toBe(t.field);
+    });
+
+    test("rail tiles have the fixed lane width and whole row heights", async ({ page }) => {
       await page.goto("/settings");
-      await expect(page.locator("m3e-list-action").first()).toBeVisible();
-      const rows = await page.locator("m3e-list-action").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
-      expect(Math.min(...rows)).toBe(t.twoLine);
+      const tiles = page.getByRole("navigation", { name: "Kinds of settings" }).locator(".rail-tile");
+      await expect(tiles.first()).toBeVisible();
+      const boxes = await tiles.evaluateAll((els) => els.map((el) => ({ w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) })));
+      for (const b of boxes) expect(b.h % 76).toBe(0);
+      if ((page.viewportSize()?.width ?? 0) >= 600) for (const b of boxes) expect(b.w).toBe(96);
     });
 
     test("pane gap", async ({ page }) => {
@@ -76,11 +81,3 @@ for (const t of [FINE, COARSE]) {
     });
   });
 }
-
-test("rail item is 40 high", async ({ page }, info) => {
-  test.skip(info.project.name !== FINE.project, "the rail is on the desktop layout");
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Show Navigation" }).click();
-  await expect(page.locator("m3e-nav-rail m3e-nav-item").first()).toBeVisible();
-  expect(await page.locator("m3e-nav-rail m3e-nav-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(40);
-});

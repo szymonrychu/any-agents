@@ -4,9 +4,7 @@ import { useApproveSpec, useDecideSpec, useSpecApprovals, useSpecDecisions, useS
 import type { SpecApproval, SpecDecision } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Anchor } from "@/features/rag/Related";
 import { Button, Isolate, TextField } from "@/ui";
-import { specHref } from "./board";
 import { STATUS_LABEL } from "./spec";
 import "./specifications.css";
 
@@ -66,7 +64,6 @@ export default function ApprovalsPage() {
       <QueryGate query={page} what="The specification did not load">
         {(p) => (
           <div className="spc-detail" data-testid="spec-approvals">
-            <Anchor to={specHref(p.spec.name)}>Back to the specification</Anchor>
             <section aria-labelledby="spc-docs-title">
               <h2 id="spc-docs-title" className="type-title-small">
                 Documents under review

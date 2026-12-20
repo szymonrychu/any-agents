@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { frozen } from "./webhooks.helpers";
+import { frozen, inLane } from "./webhooks.helpers";
 
 const hitOf = (page: Page, path: string) => page.getByTestId("rag-search-hit").filter({ has: page.getByRole("heading", { name: `runbooks/${path}` }) });
 
@@ -128,6 +128,25 @@ test.describe("rag", () => {
     await expect(page.getByTestId("rag-meta-results")).toContainText("runbooks/queue/quota.md");
   });
 
+  test("a collection and a job open beside their list lane with the item marked", async ({ page }) => {
+    await page.goto(frozen("/rag/collections"));
+    const collections = page.getByRole("navigation", { name: "Collections", exact: true });
+    await collections.getByRole("link", { name: "runbooks", exact: true }).click();
+    await expect(page.getByTestId("rag-collection")).toBeVisible();
+    await inLane(page, collections);
+    await expect(collections.getByRole("link", { name: "runbooks", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.goto(frozen("/rag/jobs"));
+    const jobs = page.getByRole("navigation", { name: "Jobs", exact: true });
+    await jobs.getByRole("link", { name: /job-3/ }).click();
+    await expect(page.getByTestId("rag-job")).toBeVisible();
+    await inLane(page, jobs);
+    await expect(jobs.getByRole("link", { name: /job-3/ })).toHaveAttribute("aria-current", "page");
+    await jobs.getByRole("button", { name: /^Filter/ }).click();
+    await page.getByRole("menuitem", { name: "queued" }).click();
+    await expect(jobs.getByRole("link", { name: /job-3/ })).toHaveCount(0);
+    await expect(jobs.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
+  });
+
   test("jobs list and detail", async ({ page }) => {
     await page.goto(frozen("/rag/jobs"));
     await page.getByRole("link", { name: /job-3/ }).click();
@@ -143,7 +162,7 @@ test.describe("rag", () => {
       { name: "ops/two.md", mimeType: "text/markdown", buffer: Buffer.from("# Two\n") },
     ]);
     await expect(page).toHaveURL(/\/rag\/jobs\?status=queued/);
-    await expect(page.getByRole("link", { name: /queued/ })).toHaveCount(2);
+    await expect(page.getByRole("navigation", { name: "Jobs", exact: true }).getByRole("link")).toHaveCount(2);
   });
 
   test("meta, link and delete", async ({ page }) => {
@@ -166,13 +185,27 @@ test.describe("rag", () => {
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("You are not in a write group for decisions.");
   });
 
-  test("rag and skills open on a tabbed panel with the graph filling it", async ({ page }) => {
+  test("the sections are a lane of icon tiles and the current one is marked", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    const lane = page.getByRole("navigation", { name: "RAG sections" });
+    await inLane(page, lane);
+    for (const name of ["Graph", "Search", "Collections", "Meta", "Jobs"]) await expect(lane.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(lane.getByRole("link", { name: "Graph", exact: true })).toHaveAttribute("aria-current", "page");
+    await lane.getByRole("link", { name: "Meta", exact: true }).click();
+    await expect(page).toHaveURL(/\/rag\/meta/);
+    await inLane(page, lane);
+    await expect(lane.getByRole("link", { name: "Meta", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(lane.getByRole("link", { name: "Graph", exact: true })).not.toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("tab")).toHaveCount(0);
+  });
+
+  test("rag and skills open on a lane of sections with the graph filling the detail", async ({ page }) => {
     for (const size of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
       await page.setViewportSize(size);
       for (const path of ["/rag", "/skills"]) {
         await page.goto(frozen(path));
         const where = `${path} at ${size.width}`;
-        await expect(page.getByRole("tab", { name: "Graph", selected: true })).toBeVisible();
+        if (size.width >= 600) await expect(page.getByRole("navigation", { name: path === "/rag" ? "RAG sections" : "Skills sections" }).getByRole("link", { name: "Graph", exact: true })).toHaveAttribute("aria-current", "page");
         const stage = page.locator(".ui-graph__stage");
         await expect(stage).toBeVisible();
         const client = await page.evaluate(() => document.documentElement.clientWidth);

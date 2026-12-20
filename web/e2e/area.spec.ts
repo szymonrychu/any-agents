@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { showLanes } from "./webhooks.helpers";
 
 const Q = "?clock=frozen";
 
@@ -38,15 +39,12 @@ test.describe("Matrix", () => {
 });
 
 test.describe("Matrix objects", () => {
-  test("a room shows its description, else its room id, and links the page only over http or https", async ({ page }) => {
+  test("a room opens from its tile, and its page is linked only over http or https", async ({ page }) => {
     await page.goto(`/settings/matrixrooms${Q}`);
-    await expect(page.getByText("My own chat", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("!hijklmn:example.com", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /room-3f9a1c07be52/ })).toBeVisible();
     await page.getByRole("link", { name: /room-3f9a1c07be52/ }).click();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveAttribute("href", /^https:/);
-    const back = page.getByRole("button", { name: "Back to the list of objects" });
-    if (await back.isVisible()) await back.click();
-    else await page.getByRole("button", { name: "Show Matrix rooms" }).click();
+    await showLanes(page);
     await page.getByRole("link", { name: /room-9b2d4e61a0c3/ }).click();
     await expect(page.getByText(/Not ready\. Paused: The chat is paused/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open the page of this object" })).toHaveCount(0);

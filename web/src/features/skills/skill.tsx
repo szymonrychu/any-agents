@@ -7,7 +7,7 @@ import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
 import { Anchor } from "@/features/rag/Related";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Isolate, Select, Tabs, TextField, useSnackbar } from "@/ui";
+import { Button, Isolate, Select, TextField, useSnackbar } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
 import { CardsTab } from "./cards";
 import { ChangesTab } from "./changes";
@@ -15,14 +15,14 @@ import { DraftFiles } from "./files";
 import { EventList } from "./history";
 import "./skills.css";
 
-const READ_TABS = [
+export const READ_TABS = [
   { value: "skill", label: "SKILL.md" },
   { value: "files", label: "Files" },
   { value: "versions", label: "Versions" },
   { value: "history", label: "History" },
 ];
 
-const WRITE_TABS = [
+export const WRITE_TABS = [
   { value: "cards", label: "Cards" },
   { value: "changes", label: "Changes" },
   { value: "settings", label: "Settings" },
@@ -39,7 +39,7 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-const skillHref = (name: string) => `/skills/${encodeURIComponent(name)}`;
+export const skillHref = (name: string) => `/skills/${encodeURIComponent(name)}`;
 
 export default function SkillPage() {
   const { name } = useParams({ strict: false });
@@ -62,16 +62,10 @@ function SkillBody({ s }: { s: SkillDetail }) {
   const { write } = useSkillsRoles();
   const view = useSkillView(s.name);
   const tab = useParams({ strict: false }).tab ?? "skill";
-  const navigate = useNavigate();
   const [placing, setPlacing] = useState(false);
   const entry = skillEntry(s);
   return (
     <>
-      <div className="pane-back">
-        <Button variant="text" icon="arrow_back" onClick={() => void navigate({ to: "/skills/list" })}>
-          Back to skills
-        </Button>
-      </div>
       <PaneHeader
         title={s.name}
         actions={
@@ -84,12 +78,6 @@ function SkillBody({ s }: { s: SkillDetail }) {
         }
       />
       <div className="skl-detail">
-        <Tabs
-          label="Skill sections"
-          tabs={write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS}
-          value={tab}
-          onChange={(v) => void navigate({ to: `${skillHref(s.name)}/${v}` })}
-        />
         <div className="skl-panel">
           {tab === "skill" ? (
             <Overview s={s} view={view.data} />

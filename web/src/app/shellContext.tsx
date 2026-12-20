@@ -4,10 +4,12 @@ import { APP_NAME } from "./config";
 
 interface ShellApi {
   hideNavBar: (hidden: boolean) => () => void;
-  foldMenu: (folded: boolean) => () => void;
   setTitle: (title: string | null) => void;
   /** A pane header with a back arrow took the menu button's place in the top app bar. */
   claimBack: () => () => void;
+  /** A rail stack with this many feature lanes is on screen; the main rail yields to them until expanded. */
+  claimLanes: (count: number) => () => void;
+  toggleRails: () => void;
 }
 
 /** What pane headers need to know about the shell. Changes with the window. */
@@ -18,16 +20,38 @@ export interface ShellView {
   leadEl: HTMLElement | null;
   titleEl: HTMLElement | null;
   trailEl: HTMLElement | null;
+  /** The global hamburger: every lane side by side, or only the innermost one. */
+  railsExpanded: boolean;
+  modalEl: HTMLElement | null;
 }
 
 const ApiCtx = createContext<ShellApi | null>(null);
-const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null });
+const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, railsExpanded: false, modalEl: null });
 
-/** State the shell reads: details that asked for the bar to go, the title override, back claims. */
+const RAIL_KEY = "console.rail.v1";
+
+function readExpanded(): boolean {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "expanded";
+  } catch {
+    return false;
+  }
+}
+
+function writeExpanded(expanded: boolean) {
+  try {
+    localStorage.setItem(RAIL_KEY, expanded ? "expanded" : "collapsed");
+  } catch {
+    return;
+  }
+}
+
+/** State the shell reads: details that asked for the bar to go, the title override, back claims, lanes on screen, the hamburger. */
 export function useShellState() {
   const [hiders, setHiders] = useState(0);
-  const [folders, setFolders] = useState(0);
   const [backs, setBacks] = useState(0);
+  const [lanes, setLanes] = useState(0);
+  const [railsExpanded, setRailsExpanded] = useState(readExpanded);
   const [title, setTitle] = useState<string | null>(null);
   const api = useMemo<ShellApi>(
     () => ({
@@ -36,20 +60,24 @@ export function useShellState() {
         setHiders((n) => n + 1);
         return () => setHiders((n) => n - 1);
       },
-      foldMenu: (folded) => {
-        if (!folded) return () => {};
-        setFolders((n) => n + 1);
-        return () => setFolders((n) => n - 1);
-      },
       setTitle,
       claimBack: () => {
         setBacks((n) => n + 1);
         return () => setBacks((n) => n - 1);
       },
+      claimLanes: (count) => {
+        setLanes((n) => n + count);
+        return () => setLanes((n) => n - count);
+      },
+      toggleRails: () =>
+        setRailsExpanded((e) => {
+          writeExpanded(!e);
+          return !e;
+        }),
     }),
     [],
   );
-  return { api, barHidden: hiders > 0, menuFolded: folders > 0, backClaimed: backs > 0, title };
+  return { api, barHidden: hiders > 0, backClaimed: backs > 0, title, lanes, railsExpanded };
 }
 
 export function ShellProvider({ api, view, children }: { api: ShellApi; view: ShellView; children: ReactNode }) {
@@ -75,11 +103,6 @@ export function useShellView(): ShellView {
 export function useHideNavBar(active = true): void {
   const shell = useShellApi();
   useEffect(() => shell?.hideNavBar(active), [shell, active]);
-}
-
-export function useFoldMenu(folded: boolean): void {
-  const shell = useShellApi();
-  useEffect(() => shell?.foldMenu(folded), [shell, folded]);
 }
 
 /** Sets the tab title, for example "2 need you - Dashboard". Without it the shell uses the section name. */

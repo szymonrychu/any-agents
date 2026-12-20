@@ -13,7 +13,11 @@ async function goTo(page: Page, label: string) {
     await openMenu(page);
     await page.getByRole("dialog", { name: "Navigation" }).getByRole("link", { name: label }).click();
   } else {
-    await page.getByRole("navigation", { name: /Main/ }).getByRole("link", { name: label }).click();
+    const rail = page.getByRole("navigation", { name: /Main/ });
+    const show = page.getByRole("button", { name: "Show Navigation" });
+    await expect(rail.or(show)).toBeVisible();
+    if (await show.isVisible()) await show.click();
+    await rail.getByRole("link", { name: label }).click();
   }
 }
 
@@ -36,51 +40,82 @@ test("compact shows a bar of four and a menu with all eleven", async ({ page }) 
   await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
 });
 
-test("medium has a thin rail with all eleven and the navigation toggle", async ({ page }) => {
+test("medium has the main rail with all eleven and no hamburger on a single lane", async ({ page }) => {
   test.skip(width(page) < 600 || width(page) >= 840, "medium only");
   await page.goto("/");
-  const rail = page.getByRole("navigation", { name: "Main" });
-  await expect(rail.getByRole("link")).toHaveCount(11);
-  await expect(page.getByRole("button", { name: /(Show|Fold) Navigation/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(11);
+  await expect(page.getByRole("button", { name: /(Show|Fold) Navigation/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
 });
 
-test.describe("rail modes", () => {
-  test.skip(({ viewport }) => viewport!.width < 840, "expanded windows and up");
+test.describe("lanes and the global hamburger", () => {
+  test.skip(({ viewport }) => viewport!.width < 600, "medium windows and up");
 
-  const railWidth = (page: Page) =>
-    page.locator("m3e-nav-rail").evaluate((el) => Math.round(el.getBoundingClientRect().width));
-  // The rail animates between widths.
-  const expectRail = (page: Page, w: number) => expect.poll(() => railWidth(page)).toBe(w);
+  const main = (page: Page) => page.getByRole("navigation", { name: "Main" });
+  const hamburger = (page: Page) => page.getByRole("button", { name: /(Show|Fold) Navigation/ });
 
-  test("thin on load, the Navigation toggle expands it, the next navigation folds it", async ({ page }) => {
-    await page.goto("/");
-    await expectRail(page, 96);
-    const toggle = page.getByRole("button", { name: /(Show|Fold) Navigation/ });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const controls = await toggle.getAttribute("aria-controls");
-    expect(controls).toBeTruthy();
-    await expect(page.locator(`[id="${controls}"]`)).toBeVisible();
-    await toggle.click();
-    await expectRail(page, 220);
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Queue" }).click();
-    await expectRail(page, 96);
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await page.reload();
-    await expectRail(page, 96);
+  test("collapsed shows only the innermost lane, the hamburger shows the main rail with Settings selected", async ({ page }) => {
+    await page.goto("/settings/appearance");
+    await expect(main(page)).toBeHidden();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "false");
+    await hamburger(page).click();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(main(page)).toBeVisible();
+    await expect(main(page).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    await hamburger(page).click();
+    await expect(main(page)).toBeHidden();
   });
 
-  test("the [ key toggles thin and expanded and is ignored in text fields", async ({ page }) => {
+  test("the state survives navigation, and a single lane has no hamburger", async ({ page }) => {
     await page.goto("/settings/appearance");
-    await expectRail(page, 96);
+    await hamburger(page).click();
+    await page.getByRole("navigation", { name: "Kinds of settings" }).getByRole("link", { name: "Alerts" }).click();
+    await expect(page).toHaveURL(/\/settings\/alerts/);
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(main(page)).toBeVisible();
+    await main(page).getByRole("link", { name: "Queue" }).click();
+    await expect(page).toHaveURL(/\/queue/);
+    await expect(main(page)).toBeVisible();
+    await expect(hamburger(page)).toHaveCount(0);
+  });
+
+  test("the expanded state survives a reload, and a collapse survives navigation", async ({ page }) => {
+    await page.goto("/settings/appearance");
+    await hamburger(page).click();
+    await expect(main(page)).toBeVisible();
+    await page.reload();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(main(page)).toBeVisible();
+    await hamburger(page).click();
+    await expect(main(page)).toBeHidden();
+    await page.getByRole("navigation", { name: "Kinds of settings" }).getByRole("link", { name: "Alerts" }).click();
+    await expect(page).toHaveURL(/\/settings\/alerts/);
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "false");
+    await page.reload();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("expanded lanes share one grid: the first tile of every lane has the same top", async ({ page }) => {
+    await page.goto("/settings/modelconfigs");
+    await expect(page.getByRole("navigation", { name: "Model configs", exact: true })).toBeVisible();
+    await hamburger(page).click();
+    await expect(main(page)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Model configs", exact: true }).getByRole("link").first()).toBeVisible();
+    const tops = await page.locator(".rail-lane:visible").evaluateAll((lanes) => lanes.map((l) => Math.round(l.querySelector(".rail-tile")!.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  test("the [ key toggles every lane and is ignored in text fields", async ({ page }) => {
+    await page.goto("/settings/appearance");
+    await expect(hamburger(page)).toBeVisible();
+    await expect(main(page)).toBeHidden();
     await page.keyboard.press("[");
-    await expectRail(page, 220);
+    await expect(main(page)).toBeVisible();
     await page.keyboard.press("[");
-    await expectRail(page, 96);
+    await expect(main(page)).toBeHidden();
     await page.keyboard.press("[");
-    await expectRail(page, 220);
+    await expect(main(page)).toBeVisible();
     await page.evaluate(() => {
       const i = document.createElement("input");
       i.id = "probe";
@@ -88,7 +123,8 @@ test.describe("rail modes", () => {
       i.focus();
     });
     await page.keyboard.press("[");
-    await expectRail(page, 220);
+    await expect(main(page)).toBeVisible();
+    await expect(page.locator("#probe")).toHaveValue("[");
   });
 });
 
@@ -102,18 +138,19 @@ test("skip link jumps to the main content", async ({ page, browserName }) => {
   await expect(page.locator("#main")).toBeFocused();
 });
 
-test("list and detail: two panes when wide, one with a back button when narrow", async ({ page }) => {
+test("list and detail: the lane stays beside the detail from 600 px, the menu modal holds it below", async ({ page }) => {
   // The agents list is the real one now (tree of sessions on the mock), no longer the two sample rows.
   await page.goto("/agents?clock=frozen");
-  await page.getByRole("treeitem", { name: /Library cleanup/ }).click();
+  await page.getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Library cleanup/ }).click();
   await expect(page).toHaveURL(/\/agents\/s-4k$/);
-  const other = page.getByRole("treeitem", { name: /Rotate Registry robot token/ });
-  if (width(page) >= 840) {
+  const other = page.getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Rotate Registry robot token/ });
+  if (width(page) >= 600) {
     await expect(other).toBeVisible();
   } else {
     await expect(other).toBeHidden();
-    await page.getByRole("button", { name: "Back to the list" }).click();
-    await expect(other).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+    await openMenu(page);
+    await expect(page.getByRole("dialog", { name: "Navigation" }).getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Library cleanup/ })).toHaveAttribute("aria-current", "page");
   }
 });
 
@@ -149,13 +186,20 @@ async function tabNames(page: Page, until: string, max = 20): Promise<string[]> 
 
 test("every destination and control of the navigation is a Tab stop, in visual order", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "Safari does not tab to links by default");
-  await page.goto("/?clock=frozen");
   const w = width(page);
+  if (w < 600) await page.goto("/?clock=frozen");
   if (w >= 600) {
-    await expect(page.getByRole("button", { name: /(Show|Fold) Navigation/ })).toBeVisible();
-    const names = await tabNames(page, "Settings");
-    const rail = names.filter((n) => !n.startsWith("Skip") && /^((?:Show|Fold) Navigation|Dashboard|Agents|Messages|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings)\b/.test(n));
-    expect(rail.map((n) => n.replace(/^(?:Show|Fold) /, "").replace(/\s.*$/, ""))).toEqual(["Navigation", "Dashboard", "Agents", "Messages", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"]);
+    await page.goto("/settings?clock=frozen");
+    await expect(page.getByRole("button", { name: "Show Navigation" })).toBeVisible();
+    const collapsed = (await tabNames(page, "Alerts")).filter((n) => !n.startsWith("Skip"));
+    expect(collapsed).toHaveLength(2);
+    expect(collapsed[0]).toBe("Show Navigation");
+    expect(collapsed[1]).toMatch(/^Alerts/);
+    await page.getByRole("button", { name: "Show Navigation" }).click();
+    await page.getByRole("link", { name: "Skip to content" }).focus();
+    const names = await tabNames(page, "Fold Navigation");
+    const rail = names.filter((n) => /^(Fold Navigation|Dashboard|Agents|Messages|Queue|Webhooks|Schedules|RAG|Skills|Plugins|Specifications|Settings)\b/.test(n));
+    expect(rail.map((n) => n.replace(/^Fold /, "").replace(/\s.*$/, ""))).toEqual(["Dashboard", "Agents", "Messages", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings", "Navigation"]);
   } else if (w < 600) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" }).focus();
     const names = [await focusedName(page)];

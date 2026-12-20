@@ -1,9 +1,21 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { alert, frozen } from "./webhooks.helpers";
+import { alert, compact, frozen, inLane, showLanes } from "./webhooks.helpers";
 
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
-const area = (page: Page, name: string | RegExp) => page.getByRole("tab", { name, exact: true }).click();
+const list = (page: Page) => page.getByRole("navigation", { name: "Skills", exact: true });
+const choose = async (page: Page, menuitem: RegExp | string) => {
+  await list(page).getByRole("button", { name: /^Filter/ }).click();
+  await page.getByRole("menuitem", { name: menuitem, exact: typeof menuitem === "string" }).click();
+};
+
+const sections = (page: Page) => page.getByRole("navigation", { name: "Skill sections", exact: true });
+const tab = async (page: Page, name: string) => (await inLane(page, sections(page))).getByRole("link", { name, exact: true }).click();
+async function area(page: Page, name: string | RegExp) {
+  const lane = page.getByRole("navigation", { name: "Skills sections" });
+  if (compact(page)) await inLane(page, lane);
+  else if (!(await lane.isVisible())) await showLanes(page);
+  await lane.getByRole("link", { name }).click();
+}
 
 test.describe("skills", () => {
   test("scan a repository, import two skills, add a published one to a template @main", async ({ page }) => {
@@ -42,13 +54,15 @@ test.describe("skills", () => {
 
   test("home, skill tabs and graph", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
-    await page.getByRole("combobox", { name: "Category" }).click();
-    await expect(page.getByRole("option", { name: "review (2)" })).toBeVisible();
-    await expect(page.getByRole("option", { name: "ops (2)" })).toBeVisible();
-    await page.getByRole("option", { name: "ops (2)" }).click();
+    await list(page).getByRole("button", { name: /^Filter/ }).click();
+    await expect(page.getByRole("menuitem", { name: "review (2)" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "ops (2)" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "ops (2)" }).click();
     await expect(page.getByRole("link", { name: "write-runbook" })).toBeVisible();
     await expect(page.getByRole("link", { name: "bump-chart" })).toHaveCount(0);
+    await choose(page, "Search");
     await page.getByRole("searchbox", { name: "Search skills" }).fill("runbook");
+    await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("link", { name: "write-runbook" })).toBeVisible();
     await expect(page.getByRole("link", { name: "review-diff" })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Latest publishes" })).toContainText("review-diff");
@@ -74,6 +88,18 @@ test.describe("skills", () => {
     await expect(page.getByRole("heading", { level: 1, name: "triage-alert" }).first()).toBeVisible();
   });
 
+  test("a skill shows its sections as a lane and the current one is marked", async ({ page }) => {
+    await page.goto(frozen("/skills/review-diff"));
+    await inLane(page, sections(page));
+    for (const name of ["SKILL.md", "Files", "Versions", "History"]) await expect(sections(page).getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(sections(page).getByRole("link", { name: "SKILL.md", exact: true })).toHaveAttribute("aria-current", "page");
+    await tab(page, "Files");
+    await expect(page).toHaveURL(/\/skills\/review-diff\/files$/);
+    await inLane(page, sections(page));
+    await expect(sections(page).getByRole("link", { name: "Files", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(sections(page).getByRole("link", { name: "SKILL.md", exact: true })).not.toHaveAttribute("aria-current", "page");
+  });
+
   test("history pages backwards", async ({ page }) => {
     await page.goto(frozen("/skills/history"));
     const rows = page.getByRole("list", { name: "History" }).getByRole("listitem");
@@ -91,19 +117,16 @@ test.describe("skills", () => {
     await expect(page.getByTestId("skill-markdown").locator("figure.mermaid svg")).toBeVisible();
   });
 
-  test("the views are dense: one filter row, one-line rows, full-width detail", async ({ page }) => {
+  test("a skill opens beside its list lane with the item marked, the Filter tile narrows by category", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
-    const top = (name: string, role: "searchbox" | "combobox") => page.getByRole(role, { name }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    if (page.viewportSize()!.width >= 600) expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
-    await page.getByRole("combobox", { name: "Category" }).click();
-    await page.getByRole("option", { name: "review (2)" }).click();
-    const row = page.getByRole("link", { name: "review-diff" });
-    await expect(row).toBeVisible();
-    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(coarse ? 48 : 44);
-    await page.goto(frozen("/skills/review-diff"));
-    const detail = page.locator(".skl-detail");
+    await choose(page, /^review \(2\)/);
+    await expect(list(page).getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
+    await expect(list(page).getByRole("link", { name: "bump-chart" })).toHaveCount(0);
+    await list(page).getByRole("link", { name: "review-diff" }).click();
     await expect(page.getByTestId("skill-markdown")).toBeVisible();
+    await showLanes(page);
+    await expect(list(page).getByRole("link", { name: "review-diff" })).toHaveAttribute("aria-current", "page");
+    const detail = page.locator(".skl-detail");
     const pane = (await page.locator(".tab-panel").boundingBox())!;
     expect((await detail.boundingBox())!.width).toBeGreaterThanOrEqual(pane.width - 1);
     expect((await page.getByTestId("skill-markdown").boundingBox())!.height).toBeLessThanOrEqual(pane.height);
@@ -144,8 +167,8 @@ test.describe("skills", () => {
     await expect(page.getByRole("button", { name: "New skill" })).toHaveCount(0);
     await page.getByRole("link", { name: "live-probe" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "live-probe" }).first()).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Cards" })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0);
+    await expect(sections(page).getByRole("link", { name: "Cards" })).toHaveCount(0);
+    await expect(sections(page).getByRole("link", { name: "Settings" })).toHaveCount(0);
   });
 
   test("upload a file and publish", async ({ page }) => {
@@ -169,7 +192,7 @@ test.describe("skills", () => {
     await alert(page, "Delete triage-alert?").getByRole("button", { name: "Delete" }).click();
     await expect(page).toHaveURL(/\/skills\/list/);
     await expect(page.getByRole("link", { name: "triage-alert" })).toHaveCount(0);
-    await area(page, /^Deleted/);
+    await area(page, /Deleted$/);
     await page.getByRole("button", { name: "Restore triage-alert" }).click();
     await page.getByRole("button", { name: "Restore skill" }).click();
     await area(page, "Skills");

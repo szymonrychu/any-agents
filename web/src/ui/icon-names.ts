@@ -76,6 +76,23 @@ export const iconNames = [
   "upload",
   "download",
   "fullscreen",
-  "fullscreen_exit"
+  "fullscreen_exit",
+  "build",
+  "forum",
+  "cloud",
+  "hub",
+  "shield",
+  "inventory_2",
+  "groups",
+  "deployed_code",
+  "hard_drive",
+  "meeting_room",
+  "lock_person",
+  "key",
+  "view_kanban",
+  "list",
+  "task_alt",
+  "label",
+  "work_history"
 ] as const;
 export type IconName = (typeof iconNames)[number];

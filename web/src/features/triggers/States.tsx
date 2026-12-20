@@ -1,24 +1,5 @@
-import type { ReactNode } from "react";
 import { LoadProblem } from "@/app/LoadProblem";
 import { Skeleton } from "@/ui";
-
-export interface EmptyStateProps {
-  title: string;
-  children: ReactNode;
-  /** The one action, when the person may take it. */
-  action?: ReactNode;
-}
-
-/** What goes here, and the one thing to do about it. */
-export function EmptyState({ title, children, action }: EmptyStateProps) {
-  return (
-    <div className="trg-empty" data-testid="empty-state">
-      <h2 className="type-title-medium">{title}</h2>
-      <p className="type-body-medium trg-muted">{children}</p>
-      {action && <div>{action}</div>}
-    </div>
-  );
-}
 
 export interface ErrorStateProps {
   /** "The webhooks did not load" */

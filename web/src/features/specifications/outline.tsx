@@ -20,11 +20,9 @@ import type { SpecCard, SpecDocKind, SpecImplHeader } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
-import { Anchor } from "@/features/rag/Related";
 import { ConfirmDelete } from "@/features/rag/collections";
 import { PromptField } from "@/features/triggers/PromptField";
 import { Button, Dialog, IconButton, Isolate, Menu, MenuItem, Select, Switch, TextArea, TextField, useSnackbar } from "@/ui";
-import { specHref } from "./board";
 import "./specifications.css";
 
 interface Ctx {
@@ -378,7 +376,6 @@ export default function DocPage() {
     <>
       <PaneHeader title={`${kind ?? "Document"}${topic ? ` ${topic}` : ""}`} subtitle={spec} />
       <div className="spc-detail">
-        {spec && <Anchor to={specHref(spec)}>Back to the specification</Anchor>}
         {spec && kind && <OutlineDoc key={`${kind}/${topic}`} name={spec} kind={kind} topic={topic} />}
       </div>
     </>

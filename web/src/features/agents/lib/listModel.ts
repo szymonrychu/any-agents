@@ -1,18 +1,9 @@
 import type { Session } from "@/api";
 import { normalizeState } from "@/api";
-import { mostUrgent, plural, stateWord } from "./format";
 
 export type GroupId = "needs-you" | "working" | "queued" | "idle" | "past";
 
 export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "idle", "past"];
-
-export const GROUP_LABEL: Record<GroupId, string> = {
-  "needs-you": "Needs you",
-  working: "Working",
-  queued: "Waiting in queue",
-  idle: "Idle",
-  past: "Past",
-};
 
 export const IDLE_MS = 3_600_000;
 
@@ -108,109 +99,30 @@ export function newIds(live: Layout, frozen: Layout): string[] {
   return [...layoutIds(live)].filter((id) => !have.has(id));
 }
 
-// ---------- rows ----------
+// ---------- sort ----------
 
-export interface Row {
-  key: string;
-  kind: "group" | "session";
-  /** session id, or the group id for a group row */
-  id: string;
-  group: GroupId;
-  /** aria-level: groups are 1, roots 2, children 3 and more */
-  level: number;
-  hasChildren: boolean;
-  expanded: boolean;
-  parentKey: string | null;
-  setSize: number;
-  pos: number;
-  /** collapsed parents: how many children and the most urgent state among all below */
-  below: { count: number; urgent: string; urgentCount: number } | null;
-}
+export type SortOrder = "state" | "activity" | "newest" | "oldest" | "name";
 
-export interface Expansion {
-  /** explicit choices by session id; missing means the default */
-  sessions: ReadonlyMap<string, boolean>;
-  collapsedGroups: ReadonlySet<GroupId>;
-}
+export const SORT_ORDERS: { id: SortOrder; label: string }[] = [
+  { id: "state", label: "By state" },
+  { id: "activity", label: "Last activity" },
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "name", label: "Name A-Z" },
+];
 
-function descendantsOf(node: LayoutNode, byId: ReadonlyMap<string, Session>): Session[] {
-  const out: Session[] = [];
-  for (const c of node.children) {
-    const s = byId.get(c.id);
-    if (s) out.push(s);
-    out.push(...descendantsOf(c, byId));
-  }
-  return out;
-}
-
-/** Default: a parent is open when something below it needs the person. */
-export function defaultOpen(node: LayoutNode, byId: ReadonlyMap<string, Session>): boolean {
-  return descendantsOf(node, byId).some((s) => normalizeState(s.state) === "needs_you");
-}
-
-export function flatten(layout: Layout, byId: ReadonlyMap<string, Session>, exp: Expansion): Row[] {
-  const rows: Row[] = [];
-  const groups = layout.groups.map((g) => ({ ...g, roots: g.roots.filter((r) => byId.has(r.id)) })).filter((g) => g.roots.length > 0);
-  groups.forEach((g, gi) => {
-    const gkey = `g:${g.group}`;
-    const open = !exp.collapsedGroups.has(g.group);
-    rows.push({ key: gkey, kind: "group", id: g.group, group: g.group, level: 1, hasChildren: true, expanded: open, parentKey: null, setSize: groups.length, pos: gi + 1, below: null });
-    if (!open) return;
-    const walk = (node: LayoutNode, level: number, parentKey: string, pos: number, size: number) => {
-      const s = byId.get(node.id);
-      if (!s) return;
-      const kids = node.children.filter((c) => byId.has(c.id));
-      const expanded = kids.length > 0 && (exp.sessions.get(node.id) ?? defaultOpen(node, byId));
-      const below = kids.length > 0 && !expanded ? belowOf(kids.length, descendantsOf(node, byId).map((d) => d.state)) : null;
-      rows.push({ key: `s:${node.id}`, kind: "session", id: node.id, group: g.group, level, hasChildren: kids.length > 0, expanded, parentKey, setSize: size, pos, below });
-      if (expanded) kids.forEach((c, i) => walk(c, level + 1, `s:${node.id}`, i + 1, kids.length));
-    };
-    g.roots.forEach((r, i) => walk(r, 2, gkey, i + 1, g.roots.length));
-  });
-  return rows;
-}
-
-// ---------- words ----------
-
-const WAITING_FOR: Record<string, string> = {
-  approve_push: "approve push",
-  approve_tool: "approve a tool call",
-  answer_question: "answer a question",
-  failed_run: "failed run",
-  failed_trigger: "failed trigger",
-  connector_login: "sign in",
-};
-
-/** The line under the title: the live line, or the result, or what it waits for. */
-export function rowLine(s: Session): string {
-  switch (normalizeState(s.state)) {
-    case "needs_you":
-      return `Waiting for you: ${(s.waitingFor && WAITING_FOR[s.waitingFor]) || "your answer"}`;
-    case "working":
-      return s.liveLine ?? "Working";
-    case "queued":
-      return s.queuePosition ? `Number ${s.queuePosition} in the queue` : "Waiting in queue";
-    case "failed":
-      return s.failure?.message ?? "Failed";
-    case "done":
-      return "Done";
-    case "stopped":
-      return "Stopped";
-    default:
-      return "Unknown state";
-  }
-}
-
-/** For a collapsed parent: "3 children, 1 working". */
-function belowOf(count: number, states: readonly string[]): { count: number; urgent: string; urgentCount: number } {
-  const urgent = mostUrgent(states) ?? "done";
-  return { count, urgent, urgentCount: states.filter((s) => normalizeState(s) === normalizeState(urgent)).length };
-}
-
-/** "1 child, done" or "2 children, 1 working": the most urgent state below, with how many are in it. */
-export function belowText(below: { count: number; urgent: string; urgentCount: number }): string {
-  const word = stateWord(below.urgent).toLowerCase();
-  return `${plural(below.count, "child", "children")}, ${below.urgentCount >= below.count ? word : `${below.urgentCount} ${word}`}`;
+/** The roots of a layout as one list: By state keeps the layout order, the others order every root by one key. */
+export function sortRoots(layout: Layout, byId: ReadonlyMap<string, Session>, order: SortOrder): LayoutNode[] {
+  const roots = layout.groups.flatMap((g) => g.roots);
+  if (order === "state") return roots;
+  const created = (n: LayoutNode) => byId.get(n.id)?.createdAt ?? "";
+  const by: Record<Exclude<SortOrder, "state">, (a: LayoutNode, b: LayoutNode) => number> = {
+    activity: (a, b) => lastActivity(b, byId) - lastActivity(a, byId),
+    newest: (a, b) => created(b).localeCompare(created(a)),
+    oldest: (a, b) => created(a).localeCompare(created(b)),
+    name: (a, b) => (byId.get(a.id)?.title ?? "").localeCompare(byId.get(b.id)?.title ?? "", undefined, { sensitivity: "base", numeric: true }),
+  };
+  return [...roots].sort(by[order]);
 }
 
 // ---------- filters ----------
@@ -225,21 +137,16 @@ export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }
 ];
 
 export interface ListFilters {
-  search: string;
   states: StateFilter[];
   agent: string;
   startedBy: string;
   archived: boolean;
 }
 
-export const NO_FILTERS: ListFilters = { search: "", states: [], agent: "", startedBy: "", archived: false };
+export const NO_FILTERS: ListFilters = { states: [], agent: "", startedBy: "", archived: false };
 
 export function agentFromSearch(ref: string | undefined): string {
   return ref ? ref.slice(ref.lastIndexOf("/") + 1) : "";
-}
-
-export function isFiltering(f: ListFilters): boolean {
-  return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
 export function mergePast(active: readonly Session[], past: readonly Session[]): Session[] {
@@ -249,13 +156,11 @@ export function mergePast(active: readonly Session[], past: readonly Session[]):
 
 export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {
   const states = f.states.flatMap((id) => STATE_FILTERS.find((x) => x.id === id)?.states ?? []);
-  const q = f.search.trim().toLowerCase();
   return list.filter(
     (s) =>
       (!s.archived || f.archived) &&
       (states.length === 0 || states.includes(normalizeState(s.state))) &&
       (!f.agent || s.agent === f.agent) &&
-      (!f.startedBy || s.startedBy.kind === f.startedBy) &&
-      (!q || s.title.toLowerCase().includes(q) || s.agent.toLowerCase().includes(q)),
+      (!f.startedBy || s.startedBy.kind === f.startedBy),
   );
 }

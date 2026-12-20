@@ -23,15 +23,6 @@
 }
 
 /* List pane */
-.trg-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--app-space-3);
-  max-width: var(--app-measure);
-  padding: var(--app-space-4) var(--app-margin);
-}
-
 .trg-skeleton {
   display: flex;
   flex-direction: column;
