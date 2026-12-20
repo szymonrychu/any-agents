@@ -8,6 +8,7 @@ import { Fab } from "@/ui";
 import { ActiveTabs } from "./ActiveTabs";
 import { AgentsList } from "./AgentsList";
 import { ConnectionBanner, useOnline } from "./Connection";
+import { Landing } from "./Landing";
 import { StartAgentDialog } from "./StartAgentDialog";
 import { useActiveTabs } from "./lib/useAgentRoots";
 import { useSwipe } from "./lib/useSwipe";
@@ -65,6 +66,7 @@ export default function Agents() {
         listLabel="Agents list"
         placeholder={
           <>
+            <Landing />
             <ConnectionBanner />
             <p className="type-body-medium">Pick an agent to follow it.</p>
           </>

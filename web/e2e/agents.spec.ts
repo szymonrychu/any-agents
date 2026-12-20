@@ -43,6 +43,23 @@ test("every active agent is a tab above the open one, and the selected tab follo
   await expect(strip.getByRole("tab", { selected: true })).toHaveCount(0);
 });
 
+test("/agents lands on the tabs view of the active agents", async ({ page }) => {
+  test.skip(width(page) < 840, "the strip sits in the detail pane");
+  await page.goto("/agents?clock=frozen");
+  await expect(page).toHaveURL(/\/agents\/s-/);
+  const tabs = page.locator("m3e-tabs[aria-label='Active agents']").getByRole("tab");
+  await expect(tabs).toHaveCount(7);
+  await expect(tabs.and(page.locator("[aria-selected=true]"))).toHaveCount(1);
+  await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
+});
+
+test("/agents with no active agent says to pick one", async ({ page }) => {
+  test.skip(width(page) < 600, "a phone shows the list alone");
+  await page.goto("/agents?clock=frozen&scenario=empty");
+  await expect(page.getByText("Pick an agent to follow it.")).toBeVisible();
+  await expect(page).toHaveURL(/\/agents(\?|$)/);
+});
+
 test("sub-agents show as tiles right after their selected root", async ({ page }) => {
   test.skip(width(page) < 600, "the lane folds away on a phone once an agent is open");
   await page.goto("/agents?clock=frozen");
