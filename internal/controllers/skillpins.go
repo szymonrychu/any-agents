@@ -14,22 +14,24 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/upstream"
 )
 
-// SkillPinsOptions configures NewSkillPins. Current maps <Prefix>/<tenant>/<skill> to the artifact
-// (<repository>@sha256:<digest>) of the current version of the skill, empty while it is not exported;
-// its second result names the tenants that were read, and only the entries of those can be dropped.
+// SkillPinsOptions configures NewSkillPins. Current maps <tenant>/<skill> to the bundle image
+// (<Prefix>/<tenant>/...@sha256:<digest>) and the skill's directory in it, empty while the current
+// version is not exported; its second result names the tenants that were read, and only the entries
+// of those can be dropped.
 type SkillPinsOptions struct {
 	Dyn       dynamic.Interface
 	Namespace string
 	Prefix    string
-	Current   func(context.Context) (map[string]string, []string, error)
+	Current   func(context.Context) (map[string]upstream.Pin, []string, error)
 	Log       *slog.Logger
 }
 
 // SkillPins keeps the oci skills of the AgentTemplates and of the inline templates of Agents, whose
-// repository is under Prefix, on the current digest of the skill, and drops the entry of a skill that
-// is gone. Entries outside the prefix and entries of other kinds are never touched.
+// repository is under Prefix, on the current bundle digest and directory of the skill, and drops the
+// entry of a skill that is gone. Entries outside the prefix and entries of other kinds are never touched.
 type SkillPins struct {
 	SkillPinsOptions
 	access *kube.Access
@@ -100,7 +102,7 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 	return nil
 }
 
-func (p *SkillPins) follow(skills []any, current map[string]string, read []string) ([]any, bool) {
+func (p *SkillPins) follow(skills []any, current map[string]upstream.Pin, read []string) ([]any, bool) {
 	out := make([]any, 0, len(skills))
 	changed := false
 	for _, s := range skills {
@@ -111,19 +113,21 @@ func (p *SkillPins) follow(skills []any, current map[string]string, read []strin
 			out = append(out, s)
 			continue
 		}
-		artifact, listed := current[repo]
 		tenant, _, _ := strings.Cut(strings.TrimPrefix(repo, p.Prefix+"/"), "/")
+		name, _ := entry["name"].(string)
+		pin, listed := current[tenant+"/"+name]
 		switch {
 		case !listed && slices.Contains(read, tenant):
 			changed = true
-		case !listed || artifact == "" || artifact == ref:
+		case !listed || pin.Ref == "":
 			out = append(out, s)
-		case !validArtifact(repo, artifact):
-			p.Log.Warn("skill pins: the artifact of a skill is not a digest of its repository", "repository", repo)
+		case !validPin(p.Prefix+"/"+tenant, pin):
+			p.Log.Warn("skill pins: the bundle of a skill is not a digest under its tenant or its path is not one directory", "tenant", tenant, "skill", name)
 			out = append(out, s)
 		default:
 			next := runtimeCopy(entry)
-			_ = unstructured.SetNestedField(next, artifact, "source", "oci")
+			_ = unstructured.SetNestedField(next, pin.Ref, "source", "oci")
+			_ = unstructured.SetNestedField(next, pin.Path, "source", "path")
 			out = append(out, next)
 			changed = true
 		}
@@ -133,10 +137,14 @@ func (p *SkillPins) follow(skills []any, current map[string]string, read []strin
 
 var digestRef = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// validArtifact is true for <repo>@sha256:<64 lowercase hex>, the form the AgentTemplate accepts.
-func validArtifact(repo, artifact string) bool {
-	rest, ok := strings.CutPrefix(artifact, repo+"@")
-	return ok && digestRef.MatchString(rest)
+// validPin is true for <tenantRepo>/...@sha256:<64 lowercase hex>, the form the AgentTemplate accepts,
+// with a path that is a single directory name.
+func validPin(tenantRepo string, pin upstream.Pin) bool {
+	repo, digest, ok := strings.Cut(pin.Ref, "@")
+	if !ok || !strings.HasPrefix(repo, tenantRepo+"/") || !digestRef.MatchString(digest) {
+		return false
+	}
+	return pin.Path != "" && pin.Path != "." && pin.Path != ".." && !strings.Contains(pin.Path, "/")
 }
 
 func runtimeCopy(m map[string]any) map[string]any {

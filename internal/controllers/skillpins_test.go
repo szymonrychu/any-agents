@@ -23,6 +23,16 @@ func digest(c byte) string { return "sha256:" + strings.Repeat(string(c), 64) }
 
 func ociRef(name string, c byte) string { return pinPrefix + "/default/" + name + "@" + digest(c) }
 
+func bundleRef(cat string, c byte) string {
+	return pinPrefix + "/default/categories/" + cat + "@" + digest(c)
+}
+
+type pin struct{ ref, path string }
+
+func bundled(name, ref string) map[string]any {
+	return map[string]any{"name": name, "source": map[string]any{"oci": ref, "path": name}}
+}
+
 func kagentGVR(plural string) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: "api.kagent.dev", Version: "v1alpha3", Resource: plural}
 }
@@ -35,7 +45,7 @@ func gitEntry(name string) map[string]any {
 	return map[string]any{"name": name, "source": map[string]any{"git": map[string]any{"url": "https://github.com/o/r", "commit": strings.Repeat("a", 40)}, "path": "skills/" + name}}
 }
 
-func anySkills(t *testing.T, tenants map[string]map[string]string) *httptest.Server {
+func anySkills(t *testing.T, tenants map[string]map[string]pin) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
@@ -51,8 +61,8 @@ func anySkills(t *testing.T, tenants map[string]map[string]string) *httptest.Ser
 			_ = json.NewEncoder(w).Encode(map[string]any{"tenants": names, "default": "default"})
 		case "/api/v1/skills":
 			out := []map[string]any{}
-			for name, art := range tenants[r.Header.Get("X-Any-Skills-Tenant")] {
-				out = append(out, map[string]any{"name": name, "artifact": art})
+			for name, p := range tenants[r.Header.Get("X-Any-Skills-Tenant")] {
+				out = append(out, map[string]any{"name": name, "artifact": p.ref, "artifact_path": p.path})
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		default:
@@ -97,16 +107,23 @@ func TestSkillPins(t *testing.T) {
 		}
 		return out
 	}
-	mk("agenttemplates", "AgentTemplate", "old", map[string]any{"skills": list(oci("review", ociRef("review", 'a')))})
-	mk("agenttemplates", "AgentTemplate", "current", map[string]any{"skills": list(oci("review", ociRef("review", 'b')))})
-	mk("agenttemplates", "AgentTemplate", "gone", map[string]any{"skills": list(oci("review", ociRef("review", 'a')), oci("deleted", ociRef("deleted", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "migrate", map[string]any{"skills": list(oci("review", ociRef("review", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "moved", map[string]any{"skills": list(bundled("review", bundleRef("eng", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "current", map[string]any{"skills": list(bundled("review", bundleRef("eng", 'b')))})
+	mk("agenttemplates", "AgentTemplate", "gone", map[string]any{"skills": list(bundled("review", bundleRef("eng", 'a')), bundled("deleted", bundleRef("eng", 'a')))})
 	mk("agenttemplates", "AgentTemplate", "foreign", map[string]any{"skills": list(oci("x", "harbor.example.com/other/x@"+digest('a')), gitEntry("g"))})
 	mk("agenttemplates", "AgentTemplate", "unexported", map[string]any{"skills": list(oci("fresh", ociRef("fresh", 'a')))})
-	mk("agents", "Agent", "inline", map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"inline": map[string]any{"skills": list(oci("review", ociRef("review", 'a')))}}})
-
+	mk("agents", "Agent", "inline", map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"inline": map[string]any{"skills": list(bundled("review", bundleRef("eng", 'a')))}}})
 	mk("agenttemplates", "AgentTemplate", "badref", map[string]any{"skills": list(oci("evil", ociRef("evil", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "badpath", map[string]any{"skills": list(oci("slash", ociRef("slash", 'a')), oci("dots", ociRef("dots", 'a')))})
 	mk("agenttemplates", "AgentTemplate", "hidden", map[string]any{"skills": list(oci("secret", pinPrefix+"/other/secret@"+digest('a')))})
-	srv := anySkills(t, map[string]map[string]string{"default": {"review": ociRef("review", 'b'), "fresh": "", "evil": "evil.example.com/x@" + digest('c')}})
+	srv := anySkills(t, map[string]map[string]pin{"default": {
+		"review": {bundleRef("eng", 'b'), "review"},
+		"fresh":  {"", ""},
+		"evil":   {"evil.example.com/x@" + digest('c'), "evil"},
+		"slash":  {bundleRef("eng", 'b'), "a/b"},
+		"dots":   {bundleRef("eng", 'b'), ".."},
+	}})
 	reader := upstream.SkillsReader{URL: srv.URL, Prefix: pinPrefix, HTTP: &http.Client{Transport: bearer{}}}
 	pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix, Current: reader.Current})
 
@@ -131,18 +148,20 @@ func TestSkillPins(t *testing.T) {
 		}
 	}
 	tmpl := func(name string) []any { return skillsOf(t, dyn, ns, "agenttemplates", name, "spec", "skills") }
-	want("old digest", tmpl("old"), oci("review", ociRef("review", 'b')))
-	want("inline agent", skillsOf(t, dyn, ns, "agents", "inline", "spec", "template", "inline", "skills"), oci("review", ociRef("review", 'b')))
-	want("gone skill", tmpl("gone"), oci("review", ociRef("review", 'b')))
+	want("per-skill entry migrates", tmpl("migrate"), bundled("review", bundleRef("eng", 'b')))
+	want("bundle digest moves", tmpl("moved"), bundled("review", bundleRef("eng", 'b')))
+	want("inline agent", skillsOf(t, dyn, ns, "agents", "inline", "spec", "template", "inline", "skills"), bundled("review", bundleRef("eng", 'b')))
+	want("gone skill", tmpl("gone"), bundled("review", bundleRef("eng", 'b')))
 	want("foreign and git", tmpl("foreign"), oci("x", "harbor.example.com/other/x@"+digest('a')), gitEntry("g"))
 	want("not exported yet", tmpl("unexported"), oci("fresh", ociRef("fresh", 'a')))
 	want("artifact outside the repository", tmpl("badref"), oci("evil", ociRef("evil", 'a')))
+	want("path that is not one directory", tmpl("badpath"), oci("slash", ociRef("slash", 'a')), oci("dots", ociRef("dots", 'a')))
 	want("tenant the follower cannot see", tmpl("hidden"), oci("secret", pinPrefix+"/other/secret@"+digest('a')))
 	if rv("current") != before {
 		t.Error("a template that was already current was written")
 	}
 
-	mk("agenttemplates", "AgentTemplate", "stale", map[string]any{"skills": list(oci("deleted", ociRef("deleted", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "stale", map[string]any{"skills": list(bundled("deleted", bundleRef("eng", 'a')))})
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
 	broken := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix,
@@ -150,5 +169,5 @@ func TestSkillPins(t *testing.T) {
 	if err := broken.Pass(t.Context()); err == nil {
 		t.Error("a failed read did not fail the pass")
 	}
-	want("failed read removes nothing", tmpl("stale"), oci("deleted", ociRef("deleted", 'a')))
+	want("failed read removes nothing", tmpl("stale"), bundled("deleted", bundleRef("eng", 'a')))
 }

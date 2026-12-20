@@ -99,6 +99,7 @@ interface WireSummary {
   published_by?: string
   source?: WireSource | null
   artifact?: string
+  artifact_path?: string
 }
 
 const sourceOf = (s?: WireSource | null): SkillProvenance | null =>
@@ -114,6 +115,7 @@ const summaryOf = (s: WireSummary): SkillSummary => ({
   publishedBy: s.published_by ?? '',
   source: sourceOf(s.source),
   artifact: s.artifact,
+  artifactPath: s.artifact_path,
 })
 
 interface WireEvent {
@@ -195,20 +197,20 @@ const cardTree = (flat: WireCard[]): SkillCard[] => {
 
 const seg = encodeURIComponent
 
-export const mountable = (s: SkillSummary): boolean => !!s.artifact
+export const mountable = (s: SkillSummary): boolean => !!s.artifact && !!s.artifactPath
 
 export interface SkillEntry {
   name: string
-  source: { oci: string }
+  source: { oci: string; path: string }
 }
 
 export function skillEntry(s: SkillSummary): SkillEntry | null {
-  return s.artifact ? { name: s.name, source: { oci: s.artifact } } : null
+  return s.artifact && s.artifactPath ? { name: s.name, source: { oci: s.artifact, path: s.artifactPath } } : null
 }
 
 export const sameEntry = (a: unknown, b: SkillEntry): boolean => {
   const e = a as Partial<SkillEntry> | null
-  return e?.name === b.name && e.source?.oci === b.source.oci
+  return e?.name === b.name && e.source?.oci === b.source.oci && e.source.path === b.source.path
 }
 
 export const skillsApi: SkillsApi = {

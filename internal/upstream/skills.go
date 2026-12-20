@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"golang.org/x/oauth2/clientcredentials"
 )
@@ -19,7 +18,7 @@ func ServiceClient(ctx context.Context, tokenURL, clientID, clientSecret string)
 	return (&clientcredentials.Config{ClientID: clientID, ClientSecret: clientSecret, TokenURL: tokenURL}).Client(ctx)
 }
 
-// SkillsReader reads the current artifact of every skill of every tenant from any-skills.
+// SkillsReader reads the current bundle of every skill of every tenant from any-skills.
 type SkillsReader struct {
 	URL    string
 	Prefix string
@@ -27,22 +26,29 @@ type SkillsReader struct {
 	Log    *slog.Logger
 }
 
-// Current maps <Prefix>/<tenant>/<skill> to the artifact of its current version; the value is empty
-// while the version is not exported yet. read lists the tenants whose skills were read: a skill
-// that is missing from the map is gone only when its tenant is in read. An empty answer is an
-// error: a read that shows nothing is not a reason to remove anything.
-func (r SkillsReader) Current(ctx context.Context) (current map[string]string, read []string, err error) {
+// Pin is the bundle image holding the current version of a skill and the skill's directory in it;
+// both are empty while the version is not exported yet.
+type Pin struct {
+	Ref  string
+	Path string
+}
+
+// Current maps <tenant>/<skill> to the Pin of its current version. read lists the tenants whose
+// skills were read: a skill that is missing from the map is gone only when its tenant is in read.
+// An empty answer is an error: a read that shows nothing is not a reason to remove anything.
+func (r SkillsReader) Current(ctx context.Context) (current map[string]Pin, read []string, err error) {
 	var tenants struct {
 		Tenants []string `json:"tenants"`
 	}
 	if err := r.get(ctx, "/api/v1/tenants", "", &tenants); err != nil {
 		return nil, nil, err
 	}
-	out := map[string]string{}
+	out := map[string]Pin{}
 	for _, tenant := range tenants.Tenants {
 		var skills []struct {
-			Name     string `json:"name"`
-			Artifact string `json:"artifact"`
+			Name         string `json:"name"`
+			Artifact     string `json:"artifact"`
+			ArtifactPath string `json:"artifact_path"`
 		}
 		if err := r.get(ctx, "/api/v1/skills", tenant, &skills); err != nil {
 			if r.Log != nil {
@@ -52,7 +58,7 @@ func (r SkillsReader) Current(ctx context.Context) (current map[string]string, r
 		}
 		read = append(read, tenant)
 		for _, s := range skills {
-			out[strings.TrimSuffix(r.Prefix, "/")+"/"+tenant+"/"+s.Name] = s.Artifact
+			out[tenant+"/"+s.Name] = Pin{Ref: s.Artifact, Path: s.ArtifactPath}
 		}
 	}
 	if len(out) == 0 {
