@@ -26,14 +26,15 @@ type SkillsReader struct {
 }
 
 // Current maps <Prefix>/<tenant>/<skill> to the artifact of its current version; the value is empty
-// while the version is not exported yet. An empty answer is an error: a read that shows nothing is
-// not a reason to remove anything.
-func (r SkillsReader) Current(ctx context.Context) (map[string]string, error) {
+// while the version is not exported yet. read lists the tenants whose skills were read: a skill
+// that is missing from the map is gone only when its tenant is in read. An empty answer is an
+// error: a read that shows nothing is not a reason to remove anything.
+func (r SkillsReader) Current(ctx context.Context) (current map[string]string, read []string, err error) {
 	var tenants struct {
 		Tenants []string `json:"tenants"`
 	}
 	if err := r.get(ctx, "/api/v1/tenants", "", &tenants); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[string]string{}
 	for _, tenant := range tenants.Tenants {
@@ -42,16 +43,17 @@ func (r SkillsReader) Current(ctx context.Context) (map[string]string, error) {
 			Artifact string `json:"artifact"`
 		}
 		if err := r.get(ctx, "/api/v1/skills", tenant, &skills); err != nil {
-			return nil, err
+			continue
 		}
+		read = append(read, tenant)
 		for _, s := range skills {
 			out[strings.TrimSuffix(r.Prefix, "/")+"/"+tenant+"/"+s.Name] = s.Artifact
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("any-skills lists no skill")
+		return nil, nil, fmt.Errorf("any-skills lists no skill")
 	}
-	return out, nil
+	return out, read, nil
 }
 
 func (r SkillsReader) get(ctx context.Context, path, tenant string, into any) error {

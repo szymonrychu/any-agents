@@ -104,7 +104,9 @@ func TestSkillPins(t *testing.T) {
 	mk("agenttemplates", "AgentTemplate", "unexported", map[string]any{"skills": list(oci("fresh", ociRef("fresh", 'a')))})
 	mk("agents", "Agent", "inline", map[string]any{"harnessRef": map[string]any{"name": "h"}, "template": map[string]any{"inline": map[string]any{"skills": list(oci("review", ociRef("review", 'a')))}}})
 
-	srv := anySkills(t, map[string]map[string]string{"default": {"review": ociRef("review", 'b'), "fresh": ""}})
+	mk("agenttemplates", "AgentTemplate", "badref", map[string]any{"skills": list(oci("evil", ociRef("evil", 'a')))})
+	mk("agenttemplates", "AgentTemplate", "hidden", map[string]any{"skills": list(oci("secret", pinPrefix+"/other/secret@"+digest('a')))})
+	srv := anySkills(t, map[string]map[string]string{"default": {"review": ociRef("review", 'b'), "fresh": "", "evil": "evil.example.com/x@" + digest('c')}})
 	reader := upstream.SkillsReader{URL: srv.URL, Prefix: pinPrefix, HTTP: &http.Client{Transport: bearer{}}}
 	pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix, Current: reader.Current})
 
@@ -134,6 +136,8 @@ func TestSkillPins(t *testing.T) {
 	want("gone skill", tmpl("gone"), oci("review", ociRef("review", 'b')))
 	want("foreign and git", tmpl("foreign"), oci("x", "harbor.example.com/other/x@"+digest('a')), gitEntry("g"))
 	want("not exported yet", tmpl("unexported"), oci("fresh", ociRef("fresh", 'a')))
+	want("artifact outside the repository", tmpl("badref"), oci("evil", ociRef("evil", 'a')))
+	want("tenant the follower cannot see", tmpl("hidden"), oci("secret", pinPrefix+"/other/secret@"+digest('a')))
 	if rv("current") != before {
 		t.Error("a template that was already current was written")
 	}

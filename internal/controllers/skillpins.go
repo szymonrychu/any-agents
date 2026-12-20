@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -15,12 +17,13 @@ import (
 )
 
 // SkillPinsOptions configures NewSkillPins. Current maps <Prefix>/<tenant>/<skill> to the artifact
-// (<repository>@sha256:<digest>) of the current version of the skill, empty while it is not exported.
+// (<repository>@sha256:<digest>) of the current version of the skill, empty while it is not exported;
+// its second result names the tenants that were read, and only the entries of those can be dropped.
 type SkillPinsOptions struct {
 	Dyn       dynamic.Interface
 	Namespace string
 	Prefix    string
-	Current   func(context.Context) (map[string]string, error)
+	Current   func(context.Context) (map[string]string, []string, error)
 	Log       *slog.Logger
 }
 
@@ -54,7 +57,7 @@ var pinTargets = []pinTarget{
 // Pass reads the current artifacts and updates every object that mounts an older one. A failed read
 // ends the pass with an error and changes nothing.
 func (p *SkillPins) Pass(ctx context.Context) error {
-	current, err := p.Current(ctx)
+	current, read, err := p.Current(ctx)
 	if err != nil {
 		return err
 	}
@@ -76,7 +79,7 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 			if !found {
 				continue
 			}
-			pinned, changed := p.follow(skills, current)
+			pinned, changed := p.follow(skills, current, read)
 			if !changed {
 				continue
 			}
@@ -97,7 +100,7 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 	return nil
 }
 
-func (p *SkillPins) follow(skills []any, current map[string]string) ([]any, bool) {
+func (p *SkillPins) follow(skills []any, current map[string]string, read []string) ([]any, bool) {
 	out := make([]any, 0, len(skills))
 	changed := false
 	for _, s := range skills {
@@ -109,10 +112,14 @@ func (p *SkillPins) follow(skills []any, current map[string]string) ([]any, bool
 			continue
 		}
 		artifact, listed := current[repo]
+		tenant, _, _ := strings.Cut(strings.TrimPrefix(repo, p.Prefix+"/"), "/")
 		switch {
-		case !listed:
+		case !listed && slices.Contains(read, tenant):
 			changed = true
-		case artifact == "" || artifact == ref:
+		case !listed || artifact == "" || artifact == ref:
+			out = append(out, s)
+		case !validArtifact(repo, artifact):
+			p.Log.Warn("skill pins: the artifact of a skill is not a digest of its repository", "repository", repo)
 			out = append(out, s)
 		default:
 			next := runtimeCopy(entry)
@@ -122,6 +129,14 @@ func (p *SkillPins) follow(skills []any, current map[string]string) ([]any, bool
 		}
 	}
 	return out, changed && !reflect.DeepEqual(out, skills)
+}
+
+var digestRef = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// validArtifact is true for <repo>@sha256:<64 lowercase hex>, the form the AgentTemplate accepts.
+func validArtifact(repo, artifact string) bool {
+	rest, ok := strings.CutPrefix(artifact, repo+"@")
+	return ok && digestRef.MatchString(rest)
 }
 
 func runtimeCopy(m map[string]any) map[string]any {
