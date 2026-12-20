@@ -55,9 +55,10 @@ type Options struct {
 	// never reads the Secrets of a Repository, which belong to the gate (GateKinds).
 	Kinds []string
 	// Leads stops the status writes of a replica that does not lead; nil writes always.
-	Leads        func() bool
-	ProjectOf    func(agent string) string
-	ProjectRepos map[string]config.ProjectRepositories
+	Leads     func() bool
+	ProjectOf func(agent string) string
+	// Repositories lists the repositories of every project as they are now, console projects included.
+	Repositories func() map[string]config.ProjectRepositories
 }
 
 // ServerKinds are the kinds the server process runs.

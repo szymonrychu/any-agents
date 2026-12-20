@@ -3,9 +3,11 @@ package controllers_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,9 +34,10 @@ func gvr(plural string) schema.GroupVersionResource {
 }
 
 type rig struct {
-	dyn dynamic.Interface
-	ns  string
-	c   *controllers.Controllers
+	dyn   dynamic.Interface
+	ns    string
+	c     *controllers.Controllers
+	repos *atomic.Pointer[map[string]config.ProjectRepositories]
 }
 
 func start(t *testing.T) *rig {
@@ -45,6 +48,8 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 	t.Helper()
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
+	repos := &atomic.Pointer[map[string]config.ProjectRepositories]{}
+	repos.Store(&map[string]config.ProjectRepositories{"default": {GitHub: []string{"example-owner/*"}}, "beta": {GitHub: []string{"b-owner/app"}}})
 	c, err := controllers.New(controllers.Options{Kinds: kinds, Dyn: wrap(dyn), Namespace: ns, AgentNamespace: "kagent", Resync: time.Second,
 		ProjectOf: func(agent string) string {
 			if agent == "kagent/stranger" {
@@ -55,7 +60,7 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 			}
 			return "default"
 		},
-		ProjectRepos: map[string]config.ProjectRepositories{"default": {GitHub: []string{"example-owner/*"}}, "beta": {GitHub: []string{"b-owner/app"}}}})
+		Repositories: func() map[string]config.ProjectRepositories { return *repos.Load() }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +78,7 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 	if err := c.WaitSynced(waitCtx); err != nil {
 		t.Fatal(err)
 	}
-	return &rig{dyn: dyn, ns: ns, c: c}
+	return &rig{dyn: dyn, ns: ns, c: c, repos: repos}
 }
 
 func example(t *testing.T, file string) *unstructured.Unstructured {
@@ -235,6 +240,39 @@ func TestAScheduleOfAGlobalAgentNeedsAProjectAndOthersKeepTheirOwn(t *testing.T)
 	for _, name := range []string{"global-ok", "project-own", "project-bare"} {
 		r.ready(t, "schedules", name, isReady)
 	}
+}
+
+func TestAProjectThatAppearsLaterMakesTheScheduleReady(t *testing.T) {
+	r := start(t)
+	o := example(t, "schedule-nightly.yaml")
+	o.SetName("late")
+	unstructured.RemoveNestedField(o.Object, "spec", "policyRef")
+	_ = unstructured.SetNestedField(o.Object, "dreamer", "spec", "agent")
+	_ = unstructured.SetNestedField(o.Object, "blog", "spec", "project")
+	r.create(t, "schedules", o)
+	r.ready(t, "schedules", "late", notReady("WrongProject"))
+
+	next := maps.Clone(*r.repos.Load())
+	next["blog"] = config.ProjectRepositories{GitHub: []string{"blog-owner/blog"}}
+	r.repos.Store(&next)
+	r.ready(t, "schedules", "late", isReady)
+}
+
+func TestAProjectThatAppearsLaterMakesTheRepositoryReady(t *testing.T) {
+	r := startWith(t, controllers.GateKinds(), func(d dynamic.Interface) dynamic.Interface { return d })
+	r.secret(t, "github-read", map[string]any{"token": "x"})
+	r.secret(t, "github-write", map[string]any{"token": "x"})
+	o := example(t, "repository-app-a.yaml")
+	_ = unstructured.SetNestedField(o.Object, "blog", "spec", "project")
+	_ = unstructured.SetNestedStringSlice(o.Object, []string{"kagent/dreamer"}, "spec", "agents")
+	unstructured.RemoveNestedField(o.Object, "spec", "gate")
+	r.create(t, "repositories", o)
+	r.ready(t, "repositories", o.GetName(), notReady("WrongProject"))
+
+	next := maps.Clone(*r.repos.Load())
+	next["blog"] = config.ProjectRepositories{GitHub: []string{"example-owner/app-a"}}
+	r.repos.Store(&next)
+	r.ready(t, "repositories", o.GetName(), isReady)
 }
 
 func TestAWebhookRuleOfAGlobalAgentNeedsAProject(t *testing.T) {
