@@ -13,6 +13,7 @@ import {
   sessionGet,
   sessionInterrupt,
   sessionItems,
+  sessionList,
   sessionRecover,
   sessionRename,
   sessionSend,
@@ -25,6 +26,7 @@ import { ApiError } from '../types'
 import type {
   AgentOption,
   AnswerInput,
+  PastPage,
   Session,
   SendMessageInput,
   SendMessageResult,
@@ -54,6 +56,7 @@ export interface SessionsApi {
   listAgents(): Promise<AgentOption[]>
   /** every session of the tree, and the runs that wait in the queue without a session */
   listSessions(): Promise<Session[]>
+  listPastSessions(opts: { cursor?: string; archived: boolean }): Promise<PastPage>
   /** a session id, or `run:<id>` for a run that has no session */
   getSession(id: string): Promise<Session>
   startSession(input: StartSessionInput): Promise<Session>
@@ -255,6 +258,11 @@ export const sessionsApi: SessionsApi = {
       )
     }
     return out
+  },
+
+  async listPastSessions({ cursor, archived }) {
+    const { data } = await sessionList({ ...ok, query: { root_only: true, limit: PAGE, archived, ...(cursor ? { cursor } : {}) } })
+    return { sessions: data.items.map((s) => toSession(s)), nextCursor: data.next_cursor }
   },
 
   getSession: sessionOf,

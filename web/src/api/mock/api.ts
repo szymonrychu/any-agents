@@ -7,6 +7,7 @@ import {
   type UsageBucket,
   type UsageRange,
   type AnswerInput,
+  type PastPage,
   type ApproveInput,
   type ChangeSet,
   type ConfigKind,
@@ -151,6 +152,7 @@ const MOCK_SECRETS = [
 
 const clone = <T>(v: T): T => structuredClone(v)
 const META_PAGE = 50
+const PAST_PAGE = 50
 
 function conflict(message: string, current: unknown): ApiError {
   return new ApiError({ code: 'conflict', message, detail: 'The version you sent is not the current one.', current })
@@ -343,6 +345,16 @@ export class MockApi implements ConsoleApi {
       const idle = (state: string) => state === 'done' || state === 'stopped'
       const live = new Set(this.w.sessions.filter((s) => !idle(s.state)).map((s) => root(s).id))
       return clone(this.w.sessions.filter((s) => live.has(root(s).id)))
+    })
+  }
+  listPastSessions({ cursor, archived }: { cursor?: string; archived: boolean }): Promise<PastPage> {
+    return this.call('sessions', () => {
+      const roots = this.w.sessions
+        .filter((s) => !s.parentId && (archived || !s.archived))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+      const from = cursor ? Number(cursor) : 0
+      const end = from + PAST_PAGE
+      return { sessions: clone(roots.slice(from, end)), nextCursor: end < roots.length ? String(end) : '' }
     })
   }
   getSession(id: string): Promise<Session> {

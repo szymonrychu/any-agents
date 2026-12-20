@@ -137,6 +137,11 @@ export function normalizeState(state: string): SessionState | 'unknown' {
   return (SESSION_STATES as readonly string[]).includes(state) ? (state as SessionState) : 'unknown'
 }
 
+export interface PastPage {
+  sessions: Session[]
+  nextCursor: string
+}
+
 export interface Session {
   /** a session id; `run:<id>` for a queued run that has no session yet */
   id: string
