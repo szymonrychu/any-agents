@@ -62,7 +62,7 @@ func TestEnqueueIntoAConsoleProjectWaitsForADeleteAndIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer deleting.Rollback(t.Context())
+	defer func() { _ = deleting.Rollback(t.Context()) }()
 	if _, err := deleting.Exec(t.Context(), "SELECT 1 FROM projects WHERE id = 'blog' FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}
