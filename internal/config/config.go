@@ -44,16 +44,17 @@ type Config struct {
 	Namespace      string `koanf:"namespace"`
 	AgentNamespace string `koanf:"agent_namespace"`
 	// SecretDiscoveryNamespaces are the served namespaces where Secrets labelled for discovery are listed; empty switches discovery off.
-	SecretDiscoveryNamespaces []string  `koanf:"secret_discovery_namespaces"`
-	Webhook                   Webhook   `koanf:"webhook"`
-	Matrix                    Matrix    `koanf:"matrix"`
-	Upstreams                 Upstreams `koanf:"upstreams"`
-	UpstreamViews             Upstreams `koanf:"upstream_views"`
-	StartPaused               bool      `koanf:"start_paused"`
-	Gate                      Gate      `koanf:"gate"`
-	Forge                     Forge     `koanf:"forge"`
-	Deliver                   Deliver   `koanf:"deliver"`
-	Usage                     Usage     `koanf:"usage"`
+	SecretDiscoveryNamespaces []string       `koanf:"secret_discovery_namespaces"`
+	Webhook                   Webhook        `koanf:"webhook"`
+	Matrix                    Matrix         `koanf:"matrix"`
+	Upstreams                 Upstreams      `koanf:"upstreams"`
+	UpstreamViews             Upstreams      `koanf:"upstream_views"`
+	StartPaused               bool           `koanf:"start_paused"`
+	Gate                      Gate           `koanf:"gate"`
+	Forge                     Forge          `koanf:"forge"`
+	Deliver                   Deliver        `koanf:"deliver"`
+	Usage                     Usage          `koanf:"usage"`
+	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
 }
 
 // Log configures logging.

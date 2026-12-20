@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/config"
@@ -94,5 +95,22 @@ func TestUsagePricesAreParsedAndANegativeOneIsRefused(t *testing.T) {
 	}
 	if _, err := config.Load([]string{brand.EnvPrefix + `USAGE_PRICES={"m":{"input":-1}}`}, nil); err == nil || !strings.Contains(err.Error(), "usage.prices") {
 		t.Fatalf("err = %v, want mention of usage.prices", err)
+	}
+}
+
+func TestSkillsFollowerNeedsItsIdentityAndTheUpstream(t *testing.T) {
+	env := func(extra ...string) []string {
+		return append([]string{brand.EnvPrefix + "SKILLS_FOLLOWER_REPOSITORY_PREFIX=harbor.example.com/skills"}, extra...)
+	}
+	if _, err := config.Load(env(), nil); err == nil || !strings.Contains(err.Error(), "skills_follower") {
+		t.Fatalf("err = %v, want mention of skills_follower", err)
+	}
+	c, err := config.Load(env(brand.EnvPrefix+"UPSTREAMS_SKILLS=http://skills", brand.EnvPrefix+"SKILLS_FOLLOWER_CLIENT_ID=f", brand.EnvPrefix+"SKILLS_FOLLOWER_CLIENT_SECRET=s",
+		brand.EnvPrefix+"SKILLS_FOLLOWER_TOKEN_URL=https://id.example.com/token"), nil)
+	if err != nil || c.SkillsFollower.Interval != time.Minute {
+		t.Fatalf("follower = %+v, err %v", c.SkillsFollower, err)
+	}
+	if _, err := config.Load(nil, nil); err != nil {
+		t.Fatalf("an unset follower is off, got %v", err)
 	}
 }
