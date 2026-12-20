@@ -303,13 +303,13 @@ func TestSessionSearchOperation(t *testing.T) {
 	if op.Method != "GET" || op.Path != "/sessions/search" || op.Kind != ops.KindRead || op.Role != ops.RoleViewer || !op.AllowAgent || op.Tag != "sessions" {
 		t.Errorf("session_search = %s %s %s %s agent=%v tag=%s", op.Method, op.Path, op.Kind, op.Role, op.AllowAgent, op.Tag)
 	}
-	for _, f := range []string{"query", "agent", "since", "limit", "cursor"} {
+	for _, f := range []string{"query", "tool", "agent", "since", "limit", "cursor"} {
 		if op.Input.Properties[f] == nil {
 			t.Errorf("session_search input lacks %s", f)
 		}
 	}
-	if !slices.Contains(op.Input.Required, "query") {
-		t.Errorf("query is not required: %v", op.Input.Required)
+	if slices.Contains(op.Input.Required, "query") {
+		t.Errorf("query is required although tool can stand alone: %v", op.Input.Required)
 	}
 	hit := op.Output.Defs["SessionHit"]
 	if hit == nil {

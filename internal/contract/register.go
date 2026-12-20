@@ -109,7 +109,7 @@ func registerSessions(r *ops.Registry, s Sessions) {
 	const tag = "sessions"
 	ops.Add(r, ops.Op{Name: "session_list", Summary: "List sessions", Description: "Sessions, most recently active first, or oldest first with oldest; page with next_cursor.",
 		Method: get, Path: "/sessions", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionList)
-	ops.Add(r, ops.Op{Name: "session_search", Summary: "Search transcripts", Description: "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+	ops.Add(r, ops.Op{Name: "session_search", Summary: "Search transcripts", Description: "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.",
 		Method: get, Path: "/sessions/search", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionSearch)
 	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
 		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)

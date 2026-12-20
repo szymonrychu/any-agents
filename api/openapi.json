@@ -13433,7 +13433,7 @@
     },
     "/api/v1/sessions/search": {
       "get": {
-        "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+        "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.",
         "operationId": "session_search",
         "parameters": [
           {
@@ -13480,12 +13480,12 @@
             }
           },
           {
-            "description": "text to find in the items, case insensitive, at most 200 characters",
+            "description": "text to find in the items, case insensitive, at most 200 characters; required unless tool is set",
             "in": "query",
             "name": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "text to find in the items, case insensitive, at most 200 characters",
+              "description": "text to find in the items, case insensitive, at most 200 characters; required unless tool is set",
               "type": "string"
             }
           },
@@ -13497,6 +13497,16 @@
             "schema": {
               "description": "only items at or after this time",
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters",
+            "in": "query",
+            "name": "tool",
+            "required": false,
+            "schema": {
+              "description": "only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters",
               "type": "string"
             }
           }

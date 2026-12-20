@@ -182,7 +182,8 @@ type SessionListIn struct {
 // SessionSearchIn searches the transcripts.
 type SessionSearchIn struct {
 	ops.Page
-	Query     string    `json:"query" jsonschema:"text to find in the items, case insensitive, at most 200 characters"`
+	Query     string    `json:"query,omitempty" jsonschema:"text to find in the items, case insensitive, at most 200 characters; required unless tool is set"`
+	Tool      string    `json:"tool,omitempty" jsonschema:"only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters"`
 	Agent     string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
 	Since     time.Time `json:"since,omitempty" jsonschema:"only items at or after this time"`
 	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`

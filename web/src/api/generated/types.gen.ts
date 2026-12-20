@@ -7306,7 +7306,7 @@ export type SessionListResponse = SessionListResponses[keyof SessionListResponse
 export type SessionSearchData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         /**
          * only sessions of this agent, as namespace/name
          */
@@ -7324,13 +7324,17 @@ export type SessionSearchData = {
          */
         project_id?: string;
         /**
-         * text to find in the items, case insensitive, at most 200 characters
+         * text to find in the items, case insensitive, at most 200 characters; required unless tool is set
          */
-        query: string;
+        query?: string;
         /**
          * only items at or after this time
          */
         since?: string;
+        /**
+         * only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters
+         */
+        tool?: string;
     };
     url: '/api/v1/sessions/search';
 };

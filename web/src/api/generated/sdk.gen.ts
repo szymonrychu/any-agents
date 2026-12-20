@@ -662,9 +662,9 @@ export const sessionList = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Search transcripts
  *
- * Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.
+ * Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.
  */
-export const sessionSearch = <ThrowOnError extends boolean = false>(options: Options<SessionSearchData, ThrowOnError>): RequestResult<SessionSearchResponses, SessionSearchErrors, ThrowOnError> => (options.client ?? client).get<SessionSearchResponses, SessionSearchErrors, ThrowOnError>({ url: '/api/v1/sessions/search', ...options });
+export const sessionSearch = <ThrowOnError extends boolean = false>(options?: Options<SessionSearchData, ThrowOnError>): RequestResult<SessionSearchResponses, SessionSearchErrors, ThrowOnError> => (options?.client ?? client).get<SessionSearchResponses, SessionSearchErrors, ThrowOnError>({ url: '/api/v1/sessions/search', ...options });
 
 /**
  * Delete a session
