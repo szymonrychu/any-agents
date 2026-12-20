@@ -74,13 +74,14 @@ interface Def {
   repo?: string
   prompt: string
   end?: 'working' | 'done' | 'failed'
+  room?: 'parent' | 'child'
 }
 
 const DEFS: Def[] = [
   { id: 's-registry', parentId: null, title: 'Rotate Registry robot token', agent: 'implementor', state: 'needs_you', by: 'schedule', byName: 'weekly rotation', createdAgo: 42, updatedAgo: 3, repo: 'example-org/deploy', prompt: '' },
   { id: 's-registry-consumers', parentId: 's-registry', title: 'Check chart consumers of the Registry robot secret', agent: 'researcher', state: 'done', by: 'mcp', byName: 'implementor', createdAgo: 38, updatedAgo: 31, prompt: 'List every chart and job that reads the registry-robot secrets, by name.', end: 'done' },
-  { id: 's-history', parentId: null, title: 'S-18 task 3: history-service paging with an opaque cursor', agent: 'implementor', state: 'working', by: 'person', byName: 'alex', createdAgo: 95, updatedAgo: 0, live: 'Running tests in history-service', repo: 'example-org/history-service', prompt: 'Implement task 3 of S-18: page the history endpoint with an opaque cursor and a limit of 100.' },
-  { id: 's-history-tests', parentId: 's-history', title: 'Write cursor tests for the history endpoint', agent: 'claude-code', state: 'working', by: 'mcp', byName: 'implementor', createdAgo: 20, updatedAgo: 0, live: 'Writing paging tests', prompt: 'Write table tests for the cursor encode and decode functions, including a tampered cursor.' },
+  { id: 's-history', parentId: null, title: 'S-18 task 3: history-service paging with an opaque cursor', agent: 'implementor', state: 'working', by: 'person', byName: 'alex', createdAgo: 95, updatedAgo: 0, live: 'Running tests in history-service', repo: 'example-org/history-service', prompt: 'Implement task 3 of S-18: page the history endpoint with an opaque cursor and a limit of 100.', room: 'parent' },
+  { id: 's-history-tests', parentId: 's-history', title: 'Write cursor tests for the history endpoint', agent: 'claude-code', state: 'working', by: 'mcp', byName: 'implementor', createdAgo: 20, updatedAgo: 0, live: 'Writing paging tests', prompt: 'Write table tests for the cursor encode and decode functions, including a tampered cursor.', room: 'child' },
   { id: 's-history-np', parentId: 's-history', title: 'Check NetworkPolicy for history-service', agent: 'researcher', state: 'done', by: 'mcp', byName: 'implementor', createdAgo: 60, updatedAgo: 48, prompt: 'Which pods may call history-service today, and does a new consumer need a policy change?', end: 'done' },
   { id: 's-4k', parentId: null, title: 'Library cleanup: duplicate 4K originals', agent: 'chat-agent', state: 'needs_you', by: 'person', byName: 'alex', createdAgo: 55, updatedAgo: 18, prompt: 'Find movies that exist twice in the Gallery library, once as a 4K original and once re-encoded, and tell me what to delete.' },
   { id: 's-jf', parentId: null, title: 'Bump the gallery chart to 10.11.4', agent: 'claude-code', state: 'failed', by: 'webhook', byName: 'github-webhook', createdAgo: 130, updatedAgo: 112, repo: 'example-org/charts', prompt: 'Renovate opened a bump of the gallery image to 10.11.4. Update appVersion and the chart version, and check the plugin compatibility notes.', end: 'failed' },
@@ -112,6 +113,7 @@ function makeSession(d: Def, nowMs: number): Session {
     project: d.repo ?? null,
     runId: null,
     subagents: [],
+    rooms: d.room ? [{ name: 'spawn-s-history-1', role: d.room, state: 'open' }] : undefined,
   }
 }
 

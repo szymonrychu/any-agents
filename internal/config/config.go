@@ -57,6 +57,7 @@ type Config struct {
 	Deliver                   Deliver        `koanf:"deliver"`
 	Usage                     Usage          `koanf:"usage"`
 	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
+	MessageRooms              MessageRooms   `koanf:"message_rooms"`
 }
 
 // Log configures logging.

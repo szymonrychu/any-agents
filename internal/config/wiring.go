@@ -128,12 +128,43 @@ func (c *Config) validateSkillsFollower() error {
 	return nil
 }
 
+// MessageRooms gives a session and the sessions it starts an any-messages room. It is off while ClientID
+// is empty; it calls any-messages as its own client of the identity provider (client credentials).
+type MessageRooms struct {
+	ClientID     string        `koanf:"client_id"`
+	ClientSecret Secret        `koanf:"client_secret"`
+	TokenURL     string        `koanf:"token_url"`
+	Trigger      string        `koanf:"trigger"`
+	Interval     time.Duration `koanf:"interval"`
+}
+
+// Enabled says whether rooms are kept.
+func (m MessageRooms) Enabled() bool { return m.ClientID != "" }
+
+func (c *Config) validateMessageRooms() error {
+	m := c.MessageRooms
+	if !m.Enabled() {
+		return nil
+	}
+	if m.Trigger != "all" && m.Trigger != "mention" {
+		return errors.New("message_rooms.trigger must be all or mention")
+	}
+	if m.Interval <= 0 {
+		return errors.New("message_rooms.interval must be positive")
+	}
+	if c.Upstreams.Messages == "" || m.ClientSecret == "" || m.TokenURL == "" {
+		return errors.New("message_rooms.client_id is set: upstreams.messages, message_rooms.client_secret and token_url are required")
+	}
+	return nil
+}
+
 // keysMin is how long idempotency keys are kept at least.
 const keysMin = 24 * time.Hour
 
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
 	c.SkillsFollower.Interval = time.Minute
+	c.MessageRooms.Trigger, c.MessageRooms.Interval = "all", 15*time.Second
 	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
@@ -240,6 +271,9 @@ func (c *Config) validateWiring() error {
 		return errors.New("limits.poll must be positive")
 	}
 	if err := c.validateSkillsFollower(); err != nil {
+		return err
+	}
+	if err := c.validateMessageRooms(); err != nil {
 		return err
 	}
 	if err := c.validateGate(); err != nil {

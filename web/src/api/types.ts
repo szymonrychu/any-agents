@@ -169,6 +169,14 @@ export interface Session {
   runId: string | null
   /** helpers inside the session (only known from the tree) */
   subagents: Subagent[]
+  /** the any-messages rooms it sits in (only known from the session itself) */
+  rooms?: SessionRoom[]
+}
+
+export interface SessionRoom {
+  name: string
+  role: OpenString<'parent' | 'child'>
+  state: OpenString<'pending' | 'open' | 'archiving' | 'archived'>
 }
 
 export interface Subagent {

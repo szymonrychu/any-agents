@@ -1558,6 +1558,10 @@ export type Run = {
      */
     queued_at: string;
     /**
+     * the any-messages room the session shares with the session that started it, in run_create only
+     */
+    room?: string;
+    /**
      * the kagent session, once it started
      */
     session_id?: string;
@@ -1719,6 +1723,23 @@ export type Session = {
      * the project the session is bound to
      */
     project_id?: string;
+    /**
+     * the any-messages rooms it sits in, in session_get only
+     */
+    rooms?: Array<{
+        /**
+         * the channel name in any-messages
+         */
+        name: string;
+        /**
+         * parent for the session that started the others, child for one it started
+         */
+        role: string;
+        /**
+         * pending, open, archiving or archived
+         */
+        state: string;
+    }>;
     /**
      * the top of its tree; its own id for a root
      */
@@ -1884,6 +1905,23 @@ export type SessionNode = {
      * the project the session is bound to
      */
     project_id?: string;
+    /**
+     * the any-messages rooms it sits in, in session_get only
+     */
+    rooms?: Array<{
+        /**
+         * the channel name in any-messages
+         */
+        name: string;
+        /**
+         * parent for the session that started the others, child for one it started
+         */
+        role: string;
+        /**
+         * pending, open, archiving or archived
+         */
+        state: string;
+    }>;
     /**
      * the top of its tree; its own id for a root
      */
@@ -6008,6 +6046,10 @@ export type RunCreateResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6195,6 +6237,10 @@ export type RunCancelResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6339,6 +6385,10 @@ export type RunMoveResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6479,6 +6529,10 @@ export type RunReleaseResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -6618,6 +6672,10 @@ export type RunRetryResponses = {
          * when it entered the queue
          */
         queued_at: string;
+        /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
         /**
          * the kagent session, once it started
          */
@@ -7136,6 +7194,10 @@ export type ScheduleRunResponses = {
          */
         queued_at: string;
         /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
          * the kagent session, once it started
          */
         session_id?: string;
@@ -7493,6 +7555,23 @@ export type SessionGetResponses = {
          */
         project_id?: string;
         /**
+         * the any-messages rooms it sits in, in session_get only
+         */
+        rooms?: Array<{
+            /**
+             * the channel name in any-messages
+             */
+            name: string;
+            /**
+             * parent for the session that started the others, child for one it started
+             */
+            role: string;
+            /**
+             * pending, open, archiving or archived
+             */
+            state: string;
+        }>;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7601,6 +7680,23 @@ export type SessionRenameResponses = {
          */
         project_id?: string;
         /**
+         * the any-messages rooms it sits in, in session_get only
+         */
+        rooms?: Array<{
+            /**
+             * the channel name in any-messages
+             */
+            name: string;
+            /**
+             * parent for the session that started the others, child for one it started
+             */
+            role: string;
+            /**
+             * pending, open, archiving or archived
+             */
+            state: string;
+        }>;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7708,6 +7804,23 @@ export type SessionArchiveResponses = {
          * the project the session is bound to
          */
         project_id?: string;
+        /**
+         * the any-messages rooms it sits in, in session_get only
+         */
+        rooms?: Array<{
+            /**
+             * the channel name in any-messages
+             */
+            name: string;
+            /**
+             * parent for the session that started the others, child for one it started
+             */
+            role: string;
+            /**
+             * pending, open, archiving or archived
+             */
+            state: string;
+        }>;
         /**
          * the top of its tree; its own id for a root
          */
@@ -7963,6 +8076,23 @@ export type SessionRecoverResponses = {
          * the project the session is bound to
          */
         project_id?: string;
+        /**
+         * the any-messages rooms it sits in, in session_get only
+         */
+        rooms?: Array<{
+            /**
+             * the channel name in any-messages
+             */
+            name: string;
+            /**
+             * parent for the session that started the others, child for one it started
+             */
+            role: string;
+            /**
+             * pending, open, archiving or archived
+             */
+            state: string;
+        }>;
         /**
          * the top of its tree; its own id for a root
          */

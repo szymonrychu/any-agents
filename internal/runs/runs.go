@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/brand"
@@ -26,6 +28,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/rooms"
 	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/ttl"
@@ -48,6 +51,8 @@ type Options struct {
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
 	CanWrite  func(agent, project string) bool
+	// Rooms makes a run that an agent starts join the any-messages room of its parent.
+	Rooms bool
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -359,14 +364,45 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if !in.NotBefore.IsZero() {
 		in2.NotBefore = &in.NotBefore
 	}
-	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), in2)
+	var res queue.EnqueueResult
+	var room string
+	err = store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		var err error
+		if res, err = s.o.Queue.EnqueueTx(ctx, tx, store.ActorOf(actor), in2); err != nil {
+			return err
+		}
+		if s.o.Rooms && actor.Kind == ops.ActorAgent && in.ParentSessionID != "" {
+			room, err = s.roomOf(ctx, tx, res, in.ParentSessionID)
+		}
+		return err
+	})
 	if err != nil {
 		return contract.Run{}, mapErr(err)
 	}
+	s.o.Queue.Notify(ctx)
 	if res.Duplicate && (res.Run.Agent != in2.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project || (projectID != "" && res.Run.ProjectID != projectID)) {
 		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
 	}
-	return s.toRun(res.Run), nil
+	out := s.toRun(res.Run)
+	out.Room = room
+	return out, nil
+}
+
+// roomOf puts a new run into the room of its parent, under a savepoint: a failure is logged and never fails the run.
+func (s *Service) roomOf(ctx context.Context, tx pgx.Tx, res queue.EnqueueResult, parent string) (string, error) {
+	if res.Duplicate {
+		return rooms.RoomOfRun(ctx, tx, res.Run.ID)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	room, err := rooms.Allocate(ctx, sp, parent, res.Run.ID, "")
+	if err != nil {
+		slog.WarnContext(ctx, "run_create: the room of the run is left to the reconciler", "run", res.Run.ID, "err", err)
+		return "", sp.Rollback(ctx)
+	}
+	return room.Name, sp.Commit(ctx)
 }
 
 func (s *Service) bind(in contract.RunCreateIn) (string, error) {
