@@ -2,16 +2,19 @@ import type { Session } from "@/api";
 import { normalizeState } from "@/api";
 import { mostUrgent, plural, stateWord } from "./format";
 
-export type GroupId = "needs-you" | "working" | "queued" | "past";
+export type GroupId = "needs-you" | "working" | "queued" | "idle" | "past";
 
-export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "past"];
+export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "idle", "past"];
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   "needs-you": "Needs you",
   working: "Working",
   queued: "Waiting in queue",
+  idle: "Idle",
   past: "Past",
 };
+
+export const IDLE_MS = 3_600_000;
 
 // ---------- layout: structure and order only, so it can be frozen while the list is in use ----------
 
@@ -63,19 +66,30 @@ function toNodes(sessions: readonly Session[]): LayoutNode[] {
  * Sessions into groups. Order inside a group does not depend on anything that changes while a session runs
  * (no "updated at" for working rows), so rows do not shuffle by themselves.
  */
-export function layoutOf(sessions: readonly Session[]): Layout {
+export function layoutOf(sessions: readonly Session[], now: number): Layout {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const buckets = new Map<GroupId, LayoutNode[]>(GROUPS.map((g) => [g, []]));
   for (const root of toNodes(sessions)) {
-    const group = groupOf(subtreeStates(root, byId)) ?? "past";
+    const group = groupOf(subtreeStates(root, byId)) ?? (now - lastActivity(root, byId) < IDLE_MS ? "idle" : "past");
     buckets.get(group)!.push(root);
   }
   const at = (n: LayoutNode, f: (s: Session) => string) => f(byId.get(n.id)!);
   buckets.get("needs-you")!.sort((a, b) => at(a, (s) => s.updatedAt).localeCompare(at(b, (s) => s.updatedAt)));
   buckets.get("working")!.sort((a, b) => at(b, (s) => s.createdAt).localeCompare(at(a, (s) => s.createdAt)));
   buckets.get("queued")!.sort((a, b) => (byId.get(a.id)!.queuePosition ?? 1e9) - (byId.get(b.id)!.queuePosition ?? 1e9) || at(a, (s) => s.createdAt).localeCompare(at(b, (s) => s.createdAt)));
-  buckets.get("past")!.sort((a, b) => lastActivity(b, byId) - lastActivity(a, byId));
+  for (const g of ["idle", "past"] as const) buckets.get(g)!.sort((a, b) => lastActivity(b, byId) - lastActivity(a, byId));
   return { groups: GROUPS.map((group) => ({ group, roots: buckets.get(group)! })).filter((g) => g.roots.length > 0) };
+}
+
+export function activeRoots(layout: Layout): LayoutNode[] {
+  return layout.groups.filter((g) => g.group !== "past").flatMap((g) => g.roots);
+}
+
+export function nextExpiry(sessions: readonly Session[], now: number): number | null {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const idle = layoutOf(sessions, now).groups.find((g) => g.group === "idle");
+  if (!idle) return null;
+  return Math.min(...idle.roots.map((r) => lastActivity(r, byId) + IDLE_MS));
 }
 
 export function layoutIds(l: Layout): Set<string> {

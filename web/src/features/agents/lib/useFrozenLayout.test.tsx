@@ -4,6 +4,8 @@ import type { Session } from "@/api";
 import { layoutIds, layoutOf } from "./listModel";
 import { useFrozenLayout, useReleaseOnArrival } from "./useFrozenLayout";
 
+const NOW = Date.UTC(2026, 11, 16, 12);
+
 function s(id: string, state: string, i: number): Session {
   const at = new Date(Date.UTC(2026, 11, 16, 10, i)).toISOString();
   return {
@@ -14,8 +16,8 @@ function s(id: string, state: string, i: number): Session {
 
 describe("useFrozenLayout", () => {
   it("keeps the list as it was while in use and shows new rows on release", () => {
-    const before = layoutOf([s("a", "working", 1)]);
-    const after = layoutOf([s("a", "queued", 1), s("b", "working", 2)]);
+    const before = layoutOf([s("a", "working", 1)], NOW);
+    const after = layoutOf([s("a", "queued", 1), s("b", "working", 2)], NOW);
     const { result, rerender } = renderHook(({ live, inUse }) => useFrozenLayout(live, inUse), { initialProps: { live: before, inUse: false } });
     expect(result.current.waiting).toEqual([]);
 
@@ -35,8 +37,8 @@ describe("useFrozenLayout", () => {
   });
 
   it("shows the rows that arrive after the person asked for them, at once", () => {
-    const before = layoutOf([s("a", "done", 1)]);
-    const after = layoutOf([s("a", "done", 1), s("b", "done", 2)]);
+    const before = layoutOf([s("a", "done", 1)], NOW);
+    const after = layoutOf([s("a", "done", 1), s("b", "done", 2)], NOW);
     const unchanged = { pages: 1 };
     const { result, rerender } = renderHook(
       ({ live, data }) => {
