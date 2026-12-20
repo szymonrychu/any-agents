@@ -41,6 +41,7 @@ const CARD_W = 232;
 const CARD_CHARS = 33;
 const LINE_H = 14;
 const PAD = 16;
+const RESIZE_DEBOUNCE_MS = 150;
 
 const keyOf = (n: GraphNode) => n.group ?? n.slot;
 
@@ -279,9 +280,22 @@ export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }:
   };
 
   useEffect(() => {
-    cyRef.current?.resize();
-    api.current?.fit(true);
-  }, [full]);
+    const host = box.current;
+    if (!host) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        cyRef.current?.resize();
+        api.current?.fit(true);
+      }, RESIZE_DEBOUNCE_MS);
+    });
+    observer.observe(host);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
 
   const toggle = (k: string) =>
     setHidden((h) => {

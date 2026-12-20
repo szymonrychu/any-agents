@@ -74,6 +74,40 @@ test.describe("rag", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("the graph refits when its container is resized", async ({ page }) => {
+    await page.goto(frozen("/rag"));
+    await expect(page.getByRole("img", { name: "Document graph" })).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 400 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          let x0 = Infinity;
+          let y0 = Infinity;
+          let x1 = -1;
+          let y1 = -1;
+          let w = 0;
+          let h = 0;
+          for (const c of document.querySelectorAll<HTMLCanvasElement>('[aria-label="Document graph"] canvas')) {
+            const ctx = c.getContext("2d");
+            if (!ctx || !c.width) continue;
+            w = c.width;
+            h = c.height;
+            const d = ctx.getImageData(0, 0, c.width, c.height).data;
+            for (let i = 3; i < d.length; i += 4) {
+              if (!d[i]) continue;
+              const p = (i - 3) / 4;
+              x0 = Math.min(x0, p % c.width);
+              x1 = Math.max(x1, p % c.width);
+              y0 = Math.min(y0, Math.floor(p / c.width));
+              y1 = Math.max(y1, Math.floor(p / c.width));
+            }
+          }
+          return x1 >= 0 && x0 > 0 && y0 > 0 && x1 < w - 1 && y1 < h - 1;
+        }),
+      )
+      .toBe(true);
+  });
+
   test("document line view marks the chunk", async ({ page }) => {
     await page.goto(frozen("/rag/search"));
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
