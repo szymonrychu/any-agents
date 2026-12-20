@@ -278,7 +278,10 @@ func (w *Watcher) setStateIn(ctx context.Context, tx pgx.Tx, id string, state co
 	if err != nil {
 		return err
 	}
-	return w.s.emit(ctx, tx, "session.updated", r, watcherActor)
+	if err := w.s.emit(ctx, tx, "session.updated", r, watcherActor); err != nil {
+		return err
+	}
+	return w.s.unarchiveTree(ctx, tx, id)
 }
 
 // sessionAs is the part of a change of a run that sets the state of its session in the same transaction.
@@ -293,7 +296,10 @@ func (w *Watcher) touch(ctx context.Context, id string, act *contract.Activity) 
 	err := store.InTx(ctx, w.s.o.Pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE sessions SET last_activity_at = now(), updated_at = now(),
 			current_activity = COALESCE($2::jsonb, current_activity) WHERE id = $1`, id, jsonOrNil(act))
-		return err
+		if err != nil {
+			return err
+		}
+		return w.s.unarchiveTree(ctx, tx, id)
 	})
 	if err == nil {
 		notify(ctx, w.s.o.Pool, id)
@@ -312,7 +318,7 @@ func (s *Service) putItems(ctx context.Context, session string, items []transcri
 	if len(items) == 0 {
 		return nil
 	}
-	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error { return putIn(ctx, tx, session, items, bump) })
+	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error { return s.putIn(ctx, tx, session, items, bump) })
 	if err == nil {
 		notify(ctx, s.o.Pool, session)
 	}
@@ -320,7 +326,7 @@ func (s *Service) putItems(ctx context.Context, session string, items []transcri
 }
 
 // putIn stores in tx; without bump the items are not activity of the session
-func putIn(ctx context.Context, tx pgx.Tx, session string, items []transcript.Item, bump bool) error {
+func (s *Service) putIn(ctx context.Context, tx pgx.Tx, session string, items []transcript.Item, bump bool) error {
 	var next int64
 	if err := tx.QueryRow(ctx, "SELECT next_seq FROM sessions WHERE id = $1 FOR UPDATE", session).Scan(&next); err != nil {
 		return err
@@ -359,8 +365,10 @@ func putIn(ctx context.Context, tx pgx.Tx, session string, items []transcript.It
 	if !changed {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = CASE WHEN $3 THEN now() ELSE last_activity_at END, updated_at = now() WHERE id = $1", session, next, bump)
-	return err
+	if _, err := tx.Exec(ctx, "UPDATE sessions SET next_seq = $2, last_activity_at = CASE WHEN $3 THEN now() ELSE last_activity_at END, updated_at = now() WHERE id = $1", session, next, bump); err != nil || !bump {
+		return err
+	}
+	return s.unarchiveTree(ctx, tx, session)
 }
 
 // turnState is what a watch of one turn keeps: the latest version of each item, in order, and what

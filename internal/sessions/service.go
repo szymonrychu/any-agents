@@ -430,6 +430,69 @@ func (s *Service) SessionArchive(ctx context.Context, in contract.SessionArchive
 	})
 }
 
+// ArchiveIdle archives every session tree that has had no activity for olderThan and has nothing
+// working, waiting for a person or queued.
+func (s *Service) ArchiveIdle(ctx context.Context, olderThan time.Duration) error {
+	cutoff := time.Now().Add(-olderThan)
+	var archived []string
+	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `UPDATE sessions s SET archived = true, updated_at = now()
+			WHERE NOT s.archived AND s.state <> 'deleted' AND s.root_session_id IN (
+				SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id
+				HAVING max(last_activity_at) < $1 AND NOT bool_or(state IN ('working', 'waiting_input', 'waiting_approval')))
+			AND NOT EXISTS (SELECT 1 FROM runs r JOIN sessions m ON m.root_session_id = s.root_session_id
+				AND (r.session_id = m.id OR r.continue_session_id = m.id OR r.parent_session_id = m.id)
+				WHERE r.state IN ('held', 'queued', 'starting', 'running', 'waiting_approval', 'waiting_input', 'recovering'))
+			RETURNING s.id`, cutoff)
+		if err != nil {
+			return err
+		}
+		archived, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range archived {
+			r, err := getRow(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := s.emit(ctx, tx, "session.updated", r, watcherActor); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		for _, id := range archived {
+			notify(ctx, s.o.Pool, id)
+		}
+	}
+	return err
+}
+
+// unarchiveTree brings back the archived sessions of the tree of a session that has activity.
+func (s *Service) unarchiveTree(ctx context.Context, tx pgx.Tx, id string) error {
+	rows, err := tx.Query(ctx, `UPDATE sessions SET archived = false, updated_at = now()
+		WHERE archived AND root_session_id = (SELECT root_session_id FROM sessions WHERE id = $1) RETURNING id`, id)
+	if err != nil {
+		return err
+	}
+	back, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, b := range back {
+		r, err := getRow(ctx, tx, b)
+		if err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, "session.updated", r, watcherActor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SessionRename implements contract.Sessions.
 func (s *Service) SessionRename(ctx context.Context, in contract.SessionRenameIn) (contract.Session, error) {
 	if _, err := getRow(ctx, s.o.Pool, in.ID); err != nil {

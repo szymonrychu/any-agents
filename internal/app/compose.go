@@ -38,7 +38,9 @@ const (
 	// dispatchEvery is the longest the dispatcher waits for a wake-up before it looks again.
 	dispatchEvery = 2 * time.Second
 	loginsKept    = 24 * time.Hour
-	messagesEvery = 2 * time.Second
+	// idleArchiveAfter is how long a session tree can sit idle before it is archived.
+	idleArchiveAfter = 24 * time.Hour
+	messagesEvery    = 2 * time.Second
 )
 
 func kagentConfig(c config.Kagent) (kagent.Config, error) {
@@ -198,6 +200,9 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.AddLoop(Loop{Name: "retention", Run: func(ctx context.Context) error {
 		return every(ctx, retentionEvery, func(ctx context.Context) error {
 			if _, err := a.Runs.Purge(ctx, a.Config.StoreRetention()); err != nil {
+				return err
+			}
+			if err := a.Sessions.ArchiveIdle(ctx, idleArchiveAfter); err != nil {
 				return err
 			}
 			if err := store.NewLogins(a.Pool).Purge(ctx, time.Now().Add(-loginsKept)); err != nil {
