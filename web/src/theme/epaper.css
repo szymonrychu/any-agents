@@ -132,7 +132,7 @@
   font-size: 1rem;
 }
 
-:root[data-contrast="epaper"] :is(m3e-nav-item[selected], m3e-list-action[aria-current="true"], .agent-row[data-selected], m3e-tab[selected]) {
+:root[data-contrast="epaper"] :is(m3e-nav-item[selected], m3e-list-action[aria-current="true"], .rail-tile[aria-current] .rail-tile__pill, .agent-row[data-selected], m3e-tab[selected]) {
   --m3e-nav-item-active-container-color: transparent;
   --m3e-nav-item-active-label-text-color: var(--md-sys-color-surface);
   --m3e-nav-item-active-icon-color: var(--md-sys-color-surface);
@@ -172,6 +172,6 @@
   font-weight: inherit;
 }
 
-:root[data-contrast="epaper"] m3e-nav-rail {
-  --m3e-nav-rail-compact-width: 7.5rem;
+:root[data-contrast="epaper"] {
+  --app-rail-width: 7.5rem;
 }

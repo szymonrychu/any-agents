@@ -1,0 +1,76 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { Icon } from "./Icon";
+import type { IconName } from "./icon-names";
+
+export interface RailTileProps {
+  /** The whole title. Never clipped: a long title wraps and the tile grows by whole rows. */
+  label: string;
+  /** A link tile. Without it the tile is a button. */
+  href?: string;
+  icon?: IconName;
+  /** A glyph in place of an icon, for example a state shape. */
+  leading?: ReactNode;
+  selected?: boolean;
+  badge?: ReactNode;
+  onClick?: () => void;
+}
+
+/** Height in whole rows: the tile grows with its wrapped text so every lane stays on the shared row grid. */
+function useRows() {
+  const tile = useRef<HTMLElement>(null);
+  const body = useRef<HTMLSpanElement>(null);
+  const [rows, setRows] = useState(1);
+  useLayoutEffect(() => {
+    const t = tile.current;
+    const b = body.current;
+    if (!t || !b || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const row = parseFloat(getComputedStyle(t).minHeight);
+      if (row > 0) setRows(Math.max(1, Math.ceil(b.offsetHeight / row - 0.02)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, []);
+  return { tile, body, rows };
+}
+
+export function RailTile({ label, href, icon, leading, selected = false, badge, onClick }: RailTileProps) {
+  const navigate = useNavigate();
+  const { tile, body, rows } = useRows();
+  const glyph = icon ? <Icon name={icon} filled={selected} /> : leading;
+  const style = { "--rows": rows } as CSSProperties;
+  const content = (
+    <span ref={body} className="rail-tile__body">
+      {glyph ? (
+        <>
+          <span className="rail-tile__pill rail-tile__pill--icon">{glyph}</span>
+          <span className="rail-tile__label">{label}</span>
+        </>
+      ) : (
+        <span className="rail-tile__pill rail-tile__pill--text">{label}</span>
+      )}
+      {badge ? <span className="rail-tile__badge type-label-small">{badge}</span> : null}
+    </span>
+  );
+  if (href) {
+    const go = (e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      void navigate({ to: href });
+    };
+    return (
+      <a ref={tile as never} className="rail-tile type-label-medium" href={href} aria-current={selected ? "page" : undefined} style={style} onClick={go}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <button ref={tile as never} type="button" className="rail-tile type-label-medium" style={style} onClick={onClick}>
+      {content}
+    </button>
+  );
+}

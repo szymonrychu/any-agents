@@ -391,3 +391,89 @@ textarea {
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--ui-graph-swatch);
 }
+
+.rail-tile {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--app-rail-row);
+  height: calc(var(--rows, 1) * var(--app-rail-row));
+  padding: 0 var(--app-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rail-tile__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-1);
+  box-sizing: border-box;
+  width: 100%;
+  padding-block: var(--app-space-2);
+}
+
+.rail-tile__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.rail-tile__pill--icon {
+  width: 3.5rem;
+  height: 2rem;
+}
+
+.rail-tile__pill--icon m3e-icon {
+  font-size: 1.5rem;
+}
+
+.rail-tile__pill--text {
+  max-width: 100%;
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-large);
+  overflow-wrap: anywhere;
+}
+
+.rail-tile__label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.rail-tile:hover .rail-tile__pill {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.rail-tile[aria-current] {
+  color: var(--md-sys-color-on-surface);
+}
+
+.rail-tile[aria-current] .rail-tile__pill {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.rail-tile:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.rail-tile__badge {
+  position: absolute;
+  top: var(--app-space-1);
+  inset-inline-end: var(--app-space-2);
+  padding: 0 var(--app-space-2);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}

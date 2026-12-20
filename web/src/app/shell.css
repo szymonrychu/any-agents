@@ -217,6 +217,44 @@ h1[data-page-heading]:focus-visible {
 }
 
 
+/* Lanes of tiles */
+.rail-lane {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--app-rail-top);
+}
+
+.rail-lane[hidden] {
+  display: none;
+}
+
+.rail-lane__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--app-rail-header);
+}
+
+.rail-lane__tiles {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rail-divider {
+  width: 60%;
+  height: 0;
+  margin: var(--app-space-2) auto;
+  border: 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
 /* Nested rails */
 .rail-stack {
   display: grid;

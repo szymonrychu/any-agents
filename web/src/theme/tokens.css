@@ -95,8 +95,9 @@
   --app-touch-target: 0;
   --app-app-bar-height: 3rem;
   --app-nav-bar-height: 4rem;
-  --app-rail-collapsed: 6rem;
-  --app-rail-expanded: 13.75rem;
+  --app-rail-width: 6rem;
+  --app-rail-row: 4.75rem;
+  --app-rail-header: 3.5rem;
   --app-safe-top: env(safe-area-inset-top, 0px);
   --app-safe-right: env(safe-area-inset-right, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
