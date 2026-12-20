@@ -2,6 +2,17 @@ import { expect, test } from "./fixtures";
 import { bar, frozen, save, snackbar } from "./webhooks.helpers";
 
 test.describe("webhooks", () => {
+  test("the list is a lane of tiles, New is a tile, the selected tile stays beside the detail", async ({ page }) => {
+    await page.goto(frozen("/webhooks"));
+    const lane = page.getByRole("navigation", { name: "Webhooks list" });
+    await expect(lane.getByRole("button", { name: "New webhook" })).toBeVisible();
+    const tile = lane.getByRole("link", { name: "github" });
+    await tile.click();
+    await expect(page).toHaveURL(/\/webhooks\/github$/);
+    await expect(lane).toBeVisible();
+    await expect(tile).toHaveAttribute("aria-current", "page");
+  });
+
   test("create: where from, who may, one rule @main", async ({ page }) => {
     await page.goto(frozen("/webhooks"));
     await page.getByRole("button", { name: "New webhook" }).click();

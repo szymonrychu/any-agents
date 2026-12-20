@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { RailStack } from "./RailStack";
 
 export interface ListDetailProps {
-  /** The list pane. Start it with a <PaneHeader />. It scrolls on its own and keeps its place when a detail is open. */
+  /** The lane content: RailTiles. It scrolls on its own and keeps its place when a detail is open. */
   list: ReactNode;
   /** The detail pane, usually <Outlet />. Start it with a <PaneHeader />. Only rendered when something is selected. */
   detail: ReactNode;
@@ -17,12 +17,9 @@ export interface ListDetailProps {
   backLabel?: string;
 }
 
-/**
- * Material canonical list-detail, the two-level form of RailStack. Two panes from 840 px (list 360, or 412 from 1440 px, gap 24).
- * Below that one pane: the list, or the detail with a back arrow in its PaneHeader. The list is never unmounted.
- */
+/** List-detail, the two-level form of RailStack: the list is a lane of tiles, the detail sits beside it. The list is never unmounted. */
 export function ListDetail({ list, detail, hasSelection, backTo, listLabel, placeholder, backLabel = "Back to the list" }: ListDetailProps) {
-  const listLevel = { id: "list", kind: "list" as const, title: listLabel, href: backTo, content: list };
+  const listLevel = { id: "list", kind: "lane" as const, title: listLabel, href: backTo, content: list };
   return (
     <RailStack
       label={listLabel}

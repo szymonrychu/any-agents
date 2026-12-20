@@ -6,12 +6,6 @@ import type { Breakpoint } from "./breakpoints";
 type Row = [LevelKind[], Breakpoint, boolean, LevelMode[], boolean, boolean];
 
 const cases: Row[] = [
-  [["list"], "large", false, ["list"], true, true],
-  [["list"], "expanded", true, ["list"], true, true],
-  [["list"], "compact", false, ["list"], false, false],
-  [["list", "detail"], "large", false, ["list", "detail"], true, false],
-  [["list", "detail"], "medium", false, ["hidden", "detail"], true, false],
-  [["list", "detail"], "compact", false, ["hidden", "detail"], false, false],
   [["lane"], "large", false, ["lane"], false, true],
   [["lane"], "large", true, ["lane"], true, true],
   [["lane"], "medium", false, ["lane"], false, true],

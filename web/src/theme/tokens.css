@@ -90,7 +90,6 @@
   --app-margin: 0.75rem;
   --app-pane-gap: 0.5rem;
   --app-list-row: 3.5rem;
-  --app-list-pane: 22.5rem;
   --app-measure: 72ch;
   --app-touch-target: 0;
   --app-app-bar-height: 3rem;
@@ -114,12 +113,6 @@
 @media (min-width: 600px) {
   :root {
     --app-margin: 1rem;
-  }
-}
-
-@media (min-width: 1440px) {
-  :root {
-    --app-list-pane: 25.75rem;
   }
 }
 

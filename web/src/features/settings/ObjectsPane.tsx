@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
-import { RailDivider } from "@/app/RailLane";
+import { RailDivider, RailNote } from "@/app/RailLane";
 import { RailTile } from "@/ui";
 import { knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
 import { CreateDialog } from "./CreateDialog";
@@ -27,13 +27,11 @@ export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: st
       {state === "loading" && <SlowLoading what={kind.title} />}
       {state === "error" && (
         <>
-          <p role="alert" className="type-label-small objgroup__note">
-            The {lowerTitle(kind.title)} did not load.
-          </p>
+          <RailNote role="alert">The {lowerTitle(kind.title)} did not load.</RailNote>
           <RailTile label="Try again" icon="refresh" onClick={() => void q.refetch()} />
         </>
       )}
-      {state === "empty" && <p className="type-label-small objgroup__note">No {lowerTitle(kind.title)} yet.</p>}
+      {state === "empty" && <RailNote>No {lowerTitle(kind.title)} yet.</RailNote>}
       {state === "items" &&
         q.data?.map((o) => (
           <RailTile key={`${o.namespace}/${o.name}`} href={objectPath(o.kind, o.namespace, o.name)} label={o.name} selected={selected === `${o.namespace || "-"}/${o.name}`} badge={o.readiness === "not_ready" ? "Not ready" : undefined} />

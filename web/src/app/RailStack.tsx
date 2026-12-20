@@ -83,8 +83,8 @@ function LevelView({ level, mode, heading, headed, toggle, onBack, backLabel }: 
   return (
     <section
       ref={scroller}
-      className={mode === "detail" ? "rail-stack__detail" : "rail-stack__list"}
-      aria-label={mode === "detail" ? "Details" : level.title}
+      className="rail-stack__detail"
+      aria-label="Details"
       hidden={mode === "hidden"}
       onScroll={onScroll}
     >
@@ -117,7 +117,6 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
 
   const trackOf = (mode: LevelMode) => {
     if (mode === "lane") return lanesOn ? "var(--app-rail-width)" : "minmax(0, 1fr)";
-    if (mode === "list") return two ? "var(--app-list-pane)" : "minmax(0, 1fr)";
     if (mode === "detail") return "minmax(0, 1fr)";
     return "";
   };

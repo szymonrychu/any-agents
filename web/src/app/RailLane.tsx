@@ -24,6 +24,15 @@ export function RailLane({ title, header, id, hidden, bodyRef, onScroll, childre
   );
 }
 
+/** Loading, error and empty text inside a lane. */
+export function RailNote({ children, role }: { children: ReactNode; role?: "alert" | "status" }) {
+  return (
+    <p role={role} className="rail-lane__note type-label-small">
+      {children}
+    </p>
+  );
+}
+
 export function RailDivider() {
   return <hr className="rail-divider" />;
 }

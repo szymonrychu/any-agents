@@ -2,14 +2,13 @@ import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ListDetail } from "@/app/ListDetail";
-import { PaneHeader } from "@/app/PaneHeader";
+import { RailDivider, RailNote } from "@/app/RailLane";
 import { isBelow } from "@/app/useChildSelected";
-import { Button, List, ListItem, StateShape, Isolate } from "@/ui";
-import { EmptyState, ErrorState, ListSkeleton } from "./States";
-import { rowText, sortRows } from "./rows";
+import { RailTile, StateShape } from "@/ui";
+import { ListSkeleton } from "./States";
+import { sortRows } from "./rows";
 import type { TriggerRow } from "./rows";
 import { useDelayed } from "./useDelayed";
-import { useNow } from "./useNow";
 import "./triggers.css";
 
 export interface CreateRequest<I> {
@@ -66,7 +65,6 @@ export function TriggersLayout<R extends TriggerRow, I>({
 }: TriggersLayoutProps<R, I>) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const now = useNow();
   const selectedId = isBelow(pathname, base) ? decodeURIComponent(pathname.slice(base.length + 1).split("/")[0] ?? "") : null;
   const [create, setCreate] = useState<{ initial: I | undefined } | null>(null);
   const startCreate = useCallback((initial?: unknown) => setCreate({ initial: initial as I | undefined }), []);
@@ -74,12 +72,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
   const showSkeleton = useDelayed(isLoading && !rows);
   const sorted = useMemo(() => (rows ? sortRows(rows) : []), [rows]);
 
-  const newButton = !canCreate ? undefined : (
-    <Button variant="tonal" icon="add" aria-label={`New ${singular}`} onClick={() => startCreate()}>
-      New
-    </Button>
-  );
-  const empty = !!rows && rows.length === 0;
+  const state = !rows && error ? "error" : !rows ? "loading" : rows.length === 0 ? "empty" : "items";
 
   return (
     <ActionsContext value={actions}>
@@ -87,52 +80,34 @@ export function TriggersLayout<R extends TriggerRow, I>({
         hasSelection={selectedId !== null}
         backTo={base}
         listLabel={`${title} list`}
-        placeholder={<p className="type-body-medium">{placeholder}</p>}
+        placeholder={<p className="type-body-medium">{state === "empty" ? emptyText : placeholder}</p>}
         detail={<Outlet />}
         list={
-          <div className="list-pane trg-list">
-            <PaneHeader title={title} actions={rows && !empty ? newButton : undefined} />
-            {error && !rows ? (
-              <ErrorState what={`The ${title.toLowerCase()} did not load`} error={error} onRetry={onRetry} />
-            ) : empty ? (
-              <EmptyState
-                title={`No ${title.toLowerCase()} yet`}
-                action={
-                  canCreate ? (
-                    <Button variant="filled" icon="add" onClick={() => startCreate()}>
-                      {`New ${singular}`}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {emptyText}
-              </EmptyState>
-            ) : !rows ? (
-              showSkeleton ? <ListSkeleton /> : <p className="visually-hidden">Loading the {title.toLowerCase()}.</p>
-            ) : (
-              <List kind="actions" label={title}>
-                {sorted.map((r) => {
-                                    const to = `${base}/${encodeURIComponent(r.name)}`;
-                  return (
-                    <ListItem
-                      key={r.name}
-                      href={to}
-                      selected={r.name === selectedId}
-                      leading={<StateShape state={!r.on ? "paused" : (r.last?.shape ?? "queued")} decorative />}
-                      supporting={rowText(r, now)}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void navigate({ to });
-                      }}
-                      data-testid="trigger-row"
-                    >
-                      <Isolate>{r.name}</Isolate>
-                    </ListItem>
-                  );
-                })}
-              </List>
+          <>
+            {canCreate && (
+              <>
+                <RailTile label="New" aria-label={`New ${singular}`} icon="add" onClick={() => startCreate()} />
+                <RailDivider />
+              </>
             )}
-          </div>
+            {state === "error" && (
+              <>
+                <RailNote role="alert">The {title.toLowerCase()} did not load.</RailNote>
+                <RailTile label="Try again" icon="refresh" onClick={onRetry} />
+              </>
+            )}
+            {state === "empty" && <RailNote>No {title.toLowerCase()} yet.</RailNote>}
+            {state === "loading" && (showSkeleton ? <ListSkeleton /> : <RailNote role="status">Loading the {title.toLowerCase()}.</RailNote>)}
+            {sorted.map((r) => (
+              <RailTile
+                key={r.name}
+                href={`${base}/${encodeURIComponent(r.name)}`}
+                label={r.name}
+                leading={<StateShape state={!r.on ? "paused" : (r.last?.shape ?? "queued")} />}
+                selected={r.name === selectedId}
+              />
+            ))}
+          </>
         }
       />
       {create &&

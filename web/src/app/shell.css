@@ -242,6 +242,13 @@ h1[data-page-heading]:focus-visible {
   overscroll-behavior: contain;
 }
 
+.rail-lane__note {
+  padding-inline: var(--app-space-2);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .rail-divider {
   width: 60%;
   height: 0;
@@ -264,7 +271,6 @@ h1[data-page-heading]:focus-visible {
   padding-inline-end: var(--app-margin);
 }
 
-.rail-stack__list,
 .rail-stack__detail {
   min-height: 0;
   overflow: auto;

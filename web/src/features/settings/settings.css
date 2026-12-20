@@ -7,13 +7,6 @@
   padding-bottom: var(--app-space-4);
 }
 
-.objgroup__note {
-  padding-inline: var(--app-space-2);
-  color: var(--md-sys-color-on-surface-variant);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
 .objgroup__new {
   padding-inline: var(--app-margin);
 }
