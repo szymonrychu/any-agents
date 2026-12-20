@@ -30,7 +30,7 @@ export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: st
           <p role="alert" className="type-label-small objgroup__note">
             The {lowerTitle(kind.title)} did not load.
           </p>
-          <RailTile label="Retry" icon="refresh" onClick={() => void q.refetch()} />
+          <RailTile label="Try again" icon="refresh" onClick={() => void q.refetch()} />
         </>
       )}
       {state === "empty" && <p className="type-label-small objgroup__note">No {lowerTitle(kind.title)} yet.</p>}

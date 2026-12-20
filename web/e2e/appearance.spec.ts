@@ -52,7 +52,7 @@ test("e-paper mode on the agents list: 16px floor, weight 500, no hairlines, inv
     return [...new Set(out)];
   });
   expect(offenders).toEqual([]);
-  const selected = page.locator("m3e-nav-item[selected]").first();
+  const selected = page.locator(".rail-tile[aria-current] .rail-tile__pill").first();
   expect(await selected.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual([
     "rgb(0, 0, 0)",
     "rgb(255, 255, 255)",
