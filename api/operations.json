@@ -16457,5 +16457,275 @@
     "role": "viewer",
     "summary": "List the projects",
     "tag": "projects"
+  },
+  {
+    "allow_agent": false,
+    "description": "Stores a project created in the console. Its id may not be declared, reserved or taken, and none of its repositories may be listed by a declared project or another console project.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "project id: lowercase letters, digits and hyphens, 2 to 40 characters, starting with a letter; not global, all, declared or reserved",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "repositories": {
+          "additionalProperties": false,
+          "description": "exact repositories: owner/repo on GitHub, group/path on GitLab; none may be listed by a declared project or another console project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "POST",
+    "name": "project_create",
+    "output": {
+      "properties": {
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "managed_by": {
+          "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+          "type": "string"
+        },
+        "repositories": {
+          "description": "the repositories of the project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "shadowed": {
+          "description": "a console project of this id is stored but inert, because the id is declared in code",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "repositories",
+        "managed_by"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/projects",
+    "role": "admin",
+    "summary": "Create a console project",
+    "tag": "projects"
+  },
+  {
+    "allow_agent": false,
+    "description": "Replaces the title and the repositories of a console project. A project declared in code is managed_by_code.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "repositories": {
+          "additionalProperties": false,
+          "description": "the whole list of exact repositories",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "PUT",
+    "name": "project_update",
+    "output": {
+      "properties": {
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "managed_by": {
+          "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+          "type": "string"
+        },
+        "repositories": {
+          "description": "the repositories of the project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "shadowed": {
+          "description": "a console project of this id is stored but inert, because the id is declared in code",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "repositories",
+        "managed_by"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/projects/{id}",
+    "role": "admin",
+    "summary": "Change a console project",
+    "tag": "projects"
+  },
+  {
+    "allow_agent": false,
+    "description": "Removes a console project, or the inert console row that a declared id shadows. Its tenants, runs and sessions keep their data.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "destructive",
+    "method": "DELETE",
+    "name": "project_delete",
+    "output": {
+      "properties": {
+        "ok": {
+          "description": "true when the call was done",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/projects/{id}",
+    "role": "admin",
+    "summary": "Delete a console project",
+    "tag": "projects"
   }
 ]

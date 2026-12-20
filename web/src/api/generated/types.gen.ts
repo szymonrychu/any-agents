@@ -5116,6 +5116,209 @@ export type ProjectListResponses = {
 
 export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponses];
 
+export type ProjectCreateData = {
+    body: {
+        /**
+         * project id: lowercase letters, digits and hyphens, 2 to 40 characters, starting with a letter; not global, all, declared or reserved
+         */
+        id: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * exact repositories: owner/repo on GitHub, group/path on GitLab; none may be listed by a declared project or another console project
+         */
+        repositories?: {
+            /**
+             * GitHub repositories, owner/repo, or owner* for a declared project
+             */
+            github: null | Array<string>;
+            /**
+             * GitLab repositories, group/path
+             */
+            gitlab: null | Array<string>;
+        };
+        /**
+         * display title
+         */
+        title: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/projects';
+};
+
+export type ProjectCreateErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ProjectCreateError = ProjectCreateErrors[keyof ProjectCreateErrors];
+
+export type ProjectCreateResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * project id
+         */
+        id: string;
+        /**
+         * helm for a project declared in code (read-only), console for one created in the web UI
+         */
+        managed_by: string;
+        /**
+         * the repositories of the project
+         */
+        repositories: {
+            /**
+             * GitHub repositories, owner/repo, or owner* for a declared project
+             */
+            github: Array<string>;
+            /**
+             * GitLab repositories, group/path
+             */
+            gitlab: Array<string>;
+        };
+        /**
+         * a console project of this id is stored but inert, because the id is declared in code
+         */
+        shadowed?: boolean;
+        /**
+         * display title
+         */
+        title: string;
+    };
+};
+
+export type ProjectCreateResponse = ProjectCreateResponses[keyof ProjectCreateResponses];
+
+export type ProjectDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * project id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+    };
+    url: '/api/v1/projects/{id}';
+};
+
+export type ProjectDeleteErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ProjectDeleteError = ProjectDeleteErrors[keyof ProjectDeleteErrors];
+
+export type ProjectDeleteResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * true when the call was done
+         */
+        ok: boolean;
+    };
+};
+
+export type ProjectDeleteResponse = ProjectDeleteResponses[keyof ProjectDeleteResponses];
+
+export type ProjectUpdateData = {
+    body: {
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the whole list of exact repositories
+         */
+        repositories?: {
+            /**
+             * GitHub repositories, owner/repo, or owner* for a declared project
+             */
+            github: null | Array<string>;
+            /**
+             * GitLab repositories, group/path
+             */
+            gitlab: null | Array<string>;
+        };
+        /**
+         * display title
+         */
+        title: string;
+    };
+    path: {
+        /**
+         * project id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{id}';
+};
+
+export type ProjectUpdateErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ProjectUpdateError = ProjectUpdateErrors[keyof ProjectUpdateErrors];
+
+export type ProjectUpdateResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * project id
+         */
+        id: string;
+        /**
+         * helm for a project declared in code (read-only), console for one created in the web UI
+         */
+        managed_by: string;
+        /**
+         * the repositories of the project
+         */
+        repositories: {
+            /**
+             * GitHub repositories, owner/repo, or owner* for a declared project
+             */
+            github: Array<string>;
+            /**
+             * GitLab repositories, group/path
+             */
+            gitlab: Array<string>;
+        };
+        /**
+         * a console project of this id is stored but inert, because the id is declared in code
+         */
+        shadowed?: boolean;
+        /**
+         * display title
+         */
+        title: string;
+    };
+};
+
+export type ProjectUpdateResponse = ProjectUpdateResponses[keyof ProjectUpdateResponses];
+
 export type QueueGetData = {
     body?: never;
     path?: never;

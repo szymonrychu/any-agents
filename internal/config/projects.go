@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -25,6 +26,20 @@ type Project struct {
 	Repositories ProjectRepositories `json:"repositories,omitempty"`
 }
 
+func ValidProjectID(id string) bool {
+	return projectID.MatchString(id) && id != GlobalProject && id != "all"
+}
+
+func RepositoryListed(entries []string, path string) bool {
+	return slices.ContainsFunc(entries, func(e string) bool {
+		owner, star := strings.CutSuffix(e, "/*")
+		if star {
+			return len(path) > len(owner) && strings.EqualFold(path[:len(owner)+1], owner+"/")
+		}
+		return strings.EqualFold(e, path)
+	})
+}
+
 func (c *Config) ProjectMap() (map[string]Project, error) {
 	out := map[string]Project{}
 	if strings.TrimSpace(c.Projects) != "" {
@@ -33,7 +48,7 @@ func (c *Config) ProjectMap() (map[string]Project, error) {
 		}
 	}
 	for id := range out {
-		if !projectID.MatchString(id) || id == "global" || id == "all" {
+		if !ValidProjectID(id) {
 			return nil, fmt.Errorf("projects: %q is not a valid project id (%s, and not global or all)", id, projectID)
 		}
 	}
@@ -53,7 +68,7 @@ func (c *Config) Reserved() ([]string, error) {
 		set[id] = true
 	}
 	for _, id := range c.ProjectsReserved {
-		if !projectID.MatchString(id) || id == "global" || id == "all" {
+		if !ValidProjectID(id) {
 			return nil, fmt.Errorf("projects_reserved: %q is not a valid project id", id)
 		}
 		set[id] = true

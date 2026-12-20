@@ -252,4 +252,10 @@ func registerPlugins(r *ops.Registry, s Plugins) {
 func registerProjects(r *ops.Registry, s Projects) {
 	ops.Add(r, ops.Op{Name: "project_list", Summary: "List the projects", Description: "Every project with its id and title.",
 		Method: get, Path: "/projects", Kind: read, Role: viewer, AllowAgent: true, Tag: "projects"}, s.ProjectList)
+	ops.Add(r, ops.Op{Name: "project_create", Summary: "Create a console project", Description: "Stores a project created in the console. Its id may not be declared, reserved or taken, and none of its repositories may be listed by a declared project or another console project.",
+		Method: post, Path: "/projects", Kind: write, Role: admin, Tag: "projects"}, s.ProjectCreate)
+	ops.Add(r, ops.Op{Name: "project_update", Summary: "Change a console project", Description: "Replaces the title and the repositories of a console project. A project declared in code is managed_by_code.",
+		Method: put, Path: "/projects/{id}", Kind: write, Role: admin, Tag: "projects"}, s.ProjectUpdate)
+	ops.Add(r, ops.Op{Name: "project_delete", Summary: "Delete a console project", Description: "Removes a console project, or the inert console row that a declared id shadows. Its tenants, runs and sessions keep their data.",
+		Method: del, Path: "/projects/{id}", Kind: destr, Role: admin, Tag: "projects"}, s.ProjectDelete)
 }

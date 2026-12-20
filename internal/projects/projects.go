@@ -16,6 +16,7 @@ type Options struct {
 	Agents       map[string]string
 	Global       map[string]config.GlobalAgent
 	Repositories map[string]config.ProjectRepositories
+	Reserved     []string
 	Store        *Store
 }
 
