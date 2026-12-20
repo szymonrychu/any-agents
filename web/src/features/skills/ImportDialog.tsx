@@ -191,7 +191,7 @@ export function ImportDialog({
               ]}
             />
             {picked === "new" && <TextField label="New category" value={fresh} onChange={(e) => setFresh(e.target.value)} autoComplete="off" spellCheck={false} />}
-            <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} reveal={reveal} />
+            <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} reveal={reveal} onRevealed={() => setReveal(null)} />
           </div>
         )}
       </form>

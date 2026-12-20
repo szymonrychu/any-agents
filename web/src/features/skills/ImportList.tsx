@@ -41,6 +41,7 @@ export function ImportList({
   onRename,
   onClear,
   reveal,
+  onRevealed,
 }: {
   scan: RepoScan;
   rows: ImportRow[];
@@ -49,6 +50,7 @@ export function ImportList({
   onRename: (path: string, name: string) => void;
   onClear: () => void;
   reveal: { path: string } | null;
+  onRevealed: () => void;
 }) {
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
@@ -61,6 +63,9 @@ export function ImportList({
     const frame = requestAnimationFrame(() => {
       const node = document.querySelector(`.skl-irow[data-path="${CSS.escape(reveal.path)}"]`);
       node?.scrollIntoView({ block: "center" });
+      const group = rows.find((r) => r.skill.path === reveal.path)?.group;
+      if (group !== undefined) setOpen((o) => new Set(o).add(group));
+      onRevealed();
     });
     return () => cancelAnimationFrame(frame);
   }, [reveal]);

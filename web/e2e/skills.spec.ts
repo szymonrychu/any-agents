@@ -375,6 +375,16 @@ test.describe("skills import dialog", () => {
     await expect(why).toHaveText("Rename 1 duplicate to import");
     await why.click();
     await expect(a.getByRole("textbox", { name: "New name" })).toBeInViewport();
+    await page.getByRole("button", { name: "Collapse pstack", exact: true }).click();
+    await expect(a).toBeHidden();
+    await why.click();
+    await expect(a).toBeVisible();
+    await page.getByRole("button", { name: "Collapse pstack", exact: true }).click();
+    await expect(a).toBeHidden();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Expand pstack", exact: true }).click();
+    await a.getByRole("checkbox").check();
+    await b.getByRole("checkbox").check();
     await b.getByRole("textbox", { name: "New name" }).fill("review-claude-code");
     await expect(importBtn).toBeEnabled();
     await expect(why).toHaveCount(0);
