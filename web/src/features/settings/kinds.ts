@@ -56,6 +56,7 @@ export const KIND_ICONS: Record<string, IconName> = {
 export const PAGE_ICONS: Record<string, IconName> = {
   alerts: "notifications",
   "agent-tools": "build",
+  projects: "folder",
   matrix: "forum",
   queue: "queue",
   activity: "history",
@@ -63,7 +64,7 @@ export const PAGE_ICONS: Record<string, IconName> = {
 };
 
 /** The pages of Settings that are not kinds. A kind id never equals one of these. */
-export const PAGES = ["appearance", "alerts", "agent-tools", "matrix", "queue", "activity"] as const;
+export const PAGES = ["appearance", "alerts", "agent-tools", "projects", "matrix", "queue", "activity"] as const;
 
 /** "ModelConfig" becomes "Model config". */
 export function singular(k: Pick<ConfigKind, "kind">): string {

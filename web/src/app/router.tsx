@@ -70,6 +70,7 @@ const settingsIndex = createRoute({ getParentRoute: () => settings, errorCompone
 const appearance = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "appearance", component: lazyRouteComponent(() => import("@/features/appearance")) });
 const settingsKind = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "$kind", component: lazyRouteComponent(() => import("@/features/settings/kind")) });
 const agentTools = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "agent-tools", component: lazyRouteComponent(() => import("@/features/settings/agent-tools")) });
+const projectsSettings = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "projects", component: lazyRouteComponent(() => import("@/features/settings/projects")) });
 const alerts = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "alerts", component: lazyRouteComponent(() => import("@/features/settings/alerts")) });
 const queueSettings = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "queue", component: lazyRouteComponent(() => import("@/features/queue/settings")) });
 const activity = createRoute({ getParentRoute: () => settings, errorComponent: RouteError, path: "activity", component: lazyRouteComponent(() => import("@/features/queue/activity")) });
@@ -91,7 +92,7 @@ const routeTree = root.addChildren([
   skills.addChildren([skillsIndex, skillsGraph, skillsList, skillsHistory, skillsDeleted, skill, skillTab]),
   plugins.addChildren([pluginsIndex, plugin]),
   specifications.addChildren([specificationsIndex, specificationsList, specificationsTasks, specificationsTask, specificationsHistory, specification, specificationSection, specificationApprovals, specificationDoc]),
-  settings.addChildren([settingsIndex, appearance, alerts, agentTools, matrix, queueSettings, activity, settingsKind, settingsObject]),
+  settings.addChildren([settingsIndex, appearance, alerts, agentTools, projectsSettings, matrix, queueSettings, activity, settingsKind, settingsObject]),
   queue,
 ]);
 

@@ -62,6 +62,7 @@ export const keys = {
   skillDraft: (name: string) => svc('skills', 'draft', name),
   skillChanges: (name: string) => svc('skills', 'changes', name),
   projects: ['projects'] as const,
+  projectDetails: ['projects', 'details'] as const,
   globalOverview: ['global-overview'] as const,
   ragCollections: svc('rag', 'collections'),
   ragSearch: (query: string, collections: string[], methods: string[]) => svc('rag', 'search', query, collections, methods),

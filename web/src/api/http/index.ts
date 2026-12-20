@@ -2,6 +2,7 @@ import type { Backend, ConsoleApi } from '../client'
 import { accountApi, accountEvents } from './account'
 import { agentToolsApi } from './agenttools'
 import { alertsApi, alertsEvents } from './alerts'
+import { projectsEvents } from './projects'
 import { changesApi, changesEvents } from './changes'
 import { mergeMappers, onSignedOut, type EventMappers } from './core'
 import { dashboardApi, dashboardEvents } from './dashboard'
@@ -53,6 +54,7 @@ const events: EventMappers = mergeMappers(
   schedulesEvents,
   matrixEvents,
   alertsEvents,
+  projectsEvents,
   queueEvents,
 )
 

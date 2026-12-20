@@ -4,6 +4,8 @@ import {
   ApiError,
   type AgentOption,
   type GlobalOverview,
+  type ProjectDetail,
+  type ProjectInput,
   type ProjectOption,
   type Usage,
   type UsageBucket,
@@ -328,12 +330,57 @@ export class MockApi implements ConsoleApi {
   }
 
   // ----- projects -----
+  private projects: ProjectDetail[] = [
+    { id: 'default', title: 'Default', managedBy: 'helm', shadowed: false, github: ['example-owner/*'], gitlab: [], agents: ['researcher', 'claude-code', 'report-researcher', 'local-chat'].map((n) => ({ name: `agents/${n}`, pinned: false })) },
+    { id: 'live-test', title: 'Live test', managedBy: 'console', shadowed: false, github: ['live-owner/test-repo'], gitlab: [], agents: [{ name: 'agents/local-chat', pinned: false }] },
+    { id: 'trading', title: 'Trading', managedBy: 'helm', shadowed: true, github: ['trading-owner/*'], gitlab: ['trading/bots'], agents: ['implementor', 'reviewer'].map((n) => ({ name: `agents/${n}`, pinned: true })) },
+  ]
   listProjects(): Promise<ProjectOption[]> {
-    return this.call(null, () => [
-      { id: 'default', title: 'Default' },
-      { id: 'live-test', title: 'Live test' },
-      { id: 'trading', title: 'Trading' },
-    ])
+    return this.call(null, () => this.projects.map((p) => ({ id: p.id, title: p.title })))
+  }
+  listProjectDetails(): Promise<ProjectDetail[]> {
+    return this.call(null, () => clone(this.projects))
+  }
+  createProject(input: ProjectInput): Promise<void> {
+    return this.call(null, () => {
+      if (this.projects.some((p) => p.id === input.id)) throw new ApiError({ code: 'conflict', message: 'That project id is taken.' })
+      this.projects.push({ id: input.id, title: input.title, managedBy: 'console', shadowed: false, github: input.github, gitlab: input.gitlab, agents: [] })
+      this.assign(input)
+    })
+  }
+  updateProject(input: ProjectInput): Promise<void> {
+    return this.call(null, () => {
+      const p = this.consoleProject(input.id)
+      p.title = input.title
+      p.github = input.github
+      p.gitlab = input.gitlab
+      this.assign(input)
+    })
+  }
+  deleteProject(id: string): Promise<void> {
+    return this.call(null, () => {
+      const p = this.projects.find((x) => x.id === id)
+      if (!p) throw new ApiError({ code: 'not_found', message: `There is no console project ${id}.` })
+      if (p.managedBy === 'console' && p.agents.length > 0) {
+        throw new ApiError({ code: 'precondition_failed', message: `${p.agents.length} agents are assigned to the project ${id}; unassign them first.` })
+      }
+      if (p.managedBy === 'helm') p.shadowed = false
+      else this.projects = this.projects.filter((x) => x.id !== id)
+    })
+  }
+  private consoleProject(id: string): ProjectDetail {
+    const p = this.projects.find((x) => x.id === id)
+    if (!p) throw new ApiError({ code: 'not_found', message: `There is no console project ${id}.` })
+    if (p.managedBy === 'helm') throw new ApiError({ code: 'managed_by_code', message: `The project ${id} is declared in code and cannot be changed here.` })
+    return p
+  }
+  private assign(input: ProjectInput): void {
+    const mine = this.consoleProject(input.id)
+    const home = this.projects.find((x) => x.id === 'default')!
+    const removed = mine.agents.filter((a) => !input.agents.includes(a.name))
+    for (const p of this.projects) p.agents = p.agents.filter((a) => a.pinned || !input.agents.includes(a.name))
+    mine.agents = input.agents.map((name) => ({ name, pinned: false }))
+    home.agents.push(...removed)
   }
   getGlobalOverview(): Promise<GlobalOverview> {
     return this.call('sessions', () => {

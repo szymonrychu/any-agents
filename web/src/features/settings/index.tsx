@@ -12,7 +12,7 @@ import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
 import "./settings.css";
 
-const PAGE_TITLES: Record<string, string> = { appearance: "Appearance", alerts: "Alerts", "agent-tools": "Agent tools", matrix: "Chats and requests" };
+const PAGE_TITLES: Record<string, string> = { appearance: "Appearance", alerts: "Alerts", "agent-tools": "Agent tools", projects: "Projects", matrix: "Chats and requests" };
 
 export default function Settings() {
   const { pathname } = useLocation();
@@ -40,6 +40,7 @@ interface PageEntry {
 const PAGE_ENTRIES: PageEntry[] = [
   { to: "/settings/alerts", slug: "alerts", title: PAGE_TITLES.alerts! },
   { to: "/settings/agent-tools", slug: "agent-tools", title: PAGE_TITLES["agent-tools"]! },
+  { to: "/settings/projects", slug: "projects", title: PAGE_TITLES.projects! },
   { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix! },
   { to: "/settings/queue", slug: "queue", title: "Queue" },
   { to: "/settings/activity", slug: "activity", title: "Activity" },

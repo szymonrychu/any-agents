@@ -9,7 +9,7 @@ import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnrea
 import { ConsoleContext } from './context'
 import { keys, serviceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { GlobalOverview, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
+import type { GlobalOverview, ProjectDetail, ProjectInput, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -715,6 +715,21 @@ export function useSpecHistory(input: SpecHistoryInput = {}) {
   const api = useApi()
   return useQuery<SpecEvent[]>({ queryKey: keys.specHistory(input.spec ?? '', input.task ?? 0, input.after ?? 0), queryFn: () => api.listSpecHistory(input) })
 }
+
+export function useProjectDetails() {
+  const api = useApi()
+  return useQuery<ProjectDetail[]>({ queryKey: keys.projectDetails, queryFn: () => api.listProjectDetails() })
+}
+
+function useProjectMutation(call: (api: ReturnType<typeof useApi>, input: ProjectInput) => Promise<void>) {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<void, Error, ProjectInput>({ mutationFn: (i) => call(api, i), onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }) })
+}
+
+export const useCreateProject = () => useProjectMutation((api, i) => api.createProject(i))
+export const useUpdateProject = () => useProjectMutation((api, i) => api.updateProject(i))
+export const useDeleteProject = () => useProjectMutation((api, i) => api.deleteProject(i.id))
 
 export function useProjects() {
   const api = useApi()
