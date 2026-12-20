@@ -254,6 +254,9 @@ func (d *Dispatcher) consider(ctx context.Context, id int64, a capAnswer, res *S
 		if err != nil {
 			return err
 		}
+		if r.NotAfter != nil && !r.NotAfter.After(now) {
+			return d.cancelNow(ctx, tx, r, "stale: not started by "+r.NotAfter.UTC().Format("2006-01-02 15:04:05")+" UTC", now)
+		}
 		reason, err := d.check(ctx, tx, r, a, now)
 		if err != nil {
 			return err
