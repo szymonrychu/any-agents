@@ -12,6 +12,7 @@ import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
 import { Comments } from "./comments";
 import { SpecFormDialog } from "./specform";
+import { Subscriptions } from "./subscriptions";
 import { TaskDialog, TaskTreeDialog, taskHref } from "./tasks";
 import "./specifications.css";
 
@@ -167,6 +168,12 @@ function Overview({ page }: { page: SpecPage }) {
         <p className="type-body-medium">
           {approval ? `${approval.verdict === "approve" ? "Approved" : "Rejected"} by ${approval.by}${approval.note ? `, ${approval.note}` : ""}` : "No approval yet"}
         </p>
+      </section>
+      <section aria-labelledby="spc-subscriptions-title">
+        <h2 id="spc-subscriptions-title" className="type-title-small">
+          Subscriptions
+        </h2>
+        <Subscriptions name={spec.name} />
       </section>
       <section aria-labelledby="spc-docs-title">
         <h2 id="spc-docs-title" className="type-title-small">

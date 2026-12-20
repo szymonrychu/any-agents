@@ -42,14 +42,32 @@ func (s scopes) SessionScope(_ context.Context, id string) (string, string, erro
 	return "", "", ops.NotFound("session not found")
 }
 
+type waker struct {
+	in  []contract.SpecWakeIn
+	out contract.SpecWakeOut
+}
+
+func (w *waker) SpecWake(_ context.Context, in contract.SpecWakeIn) (contract.SpecWakeOut, error) {
+	w.in = append(w.in, in)
+	return w.out, nil
+}
+
 func serve(t *testing.T) (*httptest.Server, *sessions) {
 	t.Helper()
+	srv, s, _ := serveWake(t)
+	return srv, s
+}
+
+func serveWake(t *testing.T) (*httptest.Server, *sessions, *waker) {
+	t.Helper()
 	s := &sessions{}
+	w := &waker{out: contract.SpecWakeOut{Disposition: contract.WakeSpawned, RunID: "9", SessionID: "s2"}}
 	h := deliver.Handler(deliver.Options{Sessions: s, Scopes: scopes{"s1": {"ns/a", "a"}}, ServiceAccounts: []string{"rag/any-messages"},
-		Reviewer: reviewer{"messages": "system:serviceaccount:rag:any-messages", "other": "system:serviceaccount:rag:any-rag"}})
+		Waker: w, WakeServiceAccounts: []string{"rag/any-sdd"},
+		Reviewer: reviewer{"messages": "system:serviceaccount:rag:any-messages", "other": "system:serviceaccount:rag:any-rag", "sdd": "system:serviceaccount:rag:any-sdd"}})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return srv, s
+	return srv, s, w
 }
 
 func call(t *testing.T, srv *httptest.Server, method, path, token string) *http.Response {
@@ -131,5 +149,37 @@ func TestEveryOtherRouteIsNotFound(t *testing.T) {
 	}
 	if len(s.sent) != 0 {
 		t.Fatalf("sent %+v", s.sent)
+	}
+}
+
+const wakeBody = `{"tenant":"t","agent":"kagent/a","session":"s1","group":"sdd:t/S-1/kagent/a","text":"<update/>","idempotency_key":"sdd:t:4:1-3"}`
+
+func TestOnlyWakeAccountsMayWake(t *testing.T) {
+	srv, s, w := serveWake(t)
+	if res := callBody(t, srv, http.MethodPost, "/wake", "messages", wakeBody); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("messages on /wake: status %d", res.StatusCode)
+	}
+	if res := callBody(t, srv, http.MethodPost, "/sessions/s1/messages", "sdd", `{"tenant":"a","text":"x","idempotency_key":"k"}`); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("sdd on send: status %d", res.StatusCode)
+	}
+	if len(w.in) != 0 || len(s.sent) != 0 {
+		t.Fatalf("woken %+v, sent %+v", w.in, s.sent)
+	}
+	if res := callBody(t, srv, http.MethodPost, "/wake", "sdd", wakeBody); res.StatusCode != http.StatusOK {
+		t.Fatalf("sdd on /wake: status %d", res.StatusCode)
+	}
+	want := contract.SpecWakeIn{Tenant: "t", Agent: "kagent/a", Session: "s1", Group: "sdd:t/S-1/kagent/a", Text: "<update/>", IdempotencyKey: "sdd:t:4:1-3"}
+	if len(w.in) != 1 || w.in[0] != want {
+		t.Fatalf("woken %+v", w.in)
+	}
+}
+
+func TestWakeAnswersTheDisposition(t *testing.T) {
+	srv, _, _ := serveWake(t)
+	res := callBody(t, srv, http.MethodPost, "/wake", "sdd", wakeBody)
+	var out contract.SpecWakeOut
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	if res.StatusCode != http.StatusOK || out != (contract.SpecWakeOut{Disposition: contract.WakeSpawned, RunID: "9", SessionID: "s2"}) {
+		t.Fatalf("status %d, out %+v", res.StatusCode, out)
 	}
 }
