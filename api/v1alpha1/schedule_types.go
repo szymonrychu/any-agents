@@ -68,6 +68,12 @@ type ScheduleSpec struct {
 	// PolicyRef is the RunPolicy for the runs. Absent means the service defaults.
 	// +optional
 	PolicyRef *PolicyReference `json:"policyRef,omitempty"`
+	// Project is the project the runs are bound to. Required for a global agent;
+	// for any other agent it is absent or the project of the agent.
+	// +optional
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`
+	Project string `json:"project,omitempty"`
 }
 
 // ScheduleStatus is what the controller observed.

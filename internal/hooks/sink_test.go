@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-agents/internal/contract"
+	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -41,9 +42,12 @@ func TestAReviewWithFourCommentsGivesOneRunWithFiveEvents(t *testing.T) {
 	}
 	var state string
 	var events int
-	var agent, group, source, createdBy string
-	if err := r.pool.QueryRow(t.Context(), "SELECT state, event_count, agent, group_key, source, created_by FROM runs").Scan(&state, &events, &agent, &group, &source, &createdBy); err != nil {
+	var agent, group, source, createdBy, project string
+	if err := r.pool.QueryRow(t.Context(), "SELECT state, event_count, agent, group_key, source, created_by, project_id FROM runs").Scan(&state, &events, &agent, &group, &source, &createdBy, &project); err != nil {
 		t.Fatal(err)
+	}
+	if project != "a" {
+		t.Fatalf("run project_id = %q, want the project of the rule", project)
 	}
 	if state != "held" || events != 5 || agent != "kagent/implementor" || source != "webhook" || createdBy != "webhook:github" || !strings.HasSuffix(group, "/implementor") {
 		t.Fatalf("run: state=%s events=%d agent=%s group=%s source=%s by=%s", state, events, agent, group, source, createdBy)
@@ -282,5 +286,19 @@ func TestAnIgnoredDeliveryThatCannotBeWrittenAnswers503(t *testing.T) {
 	body := fromAStranger(t)
 	if status := r.post(t, "pull_request_review", "i-1", body, sign(body)); status != 503 {
 		t.Fatalf("status %d, want 503", status)
+	}
+}
+
+func TestADeliveryForAProjectTheAgentMayNotStartInStartsNothing(t *testing.T) {
+	r := newRig(t, func(o *hooks.Options) { o.ProjectOf = func(string) string { return "b" } })
+	if status := r.deliver(t, "pull_request_review", "d-review", review(t)); status != 202 {
+		t.Fatalf("review: %d", status)
+	}
+	if n := r.count(t, "runs"); n != 0 {
+		t.Fatalf("%d runs, want 0", n)
+	}
+	var outcome string
+	if err := r.pool.QueryRow(t.Context(), "SELECT outcome FROM deliveries").Scan(&outcome); err != nil || outcome != "ignored" {
+		t.Fatalf("delivery outcome = %q, %v", outcome, err)
 	}
 }

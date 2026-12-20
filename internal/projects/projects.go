@@ -97,3 +97,23 @@ func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, erro
 	}
 	return total, nil
 }
+
+func CheckRunProject(projectOf func(string) string, canWrite func(agent, project string) bool, agent, project string) error {
+	if projectOf == nil {
+		return nil
+	}
+	own := projectOf(agent)
+	if own != config.GlobalProject {
+		if project != "" && project != own {
+			return ops.Forbidden("%s belongs to the project %s: its runs cannot be bound to %s", agent, own, project)
+		}
+		return nil
+	}
+	if project == "" {
+		return ops.Forbidden("%s is a global agent: project says which project its runs are bound to", agent)
+	}
+	if canWrite == nil || !canWrite(agent, project) {
+		return ops.Forbidden("%s holds no write grant on the project %s", agent, project)
+	}
+	return nil
+}

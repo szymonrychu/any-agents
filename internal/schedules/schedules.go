@@ -35,6 +35,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/schedule"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -76,6 +77,7 @@ type Options struct {
 	Namespace      string
 	AgentNamespace string
 	ProjectOf      func(agent string) string
+	CanWrite       func(agent, project string) bool
 	Interval       time.Duration
 	Log            *slog.Logger
 }
@@ -229,6 +231,9 @@ func (s *Service) ScheduleRun(ctx context.Context, in contract.ScheduleRunIn) (c
 	if err != nil {
 		return contract.Run{}, err
 	}
+	if err := s.checkProject(sch); err != nil {
+		return contract.Run{}, err
+	}
 	actor := kube.ActorOf(ctx)
 	var run queue.Run
 	err = store.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -314,6 +319,10 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 	return out, nil
 }
 
+func (s *Service) checkProject(sch v1alpha1.Schedule) error {
+	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
+}
+
 // enqueue queues the run of a schedule in the transaction. key is the idempotency key, empty for a run now.
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, sch v1alpha1.Schedule, key, why string) (queue.EnqueueResult, error) {
 	policy := ""
@@ -322,7 +331,7 @@ func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, sch
 	}
 	settings := s.Settings.Settings(policy)
 	return s.Queue.EnqueueTx(ctx, tx, actor, queue.EnqueueInput{
-		IdempotencyKey: key, Title: sch.Name + " (schedule)", Agent: s.AgentNamespace + "/" + sch.Spec.Agent, Source: "schedule", SourceRef: sch.Name,
+		IdempotencyKey: key, Title: sch.Name + " (schedule)", Agent: s.AgentNamespace + "/" + sch.Spec.Agent, Source: "schedule", SourceRef: sch.Name, ProjectID: sch.Spec.Project,
 		// The group is what makes a run wait for the one that is going; a fire time is never held to
 		// wait for more events, so the hold is none.
 		GroupKey: "schedule/" + sch.Name, Hold: &queue.HoldPolicy{}, Prompt: sch.Spec.Prompt, Priority: settings.Priority,
@@ -398,6 +407,11 @@ func (s *Service) fire(ctx context.Context, sch v1alpha1.Schedule, d schedule.De
 			}
 		}
 		if run {
+			if err := s.checkProject(sch); err != nil {
+				run, why = false, err.Error()
+			}
+		}
+		if run {
 			outcome = "fired"
 			if d.CatchUp {
 				outcome = "caught_up"
@@ -448,7 +462,7 @@ func runView(r queue.Run) contract.Run {
 	ns, name, _ := strings.Cut(r.Agent, "/")
 	out := contract.Run{
 		ID: strconv.FormatInt(r.ID, 10), Title: r.Title, Agent: contract.AgentRef{Namespace: ns, Name: name}, Source: contract.RunSource(r.Source),
-		SourceRef: r.SourceRef, State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Prompt: r.Prompt,
+		SourceRef: r.SourceRef, State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, ProjectID: r.ProjectID, Prompt: r.Prompt,
 		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
 		CreatedBy: contract.Actor{Subject: r.CreatedBy}, CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt,
 		FinishedAt: r.FinishedAt, CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,

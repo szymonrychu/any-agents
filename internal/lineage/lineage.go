@@ -75,7 +75,14 @@ func Project(ctx context.Context, db store.DB, projectOf func(string) string, re
 	}
 	session, _ := signin.SessionOf(a)
 	var bound *string
-	if err := db.QueryRow(ctx, `SELECT project_id FROM sessions WHERE id = $1`, session).Scan(&bound); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	err := db.QueryRow(ctx, `SELECT project_id FROM sessions WHERE id = $1`, session).Scan(&bound)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = db.QueryRow(ctx, `SELECT project_id FROM runs WHERE session_id = $1 AND project_id IS NOT NULL ORDER BY id LIMIT 1`, session).Scan(&bound)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ops.Forbidden("this session is not bound to a project yet")
+		}
+	}
+	if err != nil {
 		return "", err
 	}
 	if bound == nil || *bound == "" {

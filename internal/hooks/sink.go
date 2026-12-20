@@ -14,6 +14,8 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/transcript"
@@ -90,6 +92,10 @@ func (k *sink) Store(ctx context.Context, d webhook.Delivery) error {
 	if errors.Is(err, errBodySeen) {
 		return k.ignoreDuplicate(ctx, d, received)
 	}
+	var refused *ops.Error
+	if errors.As(err, &refused) && refused.Code == ops.CodeForbidden {
+		return k.Ignore(ctx, webhook.Ignored{Hook: d.Hook, IDKey: d.IDKey, EventName: d.EventName, Provider: d.Provider, Event: d.Event, Reason: refused.Message, ReceivedAt: received})
+	}
 	if err != nil {
 		return err
 	}
@@ -156,6 +162,11 @@ func firstGroup(works []storedWork) string {
 // The locks of the groups are taken first, in one order, so that two deliveries with the same
 // groups in another order cannot wait for each other while one holds the event lock.
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, deliveryID int64, hook, ref, label, why string, works []storedWork) (string, error) {
+	for _, w := range works {
+		if err := projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+w.Agent, w.Project); err != nil {
+			return "", err
+		}
+	}
 	var locks []string
 	for _, w := range works {
 		if w.Group != "" {
@@ -177,7 +188,7 @@ func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, del
 		}
 		res, err := s.Queue.EnqueueTx(ctx, tx, actor, queue.EnqueueInput{
 			Title: w.Title, Agent: s.AgentNamespace + "/" + w.Agent, Source: "webhook", SourceRef: hook + "/" + w.Rule,
-			GroupKey: w.Group, Prompt: w.Prompt, Priority: settings.Priority, Hold: s.hold(settings, w.Window), NotAfter: w.NotAfter,
+			GroupKey: w.Group, Prompt: w.Prompt, ProjectID: w.Project, Priority: settings.Priority, Hold: s.hold(settings, w.Window), NotAfter: w.NotAfter,
 			Event: &queue.EventRef{Kind: "webhook", Ref: ref, Summary: summary, DeliveryID: &deliveryID},
 		})
 		if err != nil {
