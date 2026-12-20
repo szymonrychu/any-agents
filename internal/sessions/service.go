@@ -193,8 +193,9 @@ func (s *Service) SessionTree(ctx context.Context, in contract.SessionTreeIn) (c
 		return contract.SessionTree{}, err
 	}
 	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s WHERE ($1 = '' OR s.agent = $1) AND ($3 OR s.id = ANY($4))
-		AND ($5 = '' OR s.project_id = $5) AND NOT s.archived AND s.state <> 'deleted' ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $2`,
-		in.Agent, maxTreeRows, scope.All, scope.IDs, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
+		AND ($6 = '' OR s.project_id = $6) AND (CASE WHEN cardinality($5::text[]) > 0 THEN s.root_session_id = ANY($5) ELSE NOT s.archived END)
+		AND s.state <> 'deleted' ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $2`,
+		in.Agent, maxTreeRows, scope.All, scope.IDs, in.Roots, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
 	if err != nil {
 		return contract.SessionTree{}, err
 	}

@@ -203,9 +203,10 @@ type SessionHit struct {
 
 // SessionTreeIn selects the session tree.
 type SessionTreeIn struct {
-	Agent     string `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
-	Active    bool   `json:"active,omitempty" jsonschema:"only trees that have a session that is not idle"`
-	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+	Agent     string   `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Active    bool     `json:"active,omitempty" jsonschema:"only trees that have a session that is not idle"`
+	Roots     []string `json:"roots,omitempty" jsonschema:"only the trees under these root sessions, archived ones included"`
+	ProjectID string   `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // SessionTree is the nested sessions in groups.

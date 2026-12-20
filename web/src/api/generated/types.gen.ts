@@ -7176,6 +7176,10 @@ export type SessionTreeData = {
          * only what belongs to this project; an agent is held to its own project
          */
         project_id?: string;
+        /**
+         * only the trees under these root sessions, archived ones included
+         */
+        roots?: null | Array<string>;
     };
     url: '/api/v1/session-tree';
 };

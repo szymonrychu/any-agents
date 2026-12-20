@@ -5483,6 +5483,16 @@
         "project_id": {
           "description": "only what belongs to this project; an agent is held to its own project",
           "type": "string"
+        },
+        "roots": {
+          "description": "only the trees under these root sessions, archived ones included",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "type": "object"
