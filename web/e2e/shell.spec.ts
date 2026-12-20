@@ -138,7 +138,7 @@ test("skip link jumps to the main content", async ({ page, browserName }) => {
   await expect(page.locator("#main")).toBeFocused();
 });
 
-test("list and detail: the lane stays beside the detail from 600 px, a back button below", async ({ page }) => {
+test("list and detail: the lane stays beside the detail from 600 px, the menu modal holds it below", async ({ page }) => {
   // The agents list is the real one now (tree of sessions on the mock), no longer the two sample rows.
   await page.goto("/agents?clock=frozen");
   await page.getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Library cleanup/ }).click();
@@ -148,8 +148,9 @@ test("list and detail: the lane stays beside the detail from 600 px, a back butt
     await expect(other).toBeVisible();
   } else {
     await expect(other).toBeHidden();
-    await page.getByRole("button", { name: "Back to the list" }).click();
-    await expect(other).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+    await openMenu(page);
+    await expect(page.getByRole("dialog", { name: "Navigation" }).getByRole("navigation", { name: "Agents list" }).getByRole("link", { name: /Library cleanup/ })).toHaveAttribute("aria-current", "page");
   }
 });
 

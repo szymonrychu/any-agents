@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties, ReactNode, RefObject } from "react";
@@ -17,7 +16,6 @@ export interface RailLevel {
   title: string;
   href: string;
   content: ReactNode;
-  backLabel?: string;
 }
 
 export interface RailStackProps {
@@ -36,11 +34,9 @@ interface LevelViewProps {
   toggle?: ReactNode;
   modal?: boolean;
   tail?: ReactNode;
-  onBack?: () => void;
-  backLabel?: string;
 }
 
-function LevelView({ level, mode, heading, headed, toggle, modal, tail, onBack, backLabel }: LevelViewProps) {
+function LevelView({ level, mode, heading, headed, toggle, modal, tail }: LevelViewProps) {
   const scroller = useRef<HTMLElement>(null);
   const saved = useRef(0);
   const [scrolled, setScrolled] = useState(false);
@@ -57,10 +53,8 @@ function LevelView({ level, mode, heading, headed, toggle, modal, tail, onBack, 
       level: heading,
       active: shown && !modal,
       scrolled,
-      onBack,
-      backLabel,
     }),
-    [mode, heading, shown, modal, scrolled, onBack, backLabel],
+    [mode, heading, shown, modal, scrolled],
   );
 
   const onScroll = (e: { currentTarget: HTMLElement }) => {
@@ -102,7 +96,6 @@ export function RailStack({ levels, placeholder, placeholderBelowLane, label }: 
   const bp = useBreakpoint();
   const two = atLeast(bp, "expanded");
   const lanesOn = atLeast(bp, "medium");
-  const navigate = useNavigate();
   const shell = useShellApi();
   const { railsExpanded, modalEl } = useShellView();
   const stackId = useId();
@@ -134,7 +127,6 @@ export function RailStack({ levels, placeholder, placeholderBelowLane, label }: 
     <div id={stackId} className="rail-stack" data-panes={two ? "two" : "one"} aria-label={label} style={style}>
       {levels.map((level, i) => {
         const mode = layout.modes[i] ?? "hidden";
-        const prev = levels[i - 1];
         const alone = !lanesOn && !hasDetail && i === innermost && mode === "lane";
         const toggle =
           lanesOn && i === innermost && shell ? (
@@ -149,8 +141,6 @@ export function RailStack({ levels, placeholder, placeholderBelowLane, label }: 
             headed={alone ? (i === 0 ? label : level.title) : undefined}
             toggle={toggle}
             tail={!lanesOn && !hasDetail && i === innermost && placeholderBelowLane ? placeholder : undefined}
-            onBack={level.backLabel && (mode === "detail" || alone) && prev && layout.modes[i - 1] === "hidden" ? () => void navigate({ to: prev.href }) : undefined}
-            backLabel={level.backLabel}
           />
         );
       })}

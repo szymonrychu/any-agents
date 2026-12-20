@@ -27,12 +27,6 @@ export async function tabTo(page: Page, target: Locator, max = 80) {
   throw new Error(`Tab never reached ${target}`);
 }
 
-/** Goes from an open detail back to its list, the way a person does on this window size. */
-export async function backToList(page: Page, listRowName: string) {
-  if (twoPanes(page)) await page.getByRole("link", { name: new RegExp(listRowName) }).first().click();
-  else await page.getByRole("button", { name: "Back to the list" }).click();
-}
-
 /**
  * An alert dialog of the ui kit (Material dialog with `alert`). Its role sits in the element's shadow tree and its
  * content in the light tree, so the host is the scope; the role and name are checked once in `alertRole`.

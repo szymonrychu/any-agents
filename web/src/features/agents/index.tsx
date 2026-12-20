@@ -62,7 +62,6 @@ export default function Agents() {
       <ListDetail
         hasSelection={selected}
         backTo={fromDashboard ? "/" : "/agents"}
-        backLabel={fromDashboard ? "Back to the dashboard" : "Back to the list"}
         listLabel="Agents list"
         placeholder={
           <>
