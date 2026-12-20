@@ -43,6 +43,26 @@ describe('scenarios', () => {
     expect(d.health.every((h) => h.state === 'ok')).toBe(true)
   })
 
+  it('past sessions page by cursor, newest first, and hide archived unless asked', async () => {
+    const b = mk()
+    const base = (await b.api.listSessions())[0]!
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString()
+    for (let i = 0; i < 55; i++) {
+      b.core.world.sessions.push({ ...base, id: `p${i}`, parentId: null, state: 'done', archived: i === 54, updatedAt: at(i) })
+    }
+    const first = await b.api.listPastSessions({ archived: false })
+    expect(first.sessions).toHaveLength(50)
+    expect(first.sessions.every((s) => !s.parentId && !s.archived)).toBe(true)
+    const times = first.sessions.map((s) => s.updatedAt)
+    expect(times).toEqual([...times].sort().reverse())
+    expect(first.nextCursor).not.toBe('')
+    const second = await b.api.listPastSessions({ archived: false, cursor: first.nextCursor })
+    expect(second.nextCursor).toBe('')
+    expect(new Set([...first.sessions, ...second.sessions].map((s) => s.id)).size).toBe(first.sessions.length + second.sessions.length)
+    const all = await b.api.listPastSessions({ archived: true })
+    expect(all.sessions.map((s) => s.id)).toContain('p54')
+  })
+
   it('empty has no sessions, triggers or objects, but the kinds exist', async () => {
     const b = mk('empty')
     expect(await b.api.listSessions()).toEqual([])
