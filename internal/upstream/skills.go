@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -123,6 +124,41 @@ func (r SkillsReader) Published(ctx context.Context, tenant, category string) ([
 		}
 	}
 	return out, nil
+}
+
+// ToolIn is one tool of a server as any-skills takes it: Formerly are the names it had before a rename.
+type ToolIn struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Formerly    []string `json:"formerly,omitempty"`
+}
+
+// ToolSync replaces the tool set of one server in any-skills.
+func (r SkillsReader) ToolSync(ctx context.Context, server string, tools []ToolIn) error {
+	body, err := json.Marshal(map[string]any{"tools": tools})
+	if err != nil {
+		return err
+	}
+	path := "/api/v1/tools/" + url.PathEscape(server)
+	u, err := url.JoinPath(r.URL, path)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := r.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("any-skills %s: %w", path, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 1000))
+		return &StatusError{Path: path, Code: res.StatusCode, Status: res.Status, Body: strings.TrimSpace(string(msg))}
+	}
+	return nil
 }
 
 func (r SkillsReader) get(ctx context.Context, path, tenant string, into any) error {

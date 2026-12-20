@@ -128,12 +128,26 @@ func (c *Config) validateSkillsFollower() error {
 	return nil
 }
 
+// ToolsSync pushes the tool catalogue to any-skills every Interval. It is off while upstreams.skills is empty
+// and uses the identity of skills_follower.
+type ToolsSync struct {
+	Interval time.Duration `koanf:"interval"`
+}
+
+func (c *Config) validateToolsSync() error {
+	if c.ToolsSync.Interval <= 0 {
+		return errors.New("tools_sync.interval must be positive")
+	}
+	return nil
+}
+
 // keysMin is how long idempotency keys are kept at least.
 const keysMin = 24 * time.Hour
 
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
 	c.SkillsFollower.Interval = time.Minute
+	c.ToolsSync.Interval = 5 * time.Minute
 	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
@@ -240,6 +254,9 @@ func (c *Config) validateWiring() error {
 		return errors.New("limits.poll must be positive")
 	}
 	if err := c.validateSkillsFollower(); err != nil {
+		return err
+	}
+	if err := c.validateToolsSync(); err != nil {
 		return err
 	}
 	if err := c.validateGate(); err != nil {

@@ -140,7 +140,9 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	if err := a.addTemplateSkills(access); err != nil {
 		return nil, nil, err
 	}
-	a.Services.ToolCatalogueOps = toolcatalogue.New(toolcatalogue.Options{Access: access, Namespace: a.Config.AgentNamespace, Operations: func() []*ops.Operation { return a.Registry.Operations() }})
+	catalogue := toolcatalogue.New(toolcatalogue.Options{Access: access, Namespace: a.Config.AgentNamespace, Operations: func() []*ops.Operation { return a.Registry.Operations() }})
+	a.Services.ToolCatalogueOps = catalogue
+	a.addToolSync(catalogue)
 	if err := a.addSkillPins(dyn); err != nil {
 		return nil, nil, err
 	}
@@ -185,6 +187,23 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 		})
 	}})
 	return nil
+}
+
+func (a *App) addToolSync(catalogue *toolcatalogue.Service) {
+	f := a.Config.SkillsFollower
+	if a.Config.Upstreams.Skills == "" || f.TokenURL == "" {
+		return
+	}
+	a.AddLoop(Loop{Name: "tool sync", Run: func(ctx context.Context) error {
+		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
+		push := controllers.NewToolSync(controllers.ToolSyncOptions{Catalogue: catalogue.Build, Sync: reader.ToolSync, Log: a.Log})
+		return every(ctx, a.Config.ToolsSync.Interval, func(ctx context.Context) error {
+			if err := push.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("tool sync pass", "err", kube.Safe(err.Error()))
+			}
+			return nil
+		})
+	}})
 }
 
 func skillPinUsers(entries map[string]config.AgentEntry, projectOf func(string) string) func(plural, key string) []string {
