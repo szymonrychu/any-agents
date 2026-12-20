@@ -288,6 +288,8 @@ func (c *Config) validateWiring() error {
 		return err
 	}
 	if err := c.validateToolsSync(); err != nil {
+		return err
+	}
 	if err := c.validateMessageRooms(); err != nil {
 		return err
 	}
