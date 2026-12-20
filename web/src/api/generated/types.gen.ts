@@ -2191,6 +2191,10 @@ export type AgentListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/agents';
 };
@@ -2379,6 +2383,10 @@ export type ApprovalListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only approvals of this session
          */
@@ -2802,6 +2810,10 @@ export type AttentionListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/attention';
 };
@@ -2854,6 +2866,10 @@ export type AuditListData = {
          */
         operation?: string;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only calls at or after this time
          */
         since?: string;
@@ -2904,6 +2920,10 @@ export type ChangeListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only changes to this repository
          */
@@ -3544,7 +3564,12 @@ export type ChangeViewedSetResponse = ChangeViewedSetResponses[keyof ChangeViewe
 export type DashboardGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+    };
     url: '/api/v1/dashboard';
 };
 
@@ -3659,6 +3684,10 @@ export type DeliveryListData = {
          * only deliveries with this outcome
          */
         outcome?: string;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only deliveries of this webhook
          */
@@ -3860,6 +3889,10 @@ export type EventListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only events of these types, e.g. run.updated
          */
@@ -5023,7 +5056,12 @@ export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponse
 export type QueueGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+    };
     url: '/api/v1/queue';
 };
 
@@ -5271,6 +5309,10 @@ export type QuotaListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/quotas';
 };
@@ -5759,6 +5801,10 @@ export type RunListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only the run of this session
          */
@@ -6652,6 +6698,10 @@ export type ScheduleListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/schedules';
 };
@@ -7123,6 +7173,10 @@ export type SessionTreeData = {
          */
         agent?: string;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only the trees under these root sessions, archived ones included
          */
         roots?: null | Array<string>;
@@ -7195,6 +7249,10 @@ export type SessionListData = {
          */
         oldest?: boolean;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only sessions that no other session started
          */
         root_only?: boolean;
@@ -7253,6 +7311,10 @@ export type SessionSearchData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * text to find in the items, case insensitive, at most 200 characters
          */
@@ -8013,6 +8075,10 @@ export type UsageGetData = {
     path?: never;
     query: {
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * how far back: 24h (hourly buckets), 7d or 30d (daily buckets)
          */
         range: string;
@@ -8158,6 +8224,10 @@ export type WebhookListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/webhooks';
 };

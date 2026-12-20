@@ -3362,6 +3362,16 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3638,6 +3648,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -4291,6 +4311,16 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4384,6 +4414,16 @@
             }
           },
           {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
             "description": "only calls at or after this time",
             "in": "query",
             "name": "since",
@@ -4472,6 +4512,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -5520,6 +5570,18 @@
       "get": {
         "description": "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
         "operationId": "dashboard_get",
+        "parameters": [
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5700,6 +5762,16 @@
                 "rejected",
                 "failed"
               ]
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -5984,6 +6056,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -9758,6 +9840,18 @@
       "get": {
         "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
         "operationId": "queue_get",
+        "parameters": [
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -10171,6 +10265,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           }
         ],
@@ -10937,6 +11041,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -12347,6 +12461,16 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13051,6 +13175,16 @@
             }
           },
           {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
             "description": "only the trees under these root sessions, archived ones included",
             "in": "query",
             "name": "roots",
@@ -13196,6 +13330,16 @@
             }
           },
           {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
             "description": "only sessions that no other session started",
             "in": "query",
             "name": "root_only",
@@ -13315,6 +13459,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           },
           {
@@ -14788,6 +14942,16 @@
         "operationId": "usage_get",
         "parameters": [
           {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
             "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
             "in": "query",
             "name": "range",
@@ -15021,6 +15185,16 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
             }
           }
         ],

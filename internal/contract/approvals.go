@@ -111,6 +111,7 @@ type ApprovalListIn struct {
 	State     ApprovalState `json:"state,omitempty" jsonschema:"only approvals in this state"`
 	Kind      ApprovalKind  `json:"kind,omitempty" jsonschema:"only approvals of this kind"`
 	SessionID string        `json:"session_id,omitempty" jsonschema:"only approvals of this session"`
+	ProjectID string        `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // ApprovalIDIn addresses one approval.

@@ -30,7 +30,7 @@ func (Unimplemented) AttentionList(context.Context, AttentionListIn) (ops.List[A
 	return notBuilt[ops.List[Attention]]()
 }
 
-func (Unimplemented) DashboardGet(context.Context, None) (Dashboard, error) {
+func (Unimplemented) DashboardGet(context.Context, DashboardGetIn) (Dashboard, error) {
 	return notBuilt[Dashboard]()
 }
 
@@ -62,7 +62,7 @@ func (Unimplemented) RunRelease(context.Context, RunCancelIn) (Run, error) { ret
 
 func (Unimplemented) RunMove(context.Context, RunMoveIn) (Run, error) { return notBuilt[Run]() }
 
-func (Unimplemented) QueueGet(context.Context, None) (QueueState, error) {
+func (Unimplemented) QueueGet(context.Context, QueueGetIn) (QueueState, error) {
 	return notBuilt[QueueState]()
 }
 

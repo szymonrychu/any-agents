@@ -59,6 +59,7 @@ type Options struct {
 	AgentNamespace string
 	PublicURL      string
 	Retention      time.Duration
+	ProjectOf      func(agent string) string
 	Log            *slog.Logger
 }
 

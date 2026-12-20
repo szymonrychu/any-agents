@@ -83,8 +83,10 @@ func (s *Service) DeliveryList(ctx context.Context, in contract.DeliveryListIn) 
 		before = id
 	}
 	rows, err := store.Many[deliveryRow](ctx, s.Pool, `SELECT `+deliveryCols+` FROM deliveries d
-		WHERE d.id < $1 AND ($2 = '' OR d.webhook = $2) AND ($3 = '' OR d.outcome = $3) ORDER BY d.id DESC LIMIT $4`,
-		before, in.Webhook, string(in.Outcome), limit+1)
+		WHERE d.id < $1 AND ($2 = '' OR d.webhook = $2) AND ($3 = '' OR d.outcome = $3)
+		AND ($5 = '' OR EXISTS (SELECT 1 FROM run_events e JOIN runs r ON r.id = e.run_id WHERE e.delivery_id = d.id AND r.project_id = $5))
+		ORDER BY d.id DESC LIMIT $4`,
+		before, in.Webhook, string(in.Outcome), limit+1, in.ProjectID)
 	if err != nil {
 		return out, err
 	}

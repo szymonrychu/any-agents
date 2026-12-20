@@ -56,7 +56,7 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 		since = &in.Since
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}
@@ -64,9 +64,10 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 		FROM session_items i JOIN sessions s ON s.id = i.session_id
 		WHERE ($1 OR s.id = ANY($2)) AND s.state <> 'deleted' AND ($3 = '' OR s.agent = $3) AND ($4::timestamptz IS NULL OR i.at >= $4)
 		AND i.text IS NOT NULL AND i.text ILIKE $5 ESCAPE '\'
-		AND ($6::timestamptz IS NULL OR (i.at, i.id) < ($6, $7))
+		AND ($6::timestamptz IS NULL OR (i.at, i.id) < ($6, $7)) AND ($9 = '' OR s.project_id = $9)
 		ORDER BY i.at DESC, i.id DESC LIMIT $8`,
-		scope.All, scope.IDs, in.Agent, since, "%"+likeEscaper.Replace(in.Query)+"%", afterAt, afterID, limit+1)
+		scope.All, scope.IDs, in.Agent, since, "%"+likeEscaper.Replace(in.Query)+"%", afterAt, afterID, limit+1,
+		lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}

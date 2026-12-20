@@ -79,6 +79,9 @@ func (s *Service) UsageGet(ctx context.Context, in contract.UsageGetIn) (contrac
 	tokens := map[string]int64{}
 	unpriced := map[string]bool{}
 	for _, row := range rows {
+		if in.ProjectID != "" && s.o.ProjectOf != nil && s.o.ProjectOf(row.Agent) != in.ProjectID {
+			continue
+		}
 		price, priced := s.o.Prices[row.Model]
 		tokens[row.Agent] += row.In + row.Out
 		if row.Model != "" && row.In+row.Out > 0 && !priced {
