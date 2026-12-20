@@ -1,6 +1,7 @@
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useApproveSpec, useDecideSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
+import type { ComponentProps } from "react";
 import type { SpecApproval, SpecDecision } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -30,6 +31,19 @@ function Verdict({ name }: { name: string }) {
   );
 }
 
+const nativeGrow = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+
+function GrowingNote({ value, ...rest }: Omit<ComponentProps<typeof TextArea>, "ref">) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (nativeGrow || !el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return <TextArea ref={ref} value={value} {...rest} />;
+}
+
 export function Decide({ decision }: { decision: SpecDecision }) {
   const [note, setNote] = useState("");
   const [other, setOther] = useState("");
@@ -56,7 +70,7 @@ export function Decide({ decision }: { decision: SpecDecision }) {
           <span className="spc-badge">More info asked</span> <Isolate>{decision.infoRequest}</Isolate>
         </p>
       )}
-      <TextArea className="spc-note" label={`Note for decision ${decision.id}`} value={note} maxLength={8000} onChange={(e) => setNote(e.target.value)} />
+      <GrowingNote className="spc-note" label={`Note for decision ${decision.id}`} value={note} maxLength={8000} onChange={(e) => setNote(e.target.value)} />
       <div className="spc-actions">
         <Button variant="text" onClick={expand}>
           Expand
@@ -78,7 +92,7 @@ export function Decide({ decision }: { decision: SpecDecision }) {
       <div className="spc-actions">
         {asking ? (
           <>
-            <TextArea className="spc-note" label="What do you need to know?" value={ask} maxLength={2000} onChange={(e) => setAsk(e.target.value)} />
+            <GrowingNote className="spc-note" label="What do you need to know?" value={ask} maxLength={2000} onChange={(e) => setAsk(e.target.value)} />
             <Button onClick={() => decide.mutate({ id: decision.id, ask: ask.trim() })} disabled={decide.isPending || ask.trim() === ""}>
               Send
             </Button>
