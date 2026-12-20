@@ -4,9 +4,8 @@ import { useSpecBoard, useSpecs, useUpdateSpec } from "@/api";
 import type { SpecBoardCard, SpecStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { Anchor } from "@/features/rag/Related";
-import { Button, IconButton, Isolate, Menu, MenuItem, Progress, Select, useSnackbar } from "@/ui";
+import { IconButton, Isolate, Menu, MenuItem, Progress, Select, useSnackbar } from "@/ui";
 import { STATUS_LABEL } from "./spec";
-import { SpecFormDialog } from "./specform";
 import "./specifications.css";
 
 const ALL = "";
@@ -68,7 +67,6 @@ export function BoardPage() {
   const navigate = useNavigate();
   const snackbar = useSnackbar();
   const update = useUpdateSpec();
-  const [creating, setCreating] = useState(false);
   const move = (spec: SpecBoardCard, status: SpecStatus) =>
     update.mutate({ name: spec.name, patch: { status } }, { onError: (e) => snackbar.show({ message: e.message }) });
   const drop = (status: SpecStatus, name: string) => {
@@ -80,11 +78,7 @@ export function BoardPage() {
   };
   return (
     <div className="spc-page">
-      <div className="spc-filters spc-filters--row">
-        <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-          New specification
-        </Button>
-        <SpecFormDialog open={creating} onClose={() => setCreating(false)} />
+      <div className="spc-filters">
         <Select label="Label" value={label} onChange={setLabel} options={[{ value: ALL, label: "All labels" }, ...labels.map((l) => ({ value: l, label: l }))]} />
       </div>
       <QueryGate query={board} what="The board did not load">

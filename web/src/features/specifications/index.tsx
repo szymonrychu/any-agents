@@ -3,17 +3,14 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
-import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { PaneHeader } from "@/app/PaneHeader";
 import { QueryGate } from "@/app/LoadProblem";
-import { DEFAULT_PANE, PaneContext } from "@/app/PaneHeader";
-import { useShellView } from "@/app/shellContext";
+import { TabPanel } from "@/app/TabPanel";
 import { Button, Icon, Isolate, List, ListItem, Select, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
 import { STATUS_LABEL } from "./spec";
-import { SpecTabs } from "./tabs";
+import { SpecFormDialog } from "./specform";
 import { TasksPage } from "./tasks";
 import "./specifications.css";
 
@@ -86,40 +83,27 @@ const SECTIONS: Section[] = [
 
 export default function Specifications() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const wide = atLeast(useBreakpoint(), "expanded");
-  const bar = useShellView().barMode;
+  const [creating, setCreating] = useState(false);
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
-  const back = () => void navigate({ to: section.to });
-  const backLabel = `Back to ${section.label.toLowerCase()}`;
   return (
-    <div className="spc-root" data-wide={wide ? "" : undefined} aria-label="Specifications">
-      {detail ? (
-        <PaneContext value={{ ...DEFAULT_PANE, onBack: back, backLabel }}>
-          {!bar && (
-            <div className="spc-back">
-              <Button variant="text" icon="arrow_back" onClick={back}>
-                {backLabel}
-              </Button>
-            </div>
-          )}
-          <Outlet />
-        </PaneContext>
-      ) : (
-        <>
-          <PaneHeader title="Specifications" />
-          <div className="spc-tenant">
-            <TenantPicker service="sdd" />
-          </div>
-          <SpecTabs label="Specifications areas" tabs={SECTIONS.map((s) => ({ value: s.value, label: s.label }))} value={section.value} onSelect={(v) => void navigate({ to: SECTIONS.find((s) => s.value === v)!.to })} />
-          <div role="tabpanel" id={`panel-${section.value}`} aria-labelledby={`tab-${section.value}`} className="spc-body">
-            {section.page()}
-          </div>
-        </>
-      )}
-    </div>
+    <TabPanel
+      title="Specifications"
+      label="Specifications areas"
+      tabs={SECTIONS}
+      active={section.value}
+      tenant={<TenantPicker service="sdd" />}
+      actions={
+        <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
+          New specification
+        </Button>
+      }
+      detail={detail ? { back: section.to, backLabel: `Back to ${section.label.toLowerCase()}`, content: <Outlet /> } : undefined}
+    >
+      {section.page()}
+      <SpecFormDialog open={creating} onClose={() => setCreating(false)} />
+    </TabPanel>
   );
 }

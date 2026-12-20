@@ -120,7 +120,7 @@ test.describe("rag", () => {
         await expect(stage).toBeVisible();
         const client = await page.evaluate(() => document.documentElement.clientWidth);
         const margin = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-margin")) * parseFloat(getComputedStyle(document.documentElement).fontSize));
-        const panel = (await page.locator(".rail-stack__list").boundingBox())!;
+        const panel = (await page.locator(".tab-panel").boundingBox())!;
         const box = (await stage.boundingBox())!;
         expect(panel.x + panel.width, where).toBeGreaterThanOrEqual(client - margin - 1);
         expect(box.x, where).toBeCloseTo(panel.x + margin, 0);

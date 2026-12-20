@@ -311,11 +311,25 @@ h1[data-page-heading]:focus-visible {
   padding-inline: var(--app-space-2);
 }
 
+.tab-panel {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--app-space-4);
+  box-sizing: border-box;
+}
+
+.tab-panel[data-wide] {
+  margin-inline-end: var(--app-margin);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+  --pane-color: var(--md-sys-color-surface-container-low);
+}
+
 .list-pane--fill {
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-  min-height: 100%;
 }
 
 .list-pane--fill > .panel-fill {

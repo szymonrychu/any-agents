@@ -15,7 +15,6 @@ export interface RailLevel {
   href: string;
   content: ReactNode;
   backLabel?: string;
-  span?: boolean;
 }
 
 export interface RailStackProps {
@@ -106,8 +105,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState<{ id: string; at: string } | null>(null);
   const layout = railLayout(levels.length, bp);
-  const spanned = levels.length === 1 && !!levels[0]!.span;
-  const showPlaceholder = layout.placeholder && placeholder !== undefined && !spanned;
+  const showPlaceholder = layout.placeholder && placeholder !== undefined;
   const detailPane = useMemo<PaneInfo>(
     () => ({ role: "detail", level: "h1", active: true, scrolled: false }),
     [],
@@ -132,7 +130,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const trackOf = (l: RailLevel, i: number) => {
     const mode = modeOf(i);
     if (mode === "thin" && isOpen(l.id)) return TRACK.full;
-    if (mode === "full" && (!two || spanned)) return TRACK.detail;
+    if (mode === "full" && !two) return TRACK.detail;
     return TRACK[mode];
   };
   const tracks = levels.map(trackOf);

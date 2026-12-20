@@ -1,54 +1,8 @@
-.spc-root {
-  min-height: 0;
-  height: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding-bottom: var(--app-space-4);
-}
-
-.spc-root[data-wide] {
-  margin-inline-end: var(--app-margin);
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--md-sys-color-surface-container-low);
-  --pane-color: var(--md-sys-color-surface-container-low);
-}
-
-.spc-back {
-  padding: var(--app-space-2) var(--app-margin) 0;
-}
-
-.spc-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--app-space-1);
-  margin: 0 var(--app-margin) var(--app-space-3);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-
-.spc-tab {
-  padding: var(--app-space-3);
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: var(--md-sys-color-on-surface-variant);
-  cursor: pointer;
-}
-
-.spc-tab[aria-selected="true"] {
-  border-bottom-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-primary);
-}
-
 .spc-filters {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-3);
   padding: 0 var(--app-margin) var(--app-space-3);
-}
-
-.spc-filters--row {
-  flex-flow: row wrap;
-  align-items: flex-start;
 }
 
 .spc-pad {
@@ -145,14 +99,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--app-space-2);
-}
-
-.spc-tenant {
-  padding: var(--app-space-2) var(--app-margin) var(--app-space-3);
-}
-
-.spc-tenant:empty {
-  display: none;
 }
 
 .spc-doc [data-testid="spec-doc"] p {

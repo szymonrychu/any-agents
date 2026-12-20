@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { alert, frozen } from "./webhooks.helpers";
 
-const tab = (page: Page, _skill: string, name: string) => page.getByRole("tab", { name, exact: true }).click();
-const area = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+const area = (page: Page, name: string | RegExp) => page.getByRole("tab", { name, exact: true }).click();
 
 test.describe("skills", () => {
   test("scan a repository, import two skills, add one to a template @main", async ({ page }) => {
@@ -53,10 +53,10 @@ test.describe("skills", () => {
     await page.goto(frozen("/skills/review-diff"));
     await expect(page.getByRole("heading", { level: 1, name: "review-diff" }).first()).toBeVisible();
     await expect(page.getByTestId("skill-markdown")).toContainText("Read the request");
-    await tab(page, "review-diff", "Files");
+    await tab(page, "Files");
     await page.getByRole("button", { name: "scripts/diff-stats.sh" }).click();
     await expect(page.getByTestId("skill-file")).toContainText("git diff --stat");
-    await tab(page, "review-diff", "Versions");
+    await tab(page, "Versions");
     await page.getByRole("button", { name: "Open version 1" }).click();
     await expect(page.getByTestId("skill-version")).toContainText("Read the request");
     await page.goto(frozen("/skills"));
@@ -91,7 +91,7 @@ test.describe("skills", () => {
   test("the views are dense: one filter row, one-line rows, full-width detail", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
     const top = (name: string, role: "searchbox" | "combobox") => page.getByRole(role, { name }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    if (page.viewportSize()!.width >= 840) expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
+    expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
     await page.getByRole("combobox", { name: "Category" }).click();
     await page.getByRole("option", { name: "review (2)" }).click();
     const row = page.getByRole("link", { name: "review-diff" });
@@ -100,7 +100,7 @@ test.describe("skills", () => {
     await page.goto(frozen("/skills/review-diff"));
     const detail = page.locator(".skl-detail");
     await expect(page.getByTestId("skill-markdown")).toBeVisible();
-    const pane = (await page.locator(".rail-stack__list").boundingBox())!;
+    const pane = (await page.locator(".tab-panel").boundingBox())!;
     expect((await detail.boundingBox())!.width).toBeGreaterThanOrEqual(pane.width - 1);
     expect((await page.getByTestId("skill-markdown").boundingBox())!.height).toBeLessThanOrEqual(pane.height);
   });
@@ -114,7 +114,7 @@ test.describe("skills", () => {
     await page.getByRole("option", { name: "ops" }).click();
     await page.getByRole("button", { name: "Create skill" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "write-postmortem" }).first()).toBeVisible();
-    await tab(page, "write-postmortem", "Cards");
+    await tab(page, "Cards");
     await page.getByRole("button", { name: "Add root card" }).click();
     await page.getByRole("textbox", { name: "Card title", exact: true }).fill("Timeline");
     await page.getByRole("textbox", { name: "Card body", exact: true }).fill("List what happened.");
@@ -126,11 +126,11 @@ test.describe("skills", () => {
     await page.getByRole("textbox", { name: "Card title", exact: true }).fill("Timeline of events");
     await page.getByRole("button", { name: "Save card" }).click();
     await expect(cards).toContainText("Timeline of events");
-    await tab(page, "write-postmortem", "Settings");
+    await tab(page, "Settings");
     await page.getByRole("combobox", { name: "Category" }).click();
     await page.getByRole("option", { name: "review" }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
-    await tab(page, "write-postmortem", "SKILL.md");
+    await tab(page, "SKILL.md");
     await expect(page.locator(".skl-facts")).toContainText("review");
     await page.goto(frozen("/skills/list"));
     await page.getByRole("combobox", { name: "Tenant" }).click();
@@ -141,30 +141,31 @@ test.describe("skills", () => {
     await page.getByRole("link", { name: "live-probe" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "live-probe" }).first()).toBeVisible();
     await expect(page.getByRole("tab", { name: "Cards" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0);
   });
 
   test("upload a file and publish", async ({ page }) => {
     await page.goto(frozen("/skills/bump-chart"));
-    await tab(page, "bump-chart", "Files");
+    await tab(page, "Files");
     await page.getByRole("textbox", { name: "File path" }).fill("scripts/bump.sh");
     await page.getByLabel("Upload file").setInputFiles({ name: "bump.sh", mimeType: "text/x-shellscript", buffer: Buffer.from("#!/bin/sh\necho bump\n") });
     await expect(page.getByRole("list", { name: "Draft files" })).toContainText("scripts/bump.sh");
-    await tab(page, "bump-chart", "Changes");
+    await tab(page, "Changes");
     await expect(page.getByTestId("skill-changes")).toContainText("scripts/bump.sh");
     await page.getByRole("textbox", { name: "Version note" }).fill("add the bump script");
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await tab(page, "bump-chart", "Versions");
+    await tab(page, "Versions");
     await expect(page.getByRole("list", { name: "Versions" })).toContainText("v2: add the bump script");
   });
 
   test("delete and undelete", async ({ page }) => {
     await page.goto(frozen("/skills/triage-alert"));
-    await tab(page, "triage-alert", "Settings");
+    await tab(page, "Settings");
     await page.getByRole("button", { name: "Delete skill" }).click();
     await alert(page, "Delete triage-alert?").getByRole("button", { name: "Delete" }).click();
     await expect(page).toHaveURL(/\/skills\/list/);
     await expect(page.getByRole("link", { name: "triage-alert" })).toHaveCount(0);
-    await area(page, "Deleted");
+    await area(page, /^Deleted/);
     await page.getByRole("button", { name: "Restore triage-alert" }).click();
     await page.getByRole("button", { name: "Restore skill" }).click();
     await area(page, "Skills");
@@ -176,7 +177,7 @@ test.describe("skills", () => {
       await page.setViewportSize(size);
       for (const path of ["/skills", "/rag"]) {
         await page.goto(frozen(path));
-        const list = page.locator(".rail-stack__list:visible, .rail-stack__detail:visible").first();
+        const list = page.locator(".tab-panel").first();
         await expect(list).toBeVisible();
         const right = (await list.boundingBox())!.x + (await list.boundingBox())!.width;
         const { client, scroll } = await page.evaluate(() => ({

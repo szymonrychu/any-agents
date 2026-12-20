@@ -4,9 +4,7 @@ import { useState } from "react";
 import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
-import { RailStack } from "@/app/RailStack";
-import { TabPanel } from "@/app/TabPanel";
-import type { RailLevel } from "@/app/RailStack";
+import { PanelFrame, TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
 import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, TextField, useSnackbar } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
@@ -223,15 +221,15 @@ export default function Skills() {
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
   const skillOpen = !named && rest.length > 0;
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
-  const content = skillOpen ? (
-    <div className="list-pane">
+  return skillOpen ? (
+    <PanelFrame>
       <Outlet />
-    </div>
+    </PanelFrame>
   ) : (
     <TabPanel
       title="Skills"
       label="Skills sections"
-      tabs={shown}
+      tabs={shown.map((s) => ({ ...s, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
       active={section.value}
       tenant={<TenantPicker service="skills" />}
       fill={!!section.wide}
@@ -255,6 +253,4 @@ export default function Skills() {
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
     </TabPanel>
   );
-  const levels: RailLevel[] = [{ id: "skills", title: "Skills", href: section.to, span: true, content }];
-  return <RailStack label="Skills" levels={levels} />;
 }

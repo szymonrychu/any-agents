@@ -27,7 +27,7 @@ export interface TabsProps extends CommonProps {
 /** Tab headers only. The parent renders the panel for `value` with role="tabpanel". */
 export function Tabs({ tabs, value, onChange, variant = "primary", label, ...rest }: TabsProps) {
   return (
-    <M3eTabs variant={variant} aria-label={label} disablePagination {...rest}>
+    <M3eTabs variant={variant} aria-label={label} {...rest}>
       {tabs.map((t) => (
         <M3eTab
           key={t.value}
