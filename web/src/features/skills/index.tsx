@@ -249,7 +249,7 @@ export default function Skills() {
       }
     >
       {section.page()}
-      <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
+      <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
     </TabPanel>
   );

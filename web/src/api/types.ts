@@ -872,6 +872,7 @@ export interface SkillSummary {
   publishedAt: string
   publishedBy: string
   source: SkillProvenance | null
+  artifact?: string
 }
 
 export interface SkillFile {

@@ -1162,12 +1162,12 @@ export class MockApi implements ConsoleApi {
     return this.call(null, () =>
       this.skillRows
         .filter((s) => (q ? `${s.name} ${s.description}`.toLowerCase().includes(q) : !filter.category || s.category === filter.category))
-        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })),
+        .map((s) => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source), artifact: s.artifact })),
     )
   }
   getSkillsHome(filter: SkillsFilter = {}): Promise<SkillsHome> {
     const q = filter.q?.toLowerCase()
-    const sum = (s: SkillDetail): SkillSummary => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source) })
+    const sum = (s: SkillDetail): SkillSummary => ({ name: s.name, description: s.description, category: s.category, version: s.version, manualOnly: s.manualOnly, publishedAt: s.publishedAt, publishedBy: s.publishedBy, source: clone(s.source), artifact: s.artifact })
     return this.call(null, () => {
       const names = [...new Set(this.skillRows.map((s) => s.category))].sort()
       const only = q ? '' : filter.category

@@ -98,6 +98,7 @@ interface WireSummary {
   published_at?: string
   published_by?: string
   source?: WireSource | null
+  artifact?: string
 }
 
 const sourceOf = (s?: WireSource | null): SkillProvenance | null =>
@@ -112,6 +113,7 @@ const summaryOf = (s: WireSummary): SkillSummary => ({
   publishedAt: s.published_at ?? '',
   publishedBy: s.published_by ?? '',
   source: sourceOf(s.source),
+  artifact: s.artifact,
 })
 
 interface WireEvent {
@@ -193,22 +195,20 @@ const cardTree = (flat: WireCard[]): SkillCard[] => {
 
 const seg = encodeURIComponent
 
-export const mountable = (s: SkillSummary): boolean => !!(s.source?.repo && s.source.sha && s.source.path)
+export const mountable = (s: SkillSummary): boolean => !!s.artifact
 
 export interface SkillEntry {
   name: string
-  source: { git: { url: string; commit: string }; path: string }
+  source: { oci: string }
 }
 
 export function skillEntry(s: SkillSummary): SkillEntry | null {
-  const src = s.source
-  if (!src || !mountable(s)) return null
-  return { name: s.name, source: { git: { url: `https://github.com/${src.repo}`, commit: src.sha }, path: src.path } }
+  return s.artifact ? { name: s.name, source: { oci: s.artifact } } : null
 }
 
 export const sameEntry = (a: unknown, b: SkillEntry): boolean => {
   const e = a as Partial<SkillEntry> | null
-  return e?.name === b.name && e.source?.git?.url === b.source.git.url && e.source.git.commit === b.source.git.commit && e.source.path === b.source.path
+  return e?.name === b.name && e.source?.oci === b.source.oci
 }
 
 export const skillsApi: SkillsApi = {

@@ -7,7 +7,7 @@ import type { FieldDesc } from "../model/schema";
 import { getAt, useForm } from "./context";
 import { ListWidget } from "./fields";
 
-const NATIVE = "written in any-skills, cannot be mounted";
+const NATIVE = "not published yet";
 
 export function SkillsWidget({ desc, path }: { desc: FieldDesc; path: Path }) {
   const f = useForm();
