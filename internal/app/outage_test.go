@@ -268,6 +268,9 @@ func TestAnOutageOfKagentChangesNoRunAndAfterwardsItGoesOn(t *testing.T) {
 				if a := w.r.attention(t, "kagent_unavailable"); a == nil || w.r.kagentHealth(t) != "down" {
 					t.Fatalf("attention = %v, health = %s", a, w.r.kagentHealth(t))
 				}
+				if items := list(w.r.must(t, "GET", "/attention?project_id=other", nil), "items"); len(items) != 1 || str(items[0].(map[string]any), "kind") != "kagent_unavailable" {
+					t.Fatalf("attention of another project = %v", items)
+				}
 
 				w.fake.SetDown(false)
 				w.r.observed(t)

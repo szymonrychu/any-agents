@@ -173,3 +173,21 @@ func TestProjectsAndAgentProjects(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentReadsAndStartsRefuseAnAgentOfAnotherProject(t *testing.T) {
+	tpl := `"template":"kagent/t"`
+	agents := `{"kagent/a":{` + tpl + `},"kagent/b":{` + tpl + `,"project":"mtg"},"kagent/c":{` + tpl + `}}`
+	projects := `{"default":{"title":"D"},"mtg":{"title":"M"}}`
+	load := func(env, value string) error {
+		_, err := config.Load([]string{brand.EnvPrefix + "PROJECTS=" + projects, brand.EnvPrefix + "AGENTS=" + agents, brand.EnvPrefix + env + "=" + value}, nil)
+		return err
+	}
+	for _, env := range []string{"AGENT_READS", "AGENT_STARTS"} {
+		if err := load(env, `{"kagent/a":["kagent/c","*"]}`); err != nil {
+			t.Errorf("%s inside one project: %v", env, err)
+		}
+		if err := load(env, `{"kagent/a":["kagent/b"]}`); err == nil {
+			t.Errorf("%s naming an agent of another project was accepted", env)
+		}
+	}
+}

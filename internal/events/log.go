@@ -28,7 +28,9 @@ type Options struct {
 	// had to ask goes through Transient, and the event is tried again.
 	Rewrite func(context.Context, store.Event) (json.RawMessage, error)
 	// Sessions reads a session and its items for the session stream.
-	Sessions SessionReader
+	Sessions       SessionReader
+	ProjectOf      func(agent string) string
+	AgentNamespace string
 }
 
 // SessionReader is what the session stream needs of the sessions.
@@ -163,7 +165,7 @@ func (l *Log) page(ctx context.Context, after int64, topics []string, limit int)
 
 // Events implements httpapi.EventSource: the events after the cursor, then live ones. An empty
 // cursor starts at now.
-func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, error) {
+func (l *Log) Events(ctx context.Context, after, project string) (<-chan httpapi.Event, error) {
 	var cur int64
 	var err error
 	if after == "" {
@@ -190,6 +192,17 @@ func (l *Log) Events(ctx context.Context, after string) (<-chan httpapi.Event, e
 				continue
 			}
 			for _, e := range events {
+				ok, err := l.belongs(ctx, e.Event, project)
+				for err != nil && IsTransient(err) {
+					if !again(ctx, "an event cannot be placed now", err) {
+						return
+					}
+					ok, err = l.belongs(ctx, e.Event, project)
+				}
+				if err != nil || !ok {
+					cur = e.ID
+					continue
+				}
 				data, err := l.show(ctx, e)
 				for err != nil && IsTransient(err) {
 					if !again(ctx, "an event cannot be shown now", err) {
@@ -343,6 +356,17 @@ func (l *Log) List(ctx context.Context, in contract.EventListIn) (ops.List[contr
 		if len(events) > 0 || time.Until(deadline) <= 0 {
 			out := ops.List[contract.Event]{NextCursor: in.After}
 			for _, e := range events {
+				ok, err := l.belongs(ctx, e.Event, in.ProjectID)
+				if err != nil {
+					if ctx.Err() == nil && len(out.Items) > 0 {
+						return out, nil
+					}
+					return ops.List[contract.Event]{}, err
+				}
+				if !ok {
+					out.NextCursor = strconv.FormatInt(e.ID, 10)
+					continue
+				}
 				ev, err := l.contractEvent(ctx, e)
 				if err != nil && IsTransient(err) {
 					if ctx.Err() == nil && len(out.Items) > 0 {

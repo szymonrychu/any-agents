@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -228,5 +230,49 @@ func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
 	}
 	if p := projectOf("s2"); p == nil || *p != "default" {
 		t.Fatalf("a filled row changed: %v", p)
+	}
+}
+
+func TestAnAgentSeesOnlySessionsOfItsProject(t *testing.T) {
+	s := searchFixture(t)
+	q, err := queue.New(s.o.Pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.o.Queue = q
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET project_id = CASE WHEN agent = 'agents/b' THEN 'b' ELSE 'a' END"); err != nil {
+		t.Fatal(err)
+	}
+	s.o.ProjectOf = func(agent string) string {
+		if agent == "agents/b" {
+			return "b"
+		}
+		return "a"
+	}
+	s.o.Reads = map[string][]string{"agents/a": {"*"}}
+	agent := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:a1", Name: "agents/a"})
+	ids := func(ctx context.Context, project string) []string {
+		out, err := s.SessionList(ctx, contract.SessionListIn{ProjectID: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range out.Items {
+			got = append(got, it.ID)
+		}
+		slices.Sort(got)
+		return got
+	}
+	if got := ids(agent, "b"); !slices.Equal(got, []string{"a1", "a1c"}) {
+		t.Fatalf("agent asking for b: %v", got)
+	}
+	if got := ids(t.Context(), "b"); !slices.Equal(got, []string{"b1"}) {
+		t.Fatalf("person asking for b: %v", got)
+	}
+	if _, err := s.SessionGet(agent, contract.SessionIDIn{ID: "b1"}); err == nil {
+		t.Fatal("session_get of another project was served to an agent")
+	}
+	if _, err := s.SessionSend(agent, contract.SessionSendIn{ID: "b1", Text: "hi"}); err == nil {
+		t.Fatal("session_send into another project was accepted")
 	}
 }

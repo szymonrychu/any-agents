@@ -117,7 +117,7 @@ func next(t *testing.T, ch <-chan httpapi.Event) httpapi.Event {
 func TestEventsResumeByIDSendsOnlyWhatFollowsThenLiveEvents(t *testing.T) {
 	r := newRig(t, nil)
 	first, second := r.add(t, "run.created"), r.add(t, "run.updated")
-	ch, err := r.log.Events(t.Context(), strconv.FormatInt(first, 10))
+	ch, err := r.log.Events(t.Context(), strconv.FormatInt(first, 10), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestEventsResumeByIDSendsOnlyWhatFollowsThenLiveEvents(t *testing.T) {
 func TestEventsWithoutACursorStartAtNow(t *testing.T) {
 	r := newRig(t, nil)
 	r.add(t, "run.created")
-	ch, err := r.log.Events(t.Context(), "")
+	ch, err := r.log.Events(t.Context(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,10 +149,10 @@ func TestACursorBelowTheFloorIsTooOldButOneAtTheFloorIsNot(t *testing.T) {
 	if _, err := r.pool.Exec(t.Context(), "UPDATE event_floor SET through = $1", a); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.log.Events(t.Context(), strconv.FormatInt(a-1, 10)); !errors.Is(err, httpapi.ErrCursorTooOld) {
+	if _, err := r.log.Events(t.Context(), strconv.FormatInt(a-1, 10), ""); !errors.Is(err, httpapi.ErrCursorTooOld) {
 		t.Fatalf("below the floor: %v", err)
 	}
-	ch, err := r.log.Events(t.Context(), strconv.FormatInt(a, 10))
+	ch, err := r.log.Events(t.Context(), strconv.FormatInt(a, 10), "")
 	if err != nil {
 		t.Fatalf("at the floor: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestAnEventThatCannotBeRewrittenIsSkippedAndTheStreamGoesOn(t *testing.T) {
 	before := events.RewriteErrors()
 	bad = r.add(t, "run.created")
 	good := r.add(t, "run.updated")
-	ch, err := r.log.Events(t.Context(), "0")
+	ch, err := r.log.Events(t.Context(), "0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestATransientErrorNeverSkipsAnEventTheStreamTriesAgain(t *testing.T) {
 			r := newRig(t, func(_ context.Context, e store.Event) (json.RawMessage, error) { return e.Data, f.take() })
 			before := events.RewriteErrors()
 			first, second := r.add(t, "queue.updated"), r.add(t, "run.updated")
-			ch, err := r.log.Events(t.Context(), "0")
+			ch, err := r.log.Events(t.Context(), "0", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -328,7 +328,7 @@ func TestAnEventWhoseActorCannotBeReadIsSkippedAloneAndTheStreamGoesOn(t *testin
 	if _, err := r.pool.Exec(t.Context(), `UPDATE events SET actor = '"text"' WHERE id = $1`, bad); err != nil {
 		t.Fatal(err)
 	}
-	ch, err := r.log.Events(t.Context(), "0")
+	ch, err := r.log.Events(t.Context(), "0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestAnEventWhoseActorCannotBeReadIsSkippedAloneAndTheStreamGoesOn(t *testin
 
 func TestTheStreamsOutliveADatabaseThatFailsForAWhile(t *testing.T) {
 	r := newRig(t, nil)
-	ch, err := r.log.Events(t.Context(), "0")
+	ch, err := r.log.Events(t.Context(), "0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,5 +367,36 @@ func TestTheStreamsOutliveADatabaseThatFailsForAWhile(t *testing.T) {
 	}
 	if e := next(t, sess); e.Name != "item" || e.ID != "1" {
 		t.Fatalf("item = %+v", e)
+	}
+}
+
+func TestEventListByProjectKeepsOwnAndClusterWideEventsAndPagesPastTheRest(t *testing.T) {
+	r := newRig(t, nil)
+	add := func(typ, kind, id string, data map[string]any) {
+		t.Helper()
+		err := store.InTx(t.Context(), r.pool, func(tx pgx.Tx) error {
+			_, err := store.AppendEvent(t.Context(), tx, store.NewEvent{Type: typ, Subject: store.Subject{Kind: kind, ID: id}, Data: data})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("session.updated", "session", "s1", map[string]any{"project_id": "a", "agent": map[string]any{"namespace": "n", "name": "x"}})
+	add("session.updated", "session", "s2", map[string]any{"project_id": "b"})
+	add("approval.created", "approval", "9", map[string]any{"session_id": "gone"})
+	add("health.updated", "health", "kagent", map[string]any{"component": "kagent"})
+	add("attention.created", "attention", "k", map[string]any{"kind": "kagent_unavailable"})
+	out, err := r.log.List(t.Context(), contract.EventListIn{ProjectID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range out.Items {
+		got = append(got, e.Type+":"+e.Subject.ID)
+	}
+	want := []string{"session.updated:s1", "health.updated:kagent", "attention.created:k"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }

@@ -264,7 +264,8 @@ func (s *Service) ApprovalList(ctx context.Context, in contract.ApprovalListIn) 
 	limit := in.Limit.Or(ops.DefaultLimit)
 	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+cols+` FROM approvals
 		WHERE ($1 = 0 OR id < $1) AND ($2 = '' OR state = $2) AND ($3 = '' OR kind = $3) AND ($4 = '' OR session_id = $4)
-		ORDER BY id DESC LIMIT $5`, before, string(in.State), string(in.Kind), in.SessionID, limit+1)
+		AND ($6 = '' OR coalesce((SELECT r.project_id FROM runs r WHERE r.id = approvals.run_id), (SELECT s.project_id FROM sessions s WHERE s.id = approvals.session_id)) = $6)
+		ORDER BY id DESC LIMIT $5`, before, string(in.State), string(in.Kind), in.SessionID, limit+1, in.ProjectID)
 	if err != nil {
 		return out, err
 	}

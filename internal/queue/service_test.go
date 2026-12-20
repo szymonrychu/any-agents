@@ -316,7 +316,7 @@ func TestSnapshot_CountsAndWaitingRunsInOrderWithReasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clock.Advance(30 * time.Second)
-	snap, err := e.svc.Snapshot(t.Context())
+	snap, err := e.svc.Snapshot(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
