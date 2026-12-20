@@ -122,11 +122,30 @@ export const SCANNABLE_REPO: RepoScan = {
   folder: 'skills',
   problems: [],
   skills: [
-    { path: 'skills/review-diff', name: 'review-diff', description: 'Review a merge request diff against its spec.', category: 'review', status: 'unchanged', skill: 'review-diff', problems: [] },
-    { path: 'skills/lint-values', name: 'lint-values', description: 'Lint Helm values against the chart schema.', category: 'charts', status: 'new', skill: '', problems: [] },
-    { path: 'skills/summarise-findings', name: 'summarise-findings', description: 'Summarise review findings for a human.', category: 'review', status: 'new', skill: '', problems: [] },
-    { path: 'skills/bump-chart', name: 'bump-chart', description: 'Bump a Helm chart and its appVersion together.', category: 'charts', status: 'update', skill: 'bump-chart', problems: [] },
-    { path: 'skills/triage-alert', name: 'triage-alert', description: 'Triage a firing alert.', category: 'ops', status: 'taken', skill: 'triage-alert', problems: ['The name belongs to a skill written in any-skills.'] },
-    { path: 'skills/broken', name: 'broken', description: '', category: '', status: 'blocked', skill: '', problems: ['SKILL.md has no description.'] },
+    { path: 'skills/review-diff', name: 'review-diff', description: 'Review a merge request diff against its spec.', category: 'review', status: 'unchanged', skill: 'review-diff', manual_only: false, problems: [] },
+    { path: 'skills/lint-values', name: 'lint-values', description: 'Lint Helm values against the chart schema.', category: 'charts', status: 'new', skill: '', manual_only: false, problems: [] },
+    { path: 'skills/summarise-findings', name: 'summarise-findings', description: 'Summarise review findings for a human.', category: 'review', status: 'new', skill: '', manual_only: false, problems: [] },
+    { path: 'skills/bump-chart', name: 'bump-chart', description: 'Bump a Helm chart and its appVersion together.', category: 'charts', status: 'update', skill: 'bump-chart', manual_only: false, problems: [] },
+    { path: 'skills/triage-alert', name: 'triage-alert', description: 'Triage a firing alert.', category: 'ops', status: 'taken', skill: 'triage-alert', manual_only: false, problems: ['The name belongs to a skill written in any-skills.'] },
+    { path: 'skills/broken', name: 'broken', description: '', category: '', status: 'blocked', skill: '', manual_only: false, problems: ['SKILL.md has no description.'] },
+  ],
+}
+
+const FOLDED = Array.from({ length: 6 }, (_, i) => `Folded line ${i + 1} of a deliberately long description that keeps going.`).join(' ')
+
+export const PLUGIN_REPO: RepoScan = {
+  repo: 'example-org/agent-plugins',
+  version: 'main',
+  sha: 'b3f1c9e2a47d58106fe3a9c2d4b7e815f0a6c3d9',
+  folder: '',
+  problems: [],
+  skills: [
+    { path: 'pstack/skills/review', name: 'review', description: 'Review a change set.', category: '', status: 'new', skill: '', manual_only: false, problems: [] },
+    { path: 'pstack/skills/plan', name: 'plan', description: 'Plan the work before touching code.', category: '', status: 'new', skill: '', manual_only: true, problems: [] },
+    { path: 'harness/pstack/claude-code/skills/review', name: 'review', description: 'Review a change set in Claude Code.', category: '', status: 'new', skill: '', manual_only: false, problems: [] },
+    { path: 'harness/pstack/claude-code/skills/long-notes', name: 'long-notes', description: FOLDED, category: '', status: 'new', skill: '', manual_only: false, problems: [] },
+    { path: 'tools/format-diff', name: 'format-diff', description: 'Format a diff for a human.', category: '', status: 'edited', skill: 'check-spec', manual_only: false, problems: [] },
+    { path: 'tools/triage-alert', name: 'triage-alert', description: 'Triage a firing alert.', category: '', status: 'taken', skill: 'triage-alert', manual_only: false, problems: ['The name belongs to a skill written in any-skills.'] },
+    { path: 'tools/review-diff', name: 'review-diff', description: 'Review a merge request diff against its spec.', category: '', status: 'unchanged', skill: 'review-diff', manual_only: false, problems: [] },
   ],
 }

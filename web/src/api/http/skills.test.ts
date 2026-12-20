@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SkillSummary } from '../types'
-import { mountable, proposalsOf, skillGraphOf, skillViewOf } from './skills'
+import { mountable, proposalsOf, skillGraphOf, skillsApi, skillViewOf } from './skills'
 
 const base: SkillSummary = { name: 'x', description: '', category: 'c', version: 1, manualOnly: false, publishedAt: '', publishedBy: '', source: null }
 const ART = `harbor.example.com/skills/default/x@sha256:${'a'.repeat(64)}`
@@ -50,5 +50,35 @@ describe('proposalsOf', () => {
     const events = [ev(5, 'a', 'dreamer'), ev(4, 'b', 'dreamer'), ev(3, 'b', ''), ev(2, 'c', 'dreamer'), ev(1, 'a', '')]
     expect(proposalsOf(events, new Set(['a', 'b'])).map((p) => [p.skill, p.by])).toEqual([['a', 'dreamer'], ['b', 'dreamer']])
     expect(proposalsOf([ev(2, 'a', ''), ev(1, 'a', 'dreamer')], new Set(['a']))).toEqual([])
+  })
+})
+
+describe('importSkills', () => {
+  it('posts the any-skills import body to /repos/import', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ sha: 'abc', results: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    await skillsApi.importSkills({
+      repo: 'example-org/agent-skills',
+      version: 'main',
+      sha: 'abc',
+      category: 'ops',
+      skills: [
+        { path: 'skills/a', name: 'a', category: '' },
+        { path: 'skills/b', name: 'b2', category: 'x' },
+      ],
+    })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(String(url).endsWith('/repos/import')).toBe(true)
+    expect(JSON.parse(String(init?.body))).toEqual({
+      repo: 'example-org/agent-skills',
+      version: 'main',
+      sha: 'abc',
+      category: 'ops',
+      skills: [
+        { path: 'skills/a', name: 'a', category: '' },
+        { path: 'skills/b', name: 'b2', category: 'x' },
+      ],
+      publish: true,
+    })
   })
 })
