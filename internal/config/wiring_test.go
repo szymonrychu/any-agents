@@ -137,3 +137,39 @@ func TestMetricsListenDefaultsToLoopbackAndCannotShareTheAPIListener(t *testing.
 		t.Fatal("a bad address was accepted")
 	}
 }
+
+func TestProjectsAndAgentProjects(t *testing.T) {
+	load := func(projects, agents string) (*config.Config, error) {
+		return config.Load([]string{brand.EnvPrefix + "PROJECTS=" + projects, brand.EnvPrefix + "AGENTS=" + agents}, nil)
+	}
+	tpl := `"template":"kagent/t"`
+	c, err := load(`{"default":{"title":"Default"},"mtg":{"title":"MTG","repositories":{"github":["o/r"],"gitlab":["g/p"]}}}`,
+		`{"kagent/a":{`+tpl+`},"kagent/b":{`+tpl+`,"project":"mtg"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects, _ := c.ProjectMap()
+	if projects["mtg"].Title != "MTG" || projects["mtg"].Repositories.GitHub[0] != "o/r" || projects["mtg"].Repositories.GitLab[0] != "g/p" {
+		t.Fatalf("projects = %+v", projects)
+	}
+	agents, _ := c.AgentMap()
+	if c.AgentProject(agents["kagent/a"]) != "default" || c.AgentProject(agents["kagent/b"]) != "mtg" {
+		t.Fatalf("agents = %+v", agents)
+	}
+	if c, err = load(``, `{"kagent/a":{`+tpl+`}}`); err != nil {
+		t.Fatal(err)
+	}
+	if projects, _ = c.ProjectMap(); projects["default"].Title == "" {
+		t.Fatalf("default project is always declared: %+v", projects)
+	}
+	for name, in := range map[string][2]string{
+		"undeclared project": {`{"default":{"title":"D"}}`, `{"kagent/a":{` + tpl + `,"project":"mtg"}}`},
+		"bad id":             {`{"Bad_Id":{"title":"x"}}`, `{}`},
+		"global id":          {`{"global":{"title":"x"}}`, `{}`},
+		"all id":             {`{"all":{"title":"x"}}`, `{}`},
+	} {
+		if _, err := load(in[0], in[1]); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

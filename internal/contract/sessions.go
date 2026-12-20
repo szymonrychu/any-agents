@@ -72,6 +72,7 @@ type Session struct {
 	ParentSessionID  string       `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this one"`
 	RootSessionID    string       `json:"root_session_id" jsonschema:"the top of its tree; its own id for a root"`
 	Project          string       `json:"project,omitempty" jsonschema:"the project it is grouped under"`
+	ProjectID        string       `json:"project_id,omitempty" jsonschema:"the project the session is bound to"`
 	Creator          Actor        `json:"creator" jsonschema:"who created it"`
 	CreatedAt        time.Time    `json:"created_at" jsonschema:"creation time"`
 	LastActivityAt   time.Time    `json:"last_activity_at" jsonschema:"last time anything happened in it"`

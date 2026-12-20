@@ -26,10 +26,23 @@ var NotifyChannel = strings.ReplaceAll(brand.Name, "-", "_") + "_queue"
 // Service is the API of the queue. Every call that changes a run writes its event in the same
 // transaction.
 type Service struct {
-	pool   *pgxpool.Pool
-	clock  *store.Clock
-	policy atomic.Pointer[Policy]
-	mask   Masker
+	pool      *pgxpool.Pool
+	clock     *store.Clock
+	policy    atomic.Pointer[Policy]
+	mask      Masker
+	projectOf func(agent string) string
+}
+
+func (s *Service) SetProjectOf(f func(agent string) string) { s.projectOf = f }
+
+func (s *Service) projectID(agent string) *string {
+	if s.projectOf == nil {
+		return nil
+	}
+	if p := s.projectOf(agent); p != "" {
+		return &p
+	}
+	return nil
 }
 
 // maxTextBytes is the longest error text that is stored, after masking.
@@ -351,11 +364,11 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
-			hold_until, hold_max_until, not_before, project, not_after, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $20, $15) RETURNING id`,
+			hold_until, hold_max_until, not_before, project, not_after, project_id, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $20, $21, $15) RETURNING id`,
 		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.Policy().MaxPromptBytes), jsonArg(reason),
 		parent, in.ParentSessionID, continueSession, s.Policy().Recovery.MaxAttempts, actor.Subject, now,
-		holdUntil, holdMax, in.NotBefore, in.Project, in.NotAfter).Scan(&id)
+		holdUntil, holdMax, in.NotBefore, in.Project, in.NotAfter, s.projectID(in.Agent)).Scan(&id)
 	if err != nil {
 		return Run{}, err
 	}
@@ -720,10 +733,10 @@ func (s *Service) Retry(ctx context.Context, actor store.Actor, id int64) (Run, 
 		}
 		var newID int64
 		err = tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, parent_run_id,
-				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, updated_at)
-			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $13) RETURNING id`,
+				parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count, project, project_id, updated_at)
+			VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, 1, $14, $15, $13) RETURNING id`,
 			old.Title, old.Agent, old.Source, old.SourceRef, old.Priority, old.GroupKey, old.Prompt, old.ID,
-			old.ParentSessionID, old.SessionID, s.Policy().Recovery.MaxAttempts, actor.Subject, now, old.Project).Scan(&newID)
+			old.ParentSessionID, old.SessionID, s.Policy().Recovery.MaxAttempts, actor.Subject, now, old.Project, s.projectID(old.Agent)).Scan(&newID)
 		if err != nil {
 			return err
 		}

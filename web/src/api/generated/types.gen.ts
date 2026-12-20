@@ -1546,6 +1546,10 @@ export type Run = {
      */
     project: string;
     /**
+     * the project of the agent that does the work
+     */
+    project_id?: string;
+    /**
      * what the agent is asked to do
      */
     prompt: string;
@@ -1712,6 +1716,10 @@ export type Session = {
      */
     project?: string;
     /**
+     * the project the session is bound to
+     */
+    project_id?: string;
+    /**
      * the top of its tree; its own id for a root
      */
     root_session_id: string;
@@ -1872,6 +1880,10 @@ export type SessionNode = {
      * the project it is grouped under
      */
     project?: string;
+    /**
+     * the project the session is bound to
+     */
+    project_id?: string;
     /**
      * the top of its tree; its own id for a root
      */
@@ -4956,6 +4968,58 @@ export type PluginUsageResponses = {
 
 export type PluginUsageResponse = PluginUsageResponses[keyof PluginUsageResponses];
 
+export type ProjectListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+    };
+    url: '/api/v1/projects';
+};
+
+export type ProjectListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ProjectListError = ProjectListErrors[keyof ProjectListErrors];
+
+export type ProjectListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * project id
+             */
+            id: string;
+            /**
+             * display title
+             */
+            title: string;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponses];
+
 export type QueueGetData = {
     body?: never;
     path?: never;
@@ -5878,6 +5942,10 @@ export type RunCreateResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6061,6 +6129,10 @@ export type RunCancelResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6201,6 +6273,10 @@ export type RunMoveResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6337,6 +6413,10 @@ export type RunReleaseResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6472,6 +6552,10 @@ export type RunRetryResponses = {
          * free text that groups the session tree; defaults to the repository or the source
          */
         project: string;
+        /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
         /**
          * what the agent is asked to do
          */
@@ -6982,6 +7066,10 @@ export type ScheduleRunResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -7327,6 +7415,10 @@ export type SessionGetResponses = {
          */
         project?: string;
         /**
+         * the project the session is bound to
+         */
+        project_id?: string;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7431,6 +7523,10 @@ export type SessionRenameResponses = {
          */
         project?: string;
         /**
+         * the project the session is bound to
+         */
+        project_id?: string;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7534,6 +7630,10 @@ export type SessionArchiveResponses = {
          * the project it is grouped under
          */
         project?: string;
+        /**
+         * the project the session is bound to
+         */
+        project_id?: string;
         /**
          * the top of its tree; its own id for a root
          */
@@ -7785,6 +7885,10 @@ export type SessionRecoverResponses = {
          * the project it is grouped under
          */
         project?: string;
+        /**
+         * the project the session is bound to
+         */
+        project_id?: string;
         /**
          * the top of its tree; its own id for a root
          */

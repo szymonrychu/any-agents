@@ -20,6 +20,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
@@ -58,6 +59,7 @@ type App struct {
 	Queue      *queue.Service
 	Runs       *runs.Service
 	Sessions   *sessions.Service
+	Projects   *projects.Service
 	AgentTools *agenttools.Service
 	Kagent     *kagent.Client
 	Capacity   *kagent.CapacitySource

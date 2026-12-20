@@ -50,7 +50,18 @@ type Options struct {
 	// TranscriptRetention is how old an item may be to be stored from kagent; zero keeps all.
 	TranscriptRetention time.Duration
 	// Reads says which agents an agent may also read the sessions of.
-	Reads map[string][]string
+	Reads     map[string][]string
+	ProjectOf func(agent string) string
+}
+
+func (s *Service) projectID(agent string) *string {
+	if s.o.ProjectOf == nil {
+		return nil
+	}
+	if p := s.o.ProjectOf(agent); p != "" {
+		return &p
+	}
+	return nil
 }
 
 // Service implements contract.Sessions and contract.Agents.
