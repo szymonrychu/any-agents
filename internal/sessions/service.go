@@ -430,19 +430,22 @@ func (s *Service) SessionArchive(ctx context.Context, in contract.SessionArchive
 	})
 }
 
-// ArchiveIdle archives every session tree that has had no activity for olderThan and has nothing
-// working, waiting for a person or queued.
-func (s *Service) ArchiveIdle(ctx context.Context, olderThan time.Duration) error {
+func (s *Service) ArchiveIdle(ctx context.Context, olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan)
 	var archived []string
 	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT id FROM sessions WHERE root_session_id IN (
+				SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id HAVING max(last_activity_at) < $1)
+			ORDER BY id FOR UPDATE`, cutoff); err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `UPDATE sessions s SET archived = true, updated_at = now()
 			WHERE NOT s.archived AND s.state <> 'deleted' AND s.root_session_id IN (
 				SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id
 				HAVING max(last_activity_at) < $1 AND NOT bool_or(state IN ('working', 'waiting_input', 'waiting_approval')))
 			AND NOT EXISTS (SELECT 1 FROM runs r JOIN sessions m ON m.root_session_id = s.root_session_id
 				AND (r.session_id = m.id OR r.continue_session_id = m.id OR r.parent_session_id = m.id)
-				WHERE r.state IN ('held', 'queued', 'starting', 'running', 'waiting_approval', 'waiting_input', 'recovering'))
+				WHERE r.state IN `+unfinishedRun+`)
 			RETURNING s.id`, cutoff)
 		if err != nil {
 			return err
@@ -462,15 +465,15 @@ func (s *Service) ArchiveIdle(ctx context.Context, olderThan time.Duration) erro
 		}
 		return nil
 	})
-	if err == nil {
-		for _, id := range archived {
-			notify(ctx, s.o.Pool, id)
-		}
+	if err != nil {
+		return 0, err
 	}
-	return err
+	for _, id := range archived {
+		notify(ctx, s.o.Pool, id)
+	}
+	return len(archived), nil
 }
 
-// unarchiveTree brings back the archived sessions of the tree of a session that has activity.
 func (s *Service) unarchiveTree(ctx context.Context, tx pgx.Tx, id string) error {
 	rows, err := tx.Query(ctx, `UPDATE sessions SET archived = false, updated_at = now()
 		WHERE archived AND root_session_id = (SELECT root_session_id FROM sessions WHERE id = $1) RETURNING id`, id)
@@ -507,7 +510,11 @@ func (s *Service) SessionRename(ctx context.Context, in contract.SessionRenameIn
 	})
 }
 
-var activeRun = "('starting', 'running', 'waiting_approval', 'waiting_input', 'recovering')"
+const (
+	startedRuns   = "'starting', 'running', 'waiting_approval', 'waiting_input', 'recovering'"
+	activeRun     = "(" + startedRuns + ")"
+	unfinishedRun = "('held', 'queued', " + startedRuns + ")"
+)
 
 // activeRunOf is the run that holds the session, 0 when none does.
 func (s *Service) activeRunOf(ctx context.Context, db store.DB, session string) (int64, error) {

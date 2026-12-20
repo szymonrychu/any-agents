@@ -65,8 +65,8 @@ func TestArchiveIdleTakesIdleTreesOnly(t *testing.T) {
 		VALUES ('agents/chat', 'manual', 'queued', '', 'queued-c', 0, 3, now(), now(), now())`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ArchiveIdle(t.Context(), 24*time.Hour); err != nil {
-		t.Fatal(err)
+	if n, err := s.ArchiveIdle(t.Context(), 24*time.Hour); err != nil || n != 2 {
+		t.Fatalf("archived %d, %v; want 2", n, err)
 	}
 	want := map[string]bool{"old": true, "old-c": true}
 	for id, got := range archivedIDs(t, s) {
@@ -82,7 +82,7 @@ func TestArchiveIdleTakesIdleTreesOnly(t *testing.T) {
 
 func TestActivityOnAnArchivedChildBringsTheTreeBack(t *testing.T) {
 	s := archiveFixture(t, tree{"old", "old-c", 25, "idle"})
-	if err := s.ArchiveIdle(t.Context(), 24*time.Hour); err != nil {
+	if _, err := s.ArchiveIdle(t.Context(), 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	w := &Watcher{s: s}
