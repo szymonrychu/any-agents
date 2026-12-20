@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/api";
-import { applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine } from "./listModel";
+import { activeRoots, applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine } from "./listModel";
 
 const H = 3_600_000;
+const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 16, 12);
 let n = 0;
 function s(id: string, state: string, extra: Partial<Session> = {}): Session {
@@ -26,7 +27,7 @@ describe("agents list model", () => {
 
   it("groups roots and nests children, with a parent open when a child needs you", () => {
     const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued")];
-    const layout = layoutOf(list);
+    const layout = layoutOf(list, NOW);
     expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued"]);
     const rows = flatten(layout, byId(list), none);
     expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c"]);
@@ -39,8 +40,8 @@ describe("agents list model", () => {
 
   it("lets the person open, close and fold groups", () => {
     const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("q", "queued")];
-    const layout = layoutOf(list);
-    const open = flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
+    const layout = layoutOf(list, NOW);
+    const open =flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
     expect(open.map((r) => r.key)).toContain("s:b1");
     const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["queued"]) });
     expect(folded.map((r) => r.key)).not.toContain("s:q");
@@ -50,22 +51,22 @@ describe("agents list model", () => {
   it("orders working rows by start so that they do not shuffle", () => {
     const a = s("a", "working");
     const b = s("b", "working");
-    const first = layoutOf([a, b]).groups[0]!.roots.map((r) => r.id);
-    const later = layoutOf([a, { ...b, updatedAt: "2030-01-01T00:00:00Z" }]).groups[0]!.roots.map((r) => r.id);
+    const first = layoutOf([a, b], NOW).groups[0]!.roots.map((r) => r.id);
+    const later = layoutOf([a, { ...b, updatedAt: "2030-01-01T00:00:00Z" }], NOW).groups[0]!.roots.map((r) => r.id);
     expect(first).toEqual(["b", "a"]);
     expect(later).toEqual(first);
   });
 
   it("finds the rows that are new against a frozen layout", () => {
-    const old = layoutOf([s("a", "working")]);
-    const live = layoutOf([s("a", "working"), s("z", "queued")]);
+    const old = layoutOf([s("a", "working")], NOW);
+    const live = layoutOf([s("a", "working"), s("z", "queued")], NOW);
     expect(newIds(live, old)).toEqual(["z"]);
     expect(layoutIds(old).has("a")).toBe(true);
   });
 
   it("treats a missing parent as a root and drops rows with no data", () => {
     const list = [s("orphan", "working", { parentId: "gone" })];
-    const layout = layoutOf(list);
+    const layout = layoutOf(list, NOW);
     expect(layout.groups[0]!.roots.map((r) => r.id)).toEqual(["orphan"]);
     expect(flatten(layout, new Map(), none)).toEqual([]);
   });
@@ -96,11 +97,34 @@ describe("agents list model", () => {
     expect(applyFilters(list, { ...NO_FILTERS, archived: true }).map((x) => x.id)).toEqual(["a", "a1", "b", "c"]);
   });
 
-  it("lists done, stopped and failed roots of any age under Past, newest first", () => {
+  it("lists done, stopped and failed roots idle for an hour or more under Past, newest first", () => {
     const at = (h: number) => ({ updatedAt: new Date(NOW - h * H).toISOString() });
     const list = [s("old", "done", at(300)), s("r2", "done", at(5)), s("r1", "stopped", at(1)), s("f", "failed", at(3)), s("w", "working", at(1)), s("p", "done", at(30)), s("p1", "done", { parentId: "p", ...at(2) })];
-    const layout = layoutOf(applyFilters(list, NO_FILTERS));
+    const layout = layoutOf(applyFilters(list, NO_FILTERS), NOW);
     expect(layout.groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["w"]], ["past", ["r1", "p", "f", "r2", "old"]]]);
+  });
+
+  it("keeps a root idle under an hour in Idle, counting the newest session of its subtree", () => {
+    const at = (min: number) => ({ updatedAt: new Date(NOW - min * MIN).toISOString() });
+    const list = [
+      s("fresh", "done", at(59)),
+      s("stale", "done", at(61)),
+      s("tree", "done", at(300)),
+      s("tree1", "done", { parentId: "tree", ...at(10) }),
+      s("busy", "done", at(300)),
+      s("busy1", "working", { parentId: "busy", ...at(300) }),
+      s("ask", "needs_you", at(5)),
+      s("wait", "queued", at(5)),
+    ];
+    const layout = layoutOf(list, NOW);
+    expect(layout.groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([
+      ["needs-you", ["ask"]],
+      ["working", ["busy"]],
+      ["queued", ["wait"]],
+      ["idle", ["tree", "fresh"]],
+      ["past", ["stale"]],
+    ]);
+    expect(activeRoots(layout).map((r) => r.id)).toEqual(["ask", "busy", "wait", "tree", "fresh"]);
   });
 
   it("merges the past roots into the active sessions by id, the active copy winning", () => {
@@ -109,12 +133,12 @@ describe("agents list model", () => {
     const merged = mergePast(active, past);
     expect(merged.map((x) => x.id)).toEqual(["a", "a1", "p"]);
     expect(merged[0]!.state).toBe("working");
-    expect(layoutOf(merged).groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["a"]], ["past", ["p"]]]);
+    expect(layoutOf(merged, NOW).groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["a"]], ["past", ["p"]]]);
   });
 
   it("lists a past root once whatever pages hold it", () => {
     const merged = mergePast([], [s("p", "done"), s("q", "done"), s("p", "done")]);
     expect(merged.map((x) => x.id)).toEqual(["p", "q"]);
-    expect(layoutOf(merged).groups[0]!.roots.map((r) => r.id).sort()).toEqual(["p", "q"]);
+    expect(layoutOf(merged, NOW).groups[0]!.roots.map((r) => r.id).sort()).toEqual(["p", "q"]);
   });
 });
