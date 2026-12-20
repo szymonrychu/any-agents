@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Core, ElementDefinition, LayoutOptions, NodeSingular } from "cytoscape";
-import { Button, IconButton } from "./Button";
+import { Button } from "./Button";
+import { useFullscreen } from "./Fullscreen";
 import { SearchField } from "./Fields";
 import { loadGraph } from "./graph/load";
 import { readTokens, slotTone, stylesheet, type GraphStyle, type ProgressFill, type RankDir } from "./graph/style";
@@ -71,7 +72,7 @@ export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }:
   const [fallback, setFallback] = useState(false);
   const [find, setFind] = useState("");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [full, setFull] = useState(false);
+  const fullscreen = useFullscreen();
   const [swatches, setSwatches] = useState<Record<string, string>>({});
   const api = useRef<{ fit: (animate: boolean) => void; focus: (n: NodeSingular) => void } | null>(null);
 
@@ -306,26 +307,15 @@ export function Graph({ nodes, edges, style, rankDir, label, onSelect, onOpen }:
 
   return (
     <div
-      className={full ? "ui-graph ui-graph--full" : "ui-graph"}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && full) {
-          e.stopPropagation();
-          setFull(false);
-        }
-      }}
+      className={`ui-graph ${fullscreen.className}`}
+      onKeyDown={fullscreen.onKeyDown}
     >
       <div className="ui-graph__bar" onKeyDown={onFindKey}>
         <SearchField label="Find in graph" value={find} onChange={setFind} />
         <Button variant="outlined" onClick={() => api.current?.fit(true)}>
           Fit
         </Button>
-        <IconButton
-          icon={full ? "fullscreen_exit" : "fullscreen"}
-          label="Fullscreen"
-          toggle
-          selected={full}
-          onClick={() => setFull((f) => !f)}
-        />
+        {fullscreen.button}
         {fallback && <span className="type-label-medium">Fallback layout</span>}
       </div>
       <div className="ui-graph__stage">

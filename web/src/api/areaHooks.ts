@@ -591,6 +591,11 @@ export function useUpdateSpec() {
   return useSddWrite<{ name: string; patch: SpecEditInput }, SpecSummary>((v) => api.updateSpec(v.name, v.patch))
 }
 
+export function useMoveSpec() {
+  const api = useApi()
+  return useSddWrite<{ name: string; relativeTo: string; position: 'before' | 'after' }>((v) => api.moveSpec(v.name, v.relativeTo, v.position))
+}
+
 export function usePutSpecDoc(name: string) {
   const api = useApi()
   return useSddWrite<SpecDocInput, SpecDocVersion>((v) => api.putSpecDoc(name, v))

@@ -452,6 +452,14 @@ export const sddUpdateSpec = (s: SddState, name: string, patch: SpecEditInput): 
   return summary(s, sp)
 }
 
+export const sddMoveSpec = (s: SddState, name: string, relativeTo: string, position: 'before' | 'after'): void => {
+  const sp = byName(s, name)
+  const rel = byName(s, relativeTo)
+  if (sp === rel) throw new ApiError({ code: 'validation', message: `spec ${name} cannot move relative to itself`, status: 400 })
+  s.specs.splice(s.specs.indexOf(sp), 1)
+  s.specs.splice(s.specs.indexOf(rel) + (position === 'after' ? 1 : 0), 0, sp)
+}
+
 export const sddPutDoc = (s: SddState, name: string, input: SpecDocInput): SpecDocVersion => {
   const sp = byName(s, name)
   const list = (sp.versions[input.kind] ??= [])

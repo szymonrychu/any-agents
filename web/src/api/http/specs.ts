@@ -63,6 +63,7 @@ export interface SpecsApi {
   listSpecsTenants(): Promise<TenantList>
   createSpec(input: SpecCreateInput): Promise<SpecSummary>
   updateSpec(name: string, patch: SpecEditInput): Promise<SpecSummary>
+  moveSpec(name: string, relativeTo: string, position: 'before' | 'after'): Promise<void>
   putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion>
   addSpecCard(name: string, input: SpecCardInput): Promise<void>
   addSpecCardTree(name: string, input: SpecCardTreeInput): Promise<void>
@@ -386,6 +387,9 @@ export const specsApi: SpecsApi = {
   },
   async updateSpec(name, patch) {
     return specOf(await v1.patch<WireSpec>(`/specs/${seg(name)}`, patch))
+  },
+  async moveSpec(name, relativeTo, position) {
+    await v1.post(`/specs/${seg(name)}/move`, { relative_to: relativeTo, position })
   },
   async putSpecDoc(name, input) {
     return docVersionOf(await v1.post<WireDocMeta>(`/specs/${seg(name)}/docs/${seg(input.kind)}`, { topic: input.topic, body: input.body, note: input.note }))

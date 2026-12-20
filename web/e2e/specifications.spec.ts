@@ -1,5 +1,22 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { frozen } from "./webhooks.helpers";
+
+async function fitBoard(page: Page) {
+  await expect(page.locator("[data-lane]").first()).toBeVisible();
+  const out = page.getByRole("button", { name: "Zoom out" });
+  while (await out.isEnabled()) await out.click();
+}
+
+async function dragCard(page: Page, name: string, to: Locator, at: "middle" | "top" = "middle") {
+  const card = (await page.getByTestId("spec-card").filter({ hasText: name }).boundingBox())!;
+  const lane = (await to.boundingBox())!;
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(card.x + card.width / 2 + 10, card.y + card.height / 2 + 10, { steps: 3 });
+  await page.mouse.move(lane.x + lane.width / 2, at === "top" ? lane.y + 1 : lane.y + lane.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
 
 test.describe("specifications", () => {
   test("filter by status, open a spec, read its plan, tasks and open decision @main", async ({ page }) => {
@@ -118,13 +135,11 @@ test.describe("specifications", () => {
   test("board move and new spec", async ({ page }) => {
     await page.goto(frozen("/specifications"));
     const column = (name: string) => page.getByRole("region", { name, exact: true });
-    await page.getByRole("button", { name: "Move retention-policy to" }).click();
-    await page.getByRole("menuitem", { name: "Start (in_progress)" }).click();
+    await fitBoard(page);
+    await dragCard(page, "retention-policy", column("In progress"));
     await expect(column("In progress")).toContainText("retention-policy");
     await expect(column("Approved")).not.toContainText("retention-policy");
-    const transfer = await page.evaluateHandle(() => new DataTransfer());
-    await page.getByTestId("spec-card").filter({ hasText: "audit-export" }).dispatchEvent("dragstart", { dataTransfer: transfer });
-    await column("Approved").dispatchEvent("drop", { dataTransfer: transfer });
+    await dragCard(page, "audit-export", column("Approved"));
     await expect(page).toHaveURL(/\/specifications\/audit-export\/approvals/);
     await page.goBack();
     await page.getByRole("button", { name: "New specification" }).click();
@@ -178,5 +193,29 @@ test.describe("specifications", () => {
     await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Ship the limit first");
     await page.getByRole("button", { name: "Post comment" }).click();
     await expect(page.getByRole("list", { name: "Comments" })).toContainText("Ship the limit first");
+  });
+
+  test("board lanes sit side by side, cards have no move menu", async ({ page }) => {
+    await page.goto(frozen("/specifications"));
+    await expect(page.locator("[data-lane]")).toHaveCount(6);
+    await expect.poll(() => page.locator("[data-lane]").evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size)).toBe(1);
+    await expect(page.getByRole("button", { name: /^Move .* to$/ })).toHaveCount(0);
+  });
+
+  test("board drag inside a lane reorders by priority", async ({ page }) => {
+    await page.goto(frozen("/specifications"));
+    const draft = page.getByRole("region", { name: "Draft", exact: true });
+    await page.getByRole("button", { name: "New specification" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("fresh-spec");
+    await page.getByRole("textbox", { name: "Title" }).fill("A fresh spec");
+    await page.getByRole("button", { name: "Create specification" }).click();
+    await expect(draft.getByTestId("spec-card")).toHaveText([/plugin-catalogue/, /fresh-spec/]);
+    await fitBoard(page);
+    await dragCard(page, "fresh-spec", draft, "top");
+    await expect(draft.getByTestId("spec-card")).toHaveText([/fresh-spec/, /plugin-catalogue/]);
+    await page.getByTestId("spec-card").filter({ hasText: "fresh-spec" }).focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(draft.getByTestId("spec-card")).toHaveText([/plugin-catalogue/, /fresh-spec/]);
+    await expect(draft.getByTestId("spec-card").filter({ hasText: "fresh-spec" })).toBeFocused();
   });
 });
