@@ -3,14 +3,14 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Session } from "@/api";
-import { useAgents, useSessions } from "@/api";
+import { useAgents, usePastSessions, useSessions } from "@/api";
 import { AssistChip, Button, FilterChip, FilterChipSet, Icon, SearchField, Select, Skeleton, StateShape } from "@/ui";
 import { useOnline } from "./Connection";
 import { LoadProblem } from "@/app/LoadProblem";
 import { StateMessage } from "./StateMessage";
 import { age, shapeState, stateWord } from "./lib/format";
 import type { Expansion, GroupId, ListFilters, Row, StateFilter } from "./lib/listModel";
-import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, agentFromSearch, applyFilters, belowText, flatten, isFiltering, layoutOf, rowLine } from "./lib/listModel";
+import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, agentFromSearch, applyFilters, belowText, flatten, isFiltering, layoutOf, mergePast, rowLine } from "./lib/listModel";
 import { useNow } from "./lib/now";
 import { useDelayed } from "./lib/useDelayed";
 import { useFrozenLayout } from "./lib/useFrozenLayout";
@@ -233,7 +233,9 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
   }, [searchAgent]);
 
   const inUse = useInUse(wrapRef, rowsRef);
-  const all = q.data;
+  const past = usePastSessions(filters.archived);
+  const pastRoots = past.data?.pages.flatMap((p) => p.sessions);
+  const all = useMemo(() => (q.data ? mergePast(q.data, pastRoots ?? []) : undefined), [q.data, pastRoots]);
   const filtered = useMemo(() => applyFilters(all ?? [], filters), [all, filters]);
   const byId = useMemo(() => new Map(filtered.map((s) => [s.id, s])), [filtered]);
   const live = useMemo(() => layoutOf(filtered), [filtered]);
@@ -428,6 +430,11 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
           onClear={clearFilters}
           onOverflow={setOverflow}
         />
+        <FilterChipSet label="Archived">
+          <FilterChip selected={filters.archived} onSelectedChange={(archived) => setFilters((f) => ({ ...f, archived }))}>
+            Show archived
+          </FilterChip>
+        </FilterChipSet>
         {moreOpen && (
           <div className="agents-more" id="agents-more">
             {overflow.length > 0 && (
@@ -459,6 +466,13 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
           </div>
         )}
         {body}
+        {past.hasNextPage && !collapsedGroups.has("past") && (
+          <div className="agents-older">
+            <Button variant="tonal" disabled={past.isFetchingNextPage} onClick={() => void past.fetchNextPage()}>
+              Show older
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

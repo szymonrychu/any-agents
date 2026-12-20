@@ -82,6 +82,12 @@
   box-shadow: var(--md-sys-elevation-level2);
 }
 
+.agents-older {
+  display: flex;
+  justify-content: center;
+  padding: var(--app-space-2) var(--app-margin);
+}
+
 .agents-skeleton {
   display: flex;
   flex-direction: column;
