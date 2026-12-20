@@ -83,6 +83,17 @@ describe('hooks on the mock', () => {
     await waitFor(() => expect(ids()).toContain('p54'))
   })
 
+  it('past sessions keep the rows on screen while the other archived page loads', async () => {
+    const { wrapper } = setup()
+    const { result, rerender } = renderHook(({ archived }) => usePastSessions(archived), { wrapper, initialProps: { archived: false } })
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    const shown = result.current.data
+    rerender({ archived: true })
+    expect(result.current.data).toBe(shown)
+    await waitFor(() => expect(result.current.data).not.toBe(shown))
+    expect(result.current.data).toBeDefined()
+  })
+
   it('transcript: newest page, older pages on demand, live text appended', async () => {
     const { backend, wrapper } = setup()
     const { result } = renderHook(() => useTranscript('s-registry'), { wrapper })

@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useIsMutating,
   useMutation,
@@ -149,6 +150,7 @@ export function usePastSessions(archived: boolean) {
     queryFn: ({ pageParam }) => api.listPastSessions({ cursor: pageParam, archived }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor || undefined,
+    placeholderData: keepPreviousData,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   })
