@@ -110,6 +110,8 @@ type Work struct {
 	Agent  string
 	Group  string
 	Prompt string
+	// Project is the project the run is bound to; empty means the one of the agent.
+	Project string
 	// Policy is the name of the RunPolicy, empty for the service defaults.
 	Policy string
 	// Window is the hold window of the group; zero means the policy decides.
@@ -432,7 +434,7 @@ func workOf(m Matched) (Work, error) {
 	if err != nil {
 		return Work{}, err
 	}
-	w := Work{Rule: m.Rule.Name, Agent: m.Rule.Agent, Group: group, Prompt: prompt, Window: window, NotAfter: m.Event.StaleAfter}
+	w := Work{Rule: m.Rule.Name, Agent: m.Rule.Agent, Group: group, Prompt: prompt, Project: m.Rule.Project, Window: window, NotAfter: m.Event.StaleAfter}
 	if m.Rule.PolicyRef != nil {
 		w.Policy = m.Rule.PolicyRef.Name
 	}

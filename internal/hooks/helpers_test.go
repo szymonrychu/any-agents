@@ -82,6 +82,9 @@ func newRig(t *testing.T, mutate ...func(*hooks.Options)) *rig {
 		t.Fatal(err)
 	}
 	hook := exampleWebhook(t)
+	for i := range hook.Spec.Rules {
+		hook.Spec.Rules[i].Project = "a"
+	}
 	src := &swapSource{}
 	src.set(hook)
 	h, err := webhook.NewHandler(webhook.Options{Hooks: src, Sink: svc.Sink()})

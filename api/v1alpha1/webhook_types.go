@@ -275,6 +275,12 @@ type WebhookRule struct {
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	Agent string `json:"agent"`
+	// Project is the project the runs of the rule are bound to. Required for a
+	// global agent; for any other agent it is absent or the project of the agent.
+	// +optional
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`
+	Project string `json:"project,omitempty"`
 	// Prompt is a Go text/template for the first message to the agent. It
 	// reads ids and links by default: .Provider .Event .Name .Action
 	// .Repository .RepositoryID .ProjectID .Number .HeadSHA .CommentID .CommentURL. The

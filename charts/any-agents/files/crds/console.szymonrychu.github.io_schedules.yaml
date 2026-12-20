@@ -88,6 +88,13 @@ spec:
                 required:
                 - name
                 type: object
+              project:
+                description: |-
+                  Project is the project the runs are bound to. Required for a global agent;
+                  for any other agent it is absent or the project of the agent.
+                maxLength: 40
+                pattern: ^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$
+                type: string
               prompt:
                 description: Prompt is the first message of every run.
                 maxLength: 20000

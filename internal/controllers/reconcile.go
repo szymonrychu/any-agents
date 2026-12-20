@@ -128,6 +128,9 @@ func (c *Controllers) webhookConditions(ctx context.Context, o *unstructured.Uns
 	var refs []*v1alpha1.PolicyReference
 	for _, r := range w.Spec.Rules {
 		refs = append(refs, r.PolicyRef)
+		if problem := c.runProjectProblem(r.Agent, r.Project); problem != "" {
+			return []metav1.Condition{ready(metav1.ConditionFalse, ReasonWrongProject, "rule "+r.Name+": "+problem)}, nil
+		}
 	}
 	if missing := c.policyMissing(refs...); len(missing) > 0 {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonPolicyNotFound, "RunPolicy not found: "+strings.Join(missing, ", "))}, nil
@@ -157,6 +160,9 @@ func (c *Controllers) scheduleConditions(o *unstructured.Unstructured) ([]metav1
 	}
 	if err := schedule.Validate(s.Spec); err != nil {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonInvalidSpec, err.Error())}, nil
+	}
+	if problem := c.runProjectProblem(s.Spec.Agent, s.Spec.Project); problem != "" {
+		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonWrongProject, problem)}, nil
 	}
 	if missing := c.policyMissing(s.Spec.PolicyRef); len(missing) > 0 {
 		return []metav1.Condition{ready(metav1.ConditionFalse, ReasonPolicyNotFound, "RunPolicy not found: "+strings.Join(missing, ", "))}, nil
@@ -217,6 +223,23 @@ func (c *Controllers) agentProject(agent string) string {
 		return config.DefaultProject
 	}
 	return c.ProjectOf(agent)
+}
+
+func (c *Controllers) runProjectProblem(agent, project string) string {
+	own := c.agentProject(c.AgentNamespace + "/" + agent)
+	if own != config.GlobalProject {
+		if project != "" && project != own {
+			return fmt.Sprintf("the agent %s belongs to the project %q: its runs cannot be bound to %q", agent, own, project)
+		}
+		return ""
+	}
+	if project == "" {
+		return fmt.Sprintf("the agent %s is global: project says which project its runs are bound to", agent)
+	}
+	if _, ok := c.ProjectRepos[project]; !ok {
+		return fmt.Sprintf("the project %q is not declared", project)
+	}
+	return ""
 }
 
 func (c *Controllers) projectProblem(r v1alpha1.Repository) string {

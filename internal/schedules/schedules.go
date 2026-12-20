@@ -322,7 +322,7 @@ func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, sch
 	}
 	settings := s.Settings.Settings(policy)
 	return s.Queue.EnqueueTx(ctx, tx, actor, queue.EnqueueInput{
-		IdempotencyKey: key, Title: sch.Name + " (schedule)", Agent: s.AgentNamespace + "/" + sch.Spec.Agent, Source: "schedule", SourceRef: sch.Name,
+		IdempotencyKey: key, Title: sch.Name + " (schedule)", Agent: s.AgentNamespace + "/" + sch.Spec.Agent, Source: "schedule", SourceRef: sch.Name, ProjectID: sch.Spec.Project,
 		// The group is what makes a run wait for the one that is going; a fire time is never held to
 		// wait for more events, so the hold is none.
 		GroupKey: "schedule/" + sch.Name, Hold: &queue.HoldPolicy{}, Prompt: sch.Spec.Prompt, Priority: settings.Priority,
@@ -448,7 +448,7 @@ func runView(r queue.Run) contract.Run {
 	ns, name, _ := strings.Cut(r.Agent, "/")
 	out := contract.Run{
 		ID: strconv.FormatInt(r.ID, 10), Title: r.Title, Agent: contract.AgentRef{Namespace: ns, Name: name}, Source: contract.RunSource(r.Source),
-		SourceRef: r.SourceRef, State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Prompt: r.Prompt,
+		SourceRef: r.SourceRef, State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, ProjectID: r.ProjectID, Prompt: r.Prompt,
 		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
 		CreatedBy: contract.Actor{Subject: r.CreatedBy}, CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt,
 		FinishedAt: r.FinishedAt, CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,

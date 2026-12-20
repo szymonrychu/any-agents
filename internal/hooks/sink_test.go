@@ -41,9 +41,12 @@ func TestAReviewWithFourCommentsGivesOneRunWithFiveEvents(t *testing.T) {
 	}
 	var state string
 	var events int
-	var agent, group, source, createdBy string
-	if err := r.pool.QueryRow(t.Context(), "SELECT state, event_count, agent, group_key, source, created_by FROM runs").Scan(&state, &events, &agent, &group, &source, &createdBy); err != nil {
+	var agent, group, source, createdBy, project string
+	if err := r.pool.QueryRow(t.Context(), "SELECT state, event_count, agent, group_key, source, created_by, project_id FROM runs").Scan(&state, &events, &agent, &group, &source, &createdBy, &project); err != nil {
 		t.Fatal(err)
+	}
+	if project != "a" {
+		t.Fatalf("run project_id = %q, want the project of the rule", project)
 	}
 	if state != "held" || events != 5 || agent != "kagent/implementor" || source != "webhook" || createdBy != "webhook:github" || !strings.HasSuffix(group, "/implementor") {
 		t.Fatalf("run: state=%s events=%d agent=%s group=%s source=%s by=%s", state, events, agent, group, source, createdBy)

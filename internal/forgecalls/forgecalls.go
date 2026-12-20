@@ -71,7 +71,7 @@ type Options struct {
 	// Changes ends and decides the content that the gate keeps.
 	Changes  *gitgate.Records
 	Reviewer Reviewer
-	Actors signin.AgentResolver
+	Actors   signin.AgentResolver
 	// ServiceAccounts are the callers, as namespace/name; empty switches the operation off.
 	ServiceAccounts []string
 	ProjectOf       func(agent string) string

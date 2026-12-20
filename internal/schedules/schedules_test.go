@@ -264,6 +264,20 @@ func TestRunNowQueuesARunWhateverThePauseSays(t *testing.T) {
 	}
 }
 
+func TestARunOfAScheduleWithAProjectIsBoundThere(t *testing.T) {
+	r := newRig(t)
+	ctx := actx(t)
+	s := spec("0 3 * * *")
+	s["project"] = "a"
+	if _, err := r.svc.SchedulePut(ctx, contract.SchedulePutIn{Name: "nightly", Spec: s}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := r.svc.ScheduleRun(ctx, contract.ScheduleRunIn{Name: "nightly"})
+	if err != nil || run.ProjectID != "a" {
+		t.Fatalf("run = %+v, %v", run, err)
+	}
+}
+
 func TestAFireTimeMakesOneRunAndNotTwo(t *testing.T) {
 	r := newRig(t)
 	s := r.schedule(t, "every-five")

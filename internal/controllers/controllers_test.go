@@ -50,6 +50,9 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 			if agent == "kagent/stranger" {
 				return "beta"
 			}
+			if agent == "kagent/dreamer" {
+				return config.GlobalProject
+			}
 			return "default"
 		},
 		ProjectRepos: map[string]config.ProjectRepositories{"default": {GitHub: []string{"example-owner/*"}}, "beta": {GitHub: []string{"b-owner/app"}}}})
@@ -207,6 +210,58 @@ func TestAScheduleWithABadCronIsNotReady(t *testing.T) {
 	if c.Message == "" {
 		t.Fatal("no message")
 	}
+}
+
+func TestAScheduleOfAGlobalAgentNeedsAProjectAndOthersKeepTheirOwn(t *testing.T) {
+	r := start(t)
+	for name, c := range map[string]struct {
+		agent, project, reason string
+	}{
+		"global-bare": {"dreamer", "", "WrongProject"}, "global-unknown": {"dreamer", "nowhere", "WrongProject"}, "global-ok": {"dreamer", "default", ""},
+		"project-other": {"reviewer", "beta", "WrongProject"}, "project-own": {"reviewer", "default", ""}, "project-bare": {"reviewer", "", ""},
+	} {
+		o := example(t, "schedule-nightly.yaml")
+		o.SetName(name)
+		unstructured.RemoveNestedField(o.Object, "spec", "policyRef")
+		_ = unstructured.SetNestedField(o.Object, c.agent, "spec", "agent")
+		if c.project != "" {
+			_ = unstructured.SetNestedField(o.Object, c.project, "spec", "project")
+		}
+		r.create(t, "schedules", o)
+	}
+	for _, name := range []string{"global-bare", "global-unknown", "project-other"} {
+		r.ready(t, "schedules", name, notReady("WrongProject"))
+	}
+	for _, name := range []string{"global-ok", "project-own", "project-bare"} {
+		r.ready(t, "schedules", name, isReady)
+	}
+}
+
+func TestAWebhookRuleOfAGlobalAgentNeedsAProject(t *testing.T) {
+	r := start(t)
+	for _, p := range []string{"reviewer-limits", "implementor-limits"} {
+		o := example(t, "runpolicy-reviewer.yaml")
+		o.SetName(p)
+		r.create(t, "runpolicies", o)
+	}
+	r.secret(t, "github-webhook", goodSecret())
+	h := example(t, "webhook-github.yaml")
+	rules, _, _ := unstructured.NestedSlice(h.Object, "spec", "rules")
+	rules[0].(map[string]any)["agent"] = "dreamer"
+	_ = unstructured.SetNestedSlice(h.Object, rules, "spec", "rules")
+	r.create(t, "webhooks", h)
+	r.ready(t, "webhooks", "github", notReady("WrongProject"))
+	got, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Get(t.Context(), "github", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, _, _ = unstructured.NestedSlice(got.Object, "spec", "rules")
+	rules[0].(map[string]any)["project"] = "default"
+	_ = unstructured.SetNestedSlice(got.Object, rules, "spec", "rules")
+	if _, err := r.dyn.Resource(gvr("webhooks")).Namespace(r.ns).Update(t.Context(), got, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.ready(t, "webhooks", "github", isReady)
 }
 
 func TestLookupServesAnEnabledValidHookWithItsSecretAndNothingElse(t *testing.T) {
