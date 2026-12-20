@@ -1549,6 +1549,16 @@ export interface SpecDecision {
   state: 'open' | 'decided' | 'retired'
 }
 
+export interface SpecSubscription {
+  id: number
+  agent: string
+  session: string
+  level: 1 | 2 | 3
+  state: 'active' | 'ended' | 'failed'
+  lastDeliveredAt: string
+  lastError: string
+}
+
 export interface SpecCreateInput {
   name: string
   title: string
