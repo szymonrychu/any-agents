@@ -11,6 +11,7 @@ import type { ShellView } from "./shellContext";
 import "./shell.css";
 
 const RAIL_ID = "main-rail";
+const RAIL_BODY_ID = "main-rail-body";
 
 /** After a route change, focus moves to the page's h1 as soon as it exists. */
 function useFocusHeadingOnNavigate(pathname: string, modalOpen: boolean) {
@@ -103,7 +104,7 @@ export function Shell() {
     refocusToggle.current = false;
     const id = requestAnimationFrame(() => document.querySelector<HTMLElement>(`#${RAIL_ID} .rail-toggle`)?.focus());
     return () => cancelAnimationFrame(id);
-  }, [railFolded]);
+  }, [railFolded, railExpanded]);
 
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
@@ -155,7 +156,9 @@ export function Shell() {
         {railVisible && (
           <div id={RAIL_ID} className="shell__rail">
             {railFolded ? (
-              <FoldedRail name="Menu" expanded={false} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
+              <FoldedRail name="Menu" expanded={false} controls={RAIL_BODY_ID} shortcut="[" onToggle={toggleRail}>
+                <div id={RAIL_BODY_ID} hidden />
+              </FoldedRail>
             ) : (
               <NavigationRail
                 label="Main"

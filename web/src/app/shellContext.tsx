@@ -4,7 +4,6 @@ import { APP_NAME } from "./config";
 
 interface ShellApi {
   hideNavBar: (hidden: boolean) => () => void;
-  /** Nested rails are collapsed, so the main rail collapses the same way. */
   foldMenu: (folded: boolean) => () => void;
   setTitle: (title: string | null) => void;
   /** A pane header with a back arrow took the menu button's place in the top app bar. */
