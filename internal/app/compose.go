@@ -91,7 +91,11 @@ func projectOptions(c *config.Config) (projects.Options, error) {
 	if err != nil {
 		return projects.Options{}, err
 	}
-	o := projects.Options{Titles: map[string]string{}, Agents: map[string]string{}, Global: global, Repositories: map[string]config.ProjectRepositories{}}
+	reserved, err := c.Reserved()
+	if err != nil {
+		return projects.Options{}, err
+	}
+	o := projects.Options{Reserved: reserved, Titles: map[string]string{}, Agents: map[string]string{}, Global: global, Repositories: map[string]config.ProjectRepositories{}}
 	for id, p := range declared {
 		o.Titles[id] = p.Title
 		o.Repositories[id] = p.Repositories
