@@ -99,7 +99,8 @@ test.describe("skills", () => {
     await page.getByRole("option", { name: "review (2)" }).click();
     const row = page.getByRole("link", { name: "review-diff" });
     await expect(row).toBeVisible();
-    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(44);
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(coarse ? 48 : 44);
     await page.goto(frozen("/skills/review-diff"));
     const detail = page.locator(".skl-detail");
     await expect(page.getByTestId("skill-markdown")).toBeVisible();
