@@ -141,7 +141,7 @@ import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask,
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
-import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, PLUGIN_REPO, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_PROPOSALS, SKILL_ROLES, SKILL_SEED, SKILL_TOOL_LIST, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, PLUGIN_REPO, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_PROPOSALS, SKILL_ROLES, SKILL_SEED, SKILL_TOOL_LIST, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE } from './fixtures/skills'
 import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import type { SkillCardNode } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
