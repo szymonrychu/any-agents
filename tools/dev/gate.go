@@ -178,7 +178,7 @@ func (h forgeHeads) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.
 	if in.Number > 0 {
 		ref = fmt.Sprintf("refs/pull/%d/head", in.Number)
 	}
-	return gitgate.Head{Found: true, SHA: h.forge.Git(in.Repository, "rev-parse", ref), Title: "Add metrics to the queue", Base: "main", Link: h.forge.URL + "/" + in.Repository + "/pull/7"}, nil
+	return gitgate.Head{Found: true, SHA: h.forge.Git(in.Repository, "rev-parse", ref), Title: "Add metrics to the queue", Base: "main", Project: "default", Link: h.forge.URL + "/" + in.Repository + "/pull/7"}, nil
 }
 
 // pushForced leaves a force push that takes two commits off a branch, one that the agent pushed through
