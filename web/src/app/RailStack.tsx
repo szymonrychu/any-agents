@@ -127,7 +127,13 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [innermostId, pathname]);
 
-  const tracks = levels.map((l, i) => (modeOf(i) === "thin" && isOpen(l.id) ? TRACK.full : TRACK[modeOf(i)]));
+  const trackOf = (l: RailLevel, i: number) => {
+    const mode = modeOf(i);
+    if (mode === "thin" && isOpen(l.id)) return TRACK.full;
+    if (mode === "full" && !two) return TRACK.detail;
+    return TRACK[mode];
+  };
+  const tracks = levels.map(trackOf);
   if (showPlaceholder) tracks.push(TRACK.detail);
   const style: CSSProperties = { gridTemplateColumns: tracks.filter(Boolean).join(" ") };
 

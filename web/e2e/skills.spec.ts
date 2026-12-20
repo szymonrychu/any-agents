@@ -166,4 +166,22 @@ test.describe("skills", () => {
     await page.getByRole("tab", { name: "Skills", exact: true }).click();
     await expect(page.getByRole("link", { name: "triage-alert" })).toBeVisible();
   });
+
+  test("single-pane list fills the viewport width", async ({ page }) => {
+    for (const size of [{ width: 375, height: 812 }, { width: 820, height: 1180 }]) {
+      await page.setViewportSize(size);
+      for (const path of ["/skills", "/rag"]) {
+        await page.goto(frozen(path));
+        const list = page.locator(".rail-stack__list").first();
+        await expect(list).toBeVisible();
+        const right = (await list.boundingBox())!.x + (await list.boundingBox())!.width;
+        const { client, scroll } = await page.evaluate(() => ({
+          client: document.documentElement.clientWidth,
+          scroll: document.documentElement.scrollWidth,
+        }));
+        expect(Math.abs(right - client), `${path} at ${size.width}`).toBeLessThanOrEqual(1);
+        expect(scroll).toBeLessThanOrEqual(client);
+      }
+    }
+  });
 });
