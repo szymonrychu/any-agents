@@ -232,7 +232,7 @@ func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
 		agents = append(agents, rule.RequesterAgents...)
 	}
 	for _, a := range agents {
-		if a != "*" && c.agentProject(a) != project {
+		if p := c.agentProject(a); a != "*" && p != project && p != config.GlobalProject {
 			return fmt.Sprintf("the agent %s is not in the project %q", a, project)
 		}
 	}

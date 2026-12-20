@@ -647,7 +647,7 @@ func (s *Service) send(ctx context.Context, r row, text, key, title string) (con
 	}
 	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), queue.EnqueueInput{
 		IdempotencyKey: stored, Title: title, Agent: r.Agent, Source: string(contract.SourceSession), SourceRef: actor.Subject,
-		GroupKey: "session:" + r.ID, Prompt: text, Project: r.Project, ContinueSessionID: r.ID, Hold: &queue.HoldPolicy{},
+		GroupKey: "session:" + r.ID, Prompt: text, Project: r.Project, ProjectID: r.ProjectID, ContinueSessionID: r.ID, Hold: &queue.HoldPolicy{},
 	})
 	if err != nil {
 		return contract.SessionSendOut{}, err

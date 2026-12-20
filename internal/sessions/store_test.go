@@ -296,3 +296,28 @@ func TestAnAgentSeesOnlySessionsOfItsProject(t *testing.T) {
 		t.Fatal("session_send into another project was accepted")
 	}
 }
+
+func TestAdoptTakesTheBindingOfTheRunThatOwnsTheSession(t *testing.T) {
+	w := newWatcher(t)
+	pool := w.s.o.Pool
+	of := projects.New(projects.Options{Titles: map[string]string{"mtg": "M", "a": "A"}, Global: map[string]config.GlobalAgent{"agents/matrix": {Matrix: "mtg"}}})
+	w.s.o.Binding = of.Binding
+	q, err := queue.New(pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := q.Enqueue(t.Context(), store.System, queue.EnqueueInput{Agent: "agents/matrix", Source: "manual", Prompt: "x", ProjectID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE runs SET session_id = 's9' WHERE id = $1", res.Run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s9", Name: "n", Agent: kagent.AgentRef{Namespace: "agents", Name: "matrix"}}); err != nil {
+		t.Fatal(err)
+	}
+	var p string
+	if err := pool.QueryRow(t.Context(), "SELECT project_id FROM sessions WHERE id = 's9'").Scan(&p); err != nil || p != "a" {
+		t.Fatalf("adopted project_id = %q, %v", p, err)
+	}
+}

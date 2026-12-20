@@ -130,9 +130,13 @@ func (g *Gate) findForge(ctx context.Context, in HeadIn) (*target, error) {
 			return nil, err
 		}
 	}
+	project, err := g.projectOf(ctx, in.Agent, "")
+	if err != nil {
+		return nil, err
+	}
 	var found *target
 	for _, r := range list {
-		if r.Spec.Forge != want || !g.mayUse(r, in.Agent) {
+		if r.Spec.Forge != want || !mayUseIn(r, in.Agent, project) {
 			continue
 		}
 		full, path, err := repourl.Canonical(r.Spec.URL)
@@ -157,9 +161,13 @@ func isNumber(s string) bool {
 // projectPath asks each GitLab host that has a Repository object of the agent for the path of the project
 // with this number, with that object's read credential, and keeps one that is a Repository object too.
 func (g *Gate) projectPath(ctx context.Context, list []v1alpha1.Repository, in HeadIn) (string, error) {
+	project, err := g.projectOf(ctx, in.Agent, "")
+	if err != nil {
+		return "", err
+	}
 	asked := map[string]bool{}
 	for _, r := range list {
-		if r.Spec.Forge != v1alpha1.ProviderGitLab || !g.mayUse(r, in.Agent) {
+		if r.Spec.Forge != v1alpha1.ProviderGitLab || !mayUseIn(r, in.Agent, project) {
 			continue
 		}
 		full, _, err := repourl.Canonical(r.Spec.URL)

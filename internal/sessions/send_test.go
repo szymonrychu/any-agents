@@ -30,3 +30,24 @@ func TestSessionSendKeepsAnAgentToItsScope(t *testing.T) {
 		t.Fatalf("human: %v", err)
 	}
 }
+
+func TestASendIntoABoundSessionKeepsItsBinding(t *testing.T) {
+	s := searchFixture(t)
+	q, err := queue.New(s.o.Pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.SetProjectOf(func(string) string { return "global" })
+	s.o.Queue = q
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET project_id = 'a' WHERE id = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project string
+	if err := s.o.Pool.QueryRow(t.Context(), "SELECT project_id FROM runs WHERE id::text = $1", out.RunID).Scan(&project); err != nil || project != "a" {
+		t.Fatalf("run project_id = %q, %v", project, err)
+	}
+}
