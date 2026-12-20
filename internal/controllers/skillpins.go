@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/upstream"
 )
@@ -26,7 +27,10 @@ type SkillPinsOptions struct {
 	Namespace string
 	Prefix    string
 	Current   func(context.Context) (map[string]upstream.Pin, []string, error)
-	Log       *slog.Logger
+	// Users returns the projects of the agents that use an object, for a plural and namespace/name;
+	// nothing for an object no agent uses.
+	Users func(plural, key string) []string
+	Log   *slog.Logger
 }
 
 // SkillPins keeps the oci skills of the AgentTemplates and of the inline templates of Agents, whose
@@ -41,6 +45,9 @@ type SkillPins struct {
 func NewSkillPins(o SkillPinsOptions) *SkillPins {
 	if o.Log == nil {
 		o.Log = slog.Default()
+	}
+	if o.Users == nil {
+		o.Users = func(string, string) []string { return nil }
 	}
 	o.Prefix = strings.TrimSuffix(o.Prefix, "/")
 	return &SkillPins{SkillPinsOptions: o, access: kube.NewAccess(o.Dyn, 0)}
@@ -81,7 +88,7 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 			if !found {
 				continue
 			}
-			pinned, changed := p.follow(skills, current, read)
+			pinned, changed := p.follow(skills, current, read, p.Users(t.plural, o.GetNamespace()+"/"+o.GetName()))
 			if !changed {
 				continue
 			}
@@ -102,7 +109,7 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 	return nil
 }
 
-func (p *SkillPins) follow(skills []any, current map[string]upstream.Pin, read []string) ([]any, bool) {
+func (p *SkillPins) follow(skills []any, current map[string]upstream.Pin, read, users []string) ([]any, bool) {
 	out := make([]any, 0, len(skills))
 	changed := false
 	for _, s := range skills {
@@ -115,6 +122,11 @@ func (p *SkillPins) follow(skills []any, current map[string]upstream.Pin, read [
 		}
 		tenant, _, _ := strings.Cut(strings.TrimPrefix(repo, p.Prefix+"/"), "/")
 		name, _ := entry["name"].(string)
+		if tenant != config.DefaultProject && slices.ContainsFunc(users, func(project string) bool { return project != tenant }) {
+			p.Log.Warn("skill pins: a pin of another project is dropped", "tenant", tenant, "skill", name)
+			changed = true
+			continue
+		}
 		pin, listed := current[tenant+"/"+name]
 		switch {
 		case !listed && slices.Contains(read, tenant):

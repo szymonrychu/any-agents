@@ -124,18 +124,33 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		}
 		return a.Schedules.Run(ctx)
 	}})
-	a.addSkillPins(dyn)
+	if err := a.addSkillPins(dyn); err != nil {
+		return nil, nil, err
+	}
 	return a.Controllers, hk.Sink(), nil
 }
 
-func (a *App) addSkillPins(dyn dynamic.Interface) {
+func (a *App) addSkillPins(dyn dynamic.Interface) error {
 	f := a.Config.SkillsFollower
 	if f.RepositoryPrefix == "" {
-		return
+		return nil
+	}
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return err
+	}
+	users := func(plural, key string) []string {
+		var out []string
+		for agent, e := range entries {
+			if plural == "agents" && agent == key || plural == "agenttemplates" && e.Template == key {
+				out = append(out, a.Projects.ProjectOf(agent))
+			}
+		}
+		return out
 	}
 	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
 		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Log: a.Log})
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: users, Log: a.Log})
 		return every(ctx, f.Interval, func(ctx context.Context) error {
 			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
@@ -143,6 +158,7 @@ func (a *App) addSkillPins(dyn dynamic.Interface) {
 			return nil
 		})
 	}})
+	return nil
 }
 
 type noHooks struct{}
