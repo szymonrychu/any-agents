@@ -58,7 +58,6 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
   gap: var(--app-space-3);
   padding-bottom: var(--app-space-8);
 }

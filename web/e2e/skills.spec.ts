@@ -2,20 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { alert, frozen } from "./webhooks.helpers";
 
-async function pick(page: Page, area: string, rail: string, name: string) {
-  const list = page.getByRole("list", { name: area });
-  const show = page.getByRole("button", { name: `Show ${rail}`, exact: true }).last();
-  for (let i = 0; i < 3 && !(await list.isVisible()); i++) {
-    await expect(list.or(show).or(page.getByRole("button", { name: /^Back to/ }))).not.toHaveCount(0);
-    if (await list.isVisible()) break;
-    if (await show.isVisible()) await show.click();
-    else await page.getByRole("button", { name: /^Back to/ }).click();
-  }
-  await list.getByRole("link", { name, exact: true }).click();
-}
-
-const tab = (page: Page, skill: string, name: string) => pick(page, "Skill sections", skill, name);
-const area = (page: Page, name: string) => pick(page, "Skills sections", "Skills", name);
+const tab = (page: Page, _skill: string, name: string) => page.getByRole("tab", { name, exact: true }).click();
+const area = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 
 test.describe("skills", () => {
   test("scan a repository, import two skills, add one to a template @main", async ({ page }) => {
@@ -41,7 +29,7 @@ test.describe("skills", () => {
   });
 
   test("picks a tenant when several are granted", async ({ page }) => {
-    await page.goto(frozen("/skills/sections"));
+    await page.goto(frozen("/skills/list"));
     await expect(page.getByRole("combobox", { name: "Tenant" })).toContainText("default");
     await page.getByRole("combobox", { name: "Tenant" }).click();
     await page.getByRole("option", { name: "live-test" }).click();
@@ -112,7 +100,7 @@ test.describe("skills", () => {
     await page.goto(frozen("/skills/review-diff"));
     const detail = page.locator(".skl-detail");
     await expect(page.getByTestId("skill-markdown")).toBeVisible();
-    const pane = (await page.locator(".rail-stack__detail").boundingBox())!;
+    const pane = (await page.locator(".rail-stack__list").boundingBox())!;
     expect((await detail.boundingBox())!.width).toBeGreaterThanOrEqual(pane.width - 1);
     expect((await page.getByTestId("skill-markdown").boundingBox())!.height).toBeLessThanOrEqual(pane.height);
   });
@@ -144,7 +132,7 @@ test.describe("skills", () => {
     await page.getByRole("button", { name: "Save settings" }).click();
     await tab(page, "write-postmortem", "SKILL.md");
     await expect(page.locator(".skl-facts")).toContainText("review");
-    await page.goto(frozen("/skills/sections"));
+    await page.goto(frozen("/skills/list"));
     await page.getByRole("combobox", { name: "Tenant" }).click();
     await page.getByRole("option", { name: "live-test" }).click();
     await area(page, "Skills");
@@ -152,7 +140,7 @@ test.describe("skills", () => {
     await expect(page.getByRole("button", { name: "New skill" })).toHaveCount(0);
     await page.getByRole("link", { name: "live-probe" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "live-probe" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cards" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Cards" })).toHaveCount(0);
   });
 
   test("upload a file and publish", async ({ page }) => {

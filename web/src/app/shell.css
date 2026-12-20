@@ -315,14 +315,13 @@ h1[data-page-heading]:focus-visible {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: 100%;
+  min-height: 100%;
 }
 
 .list-pane--fill > .panel-fill {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
 }
 
 .pane-tenant {
@@ -331,4 +330,8 @@ h1[data-page-heading]:focus-visible {
 
 .pane-tenant:empty {
   display: none;
+}
+
+.pane-back {
+  padding: var(--app-space-2) var(--app-margin) 0;
 }

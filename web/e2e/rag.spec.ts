@@ -109,20 +109,24 @@ test.describe("rag", () => {
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("You are not in a write group for decisions.");
   });
 
-  test("rag and skills open on a graph filling the width left by the rails", async ({ page }) => {
+  test("rag and skills open on a tabbed panel with the graph filling it", async ({ page }) => {
     for (const size of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
       await page.setViewportSize(size);
       for (const path of ["/rag", "/skills"]) {
         await page.goto(frozen(path));
+        const where = `${path} at ${size.width}`;
+        await expect(page.getByRole("tab", { name: "Graph", selected: true })).toBeVisible();
         const stage = page.locator(".ui-graph__stage");
         await expect(stage).toBeVisible();
-        const margin = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-margin")) * parseFloat(getComputedStyle(document.documentElement).fontSize));
-        const box = (await stage.boundingBox())!;
         const client = await page.evaluate(() => document.documentElement.clientWidth);
-        expect(box.x + box.width, `${path} at ${size.width}`).toBeLessThanOrEqual(client - margin + 1);
-        expect(box.x + box.width, `${path} at ${size.width}`).toBeGreaterThan(client - 3 * margin);
-        expect(box.width, `${path} at ${size.width}`).toBeGreaterThan(size.width * 0.5);
-        if (size.width > 1000) expect(box.y + box.height, `${path} height`).toBeGreaterThan(size.height * 0.7);
+        const margin = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-margin")) * parseFloat(getComputedStyle(document.documentElement).fontSize));
+        const panel = (await page.locator(".rail-stack__list").boundingBox())!;
+        const box = (await stage.boundingBox())!;
+        expect(panel.x + panel.width, where).toBeGreaterThanOrEqual(client - margin - 1);
+        expect(box.x, where).toBeCloseTo(panel.x + margin, 0);
+        expect(box.x + box.width, where).toBeCloseTo(panel.x + panel.width - margin, 0);
+        expect(box.y + box.height, where).toBeGreaterThan(panel.y + panel.height * 0.6);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(client);
       }
     }
   });

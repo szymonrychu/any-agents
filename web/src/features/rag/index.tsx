@@ -1,8 +1,7 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { PaneHeader } from "@/app/PaneHeader";
 import { RailStack } from "@/app/RailStack";
-import { SectionsPane } from "@/app/SectionsPane";
+import { TabPanel } from "@/app/TabPanel";
 import type { RailLevel } from "@/app/RailStack";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { CollectionsPage } from "./collections";
@@ -31,33 +30,29 @@ const SECTIONS: Section[] = [
 export default function Rag() {
   const { pathname } = useLocation();
   const rest = pathname.split("/").filter(Boolean).slice(1);
-  const picking = rest[0] === "sections";
   const named = SECTIONS.find((s) => s.value !== "graph" && s.value === rest[0]);
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
-  const detail = named ? rest.length >= 2 : rest.length > 0 && !picking;
-  const fill = !!section.wide;
+  const detail = named ? rest.length >= 2 : rest.length > 0;
   const levels: RailLevel[] = [
     {
-      id: "sections",
+      id: "rag",
       title: "RAG",
-      href: "/rag/sections",
-      content: <SectionsPane title="RAG" label="RAG sections" items={SECTIONS} active={section.value} tenant={<TenantPicker service="rag" />} />,
+      href: section.to,
+      span: true,
+      content: (
+        <TabPanel
+          title="RAG"
+          label="RAG sections"
+          tabs={SECTIONS}
+          active={section.value}
+          tenant={<TenantPicker service="rag" />}
+          fill={!!section.wide}
+          detail={detail ? { back: section.to, backLabel: `Back to ${section.label.toLowerCase()}`, content: <Outlet /> } : undefined}
+        >
+          {section.page()}
+        </TabPanel>
+      ),
     },
   ];
-  if (!picking) {
-    levels.push({
-      id: section.value,
-      title: section.label,
-      href: section.to,
-      backLabel: "Back to RAG sections",
-      content: (
-        <div className={fill ? "list-pane list-pane--fill" : "list-pane"}>
-          <PaneHeader title={section.label} />
-          <div className={fill ? "panel-fill" : undefined}>{section.page()}</div>
-        </div>
-      ),
-    });
-  }
-  if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="RAG" levels={levels} placeholder={<p className="type-body-medium">Pick a section.</p>} />;
+  return <RailStack label="RAG" levels={levels} />;
 }

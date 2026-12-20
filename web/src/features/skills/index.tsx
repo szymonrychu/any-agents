@@ -4,9 +4,8 @@ import { useState } from "react";
 import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
-import { PaneHeader } from "@/app/PaneHeader";
 import { RailStack } from "@/app/RailStack";
-import { SectionsPane } from "@/app/SectionsPane";
+import { TabPanel } from "@/app/TabPanel";
 import type { RailLevel } from "@/app/RailStack";
 import { ConfirmDelete } from "@/features/rag/collections";
 import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, TextField, useSnackbar } from "@/ui";
@@ -17,7 +16,6 @@ import { GraphPage } from "./graph";
 import { HistoryPage } from "./history";
 import { ImportDialog } from "./ImportDialog";
 import { NewSkillDialog } from "./newskill";
-import { READ_TABS, WRITE_TABS } from "./skill";
 import "./skills.css";
 
 const BASE = "/skills";
@@ -221,73 +219,42 @@ export default function Skills() {
   const [importing, setImporting] = useState(false);
   const [creating, setCreating] = useState(false);
   const rest = pathname.split("/").filter(Boolean).slice(1);
-  const picking = rest[0] === "sections";
   const named = SECTIONS.find((s) => s.value !== "graph" && (s.value === "skills" ? "list" : s.value) === rest[0]);
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
-  const skillName = !named && !picking && rest[0] !== undefined ? decodeURIComponent(rest[0]) : undefined;
-  const tab = rest[1] ?? "skill";
-  const detail = !!named && rest.length >= 2;
+  const skillOpen = !named && rest.length > 0;
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
-  const fill = !!section.wide;
-  const levels: RailLevel[] = [
-    {
-      id: "sections",
-      title: "Skills",
-      href: `${BASE}/sections`,
-      content: (
-        <SectionsPane
-          title="Skills"
-          label="Skills sections"
-          items={shown}
-          active={section.value}
-          tenant={<TenantPicker service="skills" />}
-        />
-      ),
-    },
-  ];
-  if (!picking) {
-    levels.push({
-      id: section.value,
-      title: section.label,
-      href: section.to,
-      backLabel: "Back to Skills sections",
-      content: (
-        <div className={fill ? "list-pane list-pane--fill" : "list-pane"}>
-          <PaneHeader
-            title={section.label}
-            actions={
-              <>
-                {write && (
-                  <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-                    New skill
-                  </Button>
-                )}
-                {canTemplate && (
-                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                    Import
-                  </Button>
-                )}
-              </>
-            }
-          />
-          <div className={fill ? "panel-fill" : undefined}>{section.page()}</div>
-          <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
-          <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
-        </div>
-      ),
-    });
-  }
-  if (skillName !== undefined) {
-    const base = `${BASE}/${encodeURIComponent(skillName)}`;
-    levels.push({
-      id: "skill-tabs",
-      title: skillName,
-      href: `${base}/tabs`,
-      backLabel: "Back to skills",
-      content: <SectionsPane title={skillName} label="Skill sections" items={(write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS).map((t) => ({ ...t, to: `${base}/${t.value}` }))} active={tab} />,
-    });
-    if (tab !== "tabs") levels.push({ id: "detail", title: tab, href: `${base}/tabs`, content: <Outlet />, backLabel: "Back to skill sections" });
-  }
-  if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-medium">Pick a section.</p>} />;
+  const content = skillOpen ? (
+    <div className="list-pane">
+      <Outlet />
+    </div>
+  ) : (
+    <TabPanel
+      title="Skills"
+      label="Skills sections"
+      tabs={shown}
+      active={section.value}
+      tenant={<TenantPicker service="skills" />}
+      fill={!!section.wide}
+      actions={
+        <>
+          {write && (
+            <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
+              New skill
+            </Button>
+          )}
+          {canTemplate && (
+            <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+              Import
+            </Button>
+          )}
+        </>
+      }
+    >
+      {section.page()}
+      <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
+      <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
+    </TabPanel>
+  );
+  const levels: RailLevel[] = [{ id: "skills", title: "Skills", href: section.to, span: true, content }];
+  return <RailStack label="Skills" levels={levels} />;
 }
