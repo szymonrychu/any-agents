@@ -1,3 +1,4 @@
+import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   useArchiveChannel,
@@ -18,82 +19,79 @@ import {
 import type { Channel, ChannelMessage, ChannelUnread } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
-import { PanelFrame } from "@/app/TabPanel";
-import { Badge, Banner, Button, Dialog, Isolate, List, ListItem, Switch, TextArea, TextField } from "@/ui";
+import { RailDivider, RailQuery } from "@/app/RailLane";
+import { RailStack } from "@/app/RailStack";
+import type { RailLevel } from "@/app/RailStack";
+import { Banner, Button, Dialog, Isolate, RailTile, Switch, TextArea, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import "./messages.css";
 
 export default function Messages() {
-  return (
-    <PanelFrame>
-      <PaneHeader title="Messages" />
-      <div className="pane-tenant">
-        <TenantPicker service="messages" />
-      </div>
-      <MessagesView />
-    </PanelFrame>
-  );
+  return <MessagesView />;
 }
+
+const unreadLabel = (u: ChannelUnread | undefined) => (u && u.unread > 0 ? (u.mentions > 0 ? `@${u.mentions}` : String(u.unread)) : undefined);
 
 export function MessagesView() {
   const [archived, setArchived] = useState(false);
-  const [open, setOpen] = useState("");
   const [creating, setCreating] = useState(false);
+  const { channel: routed } = useParams({ strict: false });
+  const open = routed ? decodeURIComponent(routed) : "";
   const { admin } = useMessagesRoles();
   const channels = useChannels(archived);
   const unread = useUnread().data ?? [];
   useMessageStream(open);
   const current = channels.data?.find((c) => c.name === open);
-  return (
-    <div className="msg-page">
-      <div className="msg-channels">
-        <Switch label="Show archived" checked={archived} onChange={setArchived} />
-        {admin && (
-          <div>
-            <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-              New channel
-            </Button>
-          </div>
+  const tenant = <TenantPicker service="messages" />;
+  const tile = (c: Channel) => {
+    const u = unread.find((x) => x.channel === c.name);
+    const badge = unreadLabel(u);
+    return <RailTile key={c.id} href={`/messages/${encodeURIComponent(c.name)}`} label={c.name} aria-label={badge ? `${c.name}, ${u!.unread} unread` : undefined} badge={badge} selected={c.name === open} />;
+  };
+  const lane = (
+    <>
+      {admin && <RailTile label="New" aria-label="New channel" icon="add" onClick={() => setCreating(true)} />}
+      <RailTile label={archived ? "Hide archived" : "Show archived"} icon={archived ? "visibility_off" : "visibility"} onClick={() => setArchived(!archived)} />
+      <RailDivider />
+      {creating && <NewChannel onClose={() => setCreating(false)} />}
+      <RailQuery query={channels} what="channels">
+        {(list) => (
+          <>
+            {list.filter((c) => c.kind === "channel").map(tile)}
+            <RailDivider />
+            {list.filter((c) => c.kind === "dm").map(tile)}
+          </>
         )}
-        {creating && <NewChannel onClose={() => setCreating(false)} />}
-        <QueryGate query={channels} what="The channels did not load">
-          {(list) => (
-            <>
-              <ChannelList label="Channels" channels={list.filter((c) => c.kind === "channel")} unread={unread} open={open} onOpen={setOpen} />
-              <h3 className="type-title-small">Direct messages</h3>
-              <ChannelList label="Direct messages" channels={list.filter((c) => c.kind === "dm")} unread={unread} open={open} onOpen={setOpen} />
-            </>
-          )}
-        </QueryGate>
-      </div>
-      {current ? (
-        <ChannelPane key={current.name} channel={current} admin={admin} />
-      ) : (
-        <p className="type-body-medium msg-muted">Pick a channel to read it.</p>
-      )}
-    </div>
+      </RailQuery>
+    </>
   );
-}
-
-function ChannelList({ label, channels, unread, open, onOpen }: { label: string; channels: Channel[]; unread: ChannelUnread[]; open: string; onOpen: (name: string) => void }) {
-  if (channels.length === 0) return <p className="type-body-medium msg-muted">None.</p>;
+  const levels: RailLevel[] = [{ id: "channels", kind: "lane", title: "Channels", href: "/messages", content: lane }];
+  if (open) {
+    levels.push({
+      id: "channel",
+      kind: "detail",
+      title: open,
+      href: "/messages",
+      backLabel: "Back to channels",
+      content: (
+        <div className="msg-detail">
+          <div className="pane-tenant">{tenant}</div>
+          {current ? <ChannelPane key={current.name} channel={current} admin={admin} /> : <p className="type-body-medium msg-muted">Pick a channel to read it.</p>}
+        </div>
+      ),
+    });
+  }
   return (
-    <List kind="actions" label={label}>
-      {channels.map((c) => {
-        const u = unread.find((x) => x.channel === c.name);
-        return (
-          <ListItem
-            key={c.id}
-            selected={c.name === open}
-            supporting={c.state === "archived" ? "Archived" : c.topic || undefined}
-            trailing={u && u.unread > 0 ? <Badge aria-label={`${u.unread} unread`}>{u.mentions > 0 ? `@${u.mentions}` : String(u.unread)}</Badge> : undefined}
-            onClick={() => onOpen(c.name)}
-          >
-            <Isolate>{c.name}</Isolate>
-          </ListItem>
-        );
-      })}
-    </List>
+    <RailStack
+      label="Messages"
+      levels={levels}
+      placeholder={
+        <div className="panel-hint">
+          {tenant}
+          <p className="type-body-medium">Pick a channel to read it.</p>
+        </div>
+      }
+    />
   );
 }
 
@@ -110,10 +108,7 @@ function ChannelPane({ channel, admin }: { channel: Channel; admin: boolean }) {
   const failed = archive.error ?? unarchive.error;
   return (
     <section className="msg-channel">
-      <h2 className="type-title-large">
-        <Isolate>{channel.name}</Isolate>
-      </h2>
-      {channel.topic && <p className="type-body-medium msg-muted">{channel.topic}</p>}
+      <PaneHeader title={channel.name} subtitle={channel.topic || undefined} />
       {admin && (
         <div className="msg-actions">
           {writable && channel.kind === "channel" && (

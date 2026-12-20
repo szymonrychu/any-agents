@@ -22,6 +22,8 @@ const approval = createRoute({ getParentRoute: () => root, errorComponent: Route
 const run = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "runs/$id", component: lazyRouteComponent(() => import("@/features/decisions/address"), "RunAddress") });
 
 const messages = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "messages", component: lazyRouteComponent(() => import("@/features/messages")) });
+const messagesIndex = createRoute({ getParentRoute: () => messages, errorComponent: RouteError, path: "/", component: () => null });
+const messagesChannel = createRoute({ getParentRoute: () => messages, errorComponent: RouteError, path: "$channel", component: () => null });
 
 const webhooks = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "webhooks", component: lazyRouteComponent(() => import("@/features/webhooks")) });
 const webhooksIndex = createRoute({ getParentRoute: () => webhooks, errorComponent: RouteError, path: "/", component: () => null });
@@ -82,7 +84,7 @@ const routeTree = root.addChildren([
   review,
   approval,
   run,
-  messages,
+  messages.addChildren([messagesIndex, messagesChannel]),
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
   rag.addChildren([ragIndex, ragGraph, ragSearch, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),

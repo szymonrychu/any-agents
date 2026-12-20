@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { RailTile } from "@/ui";
 import type { IconName } from "@/ui";
-import { atLeast, useBreakpoint } from "./breakpoints";
 import { PaneHeader } from "./PaneHeader";
 import { RailDivider } from "./RailLane";
 import { RailStack } from "./RailStack";
@@ -33,15 +32,6 @@ export interface TabPanelProps {
   detail?: ReactNode;
   /** The page of a section without a list; with a list, what shows under the hint while nothing is open. */
   children?: ReactNode;
-}
-
-export function PanelFrame({ fill, children }: { fill?: boolean; children: ReactNode }) {
-  const wide = atLeast(useBreakpoint(), "expanded");
-  return (
-    <div className={fill ? "list-pane tab-panel list-pane--fill" : "list-pane tab-panel"} data-wide={wide ? "" : undefined}>
-      {children}
-    </div>
-  );
 }
 
 export function TabPanel({ title, label, tabs, active, actions, list, inner, tenant, fill, detail, children }: TabPanelProps) {

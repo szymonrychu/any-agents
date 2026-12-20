@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConsoleProvider } from "@/api/provider";
@@ -7,6 +8,8 @@ import { MockBackend } from "@/api/mock/backend";
 import type { MockApi } from "@/api/mock/api";
 import { setTenant } from "@/api/http/tenants";
 import { MessagesView } from "./index";
+
+vi.mock("@/ui/Icon", () => ({ Icon: () => null }));
 
 vi.mock("@/ui", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -17,13 +20,6 @@ vi.mock("@/ui", async (orig) => ({
   ),
   Switch: ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
     <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-  ),
-  List: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  ListItem: ({ children, trailing, onClick }: { children: ReactNode; trailing?: ReactNode; onClick?: () => void }) => (
-    <button type="button" onClick={onClick}>
-      {children}
-      {trailing}
-    </button>
   ),
   Dialog: ({ open, children, actions }: { open: boolean; children: ReactNode; actions?: ReactNode }) =>
     open ? (
@@ -40,35 +36,62 @@ vi.mock("@/ui", async (orig) => ({
   ),
   Badge: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   Skeleton: () => <span />,
+  Select: () => null,
 }));
 
-const ADMIN = ["New channel", "Archive", "Invite", "Remove"];
+const ADMIN = ["Archive", "Invite", "Remove"];
+
+vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+
+function mount(backend: MockBackend) {
+  const root = createRootRoute({ component: Outlet });
+  const messages = createRoute({ getParentRoute: () => root, path: "messages", component: MessagesView });
+  const index = createRoute({ getParentRoute: () => messages, path: "/", component: () => null });
+  const channel = createRoute({ getParentRoute: () => messages, path: "$channel", component: () => null });
+  const router = createRouter({ routeTree: root.addChildren([messages.addChildren([index, channel])]), history: createMemoryHistory({ initialEntries: ["/messages"] }) });
+  render(
+    <ConsoleProvider backend={backend}>
+      <RouterProvider router={router} />
+    </ConsoleProvider>,
+  );
+  return router;
+}
 
 function setup() {
   const backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 });
-  render(
-    <ConsoleProvider backend={backend}>
-      <MessagesView />
-    </ConsoleProvider>,
-  );
-  return backend;
+  return { backend, router: mount(backend) };
 }
 
 async function open(name: string) {
-  fireEvent.click((await screen.findByText(name)).closest("button")!);
+  fireEvent.click(await screen.findByRole("link", { name: new RegExp(`^${name}`) }));
   await screen.findByRole("heading", { name });
 }
 
 afterEach(() => setTenant("messages", ""));
 
 describe("messages page", () => {
+  it("the channel lane lists channels, then direct messages, and the clicked tile is the current one", async () => {
+    setTenant("messages", "default");
+    const { router } = setup();
+    const lane = await screen.findByRole("navigation", { name: "Channels" });
+    await within(lane).findByRole("link", { name: /^dm-owner-implementor/ });
+    const names = within(lane).getAllByRole("link").map((l) => l.textContent ?? "");
+    expect(names.map((n) => n.replace(/\d+$/, ""))).toEqual(["build", "research", "dm-owner-implementor"]);
+    expect(within(lane).getByRole("link", { name: /^build, \d+ unread/ })).toBeTruthy();
+    const build = within(lane).getByRole("link", { name: /^build/ });
+    fireEvent.click(build);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/messages/build"));
+    expect(within(lane).getByRole("link", { name: /^build/ }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("the owner sees create, archive, unarchive, invite and remove", async () => {
     setTenant("messages", "default");
     setup();
     await open("build");
     await screen.findAllByText("Remove");
     for (const action of ADMIN) expect(screen.getAllByText(action).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByLabelText("Show archived"));
+    expect(screen.getByLabelText("New channel")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
     await open("release-0-9");
     await screen.findByText("Unarchive");
   });
@@ -78,14 +101,15 @@ describe("messages page", () => {
     setup();
     await open("build");
     await screen.findByText("implementor");
-    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
     await open("release-0-9");
     for (const action of [...ADMIN, "Unarchive"]) expect(screen.queryByText(action)).toBeNull();
+    expect(screen.queryByLabelText("New channel")).toBeNull();
   });
 
   it("a streamed message appears in the open channel without a refetch", async () => {
     setTenant("messages", "default");
-    const backend = setup();
+    const { backend } = setup();
     const mock = backend.api as MockApi;
     await open("build");
     await screen.findByText(/The build is green/);
@@ -105,11 +129,8 @@ describe("messages page", () => {
       closes.push(close);
       return close;
     });
-    render(
-      <ConsoleProvider backend={backend}>
-        <MessagesView />
-      </ConsoleProvider>,
-    );
+    mount(backend);
+    await open("build");
     await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
     act(() => setTenant("messages", "team"));
     await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
