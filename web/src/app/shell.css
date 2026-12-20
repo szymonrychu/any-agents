@@ -310,3 +310,53 @@ h1[data-page-heading]:focus-visible {
 .list-pane m3e-action-list {
   padding-inline: var(--app-space-2);
 }
+
+.tab-panel {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--app-space-4);
+  box-sizing: border-box;
+}
+
+.tab-panel[data-wide] {
+  margin-inline-end: var(--app-margin);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+  --pane-color: var(--md-sys-color-surface-container-low);
+}
+
+.list-pane--fill {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--app-space-3);
+}
+
+.list-pane--fill > .panel-fill > * {
+  padding-bottom: 0;
+}
+
+.list-pane--fill > .panel-fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.pane-tenant {
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-3);
+}
+
+.pane-tenant:empty {
+  display: none;
+}
+
+.pane-back {
+  padding: var(--app-space-2) var(--app-margin) 0;
+}
+
+@media (max-width: 37.49rem) {
+  :is(.pane-tenant, .rag-filters, .spc-filters) m3e-form-field {
+    width: 100%;
+  }
+}

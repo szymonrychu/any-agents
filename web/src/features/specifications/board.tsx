@@ -4,9 +4,8 @@ import { useSpecBoard, useSpecs, useUpdateSpec } from "@/api";
 import type { SpecBoardCard, SpecStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { Anchor } from "@/features/rag/Related";
-import { Button, IconButton, Isolate, Menu, MenuItem, Progress, Select, useSnackbar } from "@/ui";
+import { IconButton, Isolate, Menu, MenuItem, Progress, Select, useSnackbar } from "@/ui";
 import { STATUS_LABEL } from "./spec";
-import { SpecFormDialog } from "./specform";
 import "./specifications.css";
 
 const ALL = "";
@@ -37,11 +36,14 @@ function Card({ spec, onMove }: { spec: SpecBoardCard; onMove: (status: SpecStat
         e.dataTransfer.effectAllowed = "move";
       }}
     >
-      <h3 className="type-title-small spc-card__title">
-        <Anchor to={specHref(spec.name)}>
-          <Isolate>{spec.name}</Isolate>
-        </Anchor>
-      </h3>
+      <div className="spc-card__head">
+        <h3 className="type-title-small spc-card__title">
+          <Anchor to={specHref(spec.name)}>
+            <Isolate>{spec.name}</Isolate>
+          </Anchor>
+        </h3>
+        <MoveMenu spec={spec} onMove={onMove} />
+      </div>
       <p className="type-body-small spc-muted">
         <Isolate>{spec.title}</Isolate>
       </p>
@@ -49,7 +51,6 @@ function Card({ spec, onMove }: { spec: SpecBoardCard; onMove: (status: SpecStat
       <p className="type-label-small spc-muted">{`${spec.progress.done} of ${spec.progress.total} tasks done`}</p>
       {spec.labels.length > 0 && <p className="type-label-small">{spec.labels.join(", ")}</p>}
       {spec.blocked && <p className="type-label-small">Blocked</p>}
-      <MoveMenu spec={spec} onMove={onMove} />
       {spec.status === "review" && (
         <Anchor to={`${specHref(spec.name)}/approvals`} label={`Review ${spec.name}`}>
           Review
@@ -66,7 +67,6 @@ export function BoardPage() {
   const navigate = useNavigate();
   const snackbar = useSnackbar();
   const update = useUpdateSpec();
-  const [creating, setCreating] = useState(false);
   const move = (spec: SpecBoardCard, status: SpecStatus) =>
     update.mutate({ name: spec.name, patch: { status } }, { onError: (e) => snackbar.show({ message: e.message }) });
   const drop = (status: SpecStatus, name: string) => {
@@ -79,10 +79,6 @@ export function BoardPage() {
   return (
     <div className="spc-page">
       <div className="spc-filters">
-        <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-          New specification
-        </Button>
-        <SpecFormDialog open={creating} onClose={() => setCreating(false)} />
         <Select label="Label" value={label} onChange={setLabel} options={[{ value: ALL, label: "All labels" }, ...labels.map((l) => ({ value: l, label: l }))]} />
       </div>
       <QueryGate query={board} what="The board did not load">

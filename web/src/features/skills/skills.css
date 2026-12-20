@@ -45,6 +45,10 @@
   min-width: 0;
 }
 
+.skl-filters > .skl-filters__search {
+  flex-basis: 14rem;
+}
+
 .skl-filters > .skl-filters__wide {
   flex-basis: 100%;
 }
@@ -70,6 +74,7 @@
 
 .skl-panel {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--app-space-3);
 }
@@ -109,14 +114,6 @@
 .skl-preview p {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.skl-tenant {
-  padding: var(--app-space-2) var(--app-margin) var(--app-space-3);
-}
-
-.skl-tenant:empty {
-  display: none;
 }
 
 .skl-form {

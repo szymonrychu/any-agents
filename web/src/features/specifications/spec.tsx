@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
@@ -42,32 +42,43 @@ const BUILT_IN = DOC_TABS.map((t) => t.value);
 
 const topicLabel = (d: SpecDocRow) => `${d.kind === "research" ? "Research" : d.kind}: ${d.topic}`;
 
+export const sectionHref = (name: string, value: string) => `${specHref(name)}/s/${encodeURIComponent(value)}`;
+
+export const specTabs = (page: SpecPage) => [
+  { value: "overview", label: "Overview" },
+  ...docTabs(page),
+  { value: "graph", label: "Graph" },
+  { value: "tasks", label: "Tasks" },
+  { value: "decisions", label: "Decisions" },
+  { value: "comments", label: "Comments" },
+  { value: "history", label: "History" },
+];
+
 const docTabs = (page: SpecPage) => [
   ...DOC_TABS,
   ...page.docs.filter((d) => !BUILT_IN.includes(d.kind)).map((d) => ({ value: `doc:${d.kind}:${d.topic}`, label: topicLabel(d) })),
 ];
 
 export default function SpecRoute() {
-  const { spec } = useParams({ strict: false });
+  const { spec, section } = useParams({ strict: false });
   const q = useSpecPage(spec);
   return (
     <>
       <PaneHeader title={spec ?? "Specification"} subtitle={q.data ? `${q.data.spec.title}, ${STATUS_LABEL[q.data.spec.status]}` : undefined} />
       <QueryGate query={q} what="The specification did not load">
-        {(p) => <SpecBody key={p.spec.name} page={p} />}
+        {(p) => <SpecBody key={p.spec.name} page={p} tab={section ? decodeURIComponent(section) : "overview"} />}
       </QueryGate>
     </>
   );
 }
 
-function SpecBody({ page }: { page: SpecPage }) {
-  const [tab, setTab] = useState("overview");
+function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
+  const navigate = useNavigate();
   const name = page.spec.name;
-  const tabs = [{ value: "overview", label: "Overview" }, ...docTabs(page), { value: "graph", label: "Graph" }, { value: "tasks", label: "Tasks" }, { value: "decisions", label: "Decisions" }, { value: "comments", label: "Comments" }, { value: "history", label: "History" }];
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
-      <Tabs label="Specification sections" tabs={tabs} value={tab} onChange={setTab} />
+      <Tabs label="Specification sections" tabs={specTabs(page)} value={tab} onChange={(v) => void navigate({ to: sectionHref(name, v) })} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="spc-panel">
         {tab === "overview" ? (
           <Overview page={page} />
