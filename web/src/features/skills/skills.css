@@ -235,3 +235,16 @@
   overflow-wrap: normal;
   word-break: normal;
 }
+
+.skl-import {
+  --m3e-dialog-min-width: min(960px, 100vw - 32px);
+  --m3e-dialog-max-width: min(960px, 100vw - 32px);
+}
+
+.skl-list__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  max-height: 40dvh;
+  overflow: auto;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepoScan, RepoSkillStatus } from "@/api";
-import { defaultCategoryMode, importBlocked, importGroups, importInput, importRows, pluginFolder } from "./model";
+import { defaultCategoryMode, needsRename, renameCount, importGroups, importInput, importRows, pluginFolder } from "./model";
 
 const SHA = "7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90a2b4c6d8";
 const at = (path: string, status: RepoSkillStatus, problems: string[] = []) => ({ path, name: path.split("/").pop()!, description: "", category: "c", status, skill: "", manual_only: false, problems });
@@ -77,13 +77,19 @@ describe("duplicates and renames", () => {
     const dup = (path: string) => flagged.find((r) => r.skill.path === path)?.duplicateOf;
     expect(dup("pstack/skills/review")).toBe("harness/pstack/claude-code/skills/review");
     expect(dup("harness/pstack/claude-code/skills/review")).toBe("pstack/skills/review");
-    expect(importBlocked(flagged, both)).toBe(true);
+    expect(needsRename(flagged, both).length > 0).toBe(true);
 
     const renamed = new Map(both).set("pstack/skills/review", { rename: "review-pstack" });
     const rows = importRows(plugins, renamed);
     expect(rows.every((r) => !r.duplicateOf)).toBe(true);
-    expect(importBlocked(rows, renamed)).toBe(false);
+    expect(needsRename(rows, renamed).length > 0).toBe(false);
     expect(importInput(plugins, renamed, { kind: "proposed" }).skills.map((s) => s.name)).toEqual(["review-pstack", "review"]);
+  });
+
+  it("counts one rename for a duplicate pair", () => {
+    const both = picks("pstack/skills/review", "harness/pstack/claude-code/skills/review");
+    expect(needsRename(importRows(plugins, both), both)).toHaveLength(2);
+    expect(renameCount(importRows(plugins, both), both)).toBe(1);
   });
 
   it("does not flag a row that is not picked", () => {
@@ -92,9 +98,9 @@ describe("duplicates and renames", () => {
 
   it("blocks a picked taken row until it has a rename", () => {
     const p = picks("skills/d");
-    expect(importBlocked(importRows(scan, p), p)).toBe(true);
+    expect(needsRename(importRows(scan, p), p).length > 0).toBe(true);
     const named = new Map([["skills/d", { rename: "d-local" }]]);
-    expect(importBlocked(importRows(scan, named), named)).toBe(false);
+    expect(needsRename(importRows(scan, named), named).length > 0).toBe(false);
   });
 });
 

@@ -61,9 +61,11 @@ export function defaultCategoryMode(scan: RepoScan): CategoryMode {
   return new Set(scan.skills.map((s) => pluginFolder(s.path))).size >= 2 ? { kind: "plugin" } : { kind: "proposed" };
 }
 
-export function importBlocked(rows: ImportRow[], picks: ReadonlyMap<string, Pick>): boolean {
-  return rows.some((r) => picks.has(r.skill.path) && (r.duplicateOf !== "" || (r.skill.status === "taken" && !picks.get(r.skill.path)!.rename.trim())));
+export function needsRename(rows: ImportRow[], picks: ReadonlyMap<string, Pick>): ImportRow[] {
+  return rows.filter((r) => picks.has(r.skill.path) && (r.duplicateOf !== "" || (r.skill.status === "taken" && !picks.get(r.skill.path)!.rename.trim())));
 }
+
+export const renameCount = (rows: ImportRow[], picks: ReadonlyMap<string, Pick>): number => new Set(needsRename(rows, picks).map((r) => nameOf(r.skill, picks))).size;
 
 export function importInput(scan: RepoScan, picks: ReadonlyMap<string, Pick>, mode: CategoryMode): RepoImportInput {
   return {

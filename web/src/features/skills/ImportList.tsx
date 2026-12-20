@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RepoScan } from "@/api";
 import { Anchor } from "@/features/rag/Related";
 import { Button, Checkbox, IconButton, Isolate, SearchField, TextField } from "@/ui";
@@ -40,6 +40,7 @@ export function ImportList({
   onToggle,
   onRename,
   onClear,
+  reveal,
 }: {
   scan: RepoScan;
   rows: ImportRow[];
@@ -47,6 +48,7 @@ export function ImportList({
   onToggle: (paths: string[], on: boolean) => void;
   onRename: (path: string, name: string) => void;
   onClear: () => void;
+  reveal: { path: string } | null;
 }) {
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
@@ -54,6 +56,15 @@ export function ImportList({
   const groups = importGroups(shown);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => (importGroups(rows).length < 2 ? new Set(rows.map((r) => r.group)) : new Set()));
   const flip = (folder: string) => setOpen((o) => new Set(o.has(folder) ? [...o].filter((f) => f !== folder) : [...o, folder]));
+  useEffect(() => {
+    if (!reveal) return;
+    const frame = requestAnimationFrame(() => {
+      const node = document.querySelector(`.skl-irow[data-path="${CSS.escape(reveal.path)}"]`);
+      node?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reveal]);
+  const revealed = reveal ? rows.find((r) => r.skill.path === reveal.path)?.group : undefined;
   const free = shown.filter((r) => r.selectable).map((r) => r.skill.path);
 
   return (
@@ -67,11 +78,12 @@ export function ImportList({
           Clear
         </Button>
       </div>
+      <div className="skl-list__rows">
       {groups.map((g) => {
         const label = g.folder === "" ? scan.repo : g.folder;
         const paths = g.rows.filter((r) => r.selectable).map((r) => r.skill.path);
         const on = paths.filter((p) => picks.has(p)).length;
-        const expanded = term !== "" || open.has(g.folder);
+        const expanded = term !== "" || open.has(g.folder) || revealed === g.folder;
         return (
           <section key={g.folder} className="skl-group" role="group" aria-label={label}>
             <div className="skl-group__head">
@@ -120,6 +132,7 @@ export function ImportList({
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

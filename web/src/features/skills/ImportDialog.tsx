@@ -3,9 +3,44 @@ import { useImportSkills, useScanSkillRepo } from "@/api";
 import type { RepoImport, RepoScan, RepoScanInput } from "@/api";
 import { useSkillCategories } from "@/api";
 import { Banner, Button, Dialog, Isolate, Select, TextField } from "@/ui";
+import { Anchor } from "@/features/rag/Related";
 import { ImportList } from "./ImportList";
-import { defaultCategoryMode, importBlocked, importInput, importRows } from "./model";
+import { defaultCategoryMode, importInput, importRows, needsRename, renameCount } from "./model";
+import { skillHref } from "./skill";
 import type { CategoryMode, Pick } from "./model";
+
+const OUTCOMES = ["imported", "updated", "unchanged", "refused"] as const;
+
+function ImportResults({ done, onAgain }: { done: RepoImport; onAgain: () => void }) {
+  return (
+    <div className="skl-scan" data-testid="import-result">
+      <p className="type-body-medium">
+        {OUTCOMES.map((o) => ({ o, n: done.results.filter((r) => r.result === o).length }))
+          .filter(({ n }) => n > 0)
+          .map(({ o, n }) => `${o[0]!.toUpperCase()}${o.slice(1)} ${n}`)
+          .join(", ")}
+      </p>
+      <ul className="skl-rows type-body-medium">
+        {done.results.map((r) => (
+          <li key={r.path}>
+            {r.result === "refused" ? (
+              <>
+                <Isolate>{r.path}</Isolate> <span className="skl-muted">{r.reason}</span>
+              </>
+            ) : (
+              <Anchor to={skillHref(r.skill)}>{r.skill}</Anchor>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div>
+        <Button variant="tonal" onClick={onAgain}>
+          Scan again
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function ImportDialog({
   open,
@@ -41,7 +76,10 @@ export function ImportDialog({
       return next;
     });
   const rename = (path: string, name: string) => setPicks((m) => new Map(m).set(path, { rename: name }));
+  const [reveal, setReveal] = useState<{ path: string } | null>(null);
   const rows = found ? importRows(found, picks) : [];
+  const renames = needsRename(rows, picks);
+  const todo = renameCount(rows, picks);
   const picked = choice ?? (found ? defaultCategoryMode(found).kind : "proposed");
   const mode: CategoryMode =
     picked === "plugin" ? { kind: "plugin" } : picked === "proposed" ? { kind: "proposed" } : { kind: "named", name: picked === "new" ? fresh.trim() : picked.slice(2) };
@@ -51,6 +89,7 @@ export function ImportDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      className="skl-import"
       title="Import skills"
       actions={
         <>
@@ -58,10 +97,15 @@ export function ImportDialog({
             Close
           </Button>
           {!done && found && picks.size > 0 && <span className="type-body-medium">{picks.size} selected</span>}
+          {!done && renames.length > 0 && (
+            <Button variant="text" data-testid="import-why" onClick={() => setReveal({ path: renames[0]!.skill.path })}>
+              {`Rename ${todo} ${todo === 1 ? "duplicate" : "duplicates"} to import`}
+            </Button>
+          )}
           {!done && (
             <Button
               variant="filled"
-              disabled={!found || picks.size === 0 || importBlocked(rows, picks) || run.isPending}
+              disabled={!found || picks.size === 0 || renames.length > 0 || run.isPending}
               onClick={() => found && run.mutate(importInput(found, picks, mode))}
             >
               {picks.size > 0 ? `Import ${picks.size}` : "Import"}
@@ -120,7 +164,7 @@ export function ImportDialog({
             Scan
           </Button>
         </div>
-        {found && (
+        {found && !done && (
           <div data-testid="scan-result" className="skl-scan">
             <p className="type-body-medium">
               {found.skills.length} {found.skills.length === 1 ? "skill" : "skills"} found in <Isolate>{found.repo}</Isolate> at <Isolate>{found.version}</Isolate>,{" "}
@@ -147,20 +191,11 @@ export function ImportDialog({
               ]}
             />
             {picked === "new" && <TextField label="New category" value={fresh} onChange={(e) => setFresh(e.target.value)} autoComplete="off" spellCheck={false} />}
-            <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} />
+            <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} reveal={reveal} />
           </div>
         )}
-        {done && (
-          <ul className="type-body-medium" data-testid="import-result">
-            {done.results.map((r) => (
-              <li key={r.path}>
-                <Isolate>{r.skill || r.path}</Isolate>: {r.result}
-                {r.reason ? `, ${r.reason}` : ""}
-              </li>
-            ))}
-          </ul>
-        )}
       </form>
+      {done && <ImportResults done={done} onAgain={() => { run.reset(); setPicks(new Map()); scan.mutate(source); }} />}
     </Dialog>
   );
 }
