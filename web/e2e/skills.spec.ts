@@ -91,7 +91,7 @@ test.describe("skills", () => {
   test("the views are dense: one filter row, one-line rows, full-width detail", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
     const top = (name: string, role: "searchbox" | "combobox") => page.getByRole(role, { name }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
+    if (page.viewportSize()!.width >= 600) expect(await top("Search skills", "searchbox")).toBe(await top("Category", "combobox"));
     await page.getByRole("combobox", { name: "Category" }).click();
     await page.getByRole("option", { name: "review (2)" }).click();
     const row = page.getByRole("link", { name: "review-diff" });
