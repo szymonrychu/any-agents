@@ -93,6 +93,29 @@ describe('StreamController event merge', () => {
     expect(qc.getQueryData<Session>(keys.session('s1'))!.state).toBe('needs_you')
   })
 
+  it('drops a removed session from every page of the past cache', () => {
+    const page = (ids: string[]) => ({ sessions: ids.map((id) => session({ id, state: 'done' })), nextCursor: '' })
+    qc.setQueryData(keys.pastSessions(false), { pages: [page(['p1', 's1']), page(['p2'])], pageParams: [undefined, 'c'] })
+    qc.setQueryData(keys.pastSessions(true), { pages: [page(['s1', 'p3'])], pageParams: [undefined] })
+    applyEvent(qc, { id: 1, actor, type: 'session.removed', sessionId: 's1' })
+    const ids = (archived: boolean) => qc.getQueryData<{ pages: { sessions: Session[] }[] }>(keys.pastSessions(archived))!.pages.map((p) => p.sessions.map((s) => s.id))
+    expect(ids(false)).toEqual([['p1'], ['p2']])
+    expect(ids(true)).toEqual([['p3']])
+  })
+
+  it('a root that finishes joins the first page of the past cache and a root that wakes leaves it', () => {
+    const page = (ids: string[]) => ({ sessions: ids.map((id) => session({ id, state: 'done' })), nextCursor: 'c' })
+    for (const archived of [false, true]) qc.setQueryData(keys.pastSessions(archived), { pages: [page(['p1']), page(['p2', 's9'])], pageParams: [undefined, 'c'] })
+    const ids = (archived: boolean) => qc.getQueryData<{ pages: { sessions: Session[] }[] }>(keys.pastSessions(archived))!.pages.map((p) => p.sessions.map((s) => s.id))
+    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ id: 'new', state: 'done' }) })
+    applyEvent(qc, { id: 2, actor, type: 'session.upsert', session: session({ id: 'arch', state: 'done', archived: true }) })
+    applyEvent(qc, { id: 3, actor, type: 'session.upsert', session: session({ id: 'kid', state: 'done', parentId: 'new' }) })
+    expect(ids(false)).toEqual([['new', 'p1'], ['p2', 's9']])
+    expect(ids(true)).toEqual([['arch', 'new', 'p1'], ['p2', 's9']])
+    applyEvent(qc, { id: 4, actor, type: 'session.upsert', session: session({ id: 's9', state: 'working' }) })
+    expect(ids(false)).toEqual([['new', 'p1'], ['p2']])
+  })
+
   it('appends a new transcript item once and updates it by id', () => {
     const item = { id: 'i2', at: actor.at, kind: 'error' as const, message: 'x' }
     applyEvent(qc, { id: 1, actor, type: 'transcript.append', sessionId: 's1', item })

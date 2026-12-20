@@ -9,6 +9,7 @@ import {
   useApproveChangeSet,
   useChange, useChangeSet,
   useConnection,
+  usePastSessions,
   useDashboard,
   useRetryRun,
   useSendMessage,
@@ -59,6 +60,27 @@ describe('hooks on the mock', () => {
     const { result } = renderHook(() => useSessions({ states: ['failed'] }), { wrapper })
     await waitFor(() => expect(result.current.data).toBeDefined())
     expect(result.current.data!.map((s) => s.id)).toEqual(['s-jf'])
+  })
+
+  it('past sessions load the next page on demand and add archived roots when asked', async () => {
+    const { backend, wrapper } = setup()
+    const base = (await backend.api.listSessions())[0]!
+    for (let i = 0; i < 55; i++) {
+      backend.core.world.sessions.push({ ...base, id: `p${i}`, parentId: null, state: 'done', archived: i === 54, updatedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString() })
+    }
+    const { result, rerender } = renderHook(({ archived }) => usePastSessions(archived), { wrapper, initialProps: { archived: false } })
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    const ids = () => result.current.data!.pages.flatMap((p) => p.sessions.map((s) => s.id))
+    expect(result.current.hasNextPage).toBe(true)
+    const first = ids().length
+    await act(async () => {
+      await result.current.fetchNextPage()
+    })
+    await waitFor(() => expect(ids().length).toBeGreaterThan(first))
+    expect(result.current.hasNextPage).toBe(false)
+    expect(ids()).not.toContain('p54')
+    rerender({ archived: true })
+    await waitFor(() => expect(ids()).toContain('p54'))
   })
 
   it('transcript: newest page, older pages on demand, live text appended', async () => {

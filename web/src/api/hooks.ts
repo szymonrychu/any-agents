@@ -1,4 +1,5 @@
 import {
+  useInfiniteQuery,
   useIsMutating,
   useMutation,
   useQuery,
@@ -138,6 +139,18 @@ export function useSessions(filter?: SessionFilter) {
     queryKey: keys.sessions,
     queryFn: () => api.listSessions(),
     select: (list) => filterSessions(list, filter),
+  })
+}
+
+export function usePastSessions(archived: boolean) {
+  const api = useApi()
+  return useInfiniteQuery({
+    queryKey: keys.pastSessions(archived),
+    queryFn: ({ pageParam }) => api.listPastSessions({ cursor: pageParam, archived }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor || undefined,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   })
 }
 

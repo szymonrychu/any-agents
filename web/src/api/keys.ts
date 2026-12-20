@@ -11,6 +11,8 @@ export const keys = {
   usage: (range: string) => ['usage', range] as const,
   agents: ['agents'] as const,
   sessions: ['sessions'] as const,
+  pastSessionsRoot: ['sessions-past'] as const,
+  pastSessions: (archived: boolean) => ['sessions-past', archived] as const,
   session: (id: string) => ['session', id] as const,
   transcript: (id: string) => ['transcript', id] as const,
   /** the change of a session that waits for a decision, else its newest */
