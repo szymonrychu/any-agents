@@ -1,32 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { SkillSummary } from '../types'
-import { mountable, sameEntry, skillEntry, skillGraphOf, skillViewOf } from './skills'
+import { mountable, proposalsOf, skillGraphOf, skillViewOf } from './skills'
 
 const base: SkillSummary = { name: 'x', description: '', category: 'c', version: 1, manualOnly: false, publishedAt: '', publishedBy: '', source: null }
 const ART = `harbor.example.com/skills/default/x@sha256:${'a'.repeat(64)}`
 
-describe('skillEntry', () => {
-  it('mounts the artifact of a published skill', () => {
-    expect(skillEntry({ ...base, artifact: ART, artifactPath: 'x' })).toEqual({ name: 'x', source: { oci: ART, path: 'x' } })
+describe('mountable', () => {
+  it('is true for a published skill and false without an artifact', () => {
     expect(mountable({ ...base, artifact: ART, artifactPath: 'x' })).toBe(true)
-  })
-
-  it('mounts the artifact of a modified import, not GitHub', () => {
-    const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'b'.repeat(40), modified: true, url: '' }
-    expect(skillEntry({ ...base, source, artifact: ART, artifactPath: 'x' })).toEqual({ name: 'x', source: { oci: ART, path: 'x' } })
-  })
-
-  it('gives null for a skill without an artifact', () => {
-    const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'b'.repeat(40), modified: false, url: '' }
-    expect(skillEntry({ ...base, source })).toBeNull()
     expect(mountable(base)).toBe(false)
-  })
-
-  it('sameEntry compares name, oci ref and path', () => {
-    const e = { name: 'x', source: { oci: ART, path: 'x' } }
-    expect(sameEntry({ name: 'x', source: { oci: ART, path: 'x' } }, e)).toBe(true)
-    expect(sameEntry({ name: 'x', source: { oci: ART.replace('a', 'b'), path: 'x' } }, e)).toBe(false)
-    expect(sameEntry({ name: 'x', source: { oci: ART, path: 'y' } }, e)).toBe(false)
   })
 })
 
@@ -58,5 +40,15 @@ describe('skills views', () => {
     expect(v.versions).toEqual([{ version: 2, note: 'tighten', by: 'ada', at: '2026-12-02T10:00:00Z', override: true }])
     expect(v.history.map((e) => `${e.seq}:${e.what}:${e.by}:${e.detail}`)).toEqual(['9:published:ada:version 2'])
     expect(v.changed).toBe(true)
+  })
+})
+
+describe('proposalsOf', () => {
+  const ev = (seq: number, skill: string, agent: string) => ({ seq, skill, action: 'draft_saved', actor: 'u', actor_name: 'u', agent, at: `2026-12-0${seq}T10:00:00Z`, data: null })
+
+  it('keeps a skill whose newest event is by an agent and whose draft is unpublished', () => {
+    const events = [ev(5, 'a', 'dreamer'), ev(4, 'b', 'dreamer'), ev(3, 'b', ''), ev(2, 'c', 'dreamer'), ev(1, 'a', '')]
+    expect(proposalsOf(events, new Set(['a', 'b'])).map((p) => [p.skill, p.by])).toEqual([['a', 'dreamer'], ['b', 'dreamer']])
+    expect(proposalsOf([ev(2, 'a', ''), ev(1, 'a', 'dreamer')], new Set(['a']))).toEqual([])
   })
 })

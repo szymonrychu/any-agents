@@ -44,7 +44,7 @@ func TestDefaultsListEveryAgentOperationWithTheReadSetOn(t *testing.T) {
 	if len(got.Tools) < 15 {
 		t.Fatalf("every AllowAgent operation is listed, got %d", len(got.Tools))
 	}
-	want := []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send"}
+	want := []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "session_tool_stats", "template_skills_add", "template_skills_list", "template_skills_remove", "tool_catalogue_list"}
 	if names := enabled(t, s); !slices.Equal(names, want) {
 		t.Fatalf("default set %v, want %v", names, want)
 	}
@@ -74,7 +74,35 @@ func TestPutRefusesAnOperationAgentsCannotCall(t *testing.T) {
 			t.Fatalf("%s was accepted", name)
 		}
 	}
-	if names := enabled(t, s); len(names) != 9 {
+	if names := enabled(t, s); len(names) != 14 {
 		t.Fatalf("a refused put changed the set: %v", names)
+	}
+}
+
+func TestARenamedOperationKeepsItsSwitch(t *testing.T) {
+	type in struct{}
+	reg := ops.NewRegistry(ops.Options{})
+	ops.Add(reg, ops.Op{Name: "new_name", Formerly: []string{"old_name"}, Summary: "s", Method: "GET", Path: "/x", Kind: ops.KindRead, Role: ops.RoleViewer, AllowAgent: true, Tag: "t"},
+		func(context.Context, in) (struct{}, error) { return struct{}{}, nil })
+	if err := reg.Err(); err != nil {
+		t.Fatal(err)
+	}
+	pool := storetest.New(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO agent_tool_settings (enabled) VALUES ('["old_name"]')`); err != nil {
+		t.Fatal(err)
+	}
+	s := agenttools.New(agenttools.Options{Pool: pool, Operations: reg.Operations})
+	if names := enabled(t, s); !slices.Equal(names, []string{"new_name"}) {
+		t.Fatalf("enabled %v, want [new_name]", names)
+	}
+	if _, err := s.AgentToolsPut(context.Background(), contract.AgentToolsPutIn{Enabled: []string{"old_name"}}); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := pool.QueryRow(context.Background(), "SELECT enabled::text FROM agent_tool_settings").Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw != `["new_name"]` {
+		t.Fatalf("stored %s", raw)
 	}
 }

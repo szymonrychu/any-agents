@@ -3,6 +3,7 @@ package ops
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -31,6 +32,8 @@ type Op struct {
 	// AllowAgent lets a kagent agent call it as well.
 	AllowAgent   bool
 	AgentUngated bool
+	// Formerly lists the names this operation had before a rename, snake_case and unique across operations.
+	Formerly []string
 	// Tag groups the operation in the generated document.
 	Tag string
 }
@@ -67,6 +70,8 @@ func (o Op) validate() error {
 		return fmt.Errorf("%s: path %q does not start with /", o.Name, o.Path)
 	case o.Kind != KindRead && o.Kind != KindWrite && o.Kind != KindDestructive:
 		return fmt.Errorf("%s: kind %q is not read, write or destructive", o.Name, o.Kind)
+	case slices.ContainsFunc(o.Formerly, func(n string) bool { return !snakeCase.MatchString(n) }):
+		return fmt.Errorf("%s: formerly names must be snake_case", o.Name)
 	case o.Role.rank() == 0:
 		return fmt.Errorf("%s: role %q is not viewer, operator or admin", o.Name, o.Role)
 	}

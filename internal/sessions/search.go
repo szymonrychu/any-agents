@@ -16,6 +16,7 @@ import (
 
 const (
 	maxQuery   = 200
+	maxTool    = 128
 	maxSnippet = 300
 )
 
@@ -34,10 +35,18 @@ type hitRow struct {
 	Text      string    `db:"text"`
 }
 
-// SessionSearch implements contract.Sessions: items whose text contains the query, newest first.
+// SessionSearch implements contract.Sessions: items whose text contains the query and whose tool call matches the tool, newest first.
 func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn) (ops.List[contract.SessionHit], error) {
-	if strings.TrimSpace(in.Query) == "" || utf8.RuneCountInString(in.Query) > maxQuery {
-		return ops.List[contract.SessionHit]{}, ops.Invalid("query must be 1 to %d characters and not blank", maxQuery)
+	blank := strings.TrimSpace(in.Query) == ""
+	if utf8.RuneCountInString(in.Query) > maxQuery || blank && in.Tool == "" {
+		return ops.List[contract.SessionHit]{}, ops.Invalid("query must be 1 to %d characters and not blank, unless tool is set", maxQuery)
+	}
+	if utf8.RuneCountInString(in.Tool) > maxTool {
+		return ops.List[contract.SessionHit]{}, ops.Invalid("tool must be at most %d characters", maxTool)
+	}
+	textLike := ""
+	if !blank {
+		textLike = "%" + likeEscaper.Replace(in.Query) + "%"
 	}
 	var afterAt *time.Time
 	var afterID int64
@@ -64,13 +73,14 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}
-	rows, err := store.Many[hitRow](ctx, s.o.Pool, `SELECT i.id, i.session_id, s.agent, s.name, i.item_id, i.seq, i.at, i.role, i.kind, i.text
+	rows, err := store.Many[hitRow](ctx, s.o.Pool, `SELECT i.id, i.session_id, s.agent, s.name, i.item_id, i.seq, i.at, i.role, i.kind, COALESCE(i.text, '') AS text
 		FROM session_items i JOIN sessions s ON s.id = i.session_id
 		WHERE ($1 OR s.id = ANY($2)) AND s.state <> 'deleted' AND ($3 = '' OR s.agent = $3) AND ($4::timestamptz IS NULL OR i.at >= $4)
-		AND i.text IS NOT NULL AND i.text ILIKE $5 ESCAPE '\'
+		AND ($5 = '' OR i.text IS NOT NULL AND i.text ILIKE $5 ESCAPE '\')
+		AND ($10 = '' OR i.kind = 'tool_call' AND i.tool->>'name' LIKE $10 ESCAPE '\')
 		AND ($6::timestamptz IS NULL OR (i.at, i.id) < ($6, $7)) AND ($9 = '' OR s.project_id = $9)
 		ORDER BY i.at DESC, i.id DESC LIMIT $8`,
-		scope.All, scope.IDs, in.Agent, since, "%"+likeEscaper.Replace(in.Query)+"%", afterAt, afterID, limit+1, pin)
+		scope.All, scope.IDs, in.Agent, since, textLike, afterAt, afterID, limit+1, pin, toolLike(in.Tool))
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}
@@ -87,6 +97,17 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 		})
 	}
 	return out, nil
+}
+
+// toolLike is the LIKE pattern of a tool filter: the name itself, or a prefix when it ends with * or _.
+func toolLike(tool string) string {
+	if prefix, ok := strings.CutSuffix(tool, "*"); ok {
+		return likeEscaper.Replace(prefix) + "%"
+	}
+	if strings.HasSuffix(tool, "_") {
+		return likeEscaper.Replace(tool) + "%"
+	}
+	return likeEscaper.Replace(tool)
 }
 
 // snippet is at most maxSnippet runes of text around the first match of query, or its start when

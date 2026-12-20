@@ -28,7 +28,9 @@ type SkillPinsOptions struct {
 	Prefix    string
 	Current   func(context.Context) (map[string]upstream.Pin, []string, error)
 	Users     func(plural, key string) []string
-	Log       *slog.Logger
+	// Closure answers the skills the named ones need, dependencies first, in a tenant.
+	Closure func(ctx context.Context, tenant string, names []string) ([]upstream.ClosureSkill, error)
+	Log     *slog.Logger
 }
 
 // SkillPins keeps the oci skills of the AgentTemplates and of the inline templates of Agents, whose
@@ -87,6 +89,9 @@ func (p *SkillPins) Pass(ctx context.Context) error {
 				continue
 			}
 			pinned, changed := p.follow(skills, current, read, p.Users(t.plural, o.GetNamespace()+"/"+o.GetName()))
+			if extra := p.complete(ctx, o.GetName(), pinned); len(extra) > 0 {
+				pinned, changed = append(pinned, extra...), true
+			}
 			if !changed {
 				continue
 			}
@@ -144,6 +149,54 @@ func (p *SkillPins) follow(skills []any, current map[string]upstream.Pin, read, 
 	}
 	return out, changed && !reflect.DeepEqual(out, skills)
 }
+
+// complete returns the entries of the skills that the pinned skills of the object need and the object lacks, or none
+// when the object would pass kagent's 50 skills.
+func (p *SkillPins) complete(ctx context.Context, object string, pinned []any) []any {
+	byTenant := map[string][]string{}
+	have := map[string]bool{}
+	var tenants []string
+	for _, s := range pinned {
+		entry, _ := s.(map[string]any)
+		name, _ := entry["name"].(string)
+		have[name] = true
+		ref, _, _ := unstructured.NestedString(entry, "source", "oci")
+		repo, _, _ := strings.Cut(ref, "@")
+		if !strings.HasPrefix(repo, p.Prefix+"/") {
+			continue
+		}
+		tenant, _, _ := strings.Cut(strings.TrimPrefix(repo, p.Prefix+"/"), "/")
+		if _, seen := byTenant[tenant]; !seen {
+			tenants = append(tenants, tenant)
+		}
+		byTenant[tenant] = append(byTenant[tenant], name)
+	}
+	var extra []any
+	for _, tenant := range tenants {
+		if p.Closure == nil {
+			break
+		}
+		members, err := p.Closure(ctx, tenant, byTenant[tenant])
+		if err != nil {
+			p.Log.Warn("skill pins: the closure of a template was not read, no dependency is added", "object", object, "tenant", tenant, "err", kube.Safe(err.Error()))
+			continue
+		}
+		for _, m := range members {
+			if have[m.Name] || !validPin(p.Prefix+"/"+tenant, upstream.Pin{Ref: m.Artifact, Path: m.ArtifactPath}) {
+				continue
+			}
+			have[m.Name] = true
+			extra = append(extra, map[string]any{"name": m.Name, "source": map[string]any{"oci": m.Artifact, "path": m.ArtifactPath}})
+		}
+	}
+	if len(pinned)+len(extra) > maxSkills {
+		p.Log.Warn("skill pins: the dependencies of a template would pass the skills limit, none is added", "object", object, "limit", maxSkills, "would_have", len(pinned)+len(extra))
+		return nil
+	}
+	return extra
+}
+
+const maxSkills = 50
 
 var digestRef = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
