@@ -37,3 +37,25 @@ func TestOfKeepsAnAgentToItsProjectEvenUnderTheWildcard(t *testing.T) {
 		t.Fatalf("scope = %+v, %v", scope, err)
 	}
 }
+
+func TestAGlobalAgentIsHeldToTheProjectItsSessionIsBoundTo(t *testing.T) {
+	pool := storetest.New(t)
+	for _, s := range []struct{ id, project string }{{"bound", "a"}, {"global", "global"}} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $1, 'agents/g', 'idle', $1, '{}', now(), now(), 'console', $2)`, s.id, s.project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin)
+		VALUES ('unbound', 'unbound', 'agents/g', 'idle', 'unbound', '{}', now(), now(), 'console')`); err != nil {
+		t.Fatal(err)
+	}
+	projectOf := func(string) string { return "global" }
+	for session, want := range map[string]string{"bound": "a", "global": "global", "unbound": "global", "missing": "global"} {
+		ctx := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:" + session, Name: "agents/g"})
+		got, err := lineage.Project(ctx, pool, projectOf, "other")
+		if err != nil || got != want {
+			t.Errorf("session %s: project = %q, %v; want %q", session, got, err, want)
+		}
+	}
+}

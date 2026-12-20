@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -414,5 +416,55 @@ func TestAnAgentStartsOnlyAgentsOfItsProjectAndReadsOnlyItsRuns(t *testing.T) {
 		if r.ProjectID != "a" {
 			t.Fatalf("run of project %s listed for an agent of a", r.ProjectID)
 		}
+	}
+}
+
+func TestAGlobalAgentRunIsBoundToAProjectItHoldsAWriteGrantOn(t *testing.T) {
+	pool := storetest.New(t)
+	clock := &store.Clock{}
+	q, err := queue.New(pool, clock, queue.Policy{}, transcript.Mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := projects.New(projects.Options{
+		Titles: map[string]string{"a": "A", "b": "B", "c": "C"}, Agents: map[string]string{"kagent/worker": "a", "kagent/other": "b"},
+		Global: map[string]config.GlobalAgent{"kagent/dreamer": {Grants: map[string]string{"a": "write", "b": "read", "*": "read"}}},
+	})
+	q.SetProjectOf(of.ProjectOf)
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: of.ProjectOf, CanWrite: of.CanWrite, StartsDepth: 3,
+		Agents: map[string]bool{"kagent/dreamer": true, "kagent/worker": true, "kagent/other": true}, Starts: map[string][]string{"kagent/dreamer": {"*"}}})
+	dreamer := contract.AgentRef{Namespace: "kagent", Name: "dreamer"}
+	for name, project := range map[string]string{"no project": "", "read grant": "b", "wildcard read": "c", "global is not a project": "global"} {
+		if _, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: dreamer, Prompt: "x", ProjectID: project}); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	r, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: dreamer, Prompt: "x", ProjectID: "a"})
+	if err != nil || r.ProjectID != "a" {
+		t.Fatalf("run = %+v, %v", r, err)
+	}
+	if _, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "x", ProjectID: "b"}); err == nil {
+		t.Fatal("an agent of project a was bound to b")
+	}
+
+	for id, project := range map[string]string{"s-a": "a", "s-b": "b", "s-g": "global"} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $1, 'kagent/dreamer', 'idle', $1, '{}', now(), now(), 'console', $2)`, id, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	caller := func(session string) context.Context {
+		return ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:" + session, Name: "kagent/dreamer"})
+	}
+	if _, err := svc.RunCreate(caller("s-a"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "y"}); err != nil {
+		t.Fatalf("a session bound to a starts an agent of a: %v", err)
+	}
+	for _, session := range []string{"s-b", "s-g", "missing"} {
+		if _, err := svc.RunCreate(caller(session), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "y"}); code(err) != ops.CodeForbidden {
+			t.Errorf("session %s started an agent of project a: %v", session, err)
+		}
+	}
+	if _, err := svc.RunCreate(caller("s-b"), contract.RunCreateIn{Agent: dreamer, Prompt: "y", ProjectID: "a"}); code(err) != ops.CodeForbidden {
+		t.Fatalf("a session bound to b bound a run to a: %v", err)
 	}
 }

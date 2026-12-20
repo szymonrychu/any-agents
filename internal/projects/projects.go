@@ -14,6 +14,7 @@ import (
 type Options struct {
 	Titles map[string]string
 	Agents map[string]string
+	Global map[string]config.GlobalAgent
 }
 
 type Service struct{ o Options }
@@ -40,26 +41,55 @@ func (s *Service) ProjectList(_ context.Context, in contract.ProjectListIn) (ops
 	return out, nil
 }
 
+func (s *Service) isGlobal(agent string) bool {
+	_, ok := s.o.Global[agent]
+	return ok
+}
+
 func (s *Service) ProjectOf(agent string) string {
+	if s.isGlobal(agent) {
+		return config.GlobalProject
+	}
 	if p, ok := s.o.Agents[agent]; ok {
 		return p
 	}
 	return config.DefaultProject
 }
 
-func Backfill(ctx context.Context, pool *pgxpool.Pool, agents map[string]string) (int64, error) {
-	var total int64
-	for agent, project := range agents {
-		for _, table := range []string{"runs", "sessions"} {
-			tag, err := pool.Exec(ctx, "UPDATE "+table+" SET project_id = $1 WHERE project_id IS NULL AND agent = $2", project, agent)
-			if err != nil {
-				return total, err
-			}
-			total += tag.RowsAffected()
+func (s *Service) Binding(agent string) string {
+	if g, ok := s.o.Global[agent]; ok {
+		if g.Matrix != "" {
+			return g.Matrix
 		}
+		return config.GlobalProject
 	}
+	return s.ProjectOf(agent)
+}
+
+func (s *Service) CanWrite(agent, project string) bool {
+	g, ok := s.o.Global[agent]
+	if _, declared := s.o.Titles[project]; !ok || !declared {
+		return false
+	}
+	role, ok := g.Grants[project]
+	if !ok {
+		role = g.Grants["*"]
+	}
+	return role == "write"
+}
+
+func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	agents, projects, globals := []string{}, []string{}, []string{}
+	for agent, project := range s.o.Agents {
+		agents, projects = append(agents, agent), append(projects, project)
+	}
+	for agent := range s.o.Global {
+		globals = append(globals, agent)
+	}
+	var total int64
 	for _, table := range []string{"runs", "sessions"} {
-		tag, err := pool.Exec(ctx, "UPDATE "+table+" SET project_id = $1 WHERE project_id IS NULL", config.DefaultProject)
+		tag, err := pool.Exec(ctx, "UPDATE "+table+` t SET project_id = COALESCE((SELECT m.project FROM unnest($1::text[], $2::text[]) AS m(agent, project) WHERE m.agent = t.agent), $3)
+			WHERE t.project_id IS NULL AND NOT (t.agent = ANY($4::text[]))`, agents, projects, config.DefaultProject, globals)
 		if err != nil {
 			return total, err
 		}

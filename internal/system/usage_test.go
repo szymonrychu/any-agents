@@ -135,3 +135,21 @@ func TestUsageGetCountsTokensPricesThemAndNamesAgentsWithoutUsage(t *testing.T) 
 		t.Fatalf("agents without usage = %v", u.AgentsWithoutUsage)
 	}
 }
+
+func TestUsageOfAGlobalAgentCountsForTheProjectItsSessionIsBoundTo(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.New(t)
+	s := &Service{o: Options{Pool: pool, Clock: &store.Clock{}}}
+	for id, project := range map[string]string{"g-a": "a", "g-b": "b"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO sessions (id, agent, state, root_session_id, created_at, last_activity_at, project_id) VALUES ($1, 'ns/g', 'idle', $1, now(), now(), $2)`, id, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u, err := s.UsageGet(ctx, contract.UsageGetIn{Range: contract.Usage24h, ProjectID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := u.Total[23].Sessions + u.Total[22].Sessions; n != 1 {
+		t.Fatalf("sessions counted for a = %d, want 1", n)
+	}
+}

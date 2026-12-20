@@ -53,13 +53,14 @@ type Options struct {
 	// Reads says which agents an agent may also read the sessions of.
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
+	Binding   func(agent string) string
 }
 
 func (s *Service) projectID(agent string) *string {
-	if s.o.ProjectOf == nil {
+	if s.o.Binding == nil {
 		return nil
 	}
-	if p := s.o.ProjectOf(agent); p != "" {
+	if p := s.o.Binding(agent); p != "" {
 		return &p
 	}
 	return nil
@@ -156,6 +157,10 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return ops.List[contract.Session]{}, err
+	}
 	cmp, dir := "<", "DESC"
 	if in.Oldest {
 		cmp, dir = ">", "ASC"
@@ -166,8 +171,7 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 		AND ($6::timestamptz IS NULL OR (s.last_activity_at, s.id) `+cmp+` ($6, $7)) AND ($11::timestamptz IS NULL OR s.last_activity_at > $11)
 		AND ($12 = '' OR s.project_id = $12)
 		ORDER BY s.last_activity_at `+dir+`, s.id `+dir+` LIMIT $8`,
-		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1, scope.All, scope.IDs, after,
-		lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
+		in.Agent, string(in.State), in.RootOnly, in.Archived, since, afterAt, afterID, limit+1, scope.All, scope.IDs, after, pin)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
@@ -192,10 +196,14 @@ func (s *Service) SessionTree(ctx context.Context, in contract.SessionTreeIn) (c
 	if err != nil {
 		return contract.SessionTree{}, err
 	}
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return contract.SessionTree{}, err
+	}
 	rows, err := store.Many[row](ctx, s.o.Pool, "SELECT "+rowCols+` FROM sessions s WHERE ($1 = '' OR s.agent = $1) AND ($3 OR s.id = ANY($4))
 		AND ($6 = '' OR s.project_id = $6) AND (CASE WHEN cardinality($5::text[]) > 0 THEN s.root_session_id = ANY($5) ELSE NOT s.archived END)
 		AND s.state <> 'deleted' ORDER BY s.last_activity_at DESC, s.id DESC LIMIT $2`,
-		in.Agent, maxTreeRows, scope.All, scope.IDs, in.Roots, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
+		in.Agent, maxTreeRows, scope.All, scope.IDs, in.Roots, pin)
 	if err != nil {
 		return contract.SessionTree{}, err
 	}
@@ -340,10 +348,17 @@ func (s *Service) readable(ctx context.Context, id string) (row, error) {
 		return row{}, ops.NotFound("session not found")
 	}
 	r, err := getRow(ctx, s.o.Pool, id)
-	if pin := lineage.Project(ctx, s.o.ProjectOf, ""); err == nil && pin != "" && r.ProjectID != pin {
+	if err != nil {
+		return r, err
+	}
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	if err != nil {
+		return row{}, err
+	}
+	if pin != "" && r.ProjectID != pin {
 		return row{}, ops.NotFound("session not found")
 	}
-	return r, err
+	return r, nil
 }
 
 // ---- items ----
@@ -752,7 +767,11 @@ func (s *Service) AgentList(ctx context.Context, in contract.AgentListIn) (ops.L
 	if err != nil {
 		return ops.List[contract.Agent]{}, kagentErr(err)
 	}
-	if project := lineage.Project(ctx, s.o.ProjectOf, in.ProjectID); project != "" && s.o.ProjectOf != nil {
+	project, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return ops.List[contract.Agent]{}, err
+	}
+	if project != "" && s.o.ProjectOf != nil {
 		infos = slices.DeleteFunc(infos, func(i kagent.AgentInfo) bool { return s.o.ProjectOf(i.Ref.String()) != project })
 	}
 	sort.Slice(infos, func(i, j int) bool { return infos[i].Ref.String() < infos[j].Ref.String() })

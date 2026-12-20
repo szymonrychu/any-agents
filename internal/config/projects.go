@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-const DefaultProject = "default"
+const (
+	DefaultProject = "default"
+	GlobalProject  = "global"
+)
 
 var projectID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,38}[a-z0-9]$`)
 
@@ -39,6 +42,28 @@ func (c *Config) ProjectMap() (map[string]Project, error) {
 	return out, nil
 }
 
+type GlobalAgent struct {
+	Grants map[string]string `json:"grants,omitempty"`
+	Matrix string            `json:"matrix,omitempty"`
+}
+
+type globalSetting struct {
+	Agents map[string]GlobalAgent `json:"agents"`
+}
+
+func (c *Config) GlobalMap() (map[string]GlobalAgent, error) {
+	var in globalSetting
+	if strings.TrimSpace(c.Global) != "" {
+		if err := json.Unmarshal([]byte(c.Global), &in); err != nil {
+			return nil, fmt.Errorf("global is not a JSON object {agents: {agent: {grants, matrix}}}: %w", err)
+		}
+	}
+	if in.Agents == nil {
+		in.Agents = map[string]GlobalAgent{}
+	}
+	return in.Agents, nil
+}
+
 func (c *Config) AgentProject(e AgentEntry) string {
 	if e.Project == "" {
 		return DefaultProject
@@ -55,7 +80,17 @@ func (c *Config) validateProjects() error {
 	if err != nil {
 		return err
 	}
+	global, err := c.GlobalMap()
+	if err != nil {
+		return err
+	}
+	if err := validateGlobal(global, agents, projects); err != nil {
+		return err
+	}
 	for agent, e := range agents {
+		if _, isGlobal := global[agent]; isGlobal {
+			continue
+		}
 		if _, ok := projects[c.AgentProject(e)]; !ok {
 			return fmt.Errorf("agents: %q names the project %q, which projects does not declare", agent, c.AgentProject(e))
 		}
@@ -67,7 +102,9 @@ func (c *Config) validateProjects() error {
 		}
 		for agent, targets := range wired {
 			for _, target := range targets {
-				if target != "*" && c.projectOfAgent(agents, target) != c.projectOfAgent(agents, agent) {
+				_, fromGlobal := global[agent]
+				_, toGlobal := global[target]
+				if target != "*" && !fromGlobal && !toGlobal && c.projectOfAgent(agents, target) != c.projectOfAgent(agents, agent) {
 					return fmt.Errorf("%s: %q names %q, which belongs to another project", name, agent, target)
 				}
 			}
@@ -81,4 +118,28 @@ func (c *Config) projectOfAgent(agents map[string]AgentEntry, agent string) stri
 		return c.AgentProject(e)
 	}
 	return DefaultProject
+}
+
+func validateGlobal(global map[string]GlobalAgent, agents map[string]AgentEntry, projects map[string]Project) error {
+	for agent, g := range global {
+		e, ok := agents[agent]
+		if !ok {
+			return fmt.Errorf("global.agents: %q is not one of agents", agent)
+		}
+		if e.Project != "" {
+			return fmt.Errorf("global.agents: %q is global and cannot also name the project %q", agent, e.Project)
+		}
+		for project, role := range g.Grants {
+			if _, declared := projects[project]; !declared && project != "*" {
+				return fmt.Errorf("global.agents: %q holds a grant on %q, which projects does not declare", agent, project)
+			}
+			if role != "read" && role != "write" {
+				return fmt.Errorf("global.agents: %q holds %q on %q; a grant is read or write", agent, role, project)
+			}
+		}
+		if _, declared := projects[g.Matrix]; g.Matrix != "" && !declared {
+			return fmt.Errorf("global.agents: %q binds Matrix sessions to %q, which projects does not declare", agent, g.Matrix)
+		}
+	}
+	return nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/szymonrychu/any-agents/internal/brand"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
@@ -46,6 +47,7 @@ type Options struct {
 	// Reads says which agents an agent may also read the runs of, as Starts does for starting.
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
+	CanWrite  func(agent, project string) bool
 }
 
 // Service implements contract.Runs and contract.Queue.
@@ -161,8 +163,12 @@ func (s *Service) toRun(r queue.Run) contract.Run { return ToRun(r, s.o.Mask) }
 
 // RunList implements contract.Runs.
 func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[contract.Run], error) {
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return ops.List[contract.Run]{}, err
+	}
 	f := queue.ListFilter{Agent: in.Agent, GroupKey: in.GroupKey, Source: string(in.Source), SourceRef: in.SourceRef, SessionID: in.SessionID,
-		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor, ProjectID: lineage.Project(ctx, s.o.ProjectOf, in.ProjectID)}
+		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor, ProjectID: pin}
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
@@ -225,7 +231,11 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
-	if pin := lineage.Project(ctx, s.o.ProjectOf, ""); pin != "" && r.ProjectID != pin {
+	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	if err != nil {
+		return contract.RunDetail{}, err
+	}
+	if pin != "" && r.ProjectID != pin {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
 	one := []contract.Run{s.toRun(r)}
@@ -313,7 +323,11 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if !s.o.Agents[agentString(in.Agent)] {
 		return contract.Run{}, ops.Invalid("%s is not one of the agents of the service", agentString(in.Agent))
 	}
-	if err := s.checkStart(ctx, actor, in.Agent, &in.ParentSessionID); err != nil {
+	projectID, err := s.bind(in)
+	if err != nil {
+		return contract.Run{}, err
+	}
+	if err := s.checkStart(ctx, actor, in.Agent, projectID, &in.ParentSessionID); err != nil {
 		return contract.Run{}, err
 	}
 	source := contract.SourceManual
@@ -322,7 +336,7 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	}
 	in2 := queue.EnqueueInput{
 		IdempotencyKey: idemKey(actor, in.IdempotencyKey), Title: in.Title, Agent: agentString(in.Agent), Source: string(source), SourceRef: actor.Subject,
-		Prompt: in.Prompt, Project: in.Project, Priority: in.Priority, ParentSessionID: in.ParentSessionID,
+		Prompt: in.Prompt, Project: in.Project, ProjectID: projectID, Priority: in.Priority, ParentSessionID: in.ParentSessionID,
 	}
 	if in2.Title == "" {
 		in2.Title = firstLine(in.Prompt, 80)
@@ -334,21 +348,51 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if err != nil {
 		return contract.Run{}, mapErr(err)
 	}
-	if res.Duplicate && (res.Run.Agent != in2.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project) {
+	if res.Duplicate && (res.Run.Agent != in2.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project || (projectID != "" && res.Run.ProjectID != projectID)) {
 		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
 	}
 	return s.toRun(res.Run), nil
 }
 
-func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, parent *string) error {
+func (s *Service) bind(in contract.RunCreateIn) (string, error) {
+	agent := agentString(in.Agent)
+	if s.o.ProjectOf == nil {
+		return "", nil
+	}
+	own := s.o.ProjectOf(agent)
+	if own != config.GlobalProject {
+		if in.ProjectID != "" && in.ProjectID != own {
+			return "", ops.Invalid("%s belongs to the project %s: its runs cannot be bound to another", agent, own)
+		}
+		return "", nil
+	}
+	if in.ProjectID == "" {
+		return "", ops.Invalid("%s is a global agent: project_id says which project the run is bound to", agent)
+	}
+	if s.o.CanWrite == nil || !s.o.CanWrite(agent, in.ProjectID) {
+		return "", ops.Forbidden("%s holds no write grant on the project %s", agent, in.ProjectID)
+	}
+	return in.ProjectID, nil
+}
+
+func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, targetProject string, parent *string) error {
 	if actor.Kind != ops.ActorAgent {
 		return nil
 	}
 	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
 		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)
 	}
-	if s.o.ProjectOf != nil && s.o.ProjectOf(signin.AgentOf(actor)) != s.o.ProjectOf(agentString(target)) {
-		return ops.Forbidden("this agent may not start %s: it belongs to another project", agentString(target))
+	if s.o.ProjectOf != nil {
+		if targetProject == "" {
+			targetProject = s.o.ProjectOf(agentString(target))
+		}
+		bound, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+		if err != nil {
+			return err
+		}
+		if bound != targetProject {
+			return ops.Forbidden("this session is bound to the project %s: it may not start %s in %s", bound, agentString(target), targetProject)
+		}
 	}
 	own, _ := signin.SessionOf(actor)
 	depth, err := lineage.Depth(ctx, s.o.Pool, own)
@@ -404,7 +448,11 @@ func (s *Service) RunMove(ctx context.Context, in contract.RunMoveIn) (contract.
 
 // QueueGet implements contract.Queue.
 func (s *Service) QueueGet(ctx context.Context, in contract.QueueGetIn) (contract.QueueState, error) {
-	return s.queueState(ctx, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
+	project, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return contract.QueueState{}, err
+	}
+	return s.queueState(ctx, project)
 }
 
 func (s *Service) queueState(ctx context.Context, project string) (contract.QueueState, error) {
@@ -565,7 +613,11 @@ func (s *Service) Exhausted(ctx context.Context, project string) ([]contract.Quo
 
 // QuotaList implements contract.Queue.
 func (s *Service) QuotaList(ctx context.Context, in contract.QuotaListIn) (ops.List[contract.Quota], error) {
-	rows, err := s.quotas(ctx, lineage.Project(ctx, s.o.ProjectOf, in.ProjectID))
+	project, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	if err != nil {
+		return ops.List[contract.Quota]{}, err
+	}
+	rows, err := s.quotas(ctx, project)
 	if err != nil {
 		return ops.List[contract.Quota]{}, err
 	}
