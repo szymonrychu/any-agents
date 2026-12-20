@@ -20,6 +20,22 @@ test("the list is a tree with groups, and the selected row is marked @main", asy
   if (width(page) >= 840) await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-selected", "true");
 });
 
+test("every active agent is a tab above the open one, and the selected tab follows the route", async ({ page }) => {
+  test.skip(width(page) < 840, "the strip sits in the detail pane");
+  await page.goto("/agents/s-registry?clock=frozen");
+  const strip = page.locator("m3e-tabs[aria-label='Active agents']");
+  const tabs = strip.getByRole("tab");
+  await expect(tabs).toHaveCount(7);
+  await expect(tabs.filter({ hasText: "Weekly cost report" })).toHaveCount(1);
+  await expect(tabs.filter({ hasText: "Morning cost scan" })).toHaveCount(0);
+  await tabs.filter({ hasText: "Review !42" }).click();
+  await expect(page).toHaveURL(/\/agents\/s-mr42$/);
+  await expect(tabs.filter({ hasText: "Review !42" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/agents/s-market?clock=frozen");
+  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(strip.getByRole("tab", { selected: true })).toHaveCount(0);
+});
+
 test("arrow keys walk the tree, right opens a parent, left closes it", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
   const parent = rowOf(page, /Rotate Registry robot token/);

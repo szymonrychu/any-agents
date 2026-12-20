@@ -253,3 +253,28 @@
     gap: var(--app-space-2);
   }
 }
+
+.agents-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.active-tabs {
+  flex: none;
+  min-width: 0;
+}
+
+.active-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  max-width: 16rem;
+}
+
+.active-tab__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
