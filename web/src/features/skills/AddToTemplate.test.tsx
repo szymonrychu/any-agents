@@ -39,6 +39,7 @@ describe("add skills to templates", () => {
         <AddToTemplate names={["review-diff", "bump-chart"]} open onClose={() => {}} />
       </ConsoleProvider>,
     );
+    expect(await screen.findByText("Adds 3 skills: check-spec, review-diff, bump-chart")).toBeTruthy();
     expect(await screen.findByText("also adds check-spec (needed by review-diff)")).toBeTruthy();
     fireEvent.click(await screen.findByRole("checkbox", { name: "coder" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "local-chat (inline template)" }));

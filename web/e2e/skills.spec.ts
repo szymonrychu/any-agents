@@ -48,11 +48,22 @@ test.describe("skills", () => {
     await expect(lane).toBeVisible();
     await lane.getByRole("button", { name: /^Filter/ }).click();
     await page.getByRole("menuitem", { name: "Select skills", exact: true }).click();
-    await lane.getByRole("checkbox", { name: "review-diff" }).check();
-    await lane.getByRole("checkbox", { name: "bump-chart" }).check();
+    const rows = page.locator(".skl-pick");
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const name = row.locator(".ui-choice span");
+      const box = (await row.getByRole("checkbox").boundingBox())!;
+      const text = (await name.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - (text.y + text.height / 2)), "checkbox and name share a row").toBeLessThanOrEqual(2);
+      expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), "name is not clipped").toBe(true);
+      expect(text.height, "name stays on one line").toBeLessThan(30);
+    }
+    await page.getByRole("checkbox", { name: "review-diff" }).check();
+    await page.getByRole("checkbox", { name: "bump-chart" }).check();
     await expect(lane.getByText("2 selected")).toBeVisible();
     await lane.getByRole("button", { name: "Add to templates" }).click();
     await expect(page.getByRole("dialog", { name: "Add to templates" })).toBeVisible();
+    await expect(page.getByText("Adds 3 skills: check-spec, review-diff, bump-chart")).toBeVisible();
     await expect(page.getByText("also adds check-spec (needed by review-diff)")).toBeVisible();
     await page.getByRole("checkbox", { name: "coder" }).check();
     await page.getByRole("checkbox", { name: "local-chat (inline template)" }).check();

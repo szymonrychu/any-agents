@@ -95,7 +95,7 @@ export function AddToTemplate({ names, open, onClose }: { names: string[]; open:
         </ul>
       ) : (
         <>
-          <p className="type-body-medium">{names.length === 1 ? `Adds ${names[0]}.` : `Adds ${names.length} skills.`}</p>
+          <p className="type-body-medium">{members.length > 0 ? `Adds ${members.length} skill${members.length === 1 ? "" : "s"}: ${members.map((m) => m.name).join(", ")}` : names.length === 1 ? `Adds ${names[0]}.` : `Adds ${names.length} skills.`}</p>
           {closure.error && (
             <Banner tone="error" title="The dependencies could not be resolved">
               {closure.error.message}

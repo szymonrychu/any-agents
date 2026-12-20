@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { mountable, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
@@ -21,6 +21,35 @@ import { READ_TABS, WRITE_TABS, skillHref } from "./skill";
 import "./skills.css";
 
 const BASE = "/skills";
+
+interface Selection {
+  selecting: boolean;
+  setSelecting: (on: boolean) => void;
+  picked: string[];
+  setPicked: (update: (p: string[]) => string[]) => void;
+}
+
+const SelectionCtx = createContext<Selection>({ selecting: false, setSelecting: () => {}, picked: [], setPicked: () => {} });
+
+function SelectionList() {
+  const { picked, setPicked } = useContext(SelectionCtx);
+  const groups = useSkillsHome().data?.groups ?? [];
+  return (
+    <section className="skl-select" aria-label="Select skills">
+      {groups.map((g) => (
+        <div key={g.category.name} role="group" aria-label={g.category.name}>
+          <h2 className="type-title-small">{g.category.name}</h2>
+          {g.skills.map((s) => (
+            <div key={s.name} className="skl-pick">
+              <Checkbox label={s.name} checked={picked.includes(s.name)} disabled={!mountable(s)} onChange={(on) => setPicked((p) => (on ? [...p, s.name] : p.filter((n) => n !== s.name)))} />
+              {!mountable(s) && <span className="skl-muted type-body-small">not published yet</span>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
 const ALL = "";
 
 function CategoriesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -122,8 +151,7 @@ function SkillsLane() {
   const [searching, setSearching] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [managing, setManaging] = useState(false);
-  const [selecting, setSelecting] = useState(false);
-  const [picked, setPicked] = useState<string[]>([]);
+  const { selecting, setSelecting, picked, setPicked } = useContext(SelectionCtx);
   const categories = useSkillCategories().data ?? [];
   const query = useSkillsHome({ category: category || undefined, q: q.trim() || undefined });
   const selected = pathname.startsWith(`${BASE}/`) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
@@ -131,7 +159,7 @@ function SkillsLane() {
   const batch = listed.filter(mountable).map((s) => s.name);
   const stopSelecting = () => {
     setSelecting(false);
-    setPicked([]);
+    setPicked(() => []);
   };
   return (
     <>
@@ -161,19 +189,11 @@ function SkillsLane() {
         </>
       )}
       <RailDivider />
-      <RailQuery query={{ ...query, data: query.data ? listed : undefined }} what="skills">
-        {(rows) =>
-          rows.map((s) =>
-            selecting ? (
-              <div key={s.name} className="skl-pick">
-                <Checkbox label={s.name} checked={picked.includes(s.name)} disabled={!mountable(s)} onChange={(on) => setPicked((p) => (on ? [...p, s.name] : p.filter((n) => n !== s.name)))} />
-              </div>
-            ) : (
-              <RailTile key={s.name} href={`${BASE}/${encodeURIComponent(s.name)}`} label={s.name} selected={s.name === selected} />
-            ),
-          )
-        }
-      </RailQuery>
+      {!selecting && (
+        <RailQuery query={{ ...query, data: query.data ? listed : undefined }} what="skills">
+          {(rows) => rows.map((s) => <RailTile key={s.name} href={`${BASE}/${encodeURIComponent(s.name)}`} label={s.name} selected={s.name === selected} />)}
+        </RailQuery>
+      )}
       <FilterDialog open={searching} title="Search skills" onClose={() => setSearching(false)}>
         <SearchField label="Search skills" value={q} onChange={setQ} />
       </FilterDialog>
@@ -242,6 +262,8 @@ function SkillsPanel() {
   const { write } = useSkillsRoles();
   const [importing, setImporting] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "graph" && (s.value === "skills" ? "list" : s.value) === rest[0]);
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
@@ -250,7 +272,7 @@ function SkillsPanel() {
   const tab = rest[1] ?? "skill";
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
   return (
-    <>
+    <SelectionCtx value={{ selecting, setSelecting, picked, setPicked }}>
       <TabPanel
         title="Skills"
         label="Skills sections"
@@ -267,7 +289,9 @@ function SkillsPanel() {
           </>
         }
       >
-        {section.list ? (
+        {section.list && selecting ? (
+          <SelectionList />
+        ) : section.list ? (
           <>
             <LatestPublishes />
             <Proposed />
@@ -279,6 +303,6 @@ function SkillsPanel() {
       </TabPanel>
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
-    </>
+    </SelectionCtx>
   );
 }
