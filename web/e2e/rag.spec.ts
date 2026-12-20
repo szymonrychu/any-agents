@@ -6,7 +6,7 @@ const hitOf = (page: Page, path: string) => page.getByTestId("rag-search-hit").f
 
 test.describe("rag", () => {
   test("search a phrase, open the document and follow a link @main", async ({ page }) => {
-    await page.goto(frozen("/rag"));
+    await page.goto(frozen("/rag/search"));
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
     await hitOf(page, "queue/stuck-runs.md").getByRole("heading").getByRole("link").click();
     await expect(page.getByRole("heading", { level: 1, name: "queue/stuck-runs.md" })).toBeVisible();
@@ -17,7 +17,7 @@ test.describe("rag", () => {
   });
 
   test("search shows methods, via and related", async ({ page }) => {
-    await page.goto(frozen("/rag"));
+    await page.goto(frozen("/rag/search"));
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
     const hit = hitOf(page, "queue/stuck-runs.md");
     await expect(hit).toContainText("Score 0.90, via vector, lexical");
@@ -30,11 +30,11 @@ test.describe("rag", () => {
     await expect(hit).toContainText("via vector");
     await expect(hit).not.toContainText("lexical");
     await page.getByRole("button", { name: "Show as graph" }).click();
-    await expect(page).toHaveURL(/\/rag\/graph\?q=pool\+quota/);
+    await expect(page).toHaveURL(/\/rag\?q=pool\+quota/);
   });
 
   test("graph map and preview", async ({ page }) => {
-    await page.goto(frozen("/rag/graph"));
+    await page.goto(frozen("/rag"));
     const graph = page.getByRole("img", { name: "Document graph" });
     await expect(graph).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" }).getByRole("button", { name: /runbooks/ })).toBeVisible();
@@ -52,7 +52,7 @@ test.describe("rag", () => {
   });
 
   test("document line view marks the chunk", async ({ page }) => {
-    await page.goto(frozen("/rag"));
+    await page.goto(frozen("/rag/search"));
     await page.getByRole("searchbox", { name: "Search documents" }).fill("pool quota");
     await hitOf(page, "queue/stuck-runs.md").getByRole("heading").getByRole("link").click();
     await expect(page.getByTestId("rag-hit")).toContainText("When a run waits too long");
@@ -107,5 +107,23 @@ test.describe("rag", () => {
     await expect(page.getByRole("alertdialog", { name: "Delete adr/0007-session-store.md?" })).toBeVisible();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByRole("group", { name: "Notification" })).toContainText("You are not in a write group for decisions.");
+  });
+
+  test("rag and skills open on a graph filling the width left by the rails", async ({ page }) => {
+    for (const size of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize(size);
+      for (const path of ["/rag", "/skills"]) {
+        await page.goto(frozen(path));
+        const stage = page.locator(".ui-graph__stage");
+        await expect(stage).toBeVisible();
+        const margin = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-margin")) * parseFloat(getComputedStyle(document.documentElement).fontSize));
+        const box = (await stage.boundingBox())!;
+        const client = await page.evaluate(() => document.documentElement.clientWidth);
+        expect(box.x + box.width, `${path} at ${size.width}`).toBeLessThanOrEqual(client - margin + 1);
+        expect(box.x + box.width, `${path} at ${size.width}`).toBeGreaterThan(client - 3 * margin);
+        expect(box.width, `${path} at ${size.width}`).toBeGreaterThan(size.width * 0.5);
+        if (size.width > 1000) expect(box.y + box.height, `${path} height`).toBeGreaterThan(size.height * 0.7);
+      }
+    }
   });
 });

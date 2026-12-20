@@ -30,7 +30,8 @@ const schedule = createRoute({ getParentRoute: () => schedules, errorComponent: 
 
 const rag = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "rag", component: lazyRouteComponent(() => import("@/features/rag")) });
 const ragIndex = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "/", component: () => null });
-const ragGraph = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "graph", component: () => null });
+const ragSections = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "sections", component: () => null });
+const ragSearch = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "search", component: () => null });
 const ragCollections = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections", component: () => null });
 const ragCollection = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "collections/$collection", component: lazyRouteComponent(() => import("@/features/rag/collections"), "CollectionPage") });
 const ragMeta = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "meta", component: () => null });
@@ -39,10 +40,12 @@ const ragJob = createRoute({ getParentRoute: () => rag, errorComponent: RouteErr
 const ragDocument = createRoute({ getParentRoute: () => rag, errorComponent: RouteError, path: "$collection/$", component: lazyRouteComponent(() => import("@/features/rag/document")) });
 const skills = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "skills", component: lazyRouteComponent(() => import("@/features/skills")) });
 const skillsIndex = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "/", component: () => null });
-const skillsGraph = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "graph", component: () => null });
+const skillsSections = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "sections", component: () => null });
+const skillsList = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "list", component: () => null });
 const skillsHistory = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "history", component: () => null });
 const skillsDeleted = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "deleted", component: () => null });
 const skill = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "$name", component: lazyRouteComponent(() => import("@/features/skills/skill")) });
+const skillTab = createRoute({ getParentRoute: () => skills, errorComponent: RouteError, path: "$name/$tab", component: lazyRouteComponent(() => import("@/features/skills/skill")) });
 const plugins = createRoute({ getParentRoute: () => root, errorComponent: RouteError, path: "plugins", component: lazyRouteComponent(() => import("@/features/plugins")) });
 const pluginsIndex = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "/", component: () => null });
 const plugin = createRoute({ getParentRoute: () => plugins, errorComponent: RouteError, path: "$id", component: lazyRouteComponent(() => import("@/features/plugins"), "PluginDetail") });
@@ -77,8 +80,8 @@ const routeTree = root.addChildren([
   run,
   webhooks.addChildren([webhooksIndex, webhook]),
   schedules.addChildren([schedulesIndex, schedule]),
-  rag.addChildren([ragIndex, ragGraph, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
-  skills.addChildren([skillsIndex, skillsGraph, skillsHistory, skillsDeleted, skill]),
+  rag.addChildren([ragIndex, ragSections, ragSearch, ragCollections, ragCollection, ragMeta, ragJobs, ragJob, ragDocument]),
+  skills.addChildren([skillsIndex, skillsSections, skillsList, skillsHistory, skillsDeleted, skill, skillTab]),
   plugins.addChildren([pluginsIndex, plugin]),
   specifications.addChildren([specificationsIndex, specificationsList, specificationsTasks, specificationsTask, specificationsHistory, specification, specificationApprovals, specificationDoc]),
   settings.addChildren([settingsIndex, appearance, alerts, agentTools, matrix, queueSettings, activity, settingsKind, settingsObject]),

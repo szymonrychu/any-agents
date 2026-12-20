@@ -68,7 +68,7 @@ export function SearchPage() {
   }, [text]);
   const toggleCollection = (name: string) => setCollections((c) => (c.includes(name) ? c.filter((x) => x !== name) : [...c, name]));
   const toggleMethod = (m: RagMethod) => setMethods((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : METHODS.filter((x) => x === m || cur.includes(x))));
-  const graphHref = `/rag/graph${searchOf([["q", q.trim()], ...methods.map((m): [string, string] => ["method", m]), ...collections.slice(0, 1).map((c): [string, string] => ["collection", c])])}`;
+  const graphHref = `/rag${searchOf([["q", q.trim()], ...methods.map((m): [string, string] => ["method", m]), ...collections.slice(0, 1).map((c): [string, string] => ["collection", c])])}`;
   return (
     <div className="rag-page">
       <div className="rag-filters">

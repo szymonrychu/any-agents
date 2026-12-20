@@ -310,3 +310,25 @@ h1[data-page-heading]:focus-visible {
 .list-pane m3e-action-list {
   padding-inline: var(--app-space-2);
 }
+
+.list-pane--fill {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+}
+
+.list-pane--fill > .panel-fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pane-tenant {
+  padding: var(--app-space-2) var(--app-margin) var(--app-space-3);
+}
+
+.pane-tenant:empty {
+  display: none;
+}

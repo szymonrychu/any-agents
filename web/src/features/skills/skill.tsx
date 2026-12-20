@@ -7,7 +7,7 @@ import { PaneHeader } from "@/app/PaneHeader";
 import { Markdown } from "@/features/agents/Markdown";
 import { Anchor } from "@/features/rag/Related";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Isolate, Select, Tabs, TextField, useSnackbar } from "@/ui";
+import { Button, Isolate, Select, TextField, useSnackbar } from "@/ui";
 import { AddToTemplate } from "./AddToTemplate";
 import { CardsTab } from "./cards";
 import { ChangesTab } from "./changes";
@@ -15,14 +15,14 @@ import { DraftFiles } from "./files";
 import { EventList } from "./history";
 import "./skills.css";
 
-const READ_TABS = [
+export const READ_TABS = [
   { value: "skill", label: "SKILL.md" },
   { value: "files", label: "Files" },
   { value: "versions", label: "Versions" },
   { value: "history", label: "History" },
 ];
 
-const WRITE_TABS = [
+export const WRITE_TABS = [
   { value: "cards", label: "Cards" },
   { value: "changes", label: "Changes" },
   { value: "settings", label: "Settings" },
@@ -61,7 +61,7 @@ function SkillBody({ s }: { s: SkillDetail }) {
   const canTemplate = useCan("resource_apply");
   const { write } = useSkillsRoles();
   const view = useSkillView(s.name);
-  const [tab, setTab] = useState("skill");
+  const tab = useParams({ strict: false }).tab ?? "skill";
   const [placing, setPlacing] = useState(false);
   const entry = skillEntry(s);
   return (
@@ -78,8 +78,7 @@ function SkillBody({ s }: { s: SkillDetail }) {
         }
       />
       <div className="skl-detail">
-        <Tabs label="Skill sections" tabs={write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS} value={tab} onChange={setTab} />
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="skl-panel">
+        <div className="skl-panel">
           {tab === "skill" ? (
             <Overview s={s} view={view.data} />
           ) : tab === "files" ? (
@@ -303,7 +302,7 @@ function SettingsForm({ name, view, draft }: { name: string; view: SkillView; dr
           remove.mutate(
             { name, rev: draft.rev },
             {
-              onSuccess: () => void navigate({ to: "/skills" }),
+              onSuccess: () => void navigate({ to: "/skills/list" }),
               onError: (e) => {
                 setAsking(false);
                 snackbar.show({ message: e.message });
