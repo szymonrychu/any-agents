@@ -4,12 +4,9 @@ import { useState } from "react";
 import { mountable, skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
-import { PaneHeader } from "@/app/PaneHeader";
-import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { RailStack } from "@/app/RailStack";
-import type { RailLevel } from "@/app/RailStack";
+import { PanelFrame, TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, Tabs, TextField, useSnackbar } from "@/ui";
+import { Button, Dialog, IconButton, Isolate, List, ListItem, SearchField, Select, TextField, useSnackbar } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { AddToTemplate } from "./AddToTemplate";
 import { DeletedPage } from "./deleted";
@@ -130,7 +127,9 @@ function HomePage() {
   return (
     <>
       <div className="skl-filters">
-        <SearchField label="Search skills" value={q} onChange={setQ} />
+        <div className="skl-filters__search">
+          <SearchField label="Search skills" value={q} onChange={setQ} />
+        </div>
         <Select label="Category" value={category} onChange={setCategory} options={[{ value: ALL, label: "All categories" }, ...categories.map((c) => ({ value: c.name, label: `${c.name} (${c.skills})` }))]} />
         {write && (
           <div className="skl-filters__wide">
@@ -204,73 +203,54 @@ interface Section {
 }
 
 const SECTIONS: Section[] = [
-  { value: "skills", label: "Skills", to: BASE, page: () => <HomePage /> },
-  { value: "graph", label: "Graph", to: `${BASE}/graph`, wide: true, page: () => <GraphPage /> },
+  { value: "graph", label: "Graph", to: BASE, wide: true, page: () => <GraphPage /> },
+  { value: "skills", label: "Skills", to: `${BASE}/list`, page: () => <HomePage /> },
   { value: "history", label: "History", to: `${BASE}/history`, page: () => <HistoryPage /> },
   { value: "deleted", label: "Deleted", to: `${BASE}/deleted`, admin: true, page: () => <DeletedPage /> },
 ];
 
 export default function Skills() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const canTemplate = useCan("resource_apply");
   const deleted = useSkillsHome().data?.deleted ?? null;
   const { write } = useSkillsRoles();
   const [importing, setImporting] = useState(false);
   const [creating, setCreating] = useState(false);
-  const roomy = atLeast(useBreakpoint(), "expanded");
   const rest = pathname.split("/").filter(Boolean).slice(1);
-  const named = SECTIONS.find((s) => s.value !== "skills" && s.value === rest[0]);
-  const section = named ?? SECTIONS[0]!;
-  const detail = named ? rest.length >= 2 : rest.length > 0;
+  const named = SECTIONS.find((s) => s.value !== "graph" && (s.value === "skills" ? "list" : s.value) === rest[0]);
+  const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
+  const skillOpen = !named && rest.length > 0;
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
-  const inWide = !!section.wide && !detail && roomy;
-  const panel = (
-    <div role="tabpanel" id={`panel-area-${section.value}`} aria-labelledby={`tab-area-${section.value}`}>
+  return skillOpen ? (
+    <PanelFrame>
+      <Outlet />
+    </PanelFrame>
+  ) : (
+    <TabPanel
+      title="Skills"
+      label="Skills sections"
+      tabs={shown.map((s) => ({ ...s, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
+      active={section.value}
+      tenant={<TenantPicker service="skills" />}
+      fill={!!section.wide}
+      actions={
+        <>
+          {write && (
+            <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
+              New skill
+            </Button>
+          )}
+          {canTemplate && (
+            <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
+              Import
+            </Button>
+          )}
+        </>
+      }
+    >
       {section.page()}
-    </div>
+      <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
+      <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
+    </TabPanel>
   );
-  const levels: RailLevel[] = [
-    {
-      id: "list",
-      title: "Skills",
-      href: section.to,
-      content: (
-        <div className="list-pane">
-          <PaneHeader
-            title="Skills"
-            actions={
-              <>
-                {write && (
-                  <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-                    New skill
-                  </Button>
-                )}
-                {canTemplate && (
-                  <Button variant="tonal" icon="add" aria-label="Import skills" onClick={() => setImporting(true)}>
-                    Import
-                  </Button>
-                )}
-              </>
-            }
-          />
-          <div className="skl-tenant">
-            <TenantPicker service="skills" />
-          </div>
-          <Tabs
-            label="Skills areas"
-            tabs={shown.map((s) => ({ value: `area-${s.value}`, label: s.admin && deleted ? `${s.label} (${deleted})` : s.label }))}
-            value={`area-${section.value}`}
-            onChange={(v) => void navigate({ to: SECTIONS.find((s) => `area-${s.value}` === v)!.to })}
-          />
-          {!inWide && panel}
-          <ImportDialog canTemplate={canTemplate} open={importing} onClose={() => setImporting(false)} />
-          <NewSkillDialog open={creating} onClose={() => setCreating(false)} />
-        </div>
-      ),
-    },
-  ];
-  if (inWide) levels.push({ id: "wide", title: section.label, href: section.to, content: <><PaneHeader title="Skills" subtitle={section.label} />{panel}</> });
-  if (detail) levels.push({ id: "detail", title: "Details", href: section.to, content: <Outlet />, backLabel: `Back to ${section.label.toLowerCase()}` });
-  return <RailStack label="Skills" levels={levels} placeholder={<p className="type-body-medium">Pick a skill to read it, see its versions and where it came from.</p>} />;
 }

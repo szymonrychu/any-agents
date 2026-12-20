@@ -309,9 +309,10 @@ textarea {
 
 .ui-graph {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--app-space-3);
-  min-height: 0;
+  padding-inline: var(--app-margin);
 }
 
 .ui-graph__bar {
@@ -322,7 +323,7 @@ textarea {
 
 .ui-graph__stage {
   position: relative;
-  min-height: 24rem;
+  min-height: 16rem;
   flex: 1;
   background: var(--md-sys-color-surface-container-low);
   border-radius: var(--md-sys-shape-corner-large);

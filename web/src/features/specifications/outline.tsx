@@ -265,9 +265,9 @@ function Document({ name, kind, topic }: { name: string; kind: SpecDocKind; topi
   const page = useSpecPage(name);
   const [picked, setPicked] = useState(0);
   const [editing, setEditing] = useState(false);
-  const doc = useSpecDoc(name, kind, picked);
   const list = page.data?.documents.find((g) => g.kind === kind && g.topic === topic)?.versions ?? [];
   const current = picked || list[0]?.version || 0;
+  const doc = useSpecDoc(page.isSuccess ? name : undefined, kind, current);
   return (
     <section aria-label="Document" className="spc-doc">
       {list.length > 0 && (

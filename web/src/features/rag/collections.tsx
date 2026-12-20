@@ -194,7 +194,7 @@ export function CollectionPage() {
                 variant="outlined"
                 onClick={() =>
                   void navigate({
-                    href: `/rag/graph${searchOf([["collection", collection]])}`,
+                    href: `/rag${searchOf([["collection", collection]])}`,
                   })
                 }
               >

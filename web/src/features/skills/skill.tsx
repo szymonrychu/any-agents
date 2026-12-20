@@ -61,11 +61,17 @@ function SkillBody({ s }: { s: SkillDetail }) {
   const canTemplate = useCan("resource_apply");
   const { write } = useSkillsRoles();
   const view = useSkillView(s.name);
-  const [tab, setTab] = useState("skill");
+  const tab = useParams({ strict: false }).tab ?? "skill";
+  const navigate = useNavigate();
   const [placing, setPlacing] = useState(false);
   const entry = skillEntry(s);
   return (
     <>
+      <div className="pane-back">
+        <Button variant="text" icon="arrow_back" onClick={() => void navigate({ to: "/skills/list" })}>
+          Back to skills
+        </Button>
+      </div>
       <PaneHeader
         title={s.name}
         actions={
@@ -78,8 +84,13 @@ function SkillBody({ s }: { s: SkillDetail }) {
         }
       />
       <div className="skl-detail">
-        <Tabs label="Skill sections" tabs={write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS} value={tab} onChange={setTab} />
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="skl-panel">
+        <Tabs
+          label="Skill sections"
+          tabs={write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS}
+          value={tab}
+          onChange={(v) => void navigate({ to: `${skillHref(s.name)}/${v}` })}
+        />
+        <div className="skl-panel">
           {tab === "skill" ? (
             <Overview s={s} view={view.data} />
           ) : tab === "files" ? (
@@ -303,7 +314,7 @@ function SettingsForm({ name, view, draft }: { name: string; view: SkillView; dr
           remove.mutate(
             { name, rev: draft.rev },
             {
-              onSuccess: () => void navigate({ to: "/skills" }),
+              onSuccess: () => void navigate({ to: "/skills/list" }),
               onError: (e) => {
                 setAsking(false);
                 snackbar.show({ message: e.message });
