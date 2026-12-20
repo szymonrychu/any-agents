@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { TabPanel } from "@/app/TabPanel";
-import { Button, Icon, Isolate, List, ListItem, Select, TextField } from "@/ui";
+import { Button, Icon, IconButton, Isolate, List, ListItem, Select, TextField } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
@@ -84,6 +85,7 @@ const SECTIONS: Section[] = [
 export default function Specifications() {
   const { pathname } = useLocation();
   const [creating, setCreating] = useState(false);
+  const compact = !atLeast(useBreakpoint(), "medium");
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[0]!;
@@ -96,9 +98,13 @@ export default function Specifications() {
       active={section.value}
       tenant={<TenantPicker service="sdd" />}
       actions={
-        <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-          New specification
-        </Button>
+        compact ? (
+          <IconButton icon="add" variant="tonal" label="New specification" onClick={() => setCreating(true)} />
+        ) : (
+          <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
+            New specification
+          </Button>
+        )
       }
       detail={detail ? { back: section.to, backLabel: `Back to ${section.label.toLowerCase()}`, content: <Outlet /> } : undefined}
     >

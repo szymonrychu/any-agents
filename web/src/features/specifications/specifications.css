@@ -197,4 +197,8 @@
   .spc-board {
     flex-direction: column;
   }
+
+  .spc-column {
+    flex: none;
+  }
 }
