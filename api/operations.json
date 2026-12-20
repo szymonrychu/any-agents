@@ -284,6 +284,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -437,6 +441,12 @@
     "description": "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
     "input": {
       "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "kind": "read",
@@ -718,6 +728,10 @@
     "input": {
       "additionalProperties": false,
       "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "range": {
           "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
           "type": "string",
@@ -937,6 +951,10 @@
           "description": "only calls of this operation",
           "type": "string"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "since": {
           "description": "only calls at or after this time",
           "format": "date-time",
@@ -1114,6 +1132,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "topics": {
           "description": "only events of these types, e.g. run.updated",
           "items": {
@@ -1284,6 +1306,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "session_id": {
           "description": "only the run of this session",
@@ -3913,6 +3939,12 @@
     "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
     "input": {
       "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "kind": "read",
@@ -4662,6 +4694,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -4876,6 +4912,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -5013,6 +5053,10 @@
         "oldest": {
           "description": "oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session",
           "type": "boolean"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "root_only": {
           "description": "only sessions that no other session started",
@@ -5290,6 +5334,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "query": {
           "description": "text to find in the items, case insensitive, at most 200 characters",
           "type": "string"
@@ -5430,6 +5478,10 @@
         },
         "agent": {
           "description": "only sessions of this agent, as namespace/name",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
           "type": "string"
         }
       },
@@ -6981,6 +7033,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "session_id": {
           "description": "only approvals of this session",
           "type": "string"
@@ -8086,6 +8142,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "repository": {
           "description": "only changes to this repository",
@@ -10072,6 +10132,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -11029,6 +11093,10 @@
             "failed"
           ]
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "webhook": {
           "description": "only deliveries of this webhook",
           "type": "string"
@@ -11458,6 +11526,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"

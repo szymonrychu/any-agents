@@ -435,6 +435,7 @@ type ListFilter struct {
 	SessionID string
 	Since     time.Time
 	Within    []string
+	ProjectID string
 	Limit     int
 	Cursor    string
 }
@@ -476,8 +477,8 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 		AND (cardinality($2::text[]) = 0 OR state = ANY($2)) AND ($3 = '' OR agent = $3)
 		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) AND ($6 = '' OR source_ref = $6) AND ($7 = '' OR session_id = $7)
 		AND ($8::timestamptz IS NULL OR created_at >= $8) AND ($10::text[] IS NULL OR session_id = ANY($10) OR parent_session_id = ANY($10))
-		ORDER BY id DESC LIMIT $9`,
-		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1, f.Within)
+		AND ($11 = '' OR project_id = $11) ORDER BY id DESC LIMIT $9`,
+		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1, f.Within, f.ProjectID)
 	if err != nil {
 		return Page{}, err
 	}
@@ -949,7 +950,7 @@ type Snapshot struct {
 
 // Snapshot counts the runs by state and lists the waiting ones in the order the dispatcher takes
 // them: queued runs by priority and age, then held runs.
-func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
+func (s *Service) Snapshot(ctx context.Context, project string) (Snapshot, error) {
 	snap := Snapshot{Counts: map[State]int{}, Paused: []string{}}
 	now, err := s.now(ctx, s.pool)
 	if err != nil {
@@ -959,15 +960,15 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		State State `db:"state"`
 		N     int   `db:"n"`
 	}
-	counts, err := store.Many[count](ctx, s.pool, "SELECT state, count(*)::int AS n FROM runs GROUP BY state")
+	counts, err := store.Many[count](ctx, s.pool, "SELECT state, count(*)::int AS n FROM runs WHERE $1 = '' OR project_id = $1 GROUP BY state", project)
 	if err != nil {
 		return snap, err
 	}
 	for _, c := range counts {
 		snap.Counts[c.State] = c.N
 	}
-	runs, err := store.Many[Run](ctx, s.pool, "SELECT "+runCols+` FROM runs WHERE state IN ('queued', 'held')
-		ORDER BY (state = 'held'), priority DESC, queued_at, id`)
+	runs, err := store.Many[Run](ctx, s.pool, "SELECT "+runCols+` FROM runs WHERE state IN ('queued', 'held') AND ($1 = '' OR project_id = $1)
+		ORDER BY (state = 'held'), priority DESC, queued_at, id`, project)
 	if err != nil {
 		return snap, err
 	}

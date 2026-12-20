@@ -189,7 +189,9 @@ func (g *Records) ChangeList(ctx context.Context, in contract.ChangeListIn) (ops
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
 	out.Items, err = load(ctx, g.o.Pool, viewer(ctx), `($1 = 0 OR c.id < $1) AND ($2 = '' OR c.state = $2) AND ($3 = '' OR c.repository = $3)
-		AND ($4 = '' OR c.session_id = $4) ORDER BY c.id DESC LIMIT $5`, before, string(in.State), in.Repository, in.SessionID, limit+1)
+		AND ($4 = '' OR c.session_id = $4)
+		AND ($6 = '' OR coalesce((SELECT r.project_id FROM runs r WHERE r.id = c.run_id), (SELECT s.project_id FROM sessions s WHERE s.id = c.session_id)) = $6)
+		ORDER BY c.id DESC LIMIT $5`, before, string(in.State), in.Repository, in.SessionID, limit+1, in.ProjectID)
 	if len(out.Items) > limit {
 		out.Items = out.Items[:limit]
 		out.NextCursor = out.Items[limit-1].ID

@@ -163,26 +163,29 @@ type AgentLive struct {
 // AgentListIn lists agents.
 type AgentListIn struct {
 	ops.Page
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // SessionListIn filters sessions.
 type SessionListIn struct {
 	ops.Page
-	Agent    string       `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
-	State    SessionState `json:"state,omitempty" jsonschema:"only sessions in this state"`
-	RootOnly bool         `json:"root_only,omitempty" jsonschema:"only sessions that no other session started"`
-	Archived bool         `json:"archived,omitempty" jsonschema:"include archived sessions"`
-	Since    time.Time    `json:"since,omitempty" jsonschema:"only sessions with activity at or after this time"`
-	After    time.Time    `json:"after,omitempty" jsonschema:"only sessions with activity after this time, not at it"`
-	Oldest   bool         `json:"oldest,omitempty" jsonschema:"oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session"`
+	Agent     string       `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	State     SessionState `json:"state,omitempty" jsonschema:"only sessions in this state"`
+	RootOnly  bool         `json:"root_only,omitempty" jsonschema:"only sessions that no other session started"`
+	Archived  bool         `json:"archived,omitempty" jsonschema:"include archived sessions"`
+	Since     time.Time    `json:"since,omitempty" jsonschema:"only sessions with activity at or after this time"`
+	After     time.Time    `json:"after,omitempty" jsonschema:"only sessions with activity after this time, not at it"`
+	Oldest    bool         `json:"oldest,omitempty" jsonschema:"oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session"`
+	ProjectID string       `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // SessionSearchIn searches the transcripts.
 type SessionSearchIn struct {
 	ops.Page
-	Query string    `json:"query" jsonschema:"text to find in the items, case insensitive, at most 200 characters"`
-	Agent string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
-	Since time.Time `json:"since,omitempty" jsonschema:"only items at or after this time"`
+	Query     string    `json:"query" jsonschema:"text to find in the items, case insensitive, at most 200 characters"`
+	Agent     string    `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Since     time.Time `json:"since,omitempty" jsonschema:"only items at or after this time"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // SessionHit is one transcript item that matched a search.
@@ -200,8 +203,9 @@ type SessionHit struct {
 
 // SessionTreeIn selects the session tree.
 type SessionTreeIn struct {
-	Agent  string `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
-	Active bool   `json:"active,omitempty" jsonschema:"only trees that have a session that is not idle"`
+	Agent     string `json:"agent,omitempty" jsonschema:"only sessions of this agent, as namespace/name"`
+	Active    bool   `json:"active,omitempty" jsonschema:"only trees that have a session that is not idle"`
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // SessionTree is the nested sessions in groups.

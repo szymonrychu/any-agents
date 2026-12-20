@@ -60,5 +60,25 @@ func (c *Config) validateProjects() error {
 			return fmt.Errorf("agents: %q names the project %q, which projects does not declare", agent, c.AgentProject(e))
 		}
 	}
+	for name, raw := range map[string]string{"agent_reads": c.AgentReads, "agent_starts": c.AgentStarts} {
+		wired, err := agentMap(name, raw)
+		if err != nil {
+			return err
+		}
+		for agent, targets := range wired {
+			for _, target := range targets {
+				if target != "*" && c.projectOfAgent(agents, target) != c.projectOfAgent(agents, agent) {
+					return fmt.Errorf("%s: %q names %q, which belongs to another project", name, agent, target)
+				}
+			}
+		}
+	}
 	return nil
+}
+
+func (c *Config) projectOfAgent(agents map[string]AgentEntry, agent string) string {
+	if e, ok := agents[agent]; ok {
+		return c.AgentProject(e)
+	}
+	return DefaultProject
 }

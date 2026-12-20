@@ -75,6 +75,7 @@ type Options struct {
 	Source         Source
 	Namespace      string
 	AgentNamespace string
+	ProjectOf      func(agent string) string
 	Interval       time.Duration
 	Log            *slog.Logger
 }
@@ -123,6 +124,9 @@ func (s *Service) ScheduleList(ctx context.Context, in contract.ScheduleListIn) 
 		return out, kube.Translate(err)
 	}
 	for i := range list.Items {
+		if !s.inProject(&list.Items[i], in.ProjectID) {
+			continue
+		}
 		v, err := s.view(ctx, &list.Items[i])
 		if err != nil {
 			return out, err
@@ -131,6 +135,17 @@ func (s *Service) ScheduleList(ctx context.Context, in contract.ScheduleListIn) 
 	}
 	out.NextCursor = list.GetContinue()
 	return out, nil
+}
+
+func (s *Service) inProject(o *unstructured.Unstructured, project string) bool {
+	if project == "" || s.ProjectOf == nil {
+		return true
+	}
+	var sch v1alpha1.Schedule
+	if runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &sch) != nil {
+		return false
+	}
+	return s.ProjectOf(s.AgentNamespace+"/"+sch.Spec.Agent) == project
 }
 
 func (s *Service) object(ctx context.Context, name string) (*unstructured.Unstructured, error) {

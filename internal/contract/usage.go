@@ -14,7 +14,8 @@ const (
 
 // UsageGetIn picks the range of usage_get.
 type UsageGetIn struct {
-	Range UsageRange `json:"range" jsonschema:"how far back: 24h (hourly buckets), 7d or 30d (daily buckets)"`
+	Range     UsageRange `json:"range" jsonschema:"how far back: 24h (hourly buckets), 7d or 30d (daily buckets)"`
+	ProjectID string     `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // UsageBucket is the work of one bucket of time.

@@ -126,6 +126,7 @@ type RunListIn struct {
 	GroupKey  string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
 	SessionID string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
 	Since     time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // RunIDIn addresses one run.
@@ -220,7 +221,13 @@ type QuotaResetIn struct {
 	Why
 }
 
+// QueueGetIn filters the queue.
+type QueueGetIn struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+}
+
 // QuotaListIn lists quotas.
 type QuotaListIn struct {
 	ops.Page
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }

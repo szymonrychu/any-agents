@@ -250,6 +250,7 @@ type ChangeListIn struct {
 	State      ChangeState `json:"state,omitempty" jsonschema:"only changes in this state"`
 	Repository string      `json:"repository,omitempty" jsonschema:"only changes to this repository"`
 	SessionID  string      `json:"session_id,omitempty" jsonschema:"only changes of this session"`
+	ProjectID  string      `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // ChangeIDIn addresses one change.

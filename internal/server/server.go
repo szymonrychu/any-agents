@@ -90,7 +90,7 @@ func ready(f func(context.Context) error) http.Handler {
 // noEvents answers both streams with unavailable until an event log exists.
 type noEvents struct{}
 
-func (noEvents) Events(context.Context, string) (<-chan httpapi.Event, error) {
+func (noEvents) Events(context.Context, string, string) (<-chan httpapi.Event, error) {
 	return nil, ops.Unavailable("the event log is not built yet")
 }
 

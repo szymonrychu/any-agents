@@ -75,6 +75,7 @@ type WebhookNameIn struct {
 // WebhookListIn lists webhooks.
 type WebhookListIn struct {
 	ops.Page
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // WebhookPutIn creates or replaces a webhook.
@@ -114,8 +115,9 @@ type WebhookTestOut struct {
 // DeliveryListIn filters deliveries.
 type DeliveryListIn struct {
 	ops.Page
-	Webhook string          `json:"webhook,omitempty" jsonschema:"only deliveries of this webhook"`
-	Outcome DeliveryOutcome `json:"outcome,omitempty" jsonschema:"only deliveries with this outcome"`
+	Webhook   string          `json:"webhook,omitempty" jsonschema:"only deliveries of this webhook"`
+	Outcome   DeliveryOutcome `json:"outcome,omitempty" jsonschema:"only deliveries with this outcome"`
+	ProjectID string          `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // DeliveryIDIn addresses one delivery.

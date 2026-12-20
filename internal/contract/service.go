@@ -12,7 +12,7 @@ type System interface {
 	MeGet(ctx context.Context, in None) (Me, error)
 	VisitMark(ctx context.Context, in VisitMarkIn) (Visit, error)
 	AttentionList(ctx context.Context, in AttentionListIn) (ops.List[Attention], error)
-	DashboardGet(ctx context.Context, in None) (Dashboard, error)
+	DashboardGet(ctx context.Context, in DashboardGetIn) (Dashboard, error)
 	UsageGet(ctx context.Context, in UsageGetIn) (Usage, error)
 	AuditList(ctx context.Context, in AuditListIn) (ops.List[AuditRecord], error)
 	EventList(ctx context.Context, in EventListIn) (ops.List[Event], error)
@@ -31,7 +31,7 @@ type Runs interface {
 
 // Queue serves the queue and its quotas.
 type Queue interface {
-	QueueGet(ctx context.Context, in None) (QueueState, error)
+	QueueGet(ctx context.Context, in QueueGetIn) (QueueState, error)
 	QueuePause(ctx context.Context, in QueuePauseIn) (QueueState, error)
 	QueueResume(ctx context.Context, in QueueResumeIn) (QueueState, error)
 	QueueClear(ctx context.Context, in QueueClearIn) (QueueClearOut, error)
