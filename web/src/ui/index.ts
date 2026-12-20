@@ -21,7 +21,7 @@ export { SnackbarProvider, useSnackbar, SNACKBAR_DEFAULT_MS } from "./Snackbar";
 export type { SnackbarMessage } from "./Snackbar";
 export { Skeleton, Progress, Divider, Badge, Banner } from "./Feedback";
 export type { BannerTone } from "./Feedback";
-export { TopAppBar, NavigationBar, NavigationRail, Toolbar } from "./Bars";
+export { TopAppBar, NavigationBar, Toolbar } from "./Bars";
 export type { NavDestination } from "./Bars";
 export { StateShape, STATE_LABELS, toAgentState, cookiePath } from "./StateShape";
 export type { AgentState, StateShapeSize } from "./StateShape";

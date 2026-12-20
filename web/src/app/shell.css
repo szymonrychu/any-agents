@@ -88,7 +88,7 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   transform: none;
 }
 
-/* Modal expanded rail on compact windows, and a peek when the rail is hidden. */
+/* The compact navigation modal: every lane side by side. */
 .shell__modal-rail {
   position: fixed;
   inset: 0 auto 0 0;
@@ -127,11 +127,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 
 .shell__modal-rail::backdrop {
   background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
-}
-
-.shell__modal-rail m3e-nav-rail {
-  --m3e-nav-rail-expanded-width: 100%;
-  width: 100%;
 }
 
 /* Pages */
@@ -179,16 +174,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
 
 .shell__lead:empty {
   display: none;
-}
-
-/* Rail text and sizes from the Material spec: expanded label-large and 40 high, collapsed label-medium and 64 high. */
-.shell m3e-nav-rail {
-  --m3e-nav-rail-top-space: var(--app-rail-top);
-  --m3e-nav-rail-expanded-item-height: 2.5rem;
-  --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-large-font-size);
-  --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-large-line-height);
-  --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-large-font-weight);
-  --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-large-tracking);
 }
 
 .page__body {
@@ -313,11 +298,6 @@ h1[data-page-heading]:focus-visible {
   padding: var(--app-space-4);
   color: var(--md-sys-color-on-surface-variant);
   text-align: center;
-}
-
-/* Expanded rail items fill the rail, as in the Material spec. */
-.shell__modal-rail m3e-nav-item {
-  align-self: stretch;
 }
 
 .shell__top m3e-app-bar {

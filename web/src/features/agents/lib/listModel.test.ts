@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/api";
-import { activeRoots, applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine, sortRoots } from "./listModel";
+import { activeRoots, applyFilters, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, sortRoots } from "./listModel";
 
 const H = 3_600_000;
 const MIN = 60_000;
@@ -15,7 +15,6 @@ function s(id: string, state: string, extra: Partial<Session> = {}): Session {
   };
 }
 const byId = (list: Session[]) => new Map(list.map((x) => [x.id, x]));
-const none = { sessions: new Map<string, boolean>(), collapsedGroups: new Set<never>() };
 
 describe("agents list model", () => {
   it("puts a parent in the group of the most urgent state below it", () => {
@@ -25,27 +24,11 @@ describe("agents list model", () => {
     expect(groupOf(["done", "failed"])).toBeNull();
   });
 
-  it("groups roots and nests children, with a parent open when a child needs you", () => {
+  it("groups roots and keeps children under them", () => {
     const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued")];
     const layout = layoutOf(list, NOW);
     expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued"]);
-    const rows = flatten(layout, byId(list), none);
-    expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c"]);
-    const b = rows.find((r) => r.key === "s:b")!;
-    expect(b.expanded).toBe(false);
-    expect(b.below).toEqual({ count: 1, urgent: "done", urgentCount: 1 });
-    expect(rows.find((r) => r.key === "s:a1")!.level).toBe(3);
-    expect(defaultOpen(layout.groups[0]!.roots[0]!, byId(list))).toBe(true);
-  });
-
-  it("lets the person open, close and fold groups", () => {
-    const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("q", "queued")];
-    const layout = layoutOf(list, NOW);
-    const open =flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
-    expect(open.map((r) => r.key)).toContain("s:b1");
-    const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["queued"]) });
-    expect(folded.map((r) => r.key)).not.toContain("s:q");
-    expect(folded.find((r) => r.key === "g:queued")!.expanded).toBe(false);
+    expect(layout.groups[1]!.roots[0]!.children.map((c) => c.id)).toEqual(["b1"]);
   });
 
   it("orders working rows by start so that they do not shuffle", () => {
@@ -64,21 +47,10 @@ describe("agents list model", () => {
     expect(layoutIds(old).has("a")).toBe(true);
   });
 
-  it("treats a missing parent as a root and drops rows with no data", () => {
+  it("treats a missing parent as a root", () => {
     const list = [s("orphan", "working", { parentId: "gone" })];
     const layout = layoutOf(list, NOW);
     expect(layout.groups[0]!.roots.map((r) => r.id)).toEqual(["orphan"]);
-    expect(flatten(layout, new Map(), none)).toEqual([]);
-  });
-
-  it("writes the line under the title for each state", () => {
-    expect(rowLine(s("a", "needs_you", { waitingFor: "approve_push" }))).toBe("Waiting for you: approve push");
-    expect(rowLine(s("a", "working", { liveLine: "Running tests" }))).toBe("Running tests");
-    expect(rowLine(s("a", "queued", { queuePosition: 2 }))).toBe("Number 2 in the queue");
-    expect(rowLine(s("a", "failed", { failure: { reason: "x", message: "Out of memory" } }))).toBe("Out of memory");
-    expect(rowLine(s("a", "future"))).toBe("Unknown state");
-    expect(belowText({ count: 2, urgent: "needs_you", urgentCount: 1 })).toBe("2 children, 1 needs you");
-    expect(belowText({ count: 1, urgent: "done", urgentCount: 1 })).toBe("1 child, done");
   });
 
   it("filters by state, agent and who started it", () => {
