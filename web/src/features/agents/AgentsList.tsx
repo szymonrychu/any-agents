@@ -234,13 +234,13 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   const inUse = useInUse(wrapRef, rowsRef);
   const past = usePastSessions(filters.archived);
-  const pastRoots = past.data?.pages.flatMap((p) => p.sessions);
+  const pastRoots = useMemo(() => past.data?.pages.flatMap((p) => p.sessions), [past.data]);
   const all = useMemo(() => (q.data ? mergePast(q.data, pastRoots ?? []) : undefined), [q.data, pastRoots]);
   const filtered = useMemo(() => applyFilters(all ?? [], filters), [all, filters]);
   const byId = useMemo(() => new Map(filtered.map((s) => [s.id, s])), [filtered]);
   const live = useMemo(() => layoutOf(filtered), [filtered]);
   const { layout, waiting, release } = useFrozenLayout(live, inUse);
-  const askForRows = useReleaseOnArrival(all, release);
+  const askForRows = useReleaseOnArrival(past.data, release);
   const expansion: Expansion = useMemo(() => ({ sessions: opened, collapsedGroups }), [opened, collapsedGroups]);
   const rows = useMemo(() => flatten(layout, byId, expansion), [layout, byId, expansion]);
   const counts = useMemo(() => new Map(layout.groups.map((g) => [g.group as string, g.roots.filter((r) => byId.has(r.id)).length])), [layout, byId]);

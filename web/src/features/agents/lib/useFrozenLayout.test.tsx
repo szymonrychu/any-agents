@@ -37,16 +37,21 @@ describe("useFrozenLayout", () => {
   it("shows the rows that arrive after the person asked for them, at once", () => {
     const before = layoutOf([s("a", "done", 1)]);
     const after = layoutOf([s("a", "done", 1), s("b", "done", 2)]);
+    const unchanged = { pages: 1 };
     const { result, rerender } = renderHook(
       ({ live, data }) => {
         const frozen = useFrozenLayout(live, true);
         const ask = useReleaseOnArrival(data, frozen.release);
         return { frozen, ask };
       },
-      { initialProps: { live: before, data: 1 } },
+      { initialProps: { live: before, data: unchanged } },
     );
+    const first = result.current.frozen.layout;
     act(() => result.current.ask());
-    rerender({ live: after, data: 2 });
+    rerender({ live: before, data: unchanged });
+    rerender({ live: after, data: unchanged });
+    expect(result.current.frozen.layout).toBe(first);
+    rerender({ live: after, data: { pages: 2 } });
     expect([...layoutIds(result.current.frozen.layout)].sort()).toEqual(["a", "b"]);
     expect(result.current.frozen.waiting).toEqual([]);
   });
