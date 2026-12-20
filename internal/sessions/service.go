@@ -434,19 +434,28 @@ func (s *Service) ArchiveIdle(ctx context.Context, olderThan time.Duration) (int
 	cutoff := time.Now().Add(-olderThan)
 	var archived []string
 	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT id FROM sessions WHERE root_session_id IN (
-				SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id HAVING max(last_activity_at) < $1)
-			ORDER BY id FOR UPDATE`, cutoff); err != nil {
+		lockedRows, err := tx.Query(ctx, `WITH locked AS (
+				SELECT id, root_session_id FROM sessions WHERE root_session_id IN (
+					SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id
+					HAVING max(last_activity_at) < $1 AND bool_or(NOT archived))
+				ORDER BY id FOR UPDATE SKIP LOCKED)
+			SELECT l.root_session_id FROM locked l GROUP BY l.root_session_id
+			HAVING count(*) = (SELECT count(*) FROM sessions t WHERE t.root_session_id = l.root_session_id)`, cutoff)
+		if err != nil {
+			return err
+		}
+		roots, err := pgx.CollectRows(lockedRows, pgx.RowTo[string])
+		if err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `UPDATE sessions s SET archived = true, updated_at = now()
-			WHERE NOT s.archived AND s.state <> 'deleted' AND s.root_session_id IN (
+			WHERE NOT s.archived AND s.state <> 'deleted' AND s.root_session_id = ANY($2) AND s.root_session_id IN (
 				SELECT root_session_id FROM sessions WHERE state <> 'deleted' GROUP BY root_session_id
 				HAVING max(last_activity_at) < $1 AND NOT bool_or(state IN ('working', 'waiting_input', 'waiting_approval')))
 			AND NOT EXISTS (SELECT 1 FROM runs r JOIN sessions m ON m.root_session_id = s.root_session_id
 				AND (r.session_id = m.id OR r.continue_session_id = m.id OR r.parent_session_id = m.id)
 				WHERE r.state IN `+unfinishedRun+`)
-			RETURNING s.id`, cutoff)
+			RETURNING s.id`, cutoff, roots)
 		if err != nil {
 			return err
 		}
