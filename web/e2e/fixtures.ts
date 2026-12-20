@@ -57,5 +57,5 @@ export const ROUTES = [
   "/settings/appearance",
 ];
 
-export const ENTRIES = ["Dashboard", "Agents", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"] as const;
-export const BAR_ENTRIES = ["Dashboard", "Agents", "Queue", "Webhooks"];
+export const ENTRIES = ["Dashboard", "Agents", "Messages", "Queue", "Webhooks", "Schedules", "RAG", "Skills", "Plugins", "Specifications", "Settings"] as const;
+export const BAR_ENTRIES = ["Dashboard", "Agents", "Messages", "Queue"];

@@ -1,9 +1,11 @@
 // Reads and actions of Matrix, alerts, queue, activity and plugins.
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { GraphStyle } from '@/ui'
 import { useApi, useMe } from './hooks'
 import { getTenant, setTenant, subscribeTenant } from './http/tenants'
+import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnread, InviteInput, MessagePage, MessageThread, PostInput } from './http/messages'
 import { keys, serviceRoot } from './keys'
 import type { ServiceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
@@ -714,7 +716,7 @@ export function useTenants(service: ServiceRoot) {
   const qc = useQueryClient()
   const query = useQuery<TenantList>({
     queryKey: keys.tenants(service),
-    queryFn: () => (service === 'rag' ? api.listRagTenants() : service === 'skills' ? api.listSkillsTenants() : api.listSpecsTenants()),
+    queryFn: () => (service === 'rag' ? api.listRagTenants() : service === 'skills' ? api.listSkillsTenants() : service === 'messages' ? api.listMessagesTenants() : api.listSpecsTenants()),
   })
   const subscribe = useCallback((notify: () => void) => subscribeTenant((s) => s === service && notify()), [service])
   const stored = useSyncExternalStore(subscribe, () => getTenant(service))
@@ -731,4 +733,140 @@ export function useTenants(service: ServiceRoot) {
     if (chosen && chosen !== stored) choose(chosen)
   }, [chosen, stored, choose])
   return { tenants, chosen, choose }
+}
+
+export function useMessagesRoles() {
+  const api = useApi()
+  const me = useQuery({ queryKey: keys.messagesWhoami, queryFn: () => api.getMessagesWhoami() }).data
+  return { admin: me?.roles.includes('admin') ?? false, member: me?.roles.includes('member') ?? false, subject: me?.subject ?? '' }
+}
+
+export function useChannels(archived: boolean) {
+  const api = useApi()
+  return useQuery<Channel[]>({ queryKey: keys.messageChannels(archived), queryFn: () => api.listChannels(archived) })
+}
+
+type History = InfiniteData<MessagePage, string | undefined>
+
+export function useChannelHistory(channel: string) {
+  const api = useApi()
+  return useInfiniteQuery<MessagePage, Error, History, readonly unknown[], string | undefined>({
+    queryKey: keys.messageHistory(channel),
+    queryFn: ({ pageParam }) => api.listMessages(channel, pageParam),
+    initialPageParam: undefined,
+    getNextPageParam: (last) => (last.truncated ? last.items[0]?.cursor : undefined),
+    enabled: channel !== '',
+  })
+}
+
+export function useMessageThread(channel: string, id: string) {
+  const api = useApi()
+  return useQuery<MessageThread>({ queryKey: keys.messageThread(channel, id), queryFn: () => api.getMessageThread(channel, id), enabled: channel !== '' && id !== '' })
+}
+
+export function useChannelMembers(channel: string) {
+  const api = useApi()
+  return useQuery<ChannelMember[]>({ queryKey: keys.messageMembers(channel), queryFn: () => api.listChannelMembers(channel), enabled: channel !== '' })
+}
+
+export function useUnread() {
+  const api = useApi()
+  return useQuery<ChannelUnread[]>({ queryKey: keys.messageUnread, queryFn: () => api.listUnread() })
+}
+
+const applied = new WeakMap<QueryClient, Set<string>>()
+
+/** Puts one new message into the cached history, thread and unread counts; a message seen twice changes nothing. */
+function applyMessage(qc: QueryClient, m: ChannelMessage, open: string, me: string) {
+  const seen = applied.get(qc) ?? new Set<string>()
+  applied.set(qc, seen)
+  const key = `${getTenant('messages')}/${m.channel}/${m.id}`
+  if (seen.has(key)) return
+  seen.add(key)
+  const known = qc.getQueryData<Channel[]>(keys.messageChannels(false))
+  if (known && !known.some((c) => c.name === m.channel)) void qc.invalidateQueries({ queryKey: ['svc', 'messages', 'channels'] })
+  if (m.replyTo) {
+    qc.setQueryData<History>(keys.messageHistory(m.channel), (h) =>
+      h && { ...h, pages: h.pages.map((p) => ({ ...p, items: p.items.map((x) => (x.id === m.replyTo ? { ...x, replyCount: x.replyCount + 1 } : x)) })) },
+    )
+    qc.setQueryData<MessageThread>(keys.messageThread(m.channel, m.replyTo), (t) => t && { ...t, items: [...t.items, m] })
+  } else {
+    qc.setQueryData<History>(keys.messageHistory(m.channel), (h) => {
+      if (!h || h.pages.length === 0) return h
+      const [first, ...rest] = h.pages
+      return { ...h, pages: [{ ...first!, items: [...first!.items, m] }, ...rest] }
+    })
+  }
+  if (m.channel === open || m.senderId === me) return
+  const mention = m.mentions.includes(me)
+  qc.setQueryData<ChannelUnread[]>(keys.messageUnread, (u) => {
+    if (!u) return u
+    const has = u.some((x) => x.channel === m.channel)
+    const one = { channel: m.channel, unread: 1, mentions: mention ? 1 : 0 }
+    return has ? u.map((x) => (x.channel === m.channel ? { ...x, unread: x.unread + 1, mentions: x.mentions + one.mentions } : x)) : [...u, one]
+  })
+}
+
+/** Live messages of the tenant into the cache, while the page is open. No polling. */
+export function useMessageStream(open: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const { subject } = useMessagesRoles()
+  const at = useRef({ open, me: '' })
+  useEffect(() => {
+    at.current = { open, me: subject ? `user:${subject}` : '' }
+  }, [open, subject])
+  useEffect(() => api.streamMessages((m) => applyMessage(qc, m, at.current.open, at.current.me)), [api, qc])
+}
+
+export function usePostMessage(channel: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  const { subject } = useMessagesRoles()
+  return useMutation<ChannelMessage, Error, PostInput>({
+    mutationFn: (v) => api.postMessage(channel, v),
+    onSuccess: (m) => applyMessage(qc, m, channel, `user:${subject}`),
+  })
+}
+
+/** Marks the open channel read up to its newest message. */
+export function useMarkRead(channel: string, cursor: string) {
+  const api = useApi()
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (!channel || !cursor) return
+    void api.markChannel(channel, cursor).then(() =>
+      qc.setQueryData<ChannelUnread[]>(keys.messageUnread, (u) => u?.map((x) => (x.channel === channel ? { ...x, unread: 0, mentions: 0 } : x))),
+    )
+  }, [api, qc, channel, cursor])
+}
+
+function useMessagesWrite<V, R = void>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation<R, Error, V>({ mutationFn: fn, onSuccess: () => void qc.invalidateQueries({ queryKey: serviceRoot('messages') }) })
+}
+
+export function useCreateChannel() {
+  const api = useApi()
+  return useMessagesWrite<ChannelInput, Channel>((v) => api.createChannel(v))
+}
+
+export function useArchiveChannel() {
+  const api = useApi()
+  return useMessagesWrite<string, Channel>((name) => api.archiveChannel(name))
+}
+
+export function useUnarchiveChannel() {
+  const api = useApi()
+  return useMessagesWrite<string, Channel>((name) => api.unarchiveChannel(name))
+}
+
+export function useInviteToChannel(channel: string) {
+  const api = useApi()
+  return useMessagesWrite<InviteInput, ChannelMember>((v) => api.inviteToChannel(channel, v))
+}
+
+export function useRemoveFromChannel(channel: string) {
+  const api = useApi()
+  return useMessagesWrite<string>((member) => api.removeFromChannel(channel, member))
 }
