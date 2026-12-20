@@ -5285,6 +5285,32 @@
               "description": "the project the session is bound to",
               "type": "string"
             },
+            "rooms": {
+              "description": "the any-messages rooms it sits in, in session_get only",
+              "items": {
+                "properties": {
+                  "name": {
+                    "description": "the channel name in any-messages",
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "parent for the session that started the others, child for one it started",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "pending, open, archiving or archived",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "role",
+                  "state"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "root_session_id": {
               "description": "the top of its tree; its own id for a root",
               "type": "string"
@@ -5699,6 +5725,32 @@
               "description": "the project the session is bound to",
               "type": "string"
             },
+            "rooms": {
+              "description": "the any-messages rooms it sits in, in session_get only",
+              "items": {
+                "properties": {
+                  "name": {
+                    "description": "the channel name in any-messages",
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "parent for the session that started the others, child for one it started",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "pending, open, archiving or archived",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "role",
+                  "state"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "root_session_id": {
               "description": "the top of its tree; its own id for a root",
               "type": "string"
@@ -6001,6 +6053,32 @@
         "project_id": {
           "description": "the project the session is bound to",
           "type": "string"
+        },
+        "rooms": {
+          "description": "the any-messages rooms it sits in, in session_get only",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "the channel name in any-messages",
+                "type": "string"
+              },
+              "role": {
+                "description": "parent for the session that started the others, child for one it started",
+                "type": "string"
+              },
+              "state": {
+                "description": "pending, open, archiving or archived",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "role",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
@@ -6509,6 +6587,32 @@
           "description": "the project the session is bound to",
           "type": "string"
         },
+        "rooms": {
+          "description": "the any-messages rooms it sits in, in session_get only",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "the channel name in any-messages",
+                "type": "string"
+              },
+              "role": {
+                "description": "parent for the session that started the others, child for one it started",
+                "type": "string"
+              },
+              "state": {
+                "description": "pending, open, archiving or archived",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "role",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
           "type": "string"
@@ -6733,6 +6837,32 @@
         "project_id": {
           "description": "the project the session is bound to",
           "type": "string"
+        },
+        "rooms": {
+          "description": "the any-messages rooms it sits in, in session_get only",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "the channel name in any-messages",
+                "type": "string"
+              },
+              "role": {
+                "description": "parent for the session that started the others, child for one it started",
+                "type": "string"
+              },
+              "state": {
+                "description": "pending, open, archiving or archived",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "role",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
@@ -6963,6 +7093,32 @@
         "project_id": {
           "description": "the project the session is bound to",
           "type": "string"
+        },
+        "rooms": {
+          "description": "the any-messages rooms it sits in, in session_get only",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "the channel name in any-messages",
+                "type": "string"
+              },
+              "role": {
+                "description": "parent for the session that started the others, child for one it started",
+                "type": "string"
+              },
+              "state": {
+                "description": "pending, open, archiving or archived",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "role",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",

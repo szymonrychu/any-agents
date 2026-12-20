@@ -98,6 +98,11 @@ func (s *Service) toSession(r row) contract.Session {
 	return out
 }
 
+func roomsOf(ctx context.Context, db store.DB, id string) ([]contract.SessionRoom, error) {
+	return store.Many[contract.SessionRoom](ctx, db, `SELECT r.name, m.role, r.state FROM session_room_members m JOIN session_rooms r ON r.id = m.room_id
+		WHERE m.session_id = $1 AND r.state <> 'abandoned' ORDER BY r.id`, id)
+}
+
 // emit writes the event of a session in the transaction of its change.
 func (s *Service) emit(ctx context.Context, tx pgx.Tx, typ string, r row, actor store.Actor) error {
 	a := actor

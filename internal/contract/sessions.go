@@ -64,24 +64,32 @@ type Activity struct {
 
 // Session is one kagent session.
 type Session struct {
-	ID               string       `json:"id" jsonschema:"session id"`
-	Name             string       `json:"name" jsonschema:"display name, editable"`
-	Agent            AgentRef     `json:"agent" jsonschema:"the agent of the session"`
-	State            SessionState `json:"state" jsonschema:"what the session is doing"`
-	RunID            string       `json:"run_id,omitempty" jsonschema:"the run that started it"`
-	ParentSessionID  string       `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this one"`
-	RootSessionID    string       `json:"root_session_id" jsonschema:"the top of its tree; its own id for a root"`
-	Project          string       `json:"project,omitempty" jsonschema:"the project it is grouped under"`
-	ProjectID        string       `json:"project_id,omitempty" jsonschema:"the project the session is bound to"`
-	Creator          Actor        `json:"creator" jsonschema:"who created it"`
-	CreatedAt        time.Time    `json:"created_at" jsonschema:"creation time"`
-	LastActivityAt   time.Time    `json:"last_activity_at" jsonschema:"last time anything happened in it"`
-	CurrentActivity  *Activity    `json:"current_activity,omitempty" jsonschema:"what it is doing now, while working"`
-	PendingApprovals int          `json:"pending_approvals" jsonschema:"approvals that wait for a person"`
-	Changes          int          `json:"changes" jsonschema:"changes it proposed"`
-	ChildCount       int          `json:"child_count" jsonschema:"sessions it started"`
-	Archived         bool         `json:"archived" jsonschema:"hidden from the default lists"`
-	Cause            Cause        `json:"cause,omitempty" jsonschema:"why it crashed or failed, or stopped when a person or a helper stopped it"`
+	ID               string        `json:"id" jsonschema:"session id"`
+	Name             string        `json:"name" jsonschema:"display name, editable"`
+	Agent            AgentRef      `json:"agent" jsonschema:"the agent of the session"`
+	State            SessionState  `json:"state" jsonschema:"what the session is doing"`
+	RunID            string        `json:"run_id,omitempty" jsonschema:"the run that started it"`
+	ParentSessionID  string        `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this one"`
+	RootSessionID    string        `json:"root_session_id" jsonschema:"the top of its tree; its own id for a root"`
+	Project          string        `json:"project,omitempty" jsonschema:"the project it is grouped under"`
+	ProjectID        string        `json:"project_id,omitempty" jsonschema:"the project the session is bound to"`
+	Creator          Actor         `json:"creator" jsonschema:"who created it"`
+	CreatedAt        time.Time     `json:"created_at" jsonschema:"creation time"`
+	LastActivityAt   time.Time     `json:"last_activity_at" jsonschema:"last time anything happened in it"`
+	CurrentActivity  *Activity     `json:"current_activity,omitempty" jsonschema:"what it is doing now, while working"`
+	PendingApprovals int           `json:"pending_approvals" jsonschema:"approvals that wait for a person"`
+	Changes          int           `json:"changes" jsonschema:"changes it proposed"`
+	ChildCount       int           `json:"child_count" jsonschema:"sessions it started"`
+	Archived         bool          `json:"archived" jsonschema:"hidden from the default lists"`
+	Cause            Cause         `json:"cause,omitempty" jsonschema:"why it crashed or failed, or stopped when a person or a helper stopped it"`
+	Rooms            []SessionRoom `json:"rooms,omitempty" jsonschema:"the any-messages rooms it sits in, in session_get only"`
+}
+
+// SessionRoom is an any-messages room that a session shares with the session that started it and its other children.
+type SessionRoom struct {
+	Name  string `json:"name" jsonschema:"the channel name in any-messages"`
+	Role  string `json:"role" jsonschema:"parent for the session that started the others, child for one it started"`
+	State string `json:"state" jsonschema:"pending, open, archiving or archived"`
 }
 
 // Subagent is a subagent run inside a session.

@@ -327,7 +327,9 @@ func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (cont
 	if err != nil {
 		return contract.Session{}, err
 	}
-	return s.toSession(r), nil
+	out := s.toSession(r)
+	out.Rooms, err = roomsOf(ctx, s.o.Pool, r.ID)
+	return out, err
 }
 
 func (s *Service) SessionScope(ctx context.Context, id string) (string, string, error) {
