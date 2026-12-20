@@ -31,6 +31,12 @@ const (
 
 // RepositorySpec describes one repository that agents clone and push to.
 type RepositorySpec struct {
+	// Project is the project the repository belongs to. Its url must be one of the repositories
+	// of that project, and only agents of that project may use it.
+	// +required
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,38}[a-z0-9]$`
+	Project string `json:"project"`
 	// Forge is GitHub or GitLab.
 	// +required
 	// +kubebuilder:validation:Enum=GitHub;GitLab

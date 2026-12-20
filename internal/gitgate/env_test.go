@@ -127,7 +127,7 @@ func (e *env) run() (stop func()) {
 
 func (e *env) repository(name, path string) v1alpha1.Repository {
 	return v1alpha1.Repository{ObjectMeta: metav1.ObjectMeta{Namespace: "console", Name: name}, Spec: v1alpha1.RepositorySpec{
-		Forge: v1alpha1.ProviderGitHub, URL: e.forge.url(path),
+		Forge: v1alpha1.ProviderGitHub, Project: "default", URL: e.forge.url(path),
 		ReadCredentialRef:  &v1alpha1.SecretKeyReference{Name: "forge", Key: "read"},
 		WriteCredentialRef: &v1alpha1.SecretKeyReference{Name: "forge", Key: "write"},
 		Agents:             []string{"*"},

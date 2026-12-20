@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
@@ -124,18 +125,24 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		}
 		return a.Schedules.Run(ctx)
 	}})
-	a.addSkillPins(dyn)
+	if err := a.addSkillPins(dyn); err != nil {
+		return nil, nil, err
+	}
 	return a.Controllers, hk.Sink(), nil
 }
 
-func (a *App) addSkillPins(dyn dynamic.Interface) {
+func (a *App) addSkillPins(dyn dynamic.Interface) error {
 	f := a.Config.SkillsFollower
 	if f.RepositoryPrefix == "" {
-		return
+		return nil
+	}
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return err
 	}
 	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
 		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Log: a.Log})
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
 		return every(ctx, f.Interval, func(ctx context.Context) error {
 			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
@@ -143,6 +150,22 @@ func (a *App) addSkillPins(dyn dynamic.Interface) {
 			return nil
 		})
 	}})
+	return nil
+}
+
+func skillPinUsers(entries map[string]config.AgentEntry, projectOf func(string) string) func(plural, key string) []string {
+	return func(plural, key string) []string {
+		if plural == "agents" {
+			return []string{projectOf(key)}
+		}
+		var out []string
+		for agent, e := range entries {
+			if e.Template == key {
+				out = append(out, projectOf(agent))
+			}
+		}
+		return out
+	}
 }
 
 type noHooks struct{}

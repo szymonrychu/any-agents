@@ -72,6 +72,7 @@ type Options struct {
 	Reviewer Reviewer
 	// ServiceAccounts are the callers, as namespace/name; empty switches the operation off.
 	ServiceAccounts []string
+	ProjectOf       func(agent string) string
 	Tools           []string
 	Expire          time.Duration
 }
@@ -103,6 +104,9 @@ var proxy = store.Actor{Subject: "forge-proxy", Name: "forge proxy", Kind: "syst
 func New(o Options) (*Service, error) {
 	if o.Pool == nil || o.Gate == nil || o.Changes == nil {
 		return nil, errors.New("forgecalls: Pool, Gate and Changes are required")
+	}
+	if o.ProjectOf == nil {
+		o.ProjectOf = func(string) string { return "default" }
 	}
 	if len(o.Tools) == 0 {
 		o.Tools = DefaultTools
@@ -322,6 +326,8 @@ func (s *Service) readHead(ctx context.Context, agent, provider string, c call) 
 	switch {
 	case err != nil:
 		return headState{}
+	case h.Project != s.o.ProjectOf(agent):
+		return headState{refusal: "the repository " + clean(c.repository, 200, true) + " is not in the project of this agent"}
 	case !h.Found:
 		return headState{missing: true}
 	}

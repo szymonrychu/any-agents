@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube/kubetest"
 	"github.com/szymonrychu/any-agents/internal/queue"
@@ -44,7 +45,14 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 	t.Helper()
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
-	c, err := controllers.New(controllers.Options{Kinds: kinds, Dyn: wrap(dyn), Namespace: ns, AgentNamespace: "kagent", Resync: time.Second})
+	c, err := controllers.New(controllers.Options{Kinds: kinds, Dyn: wrap(dyn), Namespace: ns, AgentNamespace: "kagent", Resync: time.Second,
+		ProjectOf: func(agent string) string {
+			if agent == "kagent/stranger" {
+				return "beta"
+			}
+			return "default"
+		},
+		ProjectRepos: map[string]config.ProjectRepositories{"default": {GitHub: []string{"example-owner/*"}}, "beta": {GitHub: []string{"b-owner/app"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
