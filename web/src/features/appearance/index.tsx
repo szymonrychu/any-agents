@@ -109,8 +109,8 @@ export default function Appearance() {
 
       <Section title="Keyboard">
         <p className="type-body-medium">
-          Press <kbd>[</kbd> to expand or fold the navigation and <kbd>]</kbd> to expand or fold the
-          innermost folded list. On a phone <kbd>[</kbd> opens the menu. Neither works while you type in a field.
+          Press <kbd>[</kbd> to show or fold all navigation lanes. On a phone <kbd>[</kbd> opens the menu.
+          It does not work while you type in a field.
         </p>
       </Section>
     </Page>

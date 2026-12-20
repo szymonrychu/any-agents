@@ -1,10 +1,11 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import type { IconName } from "@/ui";
 import { TabPanel } from "@/app/TabPanel";
 import { TenantPicker } from "../tenants/TenantPicker";
-import { CollectionsPage } from "./collections";
+import { CollectionsLane } from "./collections";
 import { GraphPage } from "./graph";
-import { JobsPage } from "./jobs";
+import { JobsLane } from "./jobs";
 import { MetaPage } from "./meta";
 import { SearchPage } from "./search";
 import "./rag.css";
@@ -13,16 +14,18 @@ interface Section {
   value: string;
   label: string;
   to: string;
+  icon: IconName;
   wide?: boolean;
-  page: () => ReactNode;
+  page?: () => ReactNode;
+  list?: { title: string; hint: string; content: () => ReactNode };
 }
 
 const SECTIONS: Section[] = [
-  { value: "graph", label: "Graph", to: "/rag", wide: true, page: () => <GraphPage /> },
-  { value: "search", label: "Search", to: "/rag/search", page: () => <SearchPage /> },
-  { value: "collections", label: "Collections", to: "/rag/collections", page: () => <CollectionsPage /> },
-  { value: "meta", label: "Meta", to: "/rag/meta", page: () => <MetaPage /> },
-  { value: "jobs", label: "Jobs", to: "/rag/jobs", page: () => <JobsPage /> },
+  { value: "graph", icon: "account_tree", label: "Graph", to: "/rag", wide: true, page: () => <GraphPage /> },
+  { value: "search", icon: "search", label: "Search", to: "/rag/search", page: () => <SearchPage /> },
+  { value: "collections", icon: "folder", label: "Collections", to: "/rag/collections", list: { title: "Collections", hint: "Pick a collection to see its documents.", content: () => <CollectionsLane /> } },
+  { value: "meta", icon: "label", label: "Meta", to: "/rag/meta", page: () => <MetaPage /> },
+  { value: "jobs", icon: "work_history", label: "Jobs", to: "/rag/jobs", list: { title: "Jobs", hint: "Pick a job to see its attempts.", content: () => <JobsLane /> } },
 ];
 
 export default function Rag() {
@@ -39,9 +42,10 @@ export default function Rag() {
       active={section.value}
       tenant={<TenantPicker service="rag" />}
       fill={!!section.wide}
-      detail={detail ? { back: section.to, backLabel: `Back to ${section.label.toLowerCase()}`, content: <Outlet /> } : undefined}
+      list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
+      detail={detail ? <Outlet /> : undefined}
     >
-      {section.page()}
+      {section.page?.()}
     </TabPanel>
   );
 }

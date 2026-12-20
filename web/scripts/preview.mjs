@@ -30,6 +30,10 @@ const goOffline = async (p) => {
   await p.evaluate("window.__anyAgentsMock.setOffline(true)");
   await p.waitForSelector("[data-testid=connection-banner]");
 };
+const showLanes = async (p) => {
+  await p.getByRole("button", { name: "Show Navigation" }).click();
+  await p.waitForTimeout(300);
+};
 const openPhoneMenu = async (p) => {
   await p.getByRole("button", { name: "Open navigation" }).click();
   await p.waitForTimeout(600);
@@ -47,12 +51,13 @@ const SCREENS = [
   { id: "schedule", title: "Schedule", look: "When it runs, what it asks the agent, and the latest runs.", path: `/schedules/sc-rotation?${Q}` },
 ];
 
-/** Navigation shows four fixed states, not the three sizes. */
+/** Navigation shows five fixed states, not the three sizes. */
 const NAV = [
   { id: "nav-phone", label: "Phone, menu open", size: SIZES[2], path: `/?${Q}`, steps: openPhoneMenu },
-  { id: "nav-expanded", label: "Rail expanded", size: SIZES[0], path: `/?${Q}`, rail: "expanded" },
+  { id: "nav-expanded", label: "Rail expanded", size: SIZES[0], path: `/agents/s-registry?${Q}`, rail: "collapsed", steps: showLanes },
+  { id: "nav-settings", label: "Settings expanded", size: SIZES[0], path: `/settings/modelconfigs/kagent/llama-local?${Q}`, rail: "expanded" },
   { id: "nav-narrow", label: "Narrow window", size: { ...SIZES[1], w: 700, h: 900, label: "Narrow" }, path: `/?${Q}` },
-  { id: "nav-hidden", label: "Rail hidden", size: SIZES[0], path: `/?${Q}`, rail: "hidden" },
+  { id: "nav-hidden", label: "Rail hidden", size: SIZES[0], path: `/agents/s-registry?${Q}`, rail: "collapsed" },
 ];
 
 const STATES = [

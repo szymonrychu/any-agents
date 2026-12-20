@@ -5,12 +5,15 @@ import type { Plugin, PluginSource } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
+import { RailDivider, RailQuery } from "@/app/RailLane";
 import { isBelow } from "@/app/useChildSelected";
-import { Banner, Button, Dialog, IconButton, Icon, Isolate, List, ListItem, TextField, useSnackbar } from "@/ui";
+import { Banner, Button, Dialog, IconButton, Isolate, RailTile, TextField, useSnackbar } from "@/ui";
+import { listState } from "@/features/settings/listState";
 import { AddToTemplate } from "./AddToTemplate";
 import "./plugins.css";
 
 const BASE = "/plugins";
+const EMPTY = "No plugins yet. A plugin is a Claude plugin package in a public GitHub repository; add one to pick its skills in an agent template.";
 
 export default function Plugins() {
   const q = usePlugins();
@@ -19,6 +22,7 @@ export default function Plugins() {
   const canAdd = useCan("plugin_add");
   const [adding, setAdding] = useState(false);
   const [round, setRound] = useState(0);
+  const state = listState(q);
   const selected = isBelow(pathname, BASE) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
   return (
     <>
@@ -26,49 +30,22 @@ export default function Plugins() {
         hasSelection={selected !== null}
         backTo={BASE}
         listLabel="Plugins list"
-        placeholder={<p className="type-body-medium">Pick a plugin to see its skills and what uses it.</p>}
+        placeholder={<p className="type-body-medium">{state === "empty" ? EMPTY : "Pick a plugin to see its skills and what uses it."}</p>}
         detail={<Outlet />}
         list={
-          <div className="list-pane">
-            <PaneHeader
-              title="Plugins"
-              actions={
-                canAdd && (
-                  <Button variant="tonal" icon="add" aria-label="Add plugin" onClick={() => setAdding(true)}>
-                    Add
-                  </Button>
-                )
-              }
-            />
-            <QueryGate query={q} what="The plugins did not load">
+          <>
+            {canAdd && (
+              <>
+                <RailTile label="Add" aria-label="Add plugin" icon="add" onClick={() => setAdding(true)} />
+                <RailDivider />
+              </>
+            )}
+            <RailQuery query={q} what="plugins">
               {(plugins) =>
-                plugins.length === 0 ? (
-                  <p className="type-body-medium plg-muted plg-detail">No plugins yet. A plugin is a Claude plugin package in a public GitHub repository; add one to pick its skills in an agent template.</p>
-                ) : (
-                  <List kind="actions" label="Plugins">
-                    {plugins.map((p) => {
-                      const to = `${BASE}/${encodeURIComponent(p.id)}`;
-                      return (
-                        <ListItem
-                          key={p.id}
-                          href={to}
-                          selected={p.id === selected}
-                          leading={<Icon name="extension" />}
-                          supporting={`${p.skills.length} ${p.skills.length === 1 ? "skill" : "skills"}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            void navigate({ to });
-                          }}
-                        >
-                          <Isolate>{p.name}</Isolate>
-                        </ListItem>
-                      );
-                    })}
-                  </List>
-                )
+                plugins.map((p) => <RailTile key={p.id} href={`${BASE}/${encodeURIComponent(p.id)}`} label={p.name} selected={p.id === selected} />)
               }
-            </QueryGate>
-          </div>
+            </RailQuery>
+          </>
         }
       />
       <AddPlugin

@@ -36,13 +36,6 @@ export function urgencyOf(state: string): number {
   return URGENCY[normalizeState(state)] ?? 7;
 }
 
-/** The most urgent of several states, or null for none. */
-export function mostUrgent(states: readonly string[]): string | null {
-  let best: string | null = null;
-  for (const s of states) if (best === null || urgencyOf(s) < urgencyOf(best)) best = s;
-  return best;
-}
-
 /** "just now", "3 min ago", "2 h ago", "4 d ago". */
 export function ago(iso: string, now: number): string {
   const t = Date.parse(iso);

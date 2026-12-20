@@ -1,15 +1,7 @@
-.msg-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--app-space-4);
+.msg-detail {
   padding: 0 var(--app-margin) var(--app-space-3);
 }
 
-.list-pane[data-wide] .msg-page {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-}
-
-.msg-channels,
 .msg-channel,
 .msg-thread,
 .msg-post,
@@ -19,8 +11,6 @@
   gap: var(--app-space-3);
 }
 
-.msg-channel h2,
-.msg-channels h3,
 .msg-members h3 {
   margin: 0;
 }

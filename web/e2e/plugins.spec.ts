@@ -2,6 +2,20 @@ import { expect, test } from "./fixtures";
 import { frozen } from "./webhooks.helpers";
 
 test.describe("plugins", () => {
+  test("the list is a lane of tiles with the full name and stays beside the detail", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 600, "a phone shows the list or the detail");
+    await page.goto(frozen("/plugins"));
+    const lane = page.getByRole("navigation", { name: "Plugins list" });
+    const tile = lane.getByRole("link", { name: "review-kit" });
+    await expect(tile).toBeVisible();
+    await expect(lane.getByRole("button", { name: "Add plugin" })).toBeVisible();
+    await tile.click();
+    await expect(page).toHaveURL(/\/plugins\/pl-1/);
+    await expect(lane).toBeVisible();
+    await expect(tile).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1, name: "review-kit" })).toBeVisible();
+  });
+
   test("scan and add shows the plugin with its skills @main", async ({ page }) => {
     await page.goto(frozen("/plugins"));
     await page.getByRole("button", { name: "Add plugin" }).click();

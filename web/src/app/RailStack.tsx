@@ -1,26 +1,27 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { PaneContext } from "./PaneHeader";
+import { PaneContext, PaneHeader } from "./PaneHeader";
 import type { PaneInfo } from "./PaneHeader";
-import { isTypingTarget } from "./keyboard";
 import { atLeast, useBreakpoint } from "./breakpoints";
-import { FoldedRail } from "./RailToggle";
-import { useFoldMenu } from "./shellContext";
+import { RailLane } from "./RailLane";
+import { MAIN_RAIL_ID, RailToggle } from "./RailToggle";
 import { railLayout } from "./railLayout";
-import type { LevelMode } from "./railLayout";
+import type { LevelKind, LevelMode } from "./railLayout";
+import { useShellApi, useShellView } from "./shellContext";
 
 export interface RailLevel {
   id: string;
+  kind: LevelKind;
   title: string;
   href: string;
   content: ReactNode;
-  backLabel?: string;
 }
 
 export interface RailStackProps {
   levels: RailLevel[];
   placeholder?: ReactNode;
+  placeholderBelowLane?: boolean;
   label: string;
 }
 
@@ -28,19 +29,18 @@ interface LevelViewProps {
   level: RailLevel;
   mode: LevelMode;
   heading: "h1" | "h2";
-  expanded: boolean;
-  onToggle: () => void;
-  onBack?: () => void;
-  backLabel?: string;
+  /** A lane that fills a window without a detail names the page in the top app bar. */
+  headed?: string;
+  toggle?: ReactNode;
+  modal?: boolean;
+  tail?: ReactNode;
 }
 
-function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel }: LevelViewProps) {
-  const bodyId = useId();
+function LevelView({ level, mode, heading, headed, toggle, modal, tail }: LevelViewProps) {
   const scroller = useRef<HTMLElement>(null);
   const saved = useRef(0);
   const [scrolled, setScrolled] = useState(false);
-  const thin = mode === "thin";
-  const shown = mode !== "hidden" && (!thin || expanded);
+  const shown = mode !== "hidden";
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -51,12 +51,10 @@ function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel
     () => ({
       role: mode === "detail" ? "detail" : "list",
       level: heading,
-      active: shown,
+      active: shown && !modal,
       scrolled,
-      onBack,
-      backLabel,
     }),
-    [mode, heading, shown, scrolled, onBack, backLabel],
+    [mode, heading, shown, modal, scrolled],
   );
 
   const onScroll = (e: { currentTarget: HTMLElement }) => {
@@ -65,23 +63,27 @@ function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel
     setScrolled(e.currentTarget.scrollTop > 0);
   };
 
-  const content = <PaneContext value={pane}>{level.content}</PaneContext>;
+  const content = (
+    <PaneContext value={pane}>
+      {headed && <PaneHeader title={headed} />}
+      {level.content}
+      {tail}
+    </PaneContext>
+  );
 
-  if (thin) {
+  if (level.kind === "lane") {
     return (
-      <FoldedRail name={level.title} expanded={expanded} controls={bodyId} shortcut="]" onToggle={onToggle}>
-        <div id={bodyId} ref={scroller as RefObject<HTMLDivElement>} className="rail-stack__body" hidden={!expanded} onScroll={onScroll}>
-          {content}
-        </div>
-      </FoldedRail>
+      <RailLane title={level.title} header={toggle} hidden={mode === "hidden"} bodyRef={scroller as RefObject<HTMLDivElement>} onScroll={onScroll}>
+        {content}
+      </RailLane>
     );
   }
 
   return (
     <section
       ref={scroller}
-      className={mode === "detail" ? "rail-stack__detail" : "rail-stack__list"}
-      aria-label={mode === "detail" ? "Details" : level.title}
+      className="rail-stack__detail"
+      aria-label="Details"
       hidden={mode === "hidden"}
       onScroll={onScroll}
     >
@@ -90,74 +92,66 @@ function LevelView({ level, mode, heading, expanded, onToggle, onBack, backLabel
   );
 }
 
-const TRACK: Record<LevelMode, string> = {
-  full: "var(--app-list-pane)",
-  thin: "var(--app-rail-collapsed)",
-  detail: "minmax(0, 1fr)",
-  hidden: "",
-};
-
-export function RailStack({ levels, placeholder, label }: RailStackProps) {
+export function RailStack({ levels, placeholder, placeholderBelowLane, label }: RailStackProps) {
   const bp = useBreakpoint();
   const two = atLeast(bp, "expanded");
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState<{ id: string; at: string } | null>(null);
-  const layout = railLayout(levels.length, bp);
+  const lanesOn = atLeast(bp, "medium");
+  const shell = useShellApi();
+  const { railsExpanded, modalEl } = useShellView();
+  const stackId = useId();
+  const kinds = levels.map((l) => l.kind);
+  const layout = railLayout(kinds, bp, railsExpanded);
+  const laneCount = kinds.filter((k) => k === "lane").length;
+  const onlyLanes = laneCount === levels.length;
+  const hasDetail = kinds.includes("detail");
   const showPlaceholder = layout.placeholder && placeholder !== undefined;
   const detailPane = useMemo<PaneInfo>(
     () => ({ role: "detail", level: "h1", active: true, scrolled: false }),
     [],
   );
+  const innermost = kinds.lastIndexOf("lane");
+  const modalLanes = bp === "compact" && modalEl ? modalEl : null;
 
-  const isOpen = (id: string) => open?.id === id && open.at === pathname;
-  const modeOf = (i: number): LevelMode => layout.modes[i] ?? "hidden";
-  const innermostThin = layout.modes.lastIndexOf("thin");
-  const innermostId = innermostThin >= 0 ? levels[innermostThin]?.id : undefined;
-  useFoldMenu(innermostThin >= 0);
+  useEffect(() => (laneCount > 0 ? shell?.claimLanes(laneCount) : undefined), [shell, laneCount]);
 
-  useEffect(() => {
-    if (innermostId === undefined) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "]" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
-      e.preventDefault();
-      setOpen((cur) => (cur?.id === innermostId && cur.at === pathname ? null : { id: innermostId, at: pathname }));
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [innermostId, pathname]);
-
-  const trackOf = (l: RailLevel, i: number) => {
-    const mode = modeOf(i);
-    if (mode === "thin" && isOpen(l.id)) return TRACK.full;
-    if (mode === "full" && !two) return TRACK.detail;
-    return TRACK[mode];
+  const trackOf = (mode: LevelMode) => {
+    if (mode === "lane") return lanesOn ? "var(--app-rail-width)" : "minmax(0, 1fr)";
+    if (mode === "detail") return "minmax(0, 1fr)";
+    return "";
   };
-  const tracks = levels.map(trackOf);
-  if (showPlaceholder) tracks.push(TRACK.detail);
+  const tracks = layout.modes.map(trackOf);
+  if (showPlaceholder) tracks.push("minmax(0, 1fr)");
   const style: CSSProperties = { gridTemplateColumns: tracks.filter(Boolean).join(" ") };
 
   return (
-    <div className="rail-stack" data-panes={two ? "two" : "one"} aria-label={label} style={style}>
+    <div id={stackId} className="rail-stack" data-panes={two ? "two" : "one"} aria-label={label} style={style}>
       {levels.map((level, i) => {
-        const mode = modeOf(i);
-        const prev = levels[i - 1];
+        const mode = layout.modes[i] ?? "hidden";
+        const alone = !lanesOn && !hasDetail && i === innermost && mode === "lane";
+        const toggle =
+          lanesOn && i === innermost && shell ? (
+            <RailToggle name="Navigation" expanded={railsExpanded} controls={`${MAIN_RAIL_ID} ${stackId}`} shortcut="[" onToggle={shell.toggleRails} />
+          ) : undefined;
         return (
           <LevelView
             key={level.id}
             level={level}
             mode={mode}
             heading={mode === "detail" || levels.length === 1 ? "h1" : "h2"}
-            expanded={isOpen(level.id)}
-            onToggle={() => setOpen(isOpen(level.id) ? null : { id: level.id, at: pathname })}
-            onBack={!two && mode === "detail" && prev ? () => void navigate({ to: prev.href }) : undefined}
-            backLabel={level.backLabel ?? (prev ? `Back to ${prev.title}` : undefined)}
+            headed={alone ? (i === 0 ? label : level.title) : undefined}
+            toggle={toggle}
+            tail={!lanesOn && !hasDetail && i === innermost && placeholderBelowLane ? placeholder : undefined}
           />
         );
       })}
+      {modalLanes &&
+        levels.map((level) =>
+          level.kind === "lane" ? createPortal(<LevelView key={level.id} level={level} mode="lane" heading="h2" modal />, modalLanes, level.id) : null,
+        )}
       {showPlaceholder && (
         <section className="rail-stack__detail" aria-label="Details">
           <PaneContext value={detailPane}>
+            {onlyLanes && <PaneHeader title={label} />}
             <div className="rail-stack__placeholder">{placeholder}</div>
           </PaneContext>
         </section>

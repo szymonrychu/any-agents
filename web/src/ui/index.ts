@@ -10,6 +10,8 @@ export type { ButtonProps, IconButtonProps, FabProps, ButtonGroupProps, ButtonVa
 export { FilterChip, FilterChipSet, AssistChip, ChipSet } from "./Chip";
 export { Card } from "./Card";
 export { List, ListItem } from "./List";
+export { RailTile } from "./RailTile";
+export type { RailTileProps } from "./RailTile";
 export { Tabs } from "./Tabs";
 export type { TabItem } from "./Tabs";
 export { TextField, TextArea, Select, Switch, Checkbox, RadioGroup, SearchField } from "./Fields";
@@ -19,7 +21,7 @@ export { SnackbarProvider, useSnackbar, SNACKBAR_DEFAULT_MS } from "./Snackbar";
 export type { SnackbarMessage } from "./Snackbar";
 export { Skeleton, Progress, Divider, Badge, Banner } from "./Feedback";
 export type { BannerTone } from "./Feedback";
-export { TopAppBar, NavigationBar, NavigationRail, Toolbar } from "./Bars";
+export { TopAppBar, NavigationBar, Toolbar } from "./Bars";
 export type { NavDestination } from "./Bars";
 export { StateShape, STATE_LABELS, toAgentState, cookiePath } from "./StateShape";
 export type { AgentState, StateShapeSize } from "./StateShape";

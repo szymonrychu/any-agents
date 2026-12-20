@@ -27,15 +27,20 @@ export async function tabTo(page: Page, target: Locator, max = 80) {
   throw new Error(`Tab never reached ${target}`);
 }
 
-/** Goes from an open detail back to its list, the way a person does on this window size. */
-export async function backToList(page: Page, listRowName: string) {
-  if (twoPanes(page)) await page.getByRole("link", { name: new RegExp(listRowName) }).first().click();
-  else await page.getByRole("button", { name: "Back to the list" }).click();
-}
-
 /**
  * An alert dialog of the ui kit (Material dialog with `alert`). Its role sits in the element's shadow tree and its
  * content in the light tree, so the host is the scope; the role and name are checked once in `alertRole`.
  */
 export const alert = (page: Page, title: string) => page.locator(`m3e-dialog[aria-label="${title}"]`);
 export const alertRole = (page: Page, title: string) => page.getByRole("alertdialog", { name: title });
+
+/** On a phone the lanes sit in the navigation modal: opens it when this lane is not on the page, and returns the lane. */
+export async function inLane(page: Page, nav: Locator): Promise<Locator> {
+  if (compact(page) && !(await nav.first().isVisible()) && !(await page.getByRole("dialog", { name: "Navigation" }).isVisible())) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
+  return nav;
+}
+
+/** The hamburger of the lanes: "Show Navigation" from 600 px, the app bar menu below. */
+export const showLanes = (page: Page) => page.getByRole("button", { name: compact(page) ? "Open navigation" : "Show Navigation" }).click();

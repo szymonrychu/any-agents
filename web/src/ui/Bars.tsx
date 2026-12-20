@@ -1,6 +1,5 @@
 import { M3eAppBar as RawM3eAppBar } from "@m3e/react/app-bar";
 import { M3eNavBar as RawM3eNavBar, M3eNavItem as RawM3eNavItem } from "@m3e/react/nav-bar";
-import { M3eNavRail as RawM3eNavRail } from "@m3e/react/nav-rail";
 import { M3eToolbar as RawM3eToolbar } from "@m3e/react/toolbar";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
@@ -12,7 +11,6 @@ import type { IconName } from "./icon-names";
 const M3eAppBar = loose(RawM3eAppBar);
 const M3eNavBar = loose(RawM3eNavBar);
 const M3eNavItem = loose(RawM3eNavItem);
-const M3eNavRail = loose(RawM3eNavRail);
 const M3eToolbar = loose(RawM3eToolbar);
 
 export interface TopAppBarProps extends CommonProps {
@@ -111,25 +109,6 @@ export function NavigationBar({ items, selectedId, onNavigate, label, ref, ...re
         <Item key={it.id} item={it} selected={it.id === selectedId} onNavigate={onNavigate} />
       ))}
     </M3eNavBar>
-  );
-}
-
-export interface NavigationRailProps extends NavProps {
-  expanded: boolean;
-  /** Controls above the destinations: menu toggle, FAB. */
-  header?: ReactNode;
-  ref?: ElementRef;
-}
-
-export function NavigationRail({ items, selectedId, onNavigate, label, expanded, header, ref, ...rest }: NavigationRailProps) {
-  const own = useEveryChildTabStop();
-  return (
-    <M3eNavRail ref={(el: HTMLElement | null) => joinRefs(own, ref, el)} mode={expanded ? "expanded" : "compact"} aria-label={label} {...rest}>
-      {header}
-      {items.map((it) => (
-        <Item key={it.id} item={it} selected={it.id === selectedId} onNavigate={onNavigate} />
-      ))}
-    </M3eNavRail>
   );
 }
 

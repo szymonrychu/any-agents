@@ -4,20 +4,27 @@ import { expect, test } from "./fixtures";
 import { mock, tabTo, ticks } from "./mock";
 
 const width = (page: Page) => page.viewportSize()!.width;
-const rowOf = (page: Page, title: RegExp) => page.getByRole("treeitem", { name: title });
+const lane = (page: Page) => page.getByRole("navigation", { name: "Agents list" });
+const rowOf = (page: Page, title: RegExp) => lane(page).getByRole("link", { name: title });
+const rows = (page: Page) => lane(page).getByRole("link");
+const filterTile = (page: Page) => lane(page).getByRole("button", { name: /^Filter/ });
 
 async function tops(page: Page): Promise<number[]> {
-  return page.locator(".agents-rows [data-session-id]").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  return rows(page).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
 }
 
-test("the list is a tree with groups, and the selected row is marked @main", async ({ page }) => {
+test("the list is a lane of tiles with full titles in group order, and the selected tile is marked @main", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
-  const tree = page.getByRole("tree", { name: "Agents" });
-  await expect(tree.getByRole("treeitem", { name: /Needs you \(2\)/ })).toBeVisible();
-  await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-expanded", "false");
+  const long = rowOf(page, /S-18 task 3/);
+  await expect(long).toContainText("S-18 task 3: history-service paging with an opaque cursor");
+  const names = await rows(page).allInnerTexts();
+  const at = (t: string) => names.findIndex((n) => n.includes(t));
+  expect(at("Rotate Registry")).toBeGreaterThanOrEqual(0);
+  expect(Math.max(at("Rotate Registry"), at("Library cleanup"))).toBeLessThan(Math.min(at("S-18 task 3"), at("Review !42")));
+  expect(Math.max(at("S-18 task 3"), at("Review !42"))).toBeLessThan(at("Renovate"));
   await rowOf(page, /Rotate Registry robot token/).click();
   await expect(page).toHaveURL(/\/agents\/s-registry$/);
-  if (width(page) >= 840) await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-selected", "true");
+  if (width(page) >= 600) await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-current", "page");
 });
 
 test("every active agent is a tab above the open one, and the selected tab follows the route", async ({ page }) => {
@@ -36,33 +43,55 @@ test("every active agent is a tab above the open one, and the selected tab follo
   await expect(strip.getByRole("tab", { selected: true })).toHaveCount(0);
 });
 
-test("arrow keys walk the tree, right opens a parent, left closes it", async ({ page }) => {
+test("/agents lands on the tabs view of the active agents", async ({ page }) => {
+  test.skip(width(page) < 840, "the strip sits in the detail pane");
   await page.goto("/agents?clock=frozen");
-  const parent = rowOf(page, /Rotate Registry robot token/);
-  await parent.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(parent).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(page.locator("[role=treeitem]:focus")).toHaveAttribute("aria-level", "3");
-  await page.keyboard.press("ArrowLeft");
-  await expect(parent).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(parent).toHaveAttribute("aria-expanded", "false");
+  await expect(page).toHaveURL(/\/agents\/s-/);
+  const tabs = page.locator("m3e-tabs[aria-label='Active agents']").getByRole("tab");
+  await expect(tabs).toHaveCount(7);
+  await expect(tabs.and(page.locator("[aria-selected=true]"))).toHaveCount(1);
+  await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
 });
 
-test("a collapsed parent shows its most urgent child", async ({ page }) => {
-  await page.goto("/agents?clock=frozen");
-  await expect(rowOf(page, /S-18 task 3/)).toContainText("2 children, 1 working");
+test("/agents with no active agent says to pick one", async ({ page }) => {
+  test.skip(width(page) < 600, "a phone shows the list alone");
+  await page.goto("/agents?clock=frozen&scenario=empty");
+  await expect(page.getByText("Pick an agent to follow it.")).toBeVisible();
+  await expect(page).toHaveURL(/\/agents(\?|$)/);
 });
 
-test("search and state chips narrow the list", async ({ page }) => {
+test("sub-agents show as tiles right after their selected root", async ({ page }) => {
+  test.skip(width(page) < 600, "the lane folds away on a phone once an agent is open");
+  await page.goto("/agents?clock=frozen");
+  await expect(rowOf(page, /Check chart consumers/)).toHaveCount(0);
+  await rowOf(page, /Rotate Registry robot token/).click();
+  const names = await rows(page).allInnerTexts();
+  const root = names.findIndex((n) => n.includes("Rotate Registry"));
+  expect(names[root + 1]).toContain("Check chart consumers of the Registry robot secret");
+});
+
+test("the Filter tile menu narrows the list and counts the filters", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
   await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
-  await page.getByRole("button", { name: "Needs you" }).first().click();
-  await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(2);
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await page.getByRole("searchbox").fill("registry");
-  await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(1);
+  await filterTile(page).click();
+  await page.getByRole("menuitem", { name: /Needs you/ }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(filterTile(page)).toContainText("1");
+  await filterTile(page).click();
+  await page.getByRole("menuitem", { name: /Agent and started by/ }).click();
+  await page.getByRole("combobox", { name: "Agent" }).click();
+  await page.getByRole("option", { name: "chat-agent" }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(filterTile(page)).toContainText("2");
+});
+
+test("the Sort tile menu reorders the list", async ({ page }) => {
+  await page.goto("/agents?clock=frozen");
+  await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
+  await lane(page).getByRole("button", { name: /^Sort/ }).click();
+  await page.getByRole("menuitem", { name: "Name A-Z" }).click();
+  await expect(rows(page).first()).toContainText("Bump the gallery chart");
+  await expect(rows(page).nth(1)).toContainText("Docs pass");
 });
 
 test("agent in the address shows only that agent's sessions", async ({ page }) => {
@@ -70,7 +99,9 @@ test("agent in the address shows only that agent's sessions", async ({ page }) =
   await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
   await expect(rowOf(page, /Review !42/)).toHaveCount(0);
   await expect(rowOf(page, /Library cleanup/)).toHaveCount(0);
-  await page.getByRole("radio", { name: "More filters (1)" }).click();
+  await expect(filterTile(page)).toContainText("1");
+  await filterTile(page).click();
+  await page.getByRole("menuitem", { name: /Agent and started by/ }).click();
   await expect(page.getByRole("combobox", { name: "Agent" })).toContainText("implementor");
 });
 
@@ -84,17 +115,17 @@ test("new rows wait behind N new while the list is in use, and do not move it", 
   await expect(more).toBeVisible();
   expect(await tops(page)).toEqual(before);
   await more.click();
-  await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(before.length + 1);
+  await expect(rows(page)).toHaveCount(before.length + 1);
   await expect(page.getByRole("button", { name: "1 new" })).toHaveCount(0);
 });
 
 test("an untouched list takes new rows at once", async ({ page }) => {
   await page.goto("/agents?clock=frozen");
   await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
-  const n = await page.locator(".agents-rows [data-session-id]").count();
+  const n = await rows(page).count();
   await page.mouse.move(2, 2);
   await mock(page, (m) => m.sim.spawnFromSchedule());
-  await expect(page.locator(".agents-rows [data-session-id]")).toHaveCount(n + 1);
+  await expect(rows(page)).toHaveCount(n + 1);
 });
 
 test("start an agent: dialog with agent, first message and project @main", async ({ page }) => {
@@ -301,13 +332,9 @@ test("keyboard only: find a working agent, read what it does, send a message, st
   test.skip(browserName === "webkit", "Safari does not tab to controls without a system setting");
   await page.goto("/agents?clock=frozen");
   await expect(rowOf(page, /Rotate Registry robot token/)).toBeVisible();
-  await tabTo(page, /^Needs you \(2\)/);
-  for (let i = 0; i < 30; i++) {
-    const text = await page.evaluate(() => document.activeElement?.textContent ?? "");
-    if (/history-service paging/.test(text)) break;
-    await page.keyboard.press("ArrowDown");
-  }
-  await expect(page.locator("[role=treeitem]:focus")).toContainText("history-service paging");
+  const target = rowOf(page, /history-service paging/);
+  for (let i = 0; i < 40 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/agents\/s-history$/);
   await expect(page.getByTestId("session-state")).toContainText("Now:");

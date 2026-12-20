@@ -4,8 +4,8 @@ import { frozen } from "./webhooks.helpers";
 
 const OUT = process.env.EPAPER_SCREENS_DIR;
 const SCREENS = [
-  { name: "agents-list", path: "/agents", ready: ".agent-row" },
-  { name: "agent-session", path: "/agents/s-history", ready: "[data-testid=transcript], .agent-row" },
+  { name: "agents-list", path: "/agents", ready: ".rail-tile" },
+  { name: "agent-session", path: "/agents/s-history", ready: "[data-testid=transcript], .rail-tile" },
   { name: "skills", path: "/skills", ready: "m3e-list-action" },
   { name: "rag", path: "/rag", ready: "m3e-form-field" },
   { name: "appearance", path: "/settings/appearance", ready: "h1" },

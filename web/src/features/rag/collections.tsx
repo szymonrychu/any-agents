@@ -1,10 +1,11 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useCreateRagCollection, useDeleteRagCollection, useRagCollections, useRagGraph, useUploadRagDocuments } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Banner, Button, Dialog, Icon, Isolate, List, ListItem, TextField, useSnackbar } from "@/ui";
+import { RailDivider, RailQuery } from "@/app/RailLane";
+import { Banner, Button, Dialog, Isolate, RailTile, TextField, useSnackbar } from "@/ui";
 import { addressOf, searchOf } from "./address";
 import { Anchor } from "./Related";
 import "./rag.css";
@@ -96,47 +97,19 @@ function NewCollection({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function CollectionsPage() {
-  const navigate = useNavigate();
+export function CollectionsLane() {
+  const { pathname } = useLocation();
   const collections = useRagCollections();
   const [creating, setCreating] = useState(false);
+  const selected = pathname.startsWith("/rag/collections/") ? decodeURIComponent(pathname.split("/")[3] ?? "") : null;
   return (
     <>
-      <div className="rag-filters">
-        <div>
-          <Button variant="tonal" icon="add" onClick={() => setCreating(true)}>
-            New collection
-          </Button>
-        </div>
-      </div>
+      <RailTile label="New" aria-label="New collection" icon="add" onClick={() => setCreating(true)} />
+      <RailDivider />
       {creating && <NewCollection onClose={() => setCreating(false)} />}
-      <QueryGate query={collections} what="The collections did not load">
-        {(cols) =>
-          cols.length === 0 ? (
-            <p className="type-body-medium rag-muted rag-pad">There are no collections.</p>
-          ) : (
-            <List kind="actions" label="Collections">
-              {cols.map((c) => {
-                const to = `/rag/collections/${encodeURIComponent(c.name)}`;
-                return (
-                  <ListItem
-                    key={c.name}
-                    href={to}
-                    leading={<Icon name="folder" />}
-                    supporting={`Search language ${c.ftsLanguage}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void navigate({ href: to });
-                    }}
-                  >
-                    <Isolate>{c.name}</Isolate>
-                  </ListItem>
-                );
-              })}
-            </List>
-          )
-        }
-      </QueryGate>
+      <RailQuery query={collections} what="collections">
+        {(cols) => cols.map((c) => <RailTile key={c.name} href={`/rag/collections/${encodeURIComponent(c.name)}`} label={c.name} selected={c.name === selected} />)}
+      </RailQuery>
     </>
   );
 }

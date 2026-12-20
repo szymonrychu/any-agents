@@ -1,12 +1,14 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAddSpecEdge, useCreateSpecTask, useCreateSpecTaskTree, useRemoveSpecEdge, useSpecs, useSpecTask, useSpecTasks, useUpdateSpecTask } from "@/api";
 import type { SpecEdge, SpecLink, SpecTaskDetail, SpecTaskNode, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
+import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
 import { PaneHeader } from "@/app/PaneHeader";
+import { RailDivider, RailQuery } from "@/app/RailLane";
 import { Markdown } from "@/features/agents/Markdown";
 import { Anchor } from "@/features/rag/Related";
-import { Button, Dialog, Icon, Isolate, List, ListItem, Select, TextArea, TextField, useSnackbar } from "@/ui";
+import { Button, Dialog, Isolate, MenuItem, RailTile, Select, TextArea, TextField, useSnackbar } from "@/ui";
 import { specHref } from "./board";
 import { Comments } from "./comments";
 import "./specifications.css";
@@ -14,7 +16,7 @@ import "./specifications.css";
 const ALL = "";
 const STATUSES: SpecTaskStatus[] = ["todo", "in_progress", "review", "done", "dropped"];
 const BLOCKED = [
-  { value: ALL, label: "Any" },
+  { value: ALL, label: "Blocked or not" },
   { value: "yes", label: "Blocked" },
   { value: "no", label: "Not blocked" },
 ];
@@ -23,13 +25,14 @@ export const taskHref = (id: number) => `/specifications/tasks/${id}`;
 
 const refHref = (ref: string) => (ref.startsWith("T-") ? taskHref(Number(ref.slice(2))) : specHref(ref));
 
-export function TasksPage() {
-  const navigate = useNavigate();
+export function TasksLane() {
+  const { pathname } = useLocation();
   const [status, setStatus] = useState<SpecTaskStatus | typeof ALL>(ALL);
   const [blocked, setBlocked] = useState(ALL);
   const [spec, setSpec] = useState(ALL);
   const [assignee, setAssignee] = useState("");
   const [label, setLabel] = useState("");
+  const [asking, setAsking] = useState(false);
   const specs = useSpecs().data ?? [];
   const query = useSpecTasks({
     status: status || undefined,
@@ -38,44 +41,43 @@ export function TasksPage() {
     assignee: assignee.trim() || undefined,
     label: label.trim() || undefined,
   });
+  const selected = pathname.startsWith("/specifications/tasks/") ? pathname.split("/")[3] : null;
+  const count = [status, blocked, spec, assignee.trim(), label.trim()].filter(Boolean).length;
   return (
-    <div className="spc-page">
-      <div className="spc-filters">
-        <Select label="Status" value={status} onChange={(v) => setStatus(v as SpecTaskStatus | typeof ALL)} options={[{ value: ALL, label: "Any status" }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
-        <Select label="Blocked" value={blocked} onChange={setBlocked} options={BLOCKED} />
-        <Select label="Spec" value={spec} onChange={setSpec} options={[{ value: ALL, label: "Any spec" }, ...specs.map((s) => ({ value: s.name, label: s.name }))]} />
+    <>
+      <FilterTile count={count}>
+        <FilterChoice on={status === ALL} onSelect={() => setStatus(ALL)}>
+          Any status
+        </FilterChoice>
+        {STATUSES.map((s) => (
+          <FilterChoice key={s} on={status === s} onSelect={() => setStatus(s)}>
+            {s}
+          </FilterChoice>
+        ))}
+        {BLOCKED.map((b) => (
+          <FilterChoice key={b.value} on={blocked === b.value} onSelect={() => setBlocked(b.value)}>
+            {b.label}
+          </FilterChoice>
+        ))}
+        <FilterChoice on={spec === ALL} onSelect={() => setSpec(ALL)}>
+          Any spec
+        </FilterChoice>
+        {specs.map((s) => (
+          <FilterChoice key={s.name} on={spec === s.name} onSelect={() => setSpec(s.name)}>
+            {s.name}
+          </FilterChoice>
+        ))}
+        <MenuItem onSelect={() => setAsking(true)}>Assignee and label</MenuItem>
+      </FilterTile>
+      <RailDivider />
+      <RailQuery query={query} what="tasks">
+        {(tasks) => tasks.map((t) => <RailTile key={t.id} href={taskHref(t.id)} label={t.title} selected={String(t.id) === selected} />)}
+      </RailQuery>
+      <FilterDialog open={asking} title="Assignee and label" onClose={() => setAsking(false)}>
         <TextField label="Assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} />
         <TextField label="Task label" value={label} onChange={(e) => setLabel(e.target.value)} />
-      </div>
-      <QueryGate query={query} what="The tasks did not load">
-        {(tasks) =>
-          tasks.length === 0 ? (
-            <p className="type-body-medium spc-muted spc-pad">No tasks match.</p>
-          ) : (
-            <List kind="actions" label="Tasks">
-              {tasks.map((t) => {
-                const to = taskHref(t.id);
-                return (
-                  <ListItem
-                    key={t.id}
-                    href={to}
-                    leading={<Icon name="description" />}
-                    overline={`T-${t.id}, ${t.status}${t.blocked ? ", blocked" : ""}`}
-                    supporting={t.spec}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void navigate({ to });
-                    }}
-                  >
-                    <Isolate>{t.title}</Isolate>
-                  </ListItem>
-                );
-              })}
-            </List>
-          )
-        }
-      </QueryGate>
-    </div>
+      </FilterDialog>
+    </>
   );
 }
 
