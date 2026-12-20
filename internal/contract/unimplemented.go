@@ -396,3 +396,11 @@ func (Unimplemented) PluginUsage(context.Context, PluginIDIn) (PluginUsage, erro
 func (Unimplemented) ProjectList(context.Context, ProjectListIn) (ops.List[ProjectInfo], error) {
 	return notBuilt[ops.List[ProjectInfo]]()
 }
+
+func (Unimplemented) TemplateSkillsAdd(context.Context, TemplateSkillsAddIn) (TemplateSkillsAddOut, error) {
+	return notBuilt[TemplateSkillsAddOut]()
+}
+
+func (Unimplemented) TemplateSkillsList(context.Context, TemplateSkillsListIn) (ops.List[TemplateSkills], error) {
+	return notBuilt[ops.List[TemplateSkills]]()
+}

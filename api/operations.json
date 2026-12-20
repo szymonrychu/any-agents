@@ -16235,5 +16235,216 @@
     "role": "viewer",
     "summary": "List the projects",
     "tag": "projects"
+  },
+  {
+    "allow_agent": true,
+    "description": "Adds the skills and every skill they need (their published mentions) to an AgentTemplate or to the inline template of an Agent, digest-pinned, in one write. Skills the object has stay. More than 50 skills are refused; a stale resource_version is a conflict.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "description": "categories whose published skills are attached",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "kind": {
+          "description": "agenttemplate, or agent for the inline template of an Agent",
+          "type": "string"
+        },
+        "name": {
+          "description": "object name in the agent namespace",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, free text kept in the audit trail",
+          "type": "string"
+        },
+        "resource_version": {
+          "description": "the resource version you read; a changed object is a conflict",
+          "type": "string"
+        },
+        "skills": {
+          "description": "skills to attach; the skills they need are attached with them",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    },
+    "kind": "write",
+    "method": "POST",
+    "name": "template_skills_add",
+    "output": {
+      "properties": {
+        "added": {
+          "description": "skills that were written, dependencies first",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "skill name",
+                "type": "string"
+              },
+              "required_by": {
+                "description": "the skills of the closure that need this one",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "required_by"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "already": {
+          "description": "skills of the closure the object already had",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "resource_version": {
+          "description": "the resource version after the write",
+          "type": "string"
+        }
+      },
+      "required": [
+        "added",
+        "already",
+        "resource_version"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/template-skills/add",
+    "role": "admin",
+    "summary": "Attach skills to a template",
+    "tag": "skills"
+  },
+  {
+    "allow_agent": true,
+    "description": "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "opaque cursor from next_cursor of the previous page",
+          "type": "string"
+        },
+        "kind": {
+          "description": "agenttemplate or agent; empty for both",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "page size, 1 to 200 (default 50)",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "one object; empty for all",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "template_skills_list",
+    "output": {
+      "properties": {
+        "items": {
+          "description": "the page, in the order stated by the operation",
+          "items": {
+            "properties": {
+              "kind": {
+                "description": "agenttemplate or agent",
+                "type": "string"
+              },
+              "name": {
+                "description": "object name",
+                "type": "string"
+              },
+              "needs_error": {
+                "description": "why required_by could not be computed for this object",
+                "type": "string"
+              },
+              "resource_version": {
+                "description": "resource version as read",
+                "type": "string"
+              },
+              "skills": {
+                "description": "the skills of the template, in order",
+                "items": {
+                  "properties": {
+                    "name": {
+                      "description": "skill name",
+                      "type": "string"
+                    },
+                    "required_by": {
+                      "description": "attached skills that need this one",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "source": {
+                      "description": "the pinned artifact, or the git url for a git source",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "source",
+                    "required_by"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "resource_version",
+              "skills"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "cursor of the next page; empty on the last page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/template-skills",
+    "role": "admin",
+    "summary": "List the skills of templates",
+    "tag": "skills"
   }
 ]

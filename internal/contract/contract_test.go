@@ -35,6 +35,7 @@ var operationNames = []string{
 	"alert_settings_get", "alert_settings_put", "agent_tools_get", "agent_tools_put",
 	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_usage", "plugin_delete",
 	"project_list",
+	"template_skills_add", "template_skills_list",
 }
 
 func registry(t *testing.T) *ops.Registry {
@@ -62,7 +63,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true,
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true, "template_skills_add": true, "template_skills_list": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {

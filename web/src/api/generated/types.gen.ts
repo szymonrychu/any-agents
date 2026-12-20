@@ -8078,6 +8078,163 @@ export type SystemGetResponses = {
 
 export type SystemGetResponse = SystemGetResponses[keyof SystemGetResponses];
 
+export type TemplateSkillsListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * agenttemplate or agent; empty for both
+         */
+        kind?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * one object; empty for all
+         */
+        name?: string;
+    };
+    url: '/api/v1/template-skills';
+};
+
+export type TemplateSkillsListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsListError = TemplateSkillsListErrors[keyof TemplateSkillsListErrors];
+
+export type TemplateSkillsListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * agenttemplate or agent
+             */
+            kind: string;
+            /**
+             * object name
+             */
+            name: string;
+            /**
+             * why required_by could not be computed for this object
+             */
+            needs_error?: string;
+            /**
+             * resource version as read
+             */
+            resource_version: string;
+            /**
+             * the skills of the template, in order
+             */
+            skills: Array<{
+                /**
+                 * skill name
+                 */
+                name: string;
+                /**
+                 * attached skills that need this one
+                 */
+                required_by: Array<string>;
+                /**
+                 * the pinned artifact, or the git url for a git source
+                 */
+                source: string;
+            }>;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type TemplateSkillsListResponse = TemplateSkillsListResponses[keyof TemplateSkillsListResponses];
+
+export type TemplateSkillsAddData = {
+    body: {
+        /**
+         * categories whose published skills are attached
+         */
+        categories?: null | Array<string>;
+        /**
+         * agenttemplate, or agent for the inline template of an Agent
+         */
+        kind: string;
+        /**
+         * object name in the agent namespace
+         */
+        name: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the resource version you read; a changed object is a conflict
+         */
+        resource_version?: string;
+        /**
+         * skills to attach; the skills they need are attached with them
+         */
+        skills?: null | Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/template-skills/add';
+};
+
+export type TemplateSkillsAddErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsAddError = TemplateSkillsAddErrors[keyof TemplateSkillsAddErrors];
+
+export type TemplateSkillsAddResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * skills that were written, dependencies first
+         */
+        added: Array<{
+            /**
+             * skill name
+             */
+            name: string;
+            /**
+             * the skills of the closure that need this one
+             */
+            required_by: Array<string>;
+        }>;
+        /**
+         * skills of the closure the object already had
+         */
+        already: Array<string>;
+        /**
+         * the resource version after the write
+         */
+        resource_version: string;
+    };
+};
+
+export type TemplateSkillsAddResponse = TemplateSkillsAddResponses[keyof TemplateSkillsAddResponses];
+
 export type UsageGetData = {
     body?: never;
     path?: never;

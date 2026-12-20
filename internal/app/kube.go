@@ -18,9 +18,11 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/lineage"
 	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
+	"github.com/szymonrychu/any-agents/internal/templateskills"
 	"github.com/szymonrychu/any-agents/internal/upstream"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
@@ -133,10 +135,31 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		}
 		return a.Schedules.Run(ctx)
 	}})
+	if err := a.addTemplateSkills(access); err != nil {
+		return nil, nil, err
+	}
 	if err := a.addSkillPins(dyn); err != nil {
 		return nil, nil, err
 	}
 	return a.Controllers, hk.Sink(), nil
+}
+
+func (a *App) addTemplateSkills(access *kube.Access) error {
+	f := a.Config.SkillsFollower
+	if f.RepositoryPrefix == "" {
+		return nil
+	}
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return err
+	}
+	reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(context.Background(), f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
+	a.Services.TemplateSkillsOps = templateskills.New(templateskills.Options{Access: access, Skills: reader, Namespace: a.Config.AgentNamespace,
+		Users: skillPinUsers(entries, a.Projects.ProjectOf),
+		Project: func(ctx context.Context) (string, error) {
+			return lineage.Project(ctx, a.Pool, a.Projects.ProjectOf, "")
+		}})
+	return nil
 }
 
 func (a *App) addSkillPins(dyn dynamic.Interface) error {

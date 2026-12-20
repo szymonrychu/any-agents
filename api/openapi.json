@@ -14944,6 +14944,274 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/template-skills": {
+      "get": {
+        "description": "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
+        "operationId": "template_skills_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "agenttemplate or agent; empty for both",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "agenttemplate or agent; empty for both",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "one object; empty for all",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "description": "one object; empty for all",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "kind": {
+                            "description": "agenttemplate or agent",
+                            "type": "string"
+                          },
+                          "name": {
+                            "description": "object name",
+                            "type": "string"
+                          },
+                          "needs_error": {
+                            "description": "why required_by could not be computed for this object",
+                            "type": "string"
+                          },
+                          "resource_version": {
+                            "description": "resource version as read",
+                            "type": "string"
+                          },
+                          "skills": {
+                            "description": "the skills of the template, in order",
+                            "items": {
+                              "properties": {
+                                "name": {
+                                  "description": "skill name",
+                                  "type": "string"
+                                },
+                                "required_by": {
+                                  "description": "attached skills that need this one",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "source": {
+                                  "description": "the pinned artifact, or the git url for a git source",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "source",
+                                "required_by"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name",
+                          "resource_version",
+                          "skills"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the skills of templates",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "template_skills_list",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/template-skills/add": {
+      "post": {
+        "description": "Adds the skills and every skill they need (their published mentions) to an AgentTemplate or to the inline template of an Agent, digest-pinned, in one write. Skills the object has stay. More than 50 skills are refused; a stale resource_version is a conflict.",
+        "operationId": "template_skills_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "categories": {
+                    "description": "categories whose published skills are attached",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "description": "agenttemplate, or agent for the inline template of an Agent",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "object name in the agent namespace",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "resource_version": {
+                    "description": "the resource version you read; a changed object is a conflict",
+                    "type": "string"
+                  },
+                  "skills": {
+                    "description": "skills to attach; the skills they need are attached with them",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added": {
+                      "description": "skills that were written, dependencies first",
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "description": "skill name",
+                            "type": "string"
+                          },
+                          "required_by": {
+                            "description": "the skills of the closure that need this one",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "required_by"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "already": {
+                      "description": "skills of the closure the object already had",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resource_version": {
+                      "description": "the resource version after the write",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "already",
+                    "resource_version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Attach skills to a template",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "template_skills_add",
+        "x-role": "admin"
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
@@ -15699,6 +15967,9 @@
     },
     {
       "name": "projects"
+    },
+    {
+      "name": "skills"
     },
     {
       "name": "events"

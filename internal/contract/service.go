@@ -130,4 +130,5 @@ type Service interface {
 	AgentToolSettings
 	Plugins
 	Projects
+	TemplateSkillsOps
 }

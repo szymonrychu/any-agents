@@ -25,6 +25,7 @@ type Services struct {
 	contract.AgentToolSettings
 	contract.Plugins
 	contract.Projects
+	contract.TemplateSkillsOps
 }
 
 var _ contract.Service = Services{}
@@ -33,5 +34,5 @@ var _ contract.Service = Services{}
 func NewServices() Services {
 	u := contract.Unimplemented{}
 	return Services{System: u, Runs: u, Queue: u, Agents: u, Sessions: u, Approvals: u, Changes: u,
-		Webhooks: u, Schedules: u, Resources: u, Matrix: u, Alerts: u, AgentToolSettings: u, Plugins: u, Projects: u}
+		Webhooks: u, Schedules: u, Resources: u, Matrix: u, Alerts: u, AgentToolSettings: u, Plugins: u, Projects: u, TemplateSkillsOps: u}
 }
