@@ -33,7 +33,7 @@ export default function Projects() {
                   {p.shadowed && <p className="type-body-small">A console project with this id is stored but inert, because the id is declared in code. Delete it to clear it.</p>}
                   <dl className="prj__facts">
                     <dt>Repositories</dt>
-                    <dd>{[...p.github, ...p.gitlab].map((r) => <Isolate key={r}>{r}</Isolate>).flatMap((e, i) => (i ? [", ", e] : [e])) || "None"}</dd>
+                    <dd>{p.github.length + p.gitlab.length ? [...p.github, ...p.gitlab].map((r) => <Isolate key={r}>{r}</Isolate>).flatMap((e, i) => (i ? [", ", e] : [e])) : "None"}</dd>
                     <dt>Agents</dt>
                     <dd>{p.agents.length ? p.agents.map((a) => (a.pinned ? `${short(a.name)} (pinned)` : short(a.name))).join(", ") : "None"}</dd>
                   </dl>

@@ -62,6 +62,13 @@ describe("settings projects", () => {
     expect(r.queryByRole("button", { name: /Edit|Delete/ })).toBeNull();
   });
 
+  it("says None for a project without repositories", async () => {
+    const backend = mount();
+    await backend.api.createProject({ id: "bare", title: "Bare", github: [], gitlab: [], agents: [] });
+    const r = await row("Bare");
+    expect(r.getAllByText("None")).toHaveLength(2);
+  });
+
   it("offers only delete on a shadowed row", async () => {
     mount();
     const r = await row("Trading");
