@@ -5,7 +5,7 @@ import type { NavDestination } from "@/ui";
 import { atLeast, useBreakpoint } from "./breakpoints";
 import { isTypingTarget } from "./keyboard";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
-import { RailToggle } from "./RailToggle";
+import { FoldedRail, RailToggle } from "./RailToggle";
 import { ShellProvider, documentTitle, useShellState } from "./shellContext";
 import type { ShellView } from "./shellContext";
 import "./shell.css";
@@ -56,7 +56,7 @@ export function Shell() {
   // The modal rail belongs to one place on one narrow window: navigating or growing the window closes it.
   const [modalAt, setModalAt] = useState<string | null>(null);
   const navigate = useNavigate();
-  const { api, barHidden, backClaimed, title } = useShellState();
+  const { api, barHidden, menuFolded, backClaimed, title } = useShellState();
   const [leadEl, setLeadEl] = useState<HTMLElement | null>(null);
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [trailEl, setTrailEl] = useState<HTMLElement | null>(null);
@@ -68,6 +68,7 @@ export function Shell() {
   const wide = atLeast(bp, "expanded");
   const railVisible = medium || wide;
   const railExpanded = railVisible && railAt === pathname;
+  const railFolded = railVisible && menuFolded && !railExpanded;
   const barMode = compact || medium;
   const showBar = compact && !barHidden;
 
@@ -92,7 +93,17 @@ export function Shell() {
 
   useFocusHeadingOnNavigate(pathname, modalOpen);
 
-  const toggleRail = useCallback(() => setRailAt((at) => (at === pathname ? null : pathname)), [pathname]);
+  const refocusToggle = useRef(false);
+  const toggleRail = useCallback(() => {
+    refocusToggle.current = !!document.activeElement?.closest(`#${RAIL_ID}`);
+    setRailAt((at) => (at === pathname ? null : pathname));
+  }, [pathname]);
+  useEffect(() => {
+    if (!refocusToggle.current) return;
+    refocusToggle.current = false;
+    const id = requestAnimationFrame(() => document.querySelector<HTMLElement>(`#${RAIL_ID} .rail-toggle`)?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [railFolded]);
 
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
@@ -110,7 +121,7 @@ export function Shell() {
   }, [compact, railVisible, toggleRail, setModalOpen]);
 
   const railHeader = railVisible ? (
-    <RailToggle key="toggle" name="Navigation" expanded={railExpanded} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
+    <RailToggle key="toggle" name={menuFolded ? "Menu" : "Navigation"} expanded={railExpanded} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
   ) : null;
 
   const menuButton = (
@@ -122,7 +133,7 @@ export function Shell() {
 
   return (
     <ShellProvider api={api} view={view}>
-      <div className="shell" data-bp={bp} data-topbar={barMode} data-rail={railVisible ? (railExpanded ? "expanded" : "collapsed") : "none"} data-bar={showBar}>
+      <div className="shell" data-bp={bp} data-topbar={barMode} data-rail={railVisible ? (railFolded ? "folded" : railExpanded ? "expanded" : "collapsed") : "none"} data-bar={showBar}>
         <a className="shell__skip type-label-large" href="#main">
           Skip to content
         </a>
@@ -143,14 +154,18 @@ export function Shell() {
 
         {railVisible && (
           <div id={RAIL_ID} className="shell__rail">
-            <NavigationRail
-              label="Main"
-              items={DESTINATIONS}
-              selectedId={dest?.id ?? null}
-              onNavigate={onNavigate}
-              expanded={railExpanded}
-              header={railHeader}
-            />
+            {railFolded ? (
+              <FoldedRail name="Menu" expanded={false} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
+            ) : (
+              <NavigationRail
+                label="Main"
+                items={DESTINATIONS}
+                selectedId={dest?.id ?? null}
+                onNavigate={onNavigate}
+                expanded={railExpanded}
+                header={railHeader}
+              />
+            )}
           </div>
         )}
 

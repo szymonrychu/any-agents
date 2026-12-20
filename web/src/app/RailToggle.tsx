@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { IconButton, Tooltip } from "@/ui";
 
 export interface RailToggleProps {
@@ -22,5 +23,19 @@ export function RailToggle({ name, expanded, controls, shortcut, onToggle }: Rai
         onClick={onToggle}
       />
     </Tooltip>
+  );
+}
+
+export interface FoldedRailProps extends RailToggleProps {
+  children?: ReactNode;
+}
+
+export function FoldedRail({ children, ...toggle }: FoldedRailProps) {
+  return (
+    <section className="rail-stack__rail" aria-label={toggle.name} data-expanded={toggle.expanded ? "" : undefined}>
+      <RailToggle {...toggle} />
+      {!toggle.expanded && <span className="rail-stack__rail-title type-label-medium">{toggle.name}</span>}
+      {children}
+    </section>
   );
 }
