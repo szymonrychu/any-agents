@@ -37,7 +37,7 @@ test("e-paper mode on the agents list: 16px floor, weight 500, no hairlines, inv
   await page.goto("/settings/appearance");
   await page.getByRole("radio", { name: "E-paper" }).click();
   await page.goto("/agents/sample-1");
-  await expect(page.locator(".rail-tile").first()).toBeVisible();
+  await expect(page.locator(".rail-tile:visible").first()).toBeVisible();
   const offenders = await page.evaluate(() => {
     const out: string[] = [];
     for (const el of document.querySelectorAll("body *")) {

@@ -5,7 +5,7 @@ import type { Plugin, PluginSource } from "@/api";
 import { ListDetail } from "@/app/ListDetail";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
-import { RailDivider, RailNote } from "@/app/RailLane";
+import { RailDivider, RailQuery } from "@/app/RailLane";
 import { isBelow } from "@/app/useChildSelected";
 import { Banner, Button, Dialog, IconButton, Isolate, RailTile, TextField, useSnackbar } from "@/ui";
 import { listState } from "@/features/settings/listState";
@@ -40,18 +40,11 @@ export default function Plugins() {
                 <RailDivider />
               </>
             )}
-            {state === "loading" && <RailNote role="status">Loading plugins.</RailNote>}
-            {state === "error" && (
-              <>
-                <RailNote role="alert">The plugins did not load.</RailNote>
-                <RailTile label="Try again" icon="refresh" onClick={() => void q.refetch()} />
-              </>
-            )}
-            {state === "empty" && <RailNote>No plugins yet.</RailNote>}
-            {q.data?.map((p) => {
-              const to = `${BASE}/${encodeURIComponent(p.id)}`;
-              return <RailTile key={p.id} href={to} label={p.name} selected={p.id === selected} />;
-            })}
+            <RailQuery query={q} what="plugins">
+              {(plugins) =>
+                plugins.map((p) => <RailTile key={p.id} href={`${BASE}/${encodeURIComponent(p.id)}`} label={p.name} selected={p.id === selected} />)
+              }
+            </RailQuery>
           </>
         }
       />

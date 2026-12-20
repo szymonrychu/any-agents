@@ -1,10 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAgents } from "@/api";
+import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
 import { LoadProblem } from "@/app/LoadProblem";
 import { RailDivider, RailNote } from "@/app/RailLane";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { Button, Dialog, Menu, MenuItem, RailTile, Select, Skeleton, StateShape } from "@/ui";
+import { Menu, MenuItem, RailTile, Select, Skeleton, StateShape } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
 import { shapeState } from "./lib/format";
 import type { GroupId, LayoutNode, ListFilters, SortOrder, StateFilter } from "./lib/listModel";
@@ -109,28 +110,23 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
       }}
     >
       {!compact && <RailTile label="Start" aria-label={startLabel} icon="add" disabled={!online} onClick={onStart} />}
-      <Menu trigger={<RailTile label="Filter" aria-label={count > 0 ? `Filter, ${count} active` : "Filter"} icon="filter_list" badge={count > 0 ? count : undefined} />}>
-        {STATE_FILTERS.map((f) => {
-          const on = filters.states.includes(f.id);
-          return (
-            <MenuItem key={f.id} icon={on ? "check" : undefined} onSelect={() => setState(f.id)}>
-              {f.label}
-              {on && <span className="visually-hidden"> (on)</span>}
-            </MenuItem>
-          );
-        })}
-        <MenuItem
-          icon={filters.archived ? "check" : undefined}
+      <FilterTile count={count}>
+        {STATE_FILTERS.map((f) => (
+          <FilterChoice key={f.id} on={filters.states.includes(f.id)} onSelect={() => setState(f.id)}>
+            {f.label}
+          </FilterChoice>
+        ))}
+        <FilterChoice
+          on={filters.archived}
           onSelect={() => {
             askForRows();
             setFilters((f) => ({ ...f, archived: !f.archived }));
           }}
         >
           Show archived
-          {filters.archived && <span className="visually-hidden"> (on)</span>}
-        </MenuItem>
+        </FilterChoice>
         <MenuItem onSelect={() => setAsking(true)}>Agent and started by</MenuItem>
-      </Menu>
+      </FilterTile>
       <Menu trigger={<RailTile label="Sort" icon="sort" />}>
         {SORT_ORDERS.map((o) => (
           <MenuItem key={o.id} icon={order === o.id ? "check" : undefined} onSelect={() => setOrder(o.id)}>
@@ -155,19 +151,10 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
           }}
         />
       )}
-      <Dialog
-        open={asking}
-        onClose={() => setAsking(false)}
-        title="Agent and started by"
-        actions={
-          <Button variant="filled" onClick={() => setAsking(false)}>
-            Done
-          </Button>
-        }
-      >
+      <FilterDialog open={asking} title="Agent and started by" onClose={() => setAsking(false)}>
         <Select label="Agent" value={filters.agent} onChange={setAgent} options={[{ value: "", label: "All agents" }, ...(agents.data ?? []).map((a) => ({ value: a.name, label: a.name }))]} />
         <Select label="Started by" value={filters.startedBy} onChange={(startedBy) => setFilters((f) => ({ ...f, startedBy }))} options={STARTED_BY} />
-      </Dialog>
+      </FilterDialog>
     </div>
   );
 }
