@@ -60,6 +60,7 @@ type Options struct {
 	PublicURL      string
 	Retention      time.Duration
 	ProjectOf      func(agent string) string
+	CanWrite       func(agent, project string) bool
 	Log            *slog.Logger
 }
 

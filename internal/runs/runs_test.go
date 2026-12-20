@@ -467,7 +467,7 @@ func TestAGlobalAgentRunIsBoundToAProjectItHoldsAWriteGrantOn(t *testing.T) {
 	if _, err := svc.RunCreate(caller("s-a"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "y"}); err != nil {
 		t.Fatalf("a session bound to a starts an agent of a: %v", err)
 	}
-	for _, session := range []string{"s-b"} {
+	for _, session := range []string{"s-b", "missing"} {
 		if _, err := svc.RunCreate(caller(session), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "y"}); code(err) != ops.CodeForbidden {
 			t.Errorf("session %s started an agent of project a: %v", session, err)
 		}
@@ -507,6 +507,20 @@ func TestAGlobalBoundSessionStartsOnlyInWriteGrantedProjectsAndReadsOnlyRunStatu
 	}
 	if got, err := svc.RunGet(caller("s-g"), contract.RunIDIn{ID: started.ID}); err != nil || got.Run.ID != started.ID {
 		t.Fatalf("run_get of a run it started = %+v, %v", got, err)
+	}
+	if got, _ := svc.RunGet(caller("s-g"), contract.RunIDIn{ID: started.ID}); got.Run.Prompt != "" {
+		t.Fatalf("run_get of a run in another project showed its prompt: %q", got.Run.Prompt)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, parent_session_id, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+		VALUES ('s-child', 's-child', 'kagent/dreamer', 'idle', 's-g', 's-g', '{}', now(), now(), 'console', 'a')`); err != nil {
+		t.Fatal(err)
+	}
+	grandchild, err := svc.RunCreate(caller("s-child"), contract.RunCreateIn{Agent: worker, Prompt: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RunGet(caller("s-g"), contract.RunIDIn{ID: grandchild.ID}); code(err) != ops.CodeNotFound {
+		t.Fatalf("run_get of a run a project-bound child started: %v", err)
 	}
 	if _, err := svc.RunGet(caller("s-r"), contract.RunIDIn{ID: started.ID}); code(err) != ops.CodeNotFound {
 		t.Fatalf("run_get of a run another session started: %v", err)

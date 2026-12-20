@@ -278,6 +278,38 @@ func TestARunOfAScheduleWithAProjectIsBoundThere(t *testing.T) {
 	}
 }
 
+func TestARunNowKeepsToTheProjectTheAgentMayStartIn(t *testing.T) {
+	r := newRig(t)
+	o := r.opts(t)
+	o.ProjectOf = func(agent string) string {
+		if agent == "kagent/dreamer" {
+			return "global"
+		}
+		return "a"
+	}
+	o.CanWrite = func(agent, project string) bool { return agent == "kagent/dreamer" && project == "a" }
+	svc, err := schedules.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := actx(t)
+	for name, c := range map[string]struct{ agent, project string }{"own": {"reviewer", "a"}, "global-granted": {"dreamer", "a"},
+		"other": {"reviewer", "b"}, "global-bare": {"dreamer", ""}, "global-ungranted": {"dreamer", "b"}} {
+		s := spec("0 3 * * *")
+		s["agent"], s["project"] = c.agent, c.project
+		if c.project == "" {
+			delete(s, "project")
+		}
+		if _, err := svc.SchedulePut(ctx, contract.SchedulePutIn{Name: name, Spec: s}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := svc.ScheduleRun(ctx, contract.ScheduleRunIn{Name: name})
+		if want := name == "own" || name == "global-granted"; (err == nil) != want {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
 func TestAFireTimeMakesOneRunAndNotTwo(t *testing.T) {
 	r := newRig(t)
 	s := r.schedule(t, "every-five")

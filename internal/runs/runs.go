@@ -235,12 +235,21 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
-	if pin != "" && pin != config.GlobalProject && r.ProjectID != pin {
+	statusOnly := pin == config.GlobalProject
+	if statusOnly {
+		actor, _ := ops.ActorFrom(ctx)
+		if own, _ := signin.SessionOf(actor); r.ParentSessionID != own {
+			return contract.RunDetail{}, ops.NotFound("run not found")
+		}
+	} else if pin != "" && r.ProjectID != pin {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
 	one := []contract.Run{s.toRun(r)}
 	if err := s.link(ctx, one); err != nil {
 		return contract.RunDetail{}, err
+	}
+	if statusOnly {
+		one[0].Prompt, one[0].Title = "", ""
 	}
 	d := contract.RunDetail{Run: one[0]}
 	attempts, err := s.o.Queue.Attempts(ctx, id)
@@ -248,8 +257,14 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 		return d, err
 	}
 	for _, a := range attempts {
+		if statusOnly {
+			a.Detail = ""
+		}
 		d.Attempts = append(d.Attempts, contract.Attempt{Number: a.Number, Kind: contract.AttemptKind(a.Kind), SessionID: a.SessionID, TurnID: a.TurnID,
 			StartedAt: startedOr(a), EndedAt: a.EndedAt, EndReason: a.EndReason, Cause: contract.Cause(a.Cause), Detail: s.o.Mask(a.Detail)})
+	}
+	if statusOnly {
+		return d, nil
 	}
 	if d.Deliveries, err = s.deliveries(ctx, r); err != nil {
 		return d, err

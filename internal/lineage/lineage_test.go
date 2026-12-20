@@ -51,11 +51,18 @@ func TestAGlobalAgentIsHeldToTheProjectItsSessionIsBoundTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	projectOf := func(string) string { return "global" }
-	for session, want := range map[string]string{"bound": "a", "global": "global", "unbound": "global", "missing": "global"} {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runs (agent, state, prompt, source, session_id, project_id, created_by, max_attempts, created_at, queued_at, updated_at) VALUES ('agents/g', 'running', 'x', 'manual', 'owned', 'b', 'x', 3, now(), now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	for session, want := range map[string]string{"bound": "a", "global": "global", "unbound": "global", "owned": "b"} {
 		ctx := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:" + session, Name: "agents/g"})
 		got, err := lineage.Project(ctx, pool, projectOf, "other")
 		if err != nil || got != want {
 			t.Errorf("session %s: project = %q, %v; want %q", session, got, err, want)
 		}
+	}
+	ctx := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:missing", Name: "agents/g"})
+	if got, err := lineage.Project(ctx, pool, projectOf, ""); err == nil {
+		t.Fatalf("a session with no row and no run was given %q", got)
 	}
 }

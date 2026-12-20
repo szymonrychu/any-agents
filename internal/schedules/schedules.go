@@ -35,6 +35,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/schedule"
 	"github.com/szymonrychu/any-agents/internal/store"
@@ -76,6 +77,7 @@ type Options struct {
 	Namespace      string
 	AgentNamespace string
 	ProjectOf      func(agent string) string
+	CanWrite       func(agent, project string) bool
 	Interval       time.Duration
 	Log            *slog.Logger
 }
@@ -229,6 +231,9 @@ func (s *Service) ScheduleRun(ctx context.Context, in contract.ScheduleRunIn) (c
 	if err != nil {
 		return contract.Run{}, err
 	}
+	if err := s.checkProject(sch); err != nil {
+		return contract.Run{}, err
+	}
 	actor := kube.ActorOf(ctx)
 	var run queue.Run
 	err = store.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -314,6 +319,10 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 	return out, nil
 }
 
+func (s *Service) checkProject(sch v1alpha1.Schedule) error {
+	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
+}
+
 // enqueue queues the run of a schedule in the transaction. key is the idempotency key, empty for a run now.
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, sch v1alpha1.Schedule, key, why string) (queue.EnqueueResult, error) {
 	policy := ""
@@ -395,6 +404,11 @@ func (s *Service) fire(ctx context.Context, sch v1alpha1.Schedule, d schedule.De
 			}
 			if active {
 				run, why = false, "a run of the schedule is still going: the overlap rule is Skip"
+			}
+		}
+		if run {
+			if err := s.checkProject(sch); err != nil {
+				run, why = false, err.Error()
 			}
 		}
 		if run {
