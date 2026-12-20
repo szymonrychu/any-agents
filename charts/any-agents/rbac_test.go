@@ -210,7 +210,7 @@ func TestRenderingADiscoveryNamespaceOutsideTheReleaseAndKagentNamespacesFails(t
 	}
 }
 
-func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeCallIsOn(t *testing.T) {
+func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeOrDeliverCallIsOn(t *testing.T) {
 	has := func(set ...string) bool {
 		args := append([]string{"template", "any-agents", ".", "--namespace", "any-agents", "--show-only", "templates/rbac.yaml"}, set...)
 		cmd := exec.Command("helm", args...)
@@ -228,8 +228,8 @@ func TestTokenReviewsAreInTheManifestsOnlyWhenTheForgeCallIsOn(t *testing.T) {
 		}
 		return slices.ContainsFunc(all, func(r rules) bool { return hasResource(r, "authentication.k8s.io", "tokenreviews") })
 	}
-	if has() || !has("--set", "forge.serviceAccounts={proxy/mcp-login}") {
-		t.Error("tokenreviews must be there with the forge call on, and only then")
+	if has() || !has("--set", "forge.serviceAccounts={proxy/mcp-login}") || !has("--set", "deliver.serviceAccounts={rag/any-messages}") {
+		t.Error("tokenreviews must be there with the forge or the deliver call on, and only then")
 	}
 }
 
