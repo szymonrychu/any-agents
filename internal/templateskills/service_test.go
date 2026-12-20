@@ -26,12 +26,18 @@ type fakeSkills struct {
 	needs map[string][]string
 	tools map[string][]string
 	seen  []string
+	gone  []string
 }
 
 func digest(n string) string { return "sha256:" + strings.Repeat(fmt.Sprintf("%x", n[0]%16), 64) }
 
 func (f *fakeSkills) Closure(_ context.Context, tenant string, names []string) ([]upstream.ClosureSkill, error) {
 	f.seen = append(f.seen, tenant)
+	for _, n := range names {
+		if slices.Contains(f.gone, n) {
+			return nil, &upstream.StatusError{Code: 404, Body: n + " not found"}
+		}
+	}
 	var order []string
 	required := map[string][]string{}
 	var visit func(n string, by string)
@@ -81,7 +87,7 @@ func setup(t *testing.T, users map[string][]string, project string) env {
 	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
 	ns := kubetest.Namespace(t)
 	sk := &fakeSkills{needs: map[string][]string{"a": {"b"}, "b": {"c"}}}
-	svc := New(Options{Access: kube.NewAccess(dyn, 0), Skills: sk, Namespace: ns,
+	svc := New(Options{Access: kube.NewAccess(dyn, 0), Skills: sk, Namespace: ns, Prefix: "reg",
 		Users:   func(plural, key string) []string { return users[plural+"/"+key] },
 		Project: func(context.Context) (string, error) { return project, nil }})
 	return env{dyn, ns, svc, sk}
@@ -274,5 +280,38 @@ func TestAddReportsTheToolsTheTemplateDoesNotBind(t *testing.T) {
 	got, err = e.svc.TemplateSkillsAdd(person(), contract.TemplateSkillsAddIn{Kind: "agenttemplate", Name: "whole", Skills: []string{"a"}})
 	if err != nil || len(got.UnboundTools) != 0 {
 		t.Fatalf("whole = %+v, %v", got.UnboundTools, err)
+	}
+}
+
+func TestRemoveAndListHandleMixedTenantsGitAndDeletedSkills(t *testing.T) {
+	e := setup(t, nil, "")
+	e.sk.gone = []string{"gone"}
+	oci := func(name, tenant string) map[string]any {
+		return map[string]any{"name": name, "source": map[string]any{"oci": "reg/" + tenant + "/categories/eng@" + digest(name), "path": name}}
+	}
+	git := map[string]any{"name": "g", "source": map[string]any{"git": map[string]any{"url": "https://github.com/o/r", "commit": strings.Repeat("a", 40)}, "path": "g"}}
+	e.mk(t, "agenttemplates", "AgentTemplate", "mix", map[string]any{"skills": []any{oci("a", "mtg"), oci("b", "mtg"), oci("d", "default"), git, oci("gone", "mtg")}})
+
+	_, err := e.svc.TemplateSkillsRemove(person(), contract.TemplateSkillsRemoveIn{Kind: "agenttemplate", Name: "mix", Skills: []string{"b"}})
+	if pe, ok := err.(*ops.Error); !ok || pe.Code != ops.CodePreconditionFailed || !strings.Contains(err.Error(), "a") {
+		t.Fatalf("err = %v, want b refused naming a", err)
+	}
+	out, err := e.svc.TemplateSkillsRemove(person(), contract.TemplateSkillsRemoveIn{Kind: "agenttemplate", Name: "mix", Skills: []string{"gone", "g", "d"}})
+	if err != nil || !slices.Equal(out.Removed, []string{"gone", "g", "d"}) {
+		t.Fatalf("remove = %+v, %v", out, err)
+	}
+	if !slices.Contains(e.sk.seen, "default") || !slices.Contains(e.sk.seen, "mtg") {
+		t.Errorf("closure tenants = %v", e.sk.seen)
+	}
+
+	e.mk(t, "agenttemplates", "AgentTemplate", "mix2", map[string]any{"skills": []any{oci("a", "mtg"), oci("b", "mtg"), oci("d", "default"), git, oci("gone", "mtg")}})
+	list, err := e.svc.TemplateSkillsList(person(), contract.TemplateSkillsListIn{Kind: "agenttemplate", Name: "mix2"})
+	if err != nil || len(list.Items) != 1 || list.Items[0].NeedsError != "" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	for _, sk := range list.Items[0].Skills {
+		if sk.Name == "b" && !slices.Equal(sk.RequiredBy, []string{"a"}) {
+			t.Errorf("b required_by = %v", sk.RequiredBy)
+		}
 	}
 }

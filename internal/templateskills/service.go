@@ -36,6 +36,8 @@ type Options struct {
 	Access    *kube.Access
 	Skills    Skills
 	Namespace string
+	// Prefix is the repository prefix of the skill bundles; an entry outside it (a git source) is not an any-skills skill.
+	Prefix string
 	// Users names the projects of the agents that use an object (plural is agenttemplates or agents, key namespace/name).
 	Users func(plural, key string) []string
 	// Project is the project the calling agent is bound to; it is only asked for agent callers.
@@ -242,6 +244,62 @@ func (s *Service) TemplateSkillsAdd(ctx context.Context, in contract.TemplateSki
 	return out, err
 }
 
+// needing maps each attached skill to the attached skills that need it. A skill is asked about in the tenant its own bundle
+// lives in; an entry that is not an any-skills bundle, or whose skill any-skills no longer has, needs nothing and is needed by nothing.
+func (s *Service) needing(ctx context.Context, es []map[string]any) (map[string][]string, error) {
+	byTenant := map[string][]string{}
+	var tenants []string
+	for _, e := range es {
+		ref, _, _ := unstructured.NestedString(e, "source", "oci")
+		repo, _, _ := strings.Cut(ref, "@")
+		rest, ok := strings.CutPrefix(repo, s.o.Prefix+"/")
+		if !ok {
+			continue
+		}
+		tenant, _, _ := strings.Cut(rest, "/")
+		if _, seen := byTenant[tenant]; !seen {
+			tenants = append(tenants, tenant)
+		}
+		byTenant[tenant] = append(byTenant[tenant], nameOf(e))
+	}
+	out := map[string][]string{}
+	for _, tenant := range tenants {
+		members, err := s.closure(ctx, tenant, byTenant[tenant])
+		var missing *ops.Error
+		if errors.As(err, &missing) && missing.Code == ops.CodeNotFound {
+			members, err = s.closureOfEach(ctx, tenant, byTenant[tenant])
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			for _, by := range m.RequiredBy {
+				if !slices.Contains(out[m.Name], by) {
+					out[m.Name] = append(out[m.Name], by)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// closureOfEach asks per skill, so a skill that any-skills no longer has is a leaf and does not fail the others.
+func (s *Service) closureOfEach(ctx context.Context, tenant string, names []string) ([]upstream.ClosureSkill, error) {
+	var out []upstream.ClosureSkill
+	for _, n := range names {
+		members, err := s.closure(ctx, tenant, []string{n})
+		var missing *ops.Error
+		if errors.As(err, &missing) && missing.Code == ops.CodeNotFound {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, members...)
+	}
+	return out, nil
+}
+
 // bound maps a server to the tools the object binds from it; nil means every tool of the server.
 func bound(o *unstructured.Unstructured, path []string) map[string][]string {
 	raw, _, _ := unstructured.NestedSlice(o.Object, path...)
@@ -297,13 +355,9 @@ func (s *Service) TemplateSkillsRemove(ctx context.Context, in contract.Template
 			return contract.TemplateSkillsRemoveOut{}, ops.Invalid("%s is not attached", n)
 		}
 	}
-	members, err := s.closure(ctx, l.tenant, attached)
+	needing, err := s.needing(ctx, have)
 	if err != nil {
 		return contract.TemplateSkillsRemoveOut{}, err
-	}
-	needing := map[string][]string{}
-	for _, m := range members {
-		needing[m.Name] = m.RequiredBy
 	}
 	removed := slices.Clone(in.Skills)
 	for i := 0; i < len(removed); i++ {
@@ -357,14 +411,13 @@ func (s *Service) TemplateSkillsList(ctx context.Context, in contract.TemplateSk
 			if cursor <= in.Cursor || (in.Name != "" && o.GetName() != in.Name) || (in.Name == "" && len(es) == 0) {
 				continue
 			}
-			tenant, err := s.tenantOf(ctx, t, o)
-			if err != nil {
+			if _, err := s.tenantOf(ctx, t, o); err != nil {
 				continue
 			}
 			if len(out.Items) == limit {
 				return out, nil
 			}
-			out.Items = append(out.Items, s.describe(ctx, t, o, es, tenant))
+			out.Items = append(out.Items, s.describe(ctx, t, o, es))
 			out.NextCursor = cursor
 		}
 	}
@@ -372,7 +425,7 @@ func (s *Service) TemplateSkillsList(ctx context.Context, in contract.TemplateSk
 	return out, nil
 }
 
-func (s *Service) describe(ctx context.Context, t target, o *unstructured.Unstructured, es []map[string]any, tenant string) contract.TemplateSkills {
+func (s *Service) describe(ctx context.Context, t target, o *unstructured.Unstructured, es []map[string]any) contract.TemplateSkills {
 	d := contract.TemplateSkills{Kind: t.kind, Name: o.GetName(), ResourceVersion: o.GetResourceVersion(), Skills: make([]contract.AttachedSkill, len(es))}
 	for i, e := range es {
 		src, _, _ := unstructured.NestedString(e, "source", "oci")
@@ -384,17 +437,13 @@ func (s *Service) describe(ctx context.Context, t target, o *unstructured.Unstru
 	if len(es) == 0 {
 		return d
 	}
-	members, err := s.closure(ctx, tenant, names(es))
+	needing, err := s.needing(ctx, es)
 	if err != nil {
 		d.NeedsError = err.Error()
 		return d
 	}
 	for i := range d.Skills {
-		for _, m := range members {
-			if m.Name == d.Skills[i].Name {
-				d.Skills[i].RequiredBy = append([]string{}, m.RequiredBy...)
-			}
-		}
+		d.Skills[i].RequiredBy = append([]string{}, needing[d.Skills[i].Name]...)
 	}
 	return d
 }

@@ -159,7 +159,7 @@ func (a *App) addTemplateSkills(access *kube.Access) error {
 		return err
 	}
 	reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(context.Background(), f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-	a.Services.TemplateSkillsOps = templateskills.New(templateskills.Options{Access: access, Skills: reader, Namespace: a.Config.AgentNamespace,
+	a.Services.TemplateSkillsOps = templateskills.New(templateskills.Options{Access: access, Skills: reader, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix,
 		Users: skillPinUsers(entries, a.Projects.ProjectOf),
 		Project: func(ctx context.Context) (string, error) {
 			return lineage.Project(ctx, a.Pool, a.Projects.ProjectOf, "")

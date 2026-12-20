@@ -44,7 +44,7 @@ func TestDefaultsListEveryAgentOperationWithTheReadSetOn(t *testing.T) {
 	if len(got.Tools) < 15 {
 		t.Fatalf("every AllowAgent operation is listed, got %d", len(got.Tools))
 	}
-	want := []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "session_tool_stats", "template_skills_add", "template_skills_list", "tool_catalogue_list"}
+	want := []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "session_tool_stats", "template_skills_add", "template_skills_list", "template_skills_remove", "tool_catalogue_list"}
 	if names := enabled(t, s); !slices.Equal(names, want) {
 		t.Fatalf("default set %v, want %v", names, want)
 	}
@@ -74,7 +74,7 @@ func TestPutRefusesAnOperationAgentsCannotCall(t *testing.T) {
 			t.Fatalf("%s was accepted", name)
 		}
 	}
-	if names := enabled(t, s); len(names) != 13 {
+	if names := enabled(t, s); len(names) != 14 {
 		t.Fatalf("a refused put changed the set: %v", names)
 	}
 }
