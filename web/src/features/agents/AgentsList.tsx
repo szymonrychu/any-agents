@@ -13,7 +13,7 @@ import type { Expansion, GroupId, ListFilters, Row, StateFilter } from "./lib/li
 import { GROUP_LABEL, NO_FILTERS, STATE_FILTERS, agentFromSearch, applyFilters, belowText, flatten, isFiltering, layoutOf, mergePast, rowLine } from "./lib/listModel";
 import { useNow } from "./lib/now";
 import { useDelayed } from "./lib/useDelayed";
-import { useFrozenLayout } from "./lib/useFrozenLayout";
+import { useFrozenLayout, useReleaseOnArrival } from "./lib/useFrozenLayout";
 import { useInUse } from "./lib/useInUse";
 
 /** Above this many rows the list is virtual. */
@@ -240,6 +240,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
   const byId = useMemo(() => new Map(filtered.map((s) => [s.id, s])), [filtered]);
   const live = useMemo(() => layoutOf(filtered), [filtered]);
   const { layout, waiting, release } = useFrozenLayout(live, inUse);
+  const askForRows = useReleaseOnArrival(all, release);
   const expansion: Expansion = useMemo(() => ({ sessions: opened, collapsedGroups }), [opened, collapsedGroups]);
   const rows = useMemo(() => flatten(layout, byId, expansion), [layout, byId, expansion]);
   const counts = useMemo(() => new Map(layout.groups.map((g) => [g.group as string, g.roots.filter((r) => byId.has(r.id)).length])), [layout, byId]);
@@ -431,7 +432,10 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
           onOverflow={setOverflow}
         />
         <FilterChipSet label="Archived">
-          <FilterChip selected={filters.archived} onSelectedChange={(archived) => setFilters((f) => ({ ...f, archived }))}>
+          <FilterChip selected={filters.archived} onSelectedChange={(archived) => {
+              askForRows();
+              setFilters((f) => ({ ...f, archived }));
+            }}>
             Show archived
           </FilterChip>
         </FilterChipSet>
@@ -468,7 +472,10 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
         {body}
         {past.hasNextPage && !collapsedGroups.has("past") && (
           <div className="agents-older">
-            <Button variant="tonal" disabled={past.isFetchingNextPage} onClick={() => void past.fetchNextPage()}>
+            <Button variant="tonal" disabled={past.isFetchingNextPage} onClick={() => {
+                askForRows();
+                void past.fetchNextPage();
+              }}>
               Show older
             </Button>
           </div>

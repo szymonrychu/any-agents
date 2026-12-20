@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import type { Layout } from "./listModel";
 import { newIds } from "./listModel";
 
@@ -23,4 +23,19 @@ export function useFrozenLayout(live: Layout, inUse: boolean): FrozenLayout {
   const shown = inUse && frozen ? frozen : live;
   const waiting = useMemo(() => (inUse && frozen ? newIds(live, frozen) : []), [inUse, frozen, live]);
   return { layout: shown, waiting, release: () => setFrozen(live) };
+}
+
+export function useReleaseOnArrival(data: unknown, release: () => void): () => void {
+  const asked = useRef(false);
+  const seen = useRef(data);
+  useEffect(() => {
+    if (asked.current && seen.current !== data) {
+      asked.current = false;
+      release();
+    }
+    seen.current = data;
+  }, [data, release]);
+  return useCallback(() => {
+    asked.current = true;
+  }, []);
 }

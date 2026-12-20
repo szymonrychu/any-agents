@@ -228,10 +228,9 @@ export function isFiltering(f: ListFilters): boolean {
   return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
-/** The sessions of the tree and the past roots, one entry per id; the tree copy is the newer. */
 export function mergePast(active: readonly Session[], past: readonly Session[]): Session[] {
   const have = new Set(active.map((s) => s.id));
-  return [...active, ...past.filter((s) => !have.has(s.id))];
+  return [...active, ...past.filter((s) => !have.has(s.id) && have.add(s.id))];
 }
 
 export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {

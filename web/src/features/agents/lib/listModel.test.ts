@@ -111,4 +111,10 @@ describe("agents list model", () => {
     expect(merged[0]!.state).toBe("working");
     expect(layoutOf(merged).groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["a"]], ["past", ["p"]]]);
   });
+
+  it("lists a past root once whatever pages hold it", () => {
+    const merged = mergePast([], [s("p", "done"), s("q", "done"), s("p", "done")]);
+    expect(merged.map((x) => x.id)).toEqual(["p", "q"]);
+    expect(layoutOf(merged).groups[0]!.roots.map((r) => r.id).sort()).toEqual(["p", "q"]);
+  });
 });
