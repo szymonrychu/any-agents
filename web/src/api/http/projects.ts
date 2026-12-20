@@ -1,7 +1,6 @@
 import { agentList, projectList, sessionList } from '../generated'
 import type { GlobalOverview, ProjectOption } from '../types'
 import { allPages, ok } from './core'
-import { toSession } from './map'
 import { toAgentOption } from './sessions'
 import { GLOBAL_PROJECT } from './tenants'
 
@@ -16,6 +15,6 @@ export const projectsApi: ProjectsApi = {
   async getGlobalOverview() {
     const agents = await allPages((cursor) => agentList({ ...ok, query: { cursor, limit: 200, project_id: GLOBAL_PROJECT } }).then((r) => r.data))
     const pages = await Promise.all(agents.map((a) => sessionList({ ...ok, query: { agent: `${a.namespace}/${a.name}`, root_only: true, limit: 50 } }).then((r) => r.data.items)))
-    return { agents: agents.map(toAgentOption), sessions: pages.flat().map((s) => toSession(s)) }
+    return { agents: agents.map(toAgentOption), sessions: pages.flat().map((s) => ({ id: s.id, agent: s.agent.name, state: s.state, projectId: s.project_id ?? GLOBAL_PROJECT })) }
   },
 }

@@ -165,8 +165,6 @@ export interface Session {
   failure: { reason: string; message: string } | null
   /** free text that groups the session tree */
   project: string | null
-  /** the project the session is bound to */
-  projectId?: string
   /** the run that started it, when known */
   runId: string | null
   /** helpers inside the session (only known from the tree) */
@@ -1039,10 +1037,16 @@ export interface ProjectOption {
   title: string
 }
 
-/** The global agents and their sessions across projects; each session says what it is bound to. */
+export interface GlobalSession {
+  id: string
+  agent: string
+  state: OpenString<SessionState>
+  projectId: string
+}
+
 export interface GlobalOverview {
   agents: AgentOption[]
-  sessions: Session[]
+  sessions: GlobalSession[]
 }
 
 export interface SkillsHome {

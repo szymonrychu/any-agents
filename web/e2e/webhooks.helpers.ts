@@ -47,7 +47,6 @@ export const showLanes = (page: Page) => page.getByRole("button", { name: compac
 
 export const projectTrigger = (page: Page) => page.getByRole("button", { name: /^Project, / });
 
-/** Picks a project in the switcher; on a wide window with the rail folded it shows the rail first. */
 export async function chooseProject(page: Page, name: string) {
   const shown = await projectTrigger(page).waitFor({ timeout: 3000 }).then(() => true, () => false);
   if (!shown && !compact(page)) await showLanes(page);

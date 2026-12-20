@@ -387,7 +387,6 @@ export class StreamController {
     window.removeEventListener('focus', this.onVisible)
   }
 
-  /** The project changed: the main stream reconnects with it and every snapshot reloads. */
   restart(): void {
     this.refresh = true
     this.main.open()

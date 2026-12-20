@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { StreamController } from "@/api/stream";
 import { ConsoleProvider } from "@/api/provider";
 import { MockBackend } from "@/api/mock/backend";
 import { setProject } from "@/api/http/tenants";
@@ -47,6 +48,15 @@ afterEach(() => {
 });
 
 describe("project switcher", () => {
+  it("an unknown stored project falls back like a manual switch: queries reset and the stream restarts", async () => {
+    const restart = vi.spyOn(StreamController.prototype, "restart");
+    setProject("gone");
+    mount();
+    await waitFor(() => expect(read("any-agents.project")).toBe("default"));
+    expect(restart).toHaveBeenCalled();
+    restart.mockRestore();
+  });
+
   it("choosing a project writes the project key and the four tenant keys", async () => {
     mount();
     await screen.findByRole("button", { name: /^Project, Default/ });

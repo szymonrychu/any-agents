@@ -220,6 +220,30 @@ func TestDeliveriesAreListedFilteredAndShownWithTheirRun(t *testing.T) {
 	}
 }
 
+func TestIgnoredDeliveriesBelongToGlobalOnly(t *testing.T) {
+	r := newRig(t)
+	ctx := actx(t)
+	if _, err := r.svc.WebhookPut(ctx, contract.WebhookPutIn{Name: "github", Spec: exampleSpec(t)}); err != nil {
+		t.Fatal(err)
+	}
+	r.deliver(t, "pull_request_review", "d-1", review(t))
+	if _, err := r.pool.Exec(ctx, `INSERT INTO deliveries (provider, delivery_id, webhook, event, outcome, retain_until) VALUES ('github', 'd-ignored', 'github', 'push', 'ignored', now() + interval '1 day')`); err != nil {
+		t.Fatal(err)
+	}
+	for project, want := range map[string]string{"global": "ignored", "a": "accepted", "": ""} {
+		list, err := r.svc.DeliveryList(ctx, contract.DeliveryListIn{ProjectID: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if project != "" && (len(list.Items) != 1 || string(list.Items[0].Outcome) != want) {
+			t.Fatalf("%s: %+v", project, list.Items)
+		}
+		if project == "" && len(list.Items) != 2 {
+			t.Fatalf("all: %+v", list.Items)
+		}
+	}
+}
+
 func TestReplayQueuesTheWorkAgainWithAnAuditRecord(t *testing.T) {
 	r := newRig(t)
 	ctx := actx(t)

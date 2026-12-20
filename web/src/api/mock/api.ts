@@ -340,7 +340,7 @@ export class MockApi implements ConsoleApi {
       const global = new Set(['chat-agent', 'reporter'])
       const bound = ['default', 'trading', 'global']
       const agents = this.w.agents.filter((a) => global.has(a.name)).map((a) => ({ ...a, live: { queued: 0, running: 0, sessions: 0 } }))
-      const sessions = this.w.sessions.filter((x) => global.has(x.agent) && !x.archived).map((x, i) => ({ ...x, projectId: bound[i % bound.length]! }))
+      const sessions = this.w.sessions.filter((x) => global.has(x.agent) && !x.archived).map((x, i) => ({ id: x.id, agent: x.agent, state: x.state, projectId: bound[i % bound.length]! }))
       return clone({ agents, sessions })
     })
   }

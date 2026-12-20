@@ -209,6 +209,34 @@ function LoadBlock({ data }: { data: DashboardData }) {
   );
 }
 
+function Decisions({ attention, now }: { attention: readonly AttentionItem[]; now: number }) {
+  if (attention.length === 0) return null;
+  return (
+    <section aria-labelledby="dash-decisions">
+      <h2 id="dash-decisions" className="visually-hidden">
+        What needs you, oldest first
+      </h2>
+      <ul className="decisions">
+        {orderDecisions(attention).map((a, i) => (
+          <DecisionRow key={a.id} item={a} now={now} first={i === 0} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function GlobalAlerts() {
+  const data = useDashboard().data;
+  const now = useNow();
+  if (!data) return null;
+  return (
+    <>
+      <Decisions attention={data.attention} now={now} />
+      <SystemBlock data={data} now={now} />
+    </>
+  );
+}
+
 function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const now = useNow();
   const navigate = useNavigate();
@@ -219,7 +247,6 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
   const installationEmpty = total === 0 && needYou === 0;
   const sentence = installationEmpty && !unknown ? "No agents yet" : headline(needYou, !unknown);
   const calm = needYou === 0;
-  const decisions = orderDecisions(data.attention);
   const working = [...data.working].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
@@ -241,18 +268,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
       ) : (
         <div className="dash-grid">
           <div className="dash-main">
-            {needYou > 0 && (
-              <section aria-labelledby="dash-decisions">
-                <h2 id="dash-decisions" className="visually-hidden">
-                  What needs you, oldest first
-                </h2>
-                <ul className="decisions">
-                  {decisions.map((a, i) => (
-                    <DecisionRow key={a.id} item={a} now={now} first={i === 0} />
-                  ))}
-                </ul>
-              </section>
-            )}
+            <Decisions attention={data.attention} now={now} />
             <LiveAgentsBlock working={data.working} attention={data.attention} />
             {working.length > 0 && (
               <section aria-labelledby="dash-working" className="dash-section">
@@ -314,7 +330,7 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
 
 export default function Dashboard() {
   const { chosen } = useProjects();
-  return chosen === GLOBAL_PROJECT ? <GlobalView /> : <ProjectDashboard />;
+  return chosen === GLOBAL_PROJECT ? <GlobalView alerts={<GlobalAlerts />} /> : <ProjectDashboard />;
 }
 
 function ProjectDashboard() {

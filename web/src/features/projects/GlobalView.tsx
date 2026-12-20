@@ -1,14 +1,17 @@
+import type { ReactNode } from "react";
 import { useGlobalOverview } from "@/api";
+import { stateWord } from "@/features/agents/lib/format";
 import { Page } from "@/app/Page";
 import { List, ListItem } from "@/ui";
 import "./projects.css";
 
-export function GlobalView() {
+export function GlobalView({ alerts }: { alerts: ReactNode }) {
   const { data } = useGlobalOverview();
   const agents = data?.agents ?? [];
   const sessions = data?.sessions ?? [];
   return (
     <Page title="Global">
+      {alerts}
       <section aria-labelledby="glb-agents" className="glb-section">
         <h2 id="glb-agents" className="type-title-large">
           Global agents
@@ -34,8 +37,8 @@ export function GlobalView() {
         ) : (
           <List kind="actions" label="Sessions of global agents">
             {sessions.map((s) => (
-              <ListItem key={s.id} href={`/agents/${encodeURIComponent(s.id)}`} overline={s.agent} supporting={`Bound to ${s.projectId ?? "global"}`}>
-                {s.title}
+              <ListItem key={s.id} href={`/agents/${encodeURIComponent(s.id)}`} overline={stateWord(s.state)} supporting={`Bound to ${s.projectId}`}>
+                {s.agent}
               </ListItem>
             ))}
           </List>

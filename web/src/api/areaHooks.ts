@@ -723,7 +723,7 @@ export function useProjects() {
   const stored = useSyncExternalStore(subscribeProject, getProject)
   const projects = query.data ?? []
   const known = stored === GLOBAL_PROJECT || projects.some((p) => p.id === stored)
-  const chosen = !query.data ? '' : known ? stored : projects.some((p) => p.id === 'default') ? 'default' : (projects[0]?.id ?? '')
+  const chosen = !query.data ? stored : known ? stored : projects.some((p) => p.id === 'default') ? 'default' : (projects[0]?.id ?? '')
   const choose = useCallback(
     (id: string) => {
       setProject(id)
@@ -733,8 +733,8 @@ export function useProjects() {
     [qc, controller],
   )
   useEffect(() => {
-    if (chosen && chosen !== stored) setProject(chosen)
-  }, [chosen, stored])
+    if (chosen && chosen !== stored) choose(chosen)
+  }, [chosen, stored, choose])
   return { projects, chosen, choose }
 }
 
