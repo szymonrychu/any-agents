@@ -14135,7 +14135,7 @@
     },
     "/api/v1/sessions/search": {
       "get": {
-        "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+        "description": "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.",
         "operationId": "session_search",
         "parameters": [
           {
@@ -14182,12 +14182,12 @@
             }
           },
           {
-            "description": "text to find in the items, case insensitive, at most 200 characters",
+            "description": "text to find in the items, case insensitive, at most 200 characters; required unless tool is set",
             "in": "query",
             "name": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "text to find in the items, case insensitive, at most 200 characters",
+              "description": "text to find in the items, case insensitive, at most 200 characters; required unless tool is set",
               "type": "string"
             }
           },
@@ -14199,6 +14199,16 @@
             "schema": {
               "description": "only items at or after this time",
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters",
+            "in": "query",
+            "name": "tool",
+            "required": false,
+            "schema": {
+              "description": "only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters",
               "type": "string"
             }
           }
@@ -14242,6 +14252,127 @@
         "x-allow-agent": true,
         "x-kind": "read",
         "x-mcp-tool": "session_search",
+        "x-role": "viewer"
+      }
+    },
+    "/api/v1/sessions/tool-stats": {
+      "get": {
+        "description": "How often each tool was called since a time, and the 20 most frequent runs of 2 to 4 consecutive tool calls with up to 5 example sessions each; filter by agent.",
+        "operationId": "session_tool_stats",
+        "parameters": [
+          {
+            "description": "only sessions of this agent, as namespace/name",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "description": "only sessions of this agent, as namespace/name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only what belongs to this project; an agent is held to its own project",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only what belongs to this project; an agent is held to its own project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only tool calls at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "description": "only tool calls at or after this time",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sequences": {
+                      "description": "the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals",
+                      "items": {
+                        "properties": {
+                          "count": {
+                            "description": "how often the run happened",
+                            "type": "integer"
+                          },
+                          "session_ids": {
+                            "description": "up to 5 sessions it happened in",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "tools": {
+                            "description": "the tool names in call order, 2 to 4",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "tools",
+                          "count",
+                          "session_ids"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tools": {
+                      "description": "calls per tool, most called first",
+                      "items": {
+                        "properties": {
+                          "count": {
+                            "description": "tool calls",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "description": "tool name",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tools",
+                    "sequences"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Count tool calls",
+        "tags": [
+          "sessions"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "session_tool_stats",
         "x-role": "viewer"
       }
     },
@@ -15776,6 +15907,506 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/template-skills": {
+      "get": {
+        "description": "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
+        "operationId": "template_skills_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "agenttemplate or agent; empty for both",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "agenttemplate or agent; empty for both",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "one object; empty for all",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "description": "one object; empty for all",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "kind": {
+                            "description": "agenttemplate or agent",
+                            "type": "string"
+                          },
+                          "name": {
+                            "description": "object name",
+                            "type": "string"
+                          },
+                          "needs_error": {
+                            "description": "why required_by could not be computed for this object",
+                            "type": "string"
+                          },
+                          "resource_version": {
+                            "description": "resource version as read",
+                            "type": "string"
+                          },
+                          "skills": {
+                            "description": "the skills of the template, in order",
+                            "items": {
+                              "properties": {
+                                "name": {
+                                  "description": "skill name",
+                                  "type": "string"
+                                },
+                                "required_by": {
+                                  "description": "attached skills that need this one",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "source": {
+                                  "description": "the pinned artifact, or the git url for a git source",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "source",
+                                "required_by"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name",
+                          "resource_version",
+                          "skills"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the skills of templates",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "template_skills_list",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/template-skills/add": {
+      "post": {
+        "description": "Adds the skills and every skill they need (their published mentions) to an AgentTemplate or to the inline template of an Agent, digest-pinned, in one write. Skills the object has stay. More than 50 skills are refused; a stale resource_version is a conflict.",
+        "operationId": "template_skills_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "categories": {
+                    "description": "categories whose published skills are attached",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "kind": {
+                    "description": "agenttemplate, or agent for the inline template of an Agent",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "object name in the agent namespace",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "resource_version": {
+                    "description": "the resource version you read; a changed object is a conflict",
+                    "type": "string"
+                  },
+                  "skills": {
+                    "description": "skills to attach; the skills they need are attached with them",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "added": {
+                      "description": "skills that were written, dependencies first",
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "description": "skill name",
+                            "type": "string"
+                          },
+                          "required_by": {
+                            "description": "the skills of the closure that need this one",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "required_by"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "already": {
+                      "description": "skills of the closure the object already had",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resource_version": {
+                      "description": "the resource version after the write",
+                      "type": "string"
+                    },
+                    "unbound_tools": {
+                      "description": "per skill of the closure, the tools it references that the template does not bind",
+                      "items": {
+                        "properties": {
+                          "skill": {
+                            "description": "skill name",
+                            "type": "string"
+                          },
+                          "tools": {
+                            "description": "server/name of the tools the skill references that the template does not bind",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "skill",
+                          "tools"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "already",
+                    "unbound_tools",
+                    "resource_version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Attach skills to a template",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "template_skills_add",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/template-skills/remove": {
+      "post": {
+        "description": "Removes skills from an AgentTemplate or the inline template of an Agent. A skill that another attached skill needs is refused, naming the dependents, unless with_dependents removes them too.",
+        "operationId": "template_skills_remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "description": "agenttemplate, or agent for the inline template of an Agent",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "object name in the agent namespace",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "resource_version": {
+                    "description": "the resource version you read; a changed object is a conflict",
+                    "type": "string"
+                  },
+                  "skills": {
+                    "description": "attached skills to remove",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "with_dependents": {
+                    "description": "also remove the attached skills that need them; without it a needed skill is refused",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "skills"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removed": {
+                      "description": "skills that were removed",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resource_version": {
+                      "description": "the resource version after the write",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "removed",
+                    "resource_version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Detach skills from a template",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "template_skills_remove",
+        "x-role": "admin"
+      }
+    },
+    "/api/v1/tool-catalogue": {
+      "get": {
+        "description": "The operations of this service (server any-agents, with their former names), the tools every RemoteMCPServer reported as discovered, and, for a server that reported none, the tool names templates bind from it. By server and name.",
+        "operationId": "tool_catalogue_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "only this tool server; empty for all",
+            "in": "query",
+            "name": "server",
+            "required": false,
+            "schema": {
+              "description": "only this tool server; empty for all",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "description": {
+                            "description": "what the tool does, empty for a bound tool",
+                            "type": "string"
+                          },
+                          "formerly": {
+                            "description": "names the tool had before a rename",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "description": "tool name",
+                            "type": "string"
+                          },
+                          "server": {
+                            "description": "tool server name; any-agents for this service's own operations",
+                            "type": "string"
+                          },
+                          "source": {
+                            "description": "registry for an operation of this service, discovered for a tool the MCP server reported, bound for a name a template binds from a server that reported none",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "server",
+                          "name",
+                          "description",
+                          "formerly",
+                          "source"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the tools the system exposes",
+        "tags": [
+          "skills"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "tool_catalogue_list",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "description": "Sessions started, runs succeeded and failed and run seconds per bucket of time (hourly for 24h, daily for 7d and 30d), in total and per agent.",
@@ -16531,6 +17162,9 @@
     },
     {
       "name": "projects"
+    },
+    {
+      "name": "skills"
     },
     {
       "name": "events"

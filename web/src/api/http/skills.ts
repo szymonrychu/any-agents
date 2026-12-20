@@ -10,6 +10,7 @@ import type {
   SkillCardPatch,
   SkillCardPlace,
   SkillCategory,
+  SkillClosureEntry,
   SkillChanges,
   SkillCreateInput,
   SkillDetail,
@@ -19,12 +20,18 @@ import type {
   SkillSettingsInput,
   SkillEvent,
   SkillGraph,
+  SkillProposal,
   SkillProvenance,
+  SkillTool,
   SkillSummary,
   SkillsFilter,
   SkillsHome,
   SkillView,
+  TemplateSkillsInput,
+  TemplateSkillsResult,
 } from '../types'
+import { templateSkillsAdd } from '../generated'
+import { ok } from './core'
 import { upstreamCall } from './upstream'
 
 export interface SkillsApi {
@@ -34,6 +41,10 @@ export interface SkillsApi {
   getSkill(name: string, version?: number): Promise<SkillDetail>
   getSkillFile(name: string, path: string, version?: number): Promise<string>
   getSkillView(name: string): Promise<SkillView>
+  getSkillsClosure(names: string[]): Promise<SkillClosureEntry[]>
+  addTemplateSkills(input: TemplateSkillsInput): Promise<TemplateSkillsResult>
+  listSkillProposals(): Promise<SkillProposal[]>
+  listSkillTools(): Promise<SkillTool[]>
   getSkillsGraph(drafts: boolean): Promise<SkillGraph>
   getSkillsGraphStyle(): Promise<GraphStyle>
   getSkillsRoles(): Promise<string[]>
@@ -193,23 +204,20 @@ const cardTree = (flat: WireCard[]): SkillCard[] => {
   return roots
 }
 
+export const proposalsOf = (events: WireV1Event[], drafts: Set<string>): SkillProposal[] => {
+  const seen = new Set<string>()
+  const out: SkillProposal[] = []
+  for (const e of events) {
+    if (seen.has(e.skill)) continue
+    seen.add(e.skill)
+    if (e.agent && drafts.has(e.skill)) out.push({ skill: e.skill, by: e.agent, at: e.at })
+  }
+  return out
+}
+
 const seg = encodeURIComponent
 
 export const mountable = (s: SkillSummary): boolean => !!s.artifact && !!s.artifactPath
-
-export interface SkillEntry {
-  name: string
-  source: { oci: string; path: string }
-}
-
-export function skillEntry(s: SkillSummary): SkillEntry | null {
-  return s.artifact && s.artifactPath ? { name: s.name, source: { oci: s.artifact, path: s.artifactPath } } : null
-}
-
-export const sameEntry = (a: unknown, b: SkillEntry): boolean => {
-  const e = a as Partial<SkillEntry> | null
-  return e?.name === b.name && e.source?.oci === b.source.oci && e.source.path === b.source.path
-}
 
 export const skillsApi: SkillsApi = {
   listSkillCategories: () => call<SkillCategory[]>('/categories'),
@@ -242,6 +250,23 @@ export const skillsApi: SkillsApi = {
   getSkillFile: (name, path, version) => text(`/skills/${encodeURIComponent(name)}/files/${encoded(path)}${version ? `?version=${version}` : ''}`),
   async getSkillView(name) {
     return skillViewOf(await views.call<WireView>(`/skill/${encodeURIComponent(name)}`))
+  },
+  async getSkillsClosure(names) {
+    const q = new URLSearchParams(names.map((n) => ['skill', n]))
+    const c = await call<{ skills: { name: string; category: string; version: number; artifact?: string; artifact_path?: string; requested: boolean; required_by: string[]; tools: string[] }[] }>(`/closure?${q}`)
+    return c.skills.map((s) => ({ name: s.name, category: s.category, version: s.version, artifact: s.artifact ?? '', artifactPath: s.artifact_path ?? '', requested: s.requested, requiredBy: s.required_by, tools: s.tools }))
+  },
+  async addTemplateSkills(input) {
+    const { data } = await templateSkillsAdd({ ...ok, body: { kind: input.kind, name: input.name, skills: input.skills, ...(input.resourceVersion ? { resource_version: input.resourceVersion } : {}) } })
+    return { added: data.added.map((a) => ({ name: a.name, requiredBy: a.required_by })), already: data.already, unboundTools: data.unbound_tools }
+  },
+  async listSkillProposals() {
+    const [events, graph] = await Promise.all([call<WireV1Event[]>('/history?limit=100'), views.call<SkillGraph>('/graph?drafts=true')])
+    return proposalsOf(events, new Set(graph.nodes.filter((n) => n.changed || !n.published).map((n) => n.id)))
+  },
+  async listSkillTools() {
+    const tools = await call<{ id: number; server: string; name: string; description: string; gone_at?: string; used_by: string[] }[]>('/tools')
+    return tools.map((t) => ({ id: t.id, server: t.server, name: t.name, description: t.description, gone: !!t.gone_at, usedBy: t.used_by }))
   },
   async getSkillsGraph(drafts) {
     return skillGraphOf(await views.call<SkillGraph>(`/graph${drafts ? '?drafts=true' : ''}`))

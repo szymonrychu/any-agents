@@ -2,6 +2,8 @@ package controllers_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,6 +49,11 @@ func gitEntry(name string) map[string]any {
 
 func anySkills(t *testing.T, tenants map[string]map[string]pin) *httptest.Server {
 	t.Helper()
+	return anySkillsNeeding(t, tenants, nil)
+}
+
+func anySkillsNeeding(t *testing.T, tenants map[string]map[string]pin, needs map[string][]string) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
 			http.Error(w, "no token", http.StatusUnauthorized)
@@ -65,6 +72,16 @@ func anySkills(t *testing.T, tenants map[string]map[string]pin) *httptest.Server
 				out = append(out, map[string]any{"name": name, "artifact": p.ref, "artifact_path": p.path})
 			}
 			_ = json.NewEncoder(w).Encode(out)
+		case "/api/v1/closure":
+			tenant := r.Header.Get("X-Any-Skills-Tenant")
+			var members []map[string]any
+			for _, name := range r.URL.Query()["skill"] {
+				for _, n := range append(append([]string{}, needs[name]...), name) {
+					p := tenants[tenant][n]
+					members = append(members, map[string]any{"name": n, "artifact": p.ref, "artifact_path": p.path})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"skills": members})
 		default:
 			http.NotFound(w, r)
 		}
@@ -221,5 +238,50 @@ func TestSkillPinsDropAPinOfAnotherProject(t *testing.T) {
 	}
 	if got := names("agenttemplates", "both", "spec", "skills"); strings.Join(got, ",") != "shared" {
 		t.Errorf("template of a and b keeps %v", got)
+	}
+}
+
+func TestSkillPinsAddWhatAPinnedSkillNowNeeds(t *testing.T) {
+	dyn := dynamic.NewForConfigOrDie(kubetest.Config(t))
+	ns := kubetest.Namespace(t)
+	mk := func(name string, skills ...map[string]any) {
+		list := make([]any, len(skills))
+		for i := range skills {
+			list[i] = skills[i]
+		}
+		o := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "api.kagent.dev/v1alpha3", "kind": "AgentTemplate", "metadata": map[string]any{"name": name}, "spec": map[string]any{"skills": list}}}
+		if _, err := dyn.Resource(kagentGVR("agenttemplates")).Namespace(ns).Create(t.Context(), o, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant := map[string]pin{"a": {bundleRef("eng", 'a'), "a"}, "d": {bundleRef("eng", 'a'), "d"}}
+	var full []map[string]any
+	for i := range 49 {
+		n := fmt.Sprintf("f%d", i)
+		tenant[n] = pin{bundleRef("eng", 'a'), n}
+		full = append(full, bundled(n, bundleRef("eng", 'a')))
+	}
+	mk("short", bundled("a", bundleRef("eng", 'a')))
+	mk("full", append(full, bundled("a", bundleRef("eng", 'a')))...)
+	srv := anySkillsNeeding(t, map[string]map[string]pin{"default": tenant}, map[string][]string{"a": {"d"}})
+	reader := upstream.SkillsReader{URL: srv.URL, Prefix: pinPrefix, HTTP: &http.Client{Transport: bearer{}}}
+	var logs strings.Builder
+	pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: ns, Prefix: pinPrefix, Current: reader.Current, Closure: reader.Closure,
+		Log: slog.New(slog.NewTextHandler(&logs, nil))})
+	if err := pins.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range skillsOf(t, dyn, ns, "agenttemplates", "short", "spec", "skills") {
+		got = append(got, e.(map[string]any)["name"].(string))
+	}
+	if strings.Join(got, ",") != "a,d" {
+		t.Errorf("short template has %v", got)
+	}
+	if n := len(skillsOf(t, dyn, ns, "agenttemplates", "full", "spec", "skills")); n != 50 {
+		t.Errorf("full template has %d entries", n)
+	}
+	if !strings.Contains(logs.String(), "50") {
+		t.Errorf("the refusal was not logged: %s", logs.String())
 	}
 }
