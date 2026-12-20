@@ -906,6 +906,73 @@
   }
 }
 
+.skill-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.skill-picker__trigger {
+  align-self: flex-start;
+  width: max-content;
+  max-width: 100%;
+}
+
+.skill-picker__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  align-self: stretch;
+  min-width: 0;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.skill-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.skill-picker__group {
+  display: flex;
+  flex-direction: column;
+}
+
+.skill-picker__option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding-inline-start: var(--app-space-6);
+}
+
+.skill-picker__note,
+.skill-row__chip {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.skill-row__chip {
+  margin-inline-start: var(--app-space-2);
+  padding: 0 var(--app-space-2);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.skill-picker__warn {
+  color: var(--md-sys-color-error);
+}
+
+.skill-picker__actions {
+  display: flex;
+  gap: var(--app-space-2);
+}
+
 .prj-list {
   display: flex;
   flex-direction: column;

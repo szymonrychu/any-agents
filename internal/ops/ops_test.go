@@ -102,6 +102,7 @@ func TestRegistrationRejectsBadOperations(t *testing.T) {
 		{"bad method", with(func(o *ops.Op) { o.Method = "TRACE" }), "method"},
 		{"path without slash", with(func(o *ops.Op) { o.Path = "things/{id}" }), "path"},
 		{"unknown kind", with(func(o *ops.Op) { o.Kind = "peek" }), "kind"},
+		{"formerly name is not snake_case", with(func(o *ops.Op) { o.Formerly = []string{"Old-Name"} }), "formerly"},
 		{"unknown role", with(func(o *ops.Op) { o.Role = "root" }), "role"},
 		{"path parameter is not an input field", with(func(o *ops.Op) { o.Path = "/things/{thing}" }), "thing"},
 	}
@@ -121,6 +122,14 @@ func TestRegistrationRejectsBadOperations(t *testing.T) {
 		ops.Add(r, good, h)
 		ops.Add(r, with(func(o *ops.Op) { o.Path = "/other/{id}" }), h)
 		if err := r.Err(); err == nil || !strings.Contains(err.Error(), "duplicate name") {
+			t.Fatalf("Err() = %v", err)
+		}
+	})
+	t.Run("unique formerly", func(t *testing.T) {
+		r := ops.NewRegistry(ops.Options{Auditor: ops.Discard{}})
+		ops.Add(r, with(func(o *ops.Op) { o.Formerly = []string{"old_thing"} }), h)
+		ops.Add(r, with(func(o *ops.Op) { o.Name = "thing_other"; o.Path = "/other/{id}"; o.Formerly = []string{"old_thing"} }), h)
+		if err := r.Err(); err == nil || !strings.Contains(err.Error(), "old_thing") {
 			t.Fatalf("Err() = %v", err)
 		}
 	})

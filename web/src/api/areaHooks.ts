@@ -9,7 +9,7 @@ import type { Channel, ChannelInput, ChannelMember, ChannelMessage, ChannelUnrea
 import { ConsoleContext } from './context'
 import { keys, serviceRoot } from './keys'
 import type { AgentTool, AlertSettings, AllowChatInput, AuditFilter, AuditPage, ChatResult, MatrixChat, MatrixRequest, PauseInput, Quota, QueueState, RequestResult, RunLine } from './areaTypes'
-import type { GlobalOverview, ProjectDetail, ProjectInput, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView, SpecSubscription } from './types'
+import type { GlobalOverview, ProjectDetail, ProjectInput, ProjectOption, SpecApproval, SpecApprovalInput, SpecBoardColumn, SpecCard, SpecCardInput, SpecCardPatch, SpecCardPlace, SpecComment, SpecCreateInput, SpecDecideInput, SpecEdge, SpecTaskInput, SpecTaskNode, SpecTaskPatch, SpecDecision, SpecDocInput, SpecDocKind, SpecDocVersion, SpecEditInput, SpecDocument, SpecEvent, SpecHistoryInput, SpecImportInput, SpecPage, SpecPublishInput, SpecSummary, SpecsFilter, SpecTask, SpecTaskDetail, SpecTasksFilter, RagCollection, RagCollectionInput, RagLinkInput, RagMetaChange, RagUpload, RagDocument, RagGraph, RagGraphInput, RagHit, RagJob, RagJobsInput, RagMetaField, RagMetaInput, RagMetaPage, RagSearchInput, Plugin, PluginScan, PluginSource, PluginUsage, RepoImport, RepoImportInput, RepoScan, RepoScanInput, DeletedSkill, SkillCardInput, SkillCardPatch, SkillCardPlace, SkillCategory, SkillChanges, SkillCreateInput, SkillDetail, SkillDraft, SkillFileInput, SkillPublishInput, SkillSettingsInput, SkillEvent, SkillGraph, SkillSummary, SkillsFilter, SkillsHome, SkillView, SpecSubscription, SkillClosureEntry, SkillProposal, SkillTool, TemplateSkillsInput, TemplateSkillsResult } from './types'
 
 /** True when the server lists the operation for this person. Writes and admin actions show only then. */
 export function useCan(operation: string): boolean {
@@ -255,6 +255,11 @@ export function useSkillView(name: string | undefined) {
   return useQuery<SkillView>({ queryKey: keys.skillView(name ?? ''), queryFn: () => api.getSkillView(name!), enabled: !!name })
 }
 
+export function useSkillsClosure(names: string[]) {
+  const api = useApi()
+  return useQuery<SkillClosureEntry[]>({ queryKey: keys.skillsClosure(names), queryFn: () => api.getSkillsClosure(names), enabled: names.length > 0, retry: false })
+}
+
 export function useSkillsGraph(drafts: boolean) {
   const api = useApi()
   return useQuery<SkillGraph>({ queryKey: keys.skillsGraph(drafts), queryFn: () => api.getSkillsGraph(drafts) })
@@ -313,6 +318,27 @@ function useSkillsWrite<V, R = void>(fn: (v: V) => Promise<R>) {
     mutationFn: fn,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: serviceRoot('skills') })
+    },
+  })
+}
+
+export function useSkillProposals(enabled: boolean) {
+  const api = useApi()
+  return useQuery<SkillProposal[]>({ queryKey: keys.skillProposals, queryFn: () => api.listSkillProposals(), enabled })
+}
+
+export function useSkillTools() {
+  const api = useApi()
+  return useQuery<SkillTool[]>({ queryKey: keys.skillTools, queryFn: () => api.listSkillTools() })
+}
+
+export function useAddTemplateSkills() {
+  const api = useApi()
+  const qc = useQueryClient()
+  return useMutation<TemplateSkillsResult, Error, TemplateSkillsInput>({
+    mutationFn: (v) => api.addTemplateSkills(v),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['config'] })
     },
   })
 }

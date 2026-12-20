@@ -18,10 +18,14 @@ import (
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
+	"github.com/szymonrychu/any-agents/internal/lineage"
+	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/resources"
 	"github.com/szymonrychu/any-agents/internal/schedules"
+	"github.com/szymonrychu/any-agents/internal/templateskills"
+	"github.com/szymonrychu/any-agents/internal/toolcatalogue"
 	"github.com/szymonrychu/any-agents/internal/upstream"
 	"github.com/szymonrychu/any-agents/internal/webhook"
 )
@@ -128,10 +132,34 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		}
 		return a.Schedules.Run(ctx)
 	}})
+	if err := a.addTemplateSkills(access); err != nil {
+		return nil, nil, err
+	}
+	catalogue := toolcatalogue.New(toolcatalogue.Options{Access: access, Namespace: a.Config.AgentNamespace, Operations: func() []*ops.Operation { return a.Registry.Operations() }})
+	a.Services.ToolCatalogueOps = catalogue
+	a.addToolSync(catalogue)
 	if err := a.addSkillPins(dyn); err != nil {
 		return nil, nil, err
 	}
 	return a.Controllers, hk.Sink(), nil
+}
+
+func (a *App) addTemplateSkills(access *kube.Access) error {
+	f := a.Config.SkillsFollower
+	if f.RepositoryPrefix == "" {
+		return nil
+	}
+	entries, err := a.Config.AgentMap()
+	if err != nil {
+		return err
+	}
+	reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(context.Background(), f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
+	a.Services.TemplateSkillsOps = templateskills.New(templateskills.Options{Access: access, Skills: reader, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix,
+		Users: skillPinUsers(entries, a.Projects.ProjectOf),
+		Project: func(ctx context.Context) (string, error) {
+			return lineage.Project(ctx, a.Pool, a.Projects.ProjectOf, "")
+		}})
+	return nil
 }
 
 func (a *App) addSkillPins(dyn dynamic.Interface) error {
@@ -145,7 +173,7 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 	}
 	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
 		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Closure: reader.Closure, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
 		return every(ctx, f.Interval, func(ctx context.Context) error {
 			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
@@ -154,6 +182,23 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 		})
 	}})
 	return nil
+}
+
+func (a *App) addToolSync(catalogue *toolcatalogue.Service) {
+	f := a.Config.SkillsFollower
+	if a.Config.Upstreams.Skills == "" || f.TokenURL == "" {
+		return
+	}
+	a.AddLoop(Loop{Name: "tool sync", Run: func(ctx context.Context) error {
+		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
+		push := controllers.NewToolSync(controllers.ToolSyncOptions{Catalogue: catalogue.Build, Sync: reader.ToolSync, Log: a.Log})
+		return every(ctx, a.Config.ToolsSync.Interval, func(ctx context.Context) error {
+			if err := push.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("tool sync pass", "err", kube.Safe(err.Error()))
+			}
+			return nil
+		})
+	}})
 }
 
 func skillPinUsers(entries map[string]config.AgentEntry, projectOf func(string) string) func(plural, key string) []string {

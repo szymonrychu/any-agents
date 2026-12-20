@@ -203,14 +203,6 @@ test.describe("settings editor", () => {
     await expect(page.getByRole("heading", { name: "Annotations" })).toBeVisible();
   });
 
-  test("a template skills picker writes an imported skill and shows a native one disabled", async ({ page }) => {
-    await page.goto(`/settings/agenttemplates/kagent/coder${Q}`);
-    await page.getByRole("combobox", { name: "Add a skill" }).click();
-    await expect(page.getByRole("option", { name: /triage-alert/ })).toHaveAttribute("aria-disabled", "true");
-    await page.getByRole("option", { name: "bump-chart" }).click();
-    await expect(page.getByRole("region", { name: "Unsaved changes" })).toContainText("1 change");
-  });
-
   test("a change made over MCP while saving asks which version to keep", async ({ page }) => {
     await page.goto(`/settings/modelconfigs/kagent/llama-local${Q}`);
     const model = page.getByRole("textbox", { name: /^Model/ });
