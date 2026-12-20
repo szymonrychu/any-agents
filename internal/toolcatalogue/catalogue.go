@@ -9,13 +9,14 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
 // Server is the catalogue name of this service's own operations.
-const Server = "any-agents"
+const Server = brand.Name
 
 const (
 	SourceRegistry   = "registry"
