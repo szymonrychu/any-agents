@@ -39,6 +39,8 @@ describe("global view", () => {
     await screen.findByText("Bound to trading");
     expect(screen.queryByText("Weekly cost report")).toBeNull();
     expect(screen.queryByText("Library cleanup: duplicate 4K originals")).toBeNull();
+    await screen.findByText(/The sender is not on the list of senders/);
+    expect(screen.queryByText(/Started or joined a run/)).toBeNull();
     await screen.findByText(/^System: all \d+ parts work/);
   });
 });

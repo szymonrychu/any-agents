@@ -291,7 +291,7 @@ export function useWebhook(name: string | undefined) {
 }
 export function useDeliveries(webhook: string | undefined) {
   const api = useApi()
-  return useQuery<Delivery[]>({ queryKey: keys.deliveries(webhook ?? ''), queryFn: () => api.listDeliveries(webhook!), enabled: !!webhook })
+  return useQuery<Delivery[]>({ queryKey: keys.deliveries(webhook ?? ''), queryFn: () => api.listDeliveries(webhook!), enabled: webhook !== undefined })
 }
 export function useDelivery(id: string | undefined) {
   const api = useApi()

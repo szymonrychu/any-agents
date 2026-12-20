@@ -12,6 +12,7 @@ import { age, ago, plural, shapeState, stateWord } from "@/features/agents/lib/f
 import { useNow } from "@/features/agents/lib/now";
 import { useDelayed } from "@/features/agents/lib/useDelayed";
 import { Button, Icon, Isolate, Skeleton, StateShape, capitalize } from "@/ui";
+import { Deliveries } from "@/features/webhooks/Deliveries";
 import { GlobalView } from "@/features/projects/GlobalView";
 import { LiveAgentsBlock } from "./LiveAgents";
 import { UsageBlock } from "./Usage";
@@ -233,6 +234,13 @@ function GlobalAlerts() {
     <>
       <Decisions attention={data.attention} now={now} />
       <SystemBlock data={data} now={now} />
+      <section aria-labelledby="dash-ignored" className="dash-block">
+        <h2 id="dash-ignored" className="type-title-small">
+          Ignored webhook calls
+        </h2>
+        <p className="type-body-medium">{plural(data.last24h.deliveriesIgnored, "call")} ignored in the last 24 hours.</p>
+        <Deliveries webhook="" now={now} />
+      </section>
     </>
   );
 }

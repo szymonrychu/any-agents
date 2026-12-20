@@ -403,8 +403,8 @@ export class MockTriggers implements WebhooksApi, SchedulesApi {
   }
   listDeliveries(webhook: string): Promise<Delivery[]> {
     return this.core.call('webhooks', () => {
-      this.webhook(webhook)
-      return clone(this.w.deliveries.filter((d) => d.webhook === webhook).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).map(({ payload: _p, ...rest }) => (void _p, rest)))
+      if (webhook) this.webhook(webhook)
+      return clone(this.w.deliveries.filter((d) => (webhook ? d.webhook === webhook : d.outcome === 'ignored')).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).map(({ payload: _p, ...rest }) => (void _p, rest)))
     })
   }
   getDelivery(id: string): Promise<Delivery> {
