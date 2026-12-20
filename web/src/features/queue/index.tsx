@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { isApiError, useActiveRuns, useCancelRun, useCan, useConfigObjects, useFailedRuns, useMoveRun, usePauseQueue, useQueue, useReleaseRun, useResumeQueue, useRetryQueueRun } from "@/api";
+import { ACTIVE_STATES, WAITING_STATES, isApiError, useActiveRuns, useCancelRun, useCan, useClearQueue, useConfigObjects, useFailedRuns, useMoveRun, usePauseQueue, useQueue, useReleaseRun, useResumeQueue, useRetryQueueRun } from "@/api";
 import type { AgentRef, QueueEntry, RunLine } from "@/api";
 import { Page } from "@/app/Page";
 import { PlainName } from "@/features/matrix/PlainName";
 import { QueryGate } from "@/app/LoadProblem";
 import { Banner, Button, Dialog, Icon, IconButton, Select, TextField, useSnackbar } from "@/ui";
-import { actionsFor, agentLabel, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
+import { actionsFor, agentLabel, stateWords, sameNamespace, priorityToMoveDown, priorityToMoveUp, sentence, when } from "./model";
 import "../matrix/rows.css";
 import "./queue.css";
 
@@ -30,6 +30,7 @@ export default function QueuePage() {
           <PauseBar state={q.data} hideNs={hideNs} />
           <section aria-label="Running now" className="queue__section">
             <h2 className="type-title-small">Running now ({active.data?.length ?? 0})</h2>
+            <ClearButton what="running" states={ACTIVE_STATES} count={active.data?.length ?? 0} />
             {active.isError && <p className="type-body-medium">Could not load the running runs. {active.error.message}</p>}
             {active.data?.length === 0 && <p className="type-body-medium queue__empty">Nothing runs.</p>}
             {active.data && active.data.length > 0 && (
@@ -42,7 +43,7 @@ export default function QueuePage() {
                         <PlainName>{r.title}</PlainName>
                       </p>
                       <p className="type-body-small queue__line">
-                        {agentLabel(r.agent, hideNs)}
+                        {agentLabel(r.agent, hideNs)}, {stateWords(r.state)}
                         {r.startedAt ? `, started ${when(r.startedAt)}` : ""}
                       </p>
                     </div>
@@ -163,6 +164,7 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
   return (
     <section aria-label="Waiting" className="queue__section">
       <h2 className="type-title-small">Waiting ({entries.length})</h2>
+      <ClearButton what="waiting" states={WAITING_STATES} count={entries.length} />
       {entries.length === 0 && <p className="type-body-medium queue__empty">Nothing waits.</p>}
       {entries.length > 0 && (
         <div className="tonal-rows">
@@ -196,6 +198,55 @@ function Waiting({ entries, hideNs }: { entries: QueueEntry[]; hideNs: boolean }
         </div>
       )}
     </section>
+  );
+}
+
+function ClearButton({ what, states, count }: { what: string; states: readonly string[]; count: number }) {
+  const canClear = useCan("queue_clear");
+  const clear = useClearQueue();
+  const snackbar = useSnackbar();
+  const [asking, setAsking] = useState(false);
+  if (!canClear || count === 0) return null;
+  const done = () => setAsking(false);
+  return (
+    <>
+      <div className="page__actions">
+        <Button variant="tonal" size="medium" onClick={() => setAsking(true)}>
+          Clear {what}
+        </Button>
+      </div>
+      {asking && (
+        <Dialog
+          open
+          onClose={done}
+          title={`Clear ${what} runs`}
+          actions={
+            <>
+              <Button variant="text" onClick={done}>
+                Keep them
+              </Button>
+              <Button
+                variant="text"
+                disabled={clear.isPending}
+                onClick={() =>
+                  clear.mutate([...states], {
+                    onSuccess: (r) => {
+                      done();
+                      snackbar.show({ message: `Cancelled ${r.cancelled}${r.cancelRequested ? `, asked ${r.cancelRequested} to stop` : ""}` });
+                    },
+                    onError: (e) => snackbar.show({ message: isApiError(e) ? e.message : "The server did not answer." }),
+                  })
+                }
+              >
+                Clear {count}
+              </Button>
+            </>
+          }
+        >
+          <p className="type-body-medium">This cancels {count} {count === 1 ? "run" : "runs"}. Work already running is asked to stop.</p>
+        </Dialog>
+      )}
+    </>
   );
 }
 

@@ -129,6 +129,9 @@ export interface QueueState {
   slots: { name: string; namespace: string; slotsTotal: number; slotsUsed: number; note?: string }[]
 }
 
+export const ACTIVE_STATES: readonly string[] = ['starting', 'running', 'waiting_input', 'waiting_approval', 'recovering']
+export const WAITING_STATES: readonly string[] = ['held', 'queued']
+
 export interface RunLine {
   id: string
   title: string

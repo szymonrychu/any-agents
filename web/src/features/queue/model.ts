@@ -1,4 +1,4 @@
-import { isRealTime } from "@/api";
+import { ACTIVE_STATES, isRealTime } from "@/api";
 import type { AgentRef, AuditRecord, Quota, QueueEntry, QueueState } from "@/api";
 
 /** The priority that puts an entry one tier ahead of the one above it, or null at the top. A higher number starts earlier. */
@@ -165,11 +165,13 @@ export function quotaWords(q: Quota): string {
   return !q.unlimited ? `${q.used} of ${q.limit} started ${per}.` : `${q.used} started ${per}, no limit.`;
 }
 
+export const stateWords = (state: string): string => state.replace(/_/g, " ");
+
 export type RunAction = "cancel" | "retry" | "release";
 
 export function actionsFor(run: { state: string; waitReason?: { code: string } }): RunAction[] {
   if (run.waitReason?.code === "stop_not_confirmed") return ["release"];
-  if (run.state === "queued" || run.state === "running" || run.state === "starting") return ["cancel"];
+  if (run.state === "queued" || ACTIVE_STATES.includes(run.state)) return ["cancel"];
   if (run.state === "failed" || run.state === "cancelled") return ["retry"];
   return [];
 }

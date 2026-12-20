@@ -18,6 +18,7 @@ export const ALL_OPERATIONS: string[] = [
   'queue_get',
   'queue_pause',
   'queue_resume',
+  'queue_clear',
   'quota_list',
   'quota_reset',
   'agent_list',

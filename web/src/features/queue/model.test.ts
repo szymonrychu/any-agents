@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { ACTIVE_STATES } from "@/api";
 import { actionsFor } from "./model";
 
 describe("actionsFor", () => {
   it("offers cancel for waiting and running runs", () => {
     expect(actionsFor({ state: "queued" })).toEqual(["cancel"]);
     expect(actionsFor({ state: "running" })).toEqual(["cancel"]);
+  });
+
+  it("offers cancel for every active state", () => {
+    for (const state of ACTIVE_STATES) expect(actionsFor({ state })).toEqual(["cancel"]);
+    expect(actionsFor({ state: "recovering", waitReason: { code: "stop_not_confirmed" } })).toEqual(["release"]);
   });
 
   it("offers retry for failed and cancelled runs", () => {
