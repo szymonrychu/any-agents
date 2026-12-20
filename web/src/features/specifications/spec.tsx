@@ -5,8 +5,9 @@ import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Anchor } from "@/features/rag/Related";
-import { Button, Isolate, List, ListItem, Progress, useSnackbar } from "@/ui";
+import { Button, Isolate, Progress, useSnackbar } from "@/ui";
 import { specHref } from "./board";
+import { SpecTabs } from "./tabs";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
 import { OutlineDoc } from "./outline";
@@ -54,37 +55,6 @@ export const specTabs = (page: SpecPage) => [
   { value: "history", label: "History" },
 ];
 
-export function SpecSections({ name }: { name: string }) {
-  const q = useSpecPage(name);
-  const navigate = useNavigate();
-  const { section } = useParams({ strict: false });
-  const tab = section ?? "overview";
-  return (
-    <div className="list-pane">
-      <PaneHeader title={name} />
-      <QueryGate query={q} what="The specification did not load">
-        {(p) => (
-          <List kind="actions" label="Specification sections">
-            {specTabs(p).map((t) => (
-              <ListItem
-                key={t.value}
-                href={sectionHref(name, t.value)}
-                selected={t.value === tab}
-                onClick={(e) => {
-                  e.preventDefault();
-                  void navigate({ to: sectionHref(name, t.value) });
-                }}
-              >
-                {t.label}
-              </ListItem>
-            ))}
-          </List>
-        )}
-      </QueryGate>
-    </div>
-  );
-}
-
 const docTabs = (page: SpecPage) => [
   ...DOC_TABS,
   ...page.docs.filter((d) => !BUILT_IN.includes(d.kind)).map((d) => ({ value: `doc:${d.kind}:${d.topic}`, label: topicLabel(d) })),
@@ -104,11 +74,13 @@ export default function SpecRoute() {
 }
 
 function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
+  const navigate = useNavigate();
   const name = page.spec.name;
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
-      <div className="spc-panel">
+      <SpecTabs label="Specification sections" tabs={specTabs(page)} value={tab} onSelect={(v) => void navigate({ to: sectionHref(name, v) })} />
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="spc-panel">
         {tab === "overview" ? (
           <Overview page={page} />
         ) : tab === "graph" ? (

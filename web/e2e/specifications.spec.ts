@@ -1,15 +1,5 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { frozen } from "./webhooks.helpers";
-
-const pick = async (page: Page, name: string) => {
-  const list = page.getByRole("list", { name: "Specification sections" });
-  const rail = page.getByRole("button", { name: /Sections of the specification/ }).first();
-  const back = page.getByRole("button", { name: "Back to the sections" });
-  await expect(list.or(rail).or(back).first()).toBeVisible();
-  if (!(await list.isVisible())) await (await rail.isVisible() ? rail : back).click();
-  await list.getByRole("link", { name, exact: true }).click();
-};
 
 test.describe("specifications", () => {
   test("filter by status, open a spec, read its plan, tasks and open decision @main", async ({ page }) => {
@@ -20,13 +10,13 @@ test.describe("specifications", () => {
     await expect(page.getByRole("link", { name: /session-store/ })).toHaveCount(0);
     await page.getByRole("link", { name: /queue-limits/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "queue-limits" })).toBeVisible();
-    await pick(page, "Plan");
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await expect(page.getByTestId("spec-doc").locator("figure.mermaid svg")).toBeVisible();
-    await pick(page, "Tasks");
+    await page.getByRole("tab", { name: "Tasks", exact: true }).click();
     await expect(page.getByTestId("spec-tasks").getByRole("heading", { name: "In progress" })).toBeVisible();
     await expect(page.getByTestId("spec-tasks")).toContainText("Enforce the limit in the queue");
-    await pick(page, "Decisions");
+    await page.getByRole("tab", { name: "Decisions", exact: true }).click();
     await expect(page.getByTestId("spec-decisions").getByRole("listitem").first()).toContainText("Where does the limit apply?");
   });
 
@@ -64,24 +54,23 @@ test.describe("specifications", () => {
 
   test("spec page, outline and graph", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
-    await pick(page, "Overview");
     const overview = page.getByTestId("spec-overview");
     for (const name of ["Next step", "Progress", "Blockers", "Approval"]) await expect(overview.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(overview).toContainText("2 of 6 tasks done");
     await expect(overview).toContainText("No approval yet");
-    await pick(page, "Plan");
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await expect(page.getByTestId("spec-outline")).toContainText("One template can starve the rest.");
     await expect(page.getByTestId("spec-doc")).toContainText("Cap how many runs a pool takes");
     await page.getByRole("combobox", { name: "Version" }).click();
     await page.getByRole("option", { name: "Version 1" }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Draft: limit the runs of a pool.");
-    await pick(page, "Research: prior-art");
+    await page.getByRole("tab", { name: "Research: prior-art", exact: true }).click();
     await expect(page.getByTestId("spec-outline")).toContainText("Token buckets");
     await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
     await page.getByRole("combobox", { name: "Version" }).click();
     await page.getByRole("option", { name: "Version 1" }).click();
     await expect(page.getByTestId("spec-doc")).not.toContainText("Leaky buckets");
-    await pick(page, "Graph");
+    await page.getByRole("tab", { name: "Graph", exact: true }).click();
     await expect(page.getByRole("img", { name: "Specification graph" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Legend" })).toBeVisible();
     const row = page.getByRole("table", { name: "Nodes" }).getByRole("row", { name: /T-4/ });
@@ -92,10 +81,10 @@ test.describe("specifications", () => {
 
   test("cards document on a non-latest topic previews its own body", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
-    await pick(page, "Research: prior-art");
+    await page.getByRole("tab", { name: "Research: prior-art", exact: true }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Leaky buckets cap the rate");
     await expect(page.getByTestId("spec-doc")).not.toContainText("Throughput holds");
-    await pick(page, "Research: benchmarks");
+    await page.getByRole("tab", { name: "Research: benchmarks", exact: true }).click();
     await expect(page.getByTestId("spec-doc")).toContainText("Throughput holds");
   });
 
@@ -144,7 +133,7 @@ test.describe("specifications", () => {
     await page.getByRole("button", { name: "Create specification" }).click();
     await expect(column("Draft")).toContainText("fresh-spec");
     await page.goto(frozen("/specifications/queue-limits"));
-    await pick(page, "Plan");
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page.getByRole("button", { name: "Edit document" }).click();
     await page.getByRole("textbox", { name: "Markdown" }).fill("# Queue limits\n\nRewritten plan.\n");
     await page.getByRole("textbox", { name: "Version note" }).fill("rewrite");
@@ -154,7 +143,7 @@ test.describe("specifications", () => {
   });
   test("outline card add, split and publish", async ({ page }) => {
     await page.goto(frozen("/specifications/queue-limits"));
-    await pick(page, "Implementation");
+    await page.getByRole("tab", { name: "Implementation", exact: true }).click();
     const outline = page.getByTestId("spec-outline");
     await page.getByRole("button", { name: "Actions for Implementation" }).click();
     await page.getByRole("menuitem", { name: "Add child" }).click();
@@ -185,7 +174,7 @@ test.describe("specifications", () => {
     await page.getByRole("button", { name: "Add edge" }).click();
     await expect(task.getByRole("list", { name: "Blocked by" })).toContainText("T-9");
     await page.goto(frozen("/specifications/queue-limits"));
-    await pick(page, "Comments");
+    await page.getByRole("tab", { name: "Comments", exact: true }).click();
     await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Ship the limit first");
     await page.getByRole("button", { name: "Post comment" }).click();
     await expect(page.getByRole("list", { name: "Comments" })).toContainText("Ship the limit first");
