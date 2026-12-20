@@ -1,16 +1,36 @@
 import { atLeast } from "./breakpoints";
 import type { Breakpoint } from "./breakpoints";
 
-export type LevelMode = "full" | "thin" | "detail" | "hidden";
+export type LevelKind = "lane" | "list" | "detail";
+export type LevelMode = "lane" | "list" | "detail" | "hidden";
 
-export function railLayout(count: number, bp: Breakpoint): { modes: LevelMode[]; placeholder: boolean } {
-  const wide = atLeast(bp, "expanded");
-  if (count <= 1) return { modes: count === 1 ? ["full"] : [], placeholder: count === 1 && wide };
-  const modes: LevelMode[] = Array.from({ length: count }, (_, i): LevelMode => {
-    if (i === count - 1) return "detail";
-    if (!wide) return "hidden";
-    if (i === 0 && count === 2) return "full";
-    return "thin";
+export interface RailLayout {
+  modes: LevelMode[];
+  mainRail: boolean;
+  placeholder: boolean;
+}
+
+/** The main rail is a lane too: it shows when the route has no feature lane, or when every lane is expanded. */
+export function mainRailShown(laneCount: number, bp: Breakpoint, expanded: boolean): boolean {
+  return atLeast(bp, "medium") && (laneCount === 0 || expanded);
+}
+
+/** Collapsed shows the innermost lane and the detail, expanded every lane. Lists keep their own pane from 840 px. */
+export function railLayout(kinds: LevelKind[], bp: Breakpoint, expanded: boolean): RailLayout {
+  const lanes = atLeast(bp, "medium");
+  const two = atLeast(bp, "expanded");
+  const laneCount = kinds.filter((k) => k === "lane").length;
+  const innermost = kinds.lastIndexOf("lane");
+  const hasDetail = kinds.includes("detail");
+  const modes = kinds.map((k, i): LevelMode => {
+    if (k === "detail") return "detail";
+    if (k === "list") return two || !hasDetail ? "list" : "hidden";
+    if (lanes) return expanded || i === innermost ? "lane" : "hidden";
+    return i === innermost && !hasDetail ? "lane" : "hidden";
   });
-  return { modes, placeholder: false };
+  return {
+    modes,
+    mainRail: mainRailShown(laneCount, bp, expanded),
+    placeholder: kinds.length > 0 && !hasDetail && (laneCount > 0 ? lanes : two),
+  };
 }

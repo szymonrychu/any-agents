@@ -7,6 +7,9 @@ interface ShellApi {
   setTitle: (title: string | null) => void;
   /** A pane header with a back arrow took the menu button's place in the top app bar. */
   claimBack: () => () => void;
+  /** A rail stack with this many feature lanes is on screen; the main rail yields to them until expanded. */
+  claimLanes: (count: number) => () => void;
+  toggleRails: () => void;
 }
 
 /** What pane headers need to know about the shell. Changes with the window. */
@@ -17,15 +20,19 @@ export interface ShellView {
   leadEl: HTMLElement | null;
   titleEl: HTMLElement | null;
   trailEl: HTMLElement | null;
+  /** The global hamburger: every lane side by side, or only the innermost one. */
+  railsExpanded: boolean;
 }
 
 const ApiCtx = createContext<ShellApi | null>(null);
-const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null });
+const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, railsExpanded: false });
 
-/** State the shell reads: details that asked for the bar to go, the title override, back claims. */
+/** State the shell reads: details that asked for the bar to go, the title override, back claims, lanes on screen, the hamburger. */
 export function useShellState() {
   const [hiders, setHiders] = useState(0);
   const [backs, setBacks] = useState(0);
+  const [lanes, setLanes] = useState(0);
+  const [railsExpanded, setRailsExpanded] = useState(false);
   const [title, setTitle] = useState<string | null>(null);
   const api = useMemo<ShellApi>(
     () => ({
@@ -39,10 +46,15 @@ export function useShellState() {
         setBacks((n) => n + 1);
         return () => setBacks((n) => n - 1);
       },
+      claimLanes: (count) => {
+        setLanes((n) => n + count);
+        return () => setLanes((n) => n - count);
+      },
+      toggleRails: () => setRailsExpanded((e) => !e),
     }),
     [],
   );
-  return { api, barHidden: hiders > 0, backClaimed: backs > 0, title };
+  return { api, barHidden: hiders > 0, backClaimed: backs > 0, title, lanes, railsExpanded };
 }
 
 export function ShellProvider({ api, view, children }: { api: ShellApi; view: ShellView; children: ReactNode }) {

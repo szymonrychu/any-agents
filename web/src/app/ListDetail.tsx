@@ -22,12 +22,12 @@ export interface ListDetailProps {
  * Below that one pane: the list, or the detail with a back arrow in its PaneHeader. The list is never unmounted.
  */
 export function ListDetail({ list, detail, hasSelection, backTo, listLabel, placeholder, backLabel = "Back to the list" }: ListDetailProps) {
-  const listLevel = { id: "list", title: listLabel, href: backTo, content: list };
+  const listLevel = { id: "list", kind: "list" as const, title: listLabel, href: backTo, content: list };
   return (
     <RailStack
       label={listLabel}
       placeholder={placeholder}
-      levels={hasSelection ? [listLevel, { id: "detail", title: "Details", href: backTo, content: detail, backLabel }] : [listLevel]}
+      levels={hasSelection ? [listLevel, { id: "detail", kind: "detail" as const, title: "Details", href: backTo, content: detail, backLabel }] : [listLevel]}
     />
   );
 }

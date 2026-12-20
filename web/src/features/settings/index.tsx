@@ -1,7 +1,6 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useConfigKinds } from "@/api";
 import { LoadProblem } from "@/app/LoadProblem";
-import { PaneHeader } from "@/app/PaneHeader";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
 import { List, ListItem } from "@/ui";
@@ -19,12 +18,12 @@ export default function Settings() {
   const kinds = useConfigKinds();
   const page = seg1 !== undefined && (PAGES as readonly string[]).includes(seg1);
   const kind = page ? undefined : kindById(kinds.data, seg1 ?? "");
-  const levels: RailLevel[] = [{ id: "settings", title: "Kinds of settings", href: "/settings", content: <KindsPane active={seg1} /> }];
+  const levels: RailLevel[] = [{ id: "settings", kind: "lane", title: "Kinds of settings", href: "/settings", content: <KindsPane active={seg1} /> }];
   if (kind) {
-    levels.push({ id: kind.id, title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} />, backLabel: "Back to Settings" });
+    levels.push({ id: kind.id, kind: "lane", title: kind.title, href: kindPath(kind.id), content: <ObjectsPane kind={kind} selected={seg3 ? `${seg2}/${seg3}` : undefined} />, backLabel: "Back to Settings" });
   }
   if (seg3 || page) {
-    levels.push({ id: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
+    levels.push({ id: "detail", kind: "detail", title: seg3 ?? PAGE_TITLES[seg1 ?? ""] ?? seg1 ?? "", href: pathname, content: <Outlet />, backLabel: seg3 ? "Back to the list of objects" : "Back to settings" });
   }
   return <RailStack label="Settings" levels={levels} placeholder={<p className="type-body-medium">Pick a kind to see its objects.</p>} />;
 }
@@ -52,7 +51,6 @@ function KindsPane({ active }: { active: string | undefined }) {
   const go = (to: string) => void navigate({ to });
   return (
     <div className="list-pane">
-      <PaneHeader title="Settings" />
       {listState(kinds) === "loading" && <SlowLoading what="The kinds of settings" />}
       {listState(kinds) === "error" && <LoadProblem what="The kinds of settings did not load" error={kinds.error ?? new Error("The request was dropped.")} onRetry={() => void kinds.refetch()} works="The pages above still work." />}
       <section aria-label="Pages">

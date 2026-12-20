@@ -39,10 +39,13 @@
   background: var(--md-sys-color-surface);
 }
 
-.shell__rail m3e-nav-rail {
+.shell__rail[hidden] {
+  display: none;
+}
+
+.shell__rail .rail-lane {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  width: var(--app-rail-width);
 }
 
 .shell__main {
@@ -173,14 +176,6 @@ body:has(.shell[data-bar="true"]) .ui-snackbar {
   --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-large-tracking);
 }
 
-.shell[data-rail="collapsed"] m3e-nav-rail {
-  --m3e-nav-item-label-text-font-size: var(--md-sys-typescale-label-medium-font-size);
-  --m3e-nav-item-label-text-line-height: var(--md-sys-typescale-label-medium-line-height);
-  --m3e-nav-item-label-text-font-weight: var(--md-sys-typescale-label-medium-font-weight);
-  --m3e-nav-item-label-text-tracking: var(--md-sys-typescale-label-medium-tracking);
-  --m3e-nav-item-spacing: 0.25rem;
-}
-
 .page__body {
   display: flex;
   flex-direction: column;
@@ -270,35 +265,10 @@ h1[data-page-heading]:focus-visible {
 }
 
 .rail-stack__list,
-.rail-stack__detail,
-.rail-stack__body {
+.rail-stack__detail {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-.rail-stack__rail {
-  padding-top: var(--app-rail-top);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-height: 0;
-  min-width: 0;
-}
-
-.rail-stack__rail[data-expanded] {
-  align-items: stretch;
-}
-
-.rail-stack__rail-title {
-  writing-mode: vertical-rl;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.rail-stack__body {
-  flex: 1;
-  min-height: 0;
 }
 
 .rail-stack [hidden] {
@@ -311,6 +281,10 @@ h1[data-page-heading]:focus-visible {
   background: var(--pane-color);
 }
 
+.pane-header + .rail-stack__placeholder {
+  height: calc(100% - var(--app-app-bar-height));
+}
+
 .rail-stack__placeholder {
   display: grid;
   place-items: center;
@@ -321,7 +295,6 @@ h1[data-page-heading]:focus-visible {
 }
 
 /* Expanded rail items fill the rail, as in the Material spec. */
-.shell[data-rail="expanded"] .shell__rail m3e-nav-item,
 .shell__modal-rail m3e-nav-item {
   align-self: stretch;
 }

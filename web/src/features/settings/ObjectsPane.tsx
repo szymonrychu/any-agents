@@ -2,7 +2,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan, useConfigObjects } from "@/api";
 import type { ConfigKind } from "@/api";
-import { PaneHeader } from "@/app/PaneHeader";
 import { LoadProblem } from "@/app/LoadProblem";
 import { Button, List, ListItem, Select, TextField, Isolate } from "@/ui";
 import { SECRETS, knownNamespaces, lowerTitle, objectPath, singular } from "./kinds";
@@ -13,7 +12,6 @@ import { listState } from "./listState";
 export function ObjectsPane({ kind, selected }: { kind: ConfigKind; selected: string | undefined }) {
   return (
     <div className="list-pane">
-      <PaneHeader title={kind.title} />
       {kind.id === SECRETS ? <SecretsGroup /> : <Group kind={kind} selected={selected} />}
     </div>
   );

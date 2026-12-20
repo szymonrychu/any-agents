@@ -1,16 +1,16 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconButton, NavigationBar, NavigationRail, Tooltip, TopAppBar } from "@/ui";
+import { IconButton, NavigationBar, NavigationRail, RailTile, Tooltip, TopAppBar } from "@/ui";
 import type { NavDestination } from "@/ui";
-import { atLeast, useBreakpoint } from "./breakpoints";
+import { useBreakpoint } from "./breakpoints";
 import { isTypingTarget } from "./keyboard";
 import { BAR_DESTINATIONS, DESTINATIONS, destinationFor } from "./nav";
-import { RailToggle } from "./RailToggle";
+import { RailLane } from "./RailLane";
+import { MAIN_RAIL_ID } from "./RailToggle";
+import { mainRailShown } from "./railLayout";
 import { ShellProvider, documentTitle, useShellState } from "./shellContext";
 import type { ShellView } from "./shellContext";
 import "./shell.css";
-
-const RAIL_ID = "main-rail";
 
 /** After a route change, focus moves to the page's h1 as soon as it exists. */
 function useFocusHeadingOnNavigate(pathname: string, modalOpen: boolean) {
@@ -51,12 +51,11 @@ function useFocusHeadingOnNavigate(pathname: string, modalOpen: boolean) {
 
 export function Shell() {
   const bp = useBreakpoint();
-  const [railAt, setRailAt] = useState<string | null>(null);
   const { pathname } = useLocation();
   // The modal rail belongs to one place on one narrow window: navigating or growing the window closes it.
   const [modalAt, setModalAt] = useState<string | null>(null);
   const navigate = useNavigate();
-  const { api, barHidden, backClaimed, title } = useShellState();
+  const { api, barHidden, backClaimed, title, lanes, railsExpanded } = useShellState();
   const [leadEl, setLeadEl] = useState<HTMLElement | null>(null);
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [trailEl, setTrailEl] = useState<HTMLElement | null>(null);
@@ -65,9 +64,7 @@ export function Shell() {
   const dest = destinationFor(pathname);
   const compact = bp === "compact";
   const medium = bp === "medium";
-  const wide = atLeast(bp, "expanded");
-  const railVisible = medium || wide;
-  const railExpanded = railVisible && railAt === pathname;
+  const railVisible = mainRailShown(lanes, bp, railsExpanded);
   const barMode = compact || medium;
   const showBar = compact && !barHidden;
 
@@ -92,37 +89,32 @@ export function Shell() {
 
   useFocusHeadingOnNavigate(pathname, modalOpen);
 
-  const toggleRail = useCallback(() => setRailAt((at) => (at === pathname ? null : pathname)), [pathname]);
-
   const onNavigate = useCallback((item: NavDestination) => void navigate({ to: item.href }), [navigate]);
 
-  // "[" toggles the rail on medium and wide windows and opens or closes the modal rail on phones.
+  // "[" shows or folds every lane on medium and wide windows and opens or closes the modal rail on phones.
+  const { toggleRails } = api;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "[" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       if (compact) setModalOpen((o) => !o);
-      else if (railVisible) toggleRail();
+      else if (lanes > 0) toggleRails();
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [compact, railVisible, toggleRail, setModalOpen]);
-
-  const railHeader = railVisible ? (
-    <RailToggle key="toggle" name="Navigation" expanded={railExpanded} controls={RAIL_ID} shortcut="[" onToggle={toggleRail} />
-  ) : null;
+  }, [compact, lanes, toggleRails, setModalOpen]);
 
   const menuButton = (
     <Tooltip text="Navigation" position="below">
       <IconButton icon="menu" label="Open navigation" aria-keyshortcuts="[" onClick={() => setModalOpen(true)} />
     </Tooltip>
   );
-  const view: ShellView = { barMode, leadEl, titleEl, trailEl };
+  const view: ShellView = { barMode, leadEl, titleEl, trailEl, railsExpanded };
 
   return (
     <ShellProvider api={api} view={view}>
-      <div className="shell" data-bp={bp} data-topbar={barMode} data-rail={railVisible ? (railExpanded ? "expanded" : "collapsed") : "none"} data-bar={showBar}>
+      <div className="shell" data-bp={bp} data-topbar={barMode} data-rail={railVisible ? "shown" : "none"} data-bar={showBar}>
         <a className="shell__skip type-label-large" href="#main">
           Skip to content
         </a>
@@ -141,18 +133,13 @@ export function Shell() {
           </header>
         )}
 
-        {railVisible && (
-          <div id={RAIL_ID} className="shell__rail">
-            <NavigationRail
-              label="Main"
-              items={DESTINATIONS}
-              selectedId={dest?.id ?? null}
-              onNavigate={onNavigate}
-              expanded={railExpanded}
-              header={railHeader}
-            />
-          </div>
-        )}
+        <div id={MAIN_RAIL_ID} className="shell__rail" hidden={!railVisible}>
+          <RailLane title="Main">
+            {DESTINATIONS.map((d) => (
+              <RailTile key={d.id} href={d.href} label={d.label} icon={d.icon} selected={d.id === dest?.id} />
+            ))}
+          </RailLane>
+        </div>
 
         <main id="main" className="shell__main" tabIndex={-1}>
           <Outlet />

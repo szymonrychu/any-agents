@@ -1,5 +1,7 @@
 import { IconButton, Tooltip } from "@/ui";
 
+export const MAIN_RAIL_ID = "main-rail";
+
 export interface RailToggleProps {
   name: string;
   expanded: boolean;
