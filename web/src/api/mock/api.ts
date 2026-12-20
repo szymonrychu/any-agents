@@ -1,4 +1,4 @@
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import type { ConsoleApi } from '../client'
 import {
   ApiError,
@@ -53,6 +53,7 @@ import {
   type RagRelated,
   type RagSearchInput,
   type SkillCategory,
+  type SkillClosureEntry,
   type SpecApproval,
   type SpecApprovalInput,
   type SpecBoardColumn,
@@ -91,7 +92,11 @@ import {
   type SkillSummary,
   type SkillEvent,
   type SkillGraph,
+  type SkillProposal,
+  type SkillTool,
   type SkillView,
+  type TemplateSkillsInput,
+  type TemplateSkillsResult,
   type DeletedSkill,
   type SkillCard,
   type SkillCardInput,
@@ -136,7 +141,7 @@ import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask,
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
-import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_ROLES, SKILL_SEED, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
+import { categorySlots, DELETED_SKILLS, LIVE_TEST_SEED, SCANNABLE_REPO, SKILL_EVENTS, SKILL_FILES, SKILL_MENTIONS, SKILL_PROPOSALS, SKILL_ROLES, SKILL_SEED, SKILL_TOOL_LIST, SKILL_TOOLS, SKILL_VERSIONS, SKILL_WRITER_DRAFTS, SKILLS_GRAPH_STYLE, SKILLS_REPO } from './fixtures/skills'
 import { SKILLS_HISTORY_PAGE } from '../http/skills'
 import type { SkillCardNode } from '../http/skills'
 import { checkAgainstSchema } from './schemaCheck'
@@ -927,6 +932,7 @@ export class MockApi implements ConsoleApi {
   private skillsByTenant: Record<string, SkillDetail[]> = { default: clone(SKILL_SEED), 'live-test': clone(LIVE_TEST_SEED) }
   private get skillRows(): SkillDetail[] { return this.skillsByTenant[getTenant('skills') || 'default'] ?? [] }
   private skillChanged = new Set(SKILL_WRITER_DRAFTS)
+  private tools: SkillTool[] = clone(SKILL_TOOL_LIST)
   private extraCategories = new Set<string>()
   private deletedSkills: DeletedSkill[] = clone(DELETED_SKILLS)
   private graveyard = new Map<number, SkillDetail>()
@@ -1205,7 +1211,7 @@ export class MockApi implements ConsoleApi {
     return this.call(null, () => {
       const s = this.skillOf(name)
       if (s.version === 0 || (version && version > s.version)) throw new ApiError({ code: 'not_found', message: `Skill ${name} has no version ${version || 'published'}.` })
-      return clone(s)
+      return { ...clone(s), markdown: s.markdown.replace(/\{\{tool:(\d+)\}\}/g, (_, id: string) => this.tools.find((t) => t.id === Number(id))?.name ?? '') }
     })
   }
   getSkillFile(name: string, path: string): Promise<string> {
@@ -1236,6 +1242,82 @@ export class MockApi implements ConsoleApi {
   private skillEdges() {
     const names = new Set(this.skillRows.map((s) => s.name))
     return this.skillRows.flatMap((s) => (SKILL_MENTIONS[s.name] ?? []).filter((t) => names.has(t)).map((t) => ({ source: s.name, target: t })))
+  }
+  listSkillProposals(): Promise<SkillProposal[]> {
+    return this.call(null, () => SKILL_PROPOSALS.filter((p) => this.skillChanged.has(p.skill)))
+  }
+  listSkillTools(): Promise<SkillTool[]> {
+    return this.call(null, () => clone(this.tools))
+  }
+  renameTool(server: string, name: string, to: string): void {
+    const t = this.tools.find((x) => x.server === server && x.name === name)
+    if (!t) throw new Error(`no tool ${server}/${name}`)
+    t.name = to
+  }
+  getSkillsClosure(names: string[]): Promise<SkillClosureEntry[]> {
+    return this.call(null, () => {
+      const needs = (n: string) => (SKILL_MENTIONS[n] ?? []).filter((t) => this.skillRows.some((s) => s.name === t))
+      const order: string[] = []
+      const seen = new Set<string>()
+      const visit = (n: string) => {
+        if (seen.has(n)) return
+        seen.add(n)
+        needs(n).forEach(visit)
+        order.push(n)
+      }
+      names.forEach(visit)
+      const rows = order.map((n) => this.skillOf(n))
+      const unpublished = rows.filter((s) => !s.artifact).map((s) => s.name)
+      if (unpublished.length > 0) throw new ApiError({ code: 'conflict', message: `Not published: ${unpublished.join(', ')}.`, status: 409 })
+      return rows.map((s) => ({
+        name: s.name,
+        category: s.category,
+        version: s.version,
+        artifact: s.artifact ?? '',
+        artifactPath: s.artifactPath ?? '',
+        requested: names.includes(s.name),
+        requiredBy: order.filter((o) => needs(o).includes(s.name)),
+        tools: SKILL_TOOLS[s.name] ?? [],
+      }))
+    })
+  }
+  addTemplateSkills(input: TemplateSkillsInput): Promise<TemplateSkillsResult> {
+    return this.call('config', () => {
+      const id = input.kind === 'agent' ? 'agents' : 'agenttemplates'
+      const o = this.find(id, 'kagent', input.name)
+      if (!o.managedBy.writable) throw this.readOnly(o)
+      if (input.resourceVersion && input.resourceVersion !== o.resourceVersion) throw conflict('This object changed after you opened it.', this.out(o))
+      const needs = (n: string) => (SKILL_MENTIONS[n] ?? []).filter((t) => this.skillRows.some((s) => s.name === t))
+      const order: string[] = []
+      const seen = new Set<string>()
+      const visit = (n: string) => {
+        if (seen.has(n)) return
+        seen.add(n)
+        needs(n).forEach(visit)
+        order.push(n)
+      }
+      input.skills.forEach(visit)
+      const rows = order.map((n) => this.skillOf(n))
+      const unpublished = rows.filter((s) => !s.artifact).map((s) => s.name)
+      if (unpublished.length > 0) throw new ApiError({ code: 'conflict', message: `Not published: ${unpublished.join(', ')}.`, status: 409 })
+      const doc = parse(o.yaml) as { spec: Record<string, unknown> & { template?: { inline?: Record<string, unknown> } } }
+      const spec = input.kind === 'agent' ? doc.spec.template?.inline : doc.spec
+      if (!spec) throw new ApiError({ code: 'validation', message: `${input.name} has no inline template.` })
+      const have = ((spec.skills as { name: string }[] | undefined) ?? []).map((s) => s.name)
+      const fresh = rows.filter((s) => !have.includes(s.name))
+      spec.skills = [...((spec.skills as unknown[] | undefined) ?? []), ...fresh.map((s) => ({ name: s.name, source: { oci: s.artifact, path: s.artifactPath } }))]
+      const servers = new Set(((spec.tools as { mcp?: { server?: { name?: string } } }[] | undefined) ?? []).flatMap((t) => t.mcp?.server?.name ?? []))
+      const unbound = fresh.flatMap((s) => {
+        const tools = (SKILL_TOOLS[s.name] ?? []).filter((t) => !servers.has(t.split('/')[0] ?? ''))
+        return tools.length > 0 ? [{ skill: s.name, tools }] : []
+      })
+      o.object = { ...doc, ...(o.object.status ? { status: o.object.status } : {}) }
+      o.yaml = stringify(doc)
+      o.resourceVersion = nextResourceVersion()
+      o.changedBy = this.core.person()
+      this.core.emit({ type: 'config.changed', kind: id, namespace: 'kagent', name: input.name, deleted: false }, o.changedBy)
+      return { added: fresh.map((s) => ({ name: s.name, requiredBy: order.filter((x) => needs(x).includes(s.name)) })), already: rows.filter((s) => have.includes(s.name)).map((s) => s.name), unboundTools: unbound }
+    })
   }
   getSkillsGraph(drafts: boolean): Promise<SkillGraph> {
     return this.call(null, () => {

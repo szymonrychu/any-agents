@@ -38,9 +38,11 @@ type Registry struct {
 	ops     []*Operation
 	byName  map[string]*Operation
 	routes  map[string]string
-	errs    []error
-	types   map[reflect.Type]*jsonschema.Schema
-	defs    map[string]*jsonschema.Schema
+	// formerly maps a former operation name to the operation that lists it.
+	formerly map[string]string
+	errs     []error
+	types    map[reflect.Type]*jsonschema.Schema
+	defs     map[string]*jsonschema.Schema
 	// components are the types outputs refer to by name, see Components.
 	components []reflect.Type
 }
@@ -52,7 +54,7 @@ func NewRegistry(o Options) *Registry {
 	}
 	return &Registry{
 		auditor: o.Auditor, gate: o.AgentGate, log: o.Logger,
-		byName: map[string]*Operation{}, routes: map[string]string{},
+		byName: map[string]*Operation{}, routes: map[string]string{}, formerly: map[string]string{},
 		types: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[Limit]():     limitSchema(),
 			reflect.TypeFor[time.Time](): {Type: "string", Format: "date-time"},
@@ -95,6 +97,9 @@ func Add[In, Out any](r *Registry, op Op, h func(context.Context, In) (Out, erro
 	r.ops = append(r.ops, o)
 	r.byName[op.Name] = o
 	r.routes[op.routeKey()] = op.Name
+	for _, n := range op.Formerly {
+		r.formerly[n] = op.Name
+	}
 }
 
 func build[In, Out any](r *Registry, op Op, h func(context.Context, In) (Out, error)) (*Operation, error) {
@@ -106,6 +111,11 @@ func build[In, Out any](r *Registry, op Op, h func(context.Context, In) (Out, er
 	}
 	if _, dup := r.byName[op.Name]; dup {
 		return nil, fmt.Errorf("duplicate name %s", op.Name)
+	}
+	for _, n := range op.Formerly {
+		if other, dup := r.formerly[n]; dup {
+			return nil, fmt.Errorf("%s: formerly name %s is already listed by %s", op.Name, n, other)
+		}
 	}
 	if other, dup := r.routes[op.routeKey()]; dup {
 		return nil, fmt.Errorf("%s: duplicate route %s %s, already served by %s", op.Name, op.Method, op.Path, other)

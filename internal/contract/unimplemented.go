@@ -94,6 +94,10 @@ func (Unimplemented) SessionList(context.Context, SessionListIn) (ops.List[Sessi
 	return notBuilt[ops.List[Session]]()
 }
 
+func (Unimplemented) SessionToolStats(context.Context, SessionToolStatsIn) (SessionToolStats, error) {
+	return notBuilt[SessionToolStats]()
+}
+
 func (Unimplemented) SessionSearch(context.Context, SessionSearchIn) (ops.List[SessionHit], error) {
 	return notBuilt[ops.List[SessionHit]]()
 }
@@ -395,4 +399,20 @@ func (Unimplemented) PluginUsage(context.Context, PluginIDIn) (PluginUsage, erro
 
 func (Unimplemented) ProjectList(context.Context, ProjectListIn) (ops.List[ProjectInfo], error) {
 	return notBuilt[ops.List[ProjectInfo]]()
+}
+
+func (Unimplemented) TemplateSkillsAdd(context.Context, TemplateSkillsAddIn) (TemplateSkillsAddOut, error) {
+	return notBuilt[TemplateSkillsAddOut]()
+}
+
+func (Unimplemented) TemplateSkillsList(context.Context, TemplateSkillsListIn) (ops.List[TemplateSkills], error) {
+	return notBuilt[ops.List[TemplateSkills]]()
+}
+
+func (Unimplemented) TemplateSkillsRemove(context.Context, TemplateSkillsRemoveIn) (TemplateSkillsRemoveOut, error) {
+	return notBuilt[TemplateSkillsRemoveOut]()
+}
+
+func (Unimplemented) ToolCatalogueList(context.Context, ToolCatalogueListIn) (ops.List[CatalogueTool], error) {
+	return notBuilt[ops.List[CatalogueTool]]()
 }

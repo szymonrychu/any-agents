@@ -20,7 +20,7 @@ var operationNames = []string{
 	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "usage_get", "audit_list", "event_list",
 	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_release", "run_move",
 	"queue_clear", "queue_get", "queue_pause", "queue_resume", "quota_list", "quota_reset",
-	"agent_list", "session_list", "session_search", "session_tree", "session_get", "session_items", "session_send",
+	"agent_list", "session_list", "session_search", "session_tool_stats", "session_tree", "session_get", "session_items", "session_send",
 	"session_interrupt", "session_archive", "session_recover", "session_rename", "session_delete",
 	"approval_list", "approval_get", "approval_decide",
 	"change_list", "change_get", "change_file_get", "change_blob_get", "change_comment_add",
@@ -35,6 +35,7 @@ var operationNames = []string{
 	"alert_settings_get", "alert_settings_put", "agent_tools_get", "agent_tools_put",
 	"plugin_scan", "plugin_add", "plugin_list", "plugin_get", "plugin_usage", "plugin_delete",
 	"project_list",
+	"template_skills_add", "template_skills_remove", "template_skills_list", "tool_catalogue_list",
 }
 
 func registry(t *testing.T) *ops.Registry {
@@ -62,7 +63,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true,
+	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_tool_stats": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true, "template_skills_add": true, "template_skills_remove": true, "template_skills_list": true, "tool_catalogue_list": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {
@@ -302,13 +303,13 @@ func TestSessionSearchOperation(t *testing.T) {
 	if op.Method != "GET" || op.Path != "/sessions/search" || op.Kind != ops.KindRead || op.Role != ops.RoleViewer || !op.AllowAgent || op.Tag != "sessions" {
 		t.Errorf("session_search = %s %s %s %s agent=%v tag=%s", op.Method, op.Path, op.Kind, op.Role, op.AllowAgent, op.Tag)
 	}
-	for _, f := range []string{"query", "agent", "since", "limit", "cursor"} {
+	for _, f := range []string{"query", "tool", "agent", "since", "limit", "cursor"} {
 		if op.Input.Properties[f] == nil {
 			t.Errorf("session_search input lacks %s", f)
 		}
 	}
-	if !slices.Contains(op.Input.Required, "query") {
-		t.Errorf("query is not required: %v", op.Input.Required)
+	if slices.Contains(op.Input.Required, "query") {
+		t.Errorf("query is required although tool can stand alone: %v", op.Input.Required)
 	}
 	hit := op.Output.Defs["SessionHit"]
 	if hit == nil {

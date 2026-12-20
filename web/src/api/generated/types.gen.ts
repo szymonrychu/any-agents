@@ -7368,7 +7368,7 @@ export type SessionListResponse = SessionListResponses[keyof SessionListResponse
 export type SessionSearchData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         /**
          * only sessions of this agent, as namespace/name
          */
@@ -7386,13 +7386,17 @@ export type SessionSearchData = {
          */
         project_id?: string;
         /**
-         * text to find in the items, case insensitive, at most 200 characters
+         * text to find in the items, case insensitive, at most 200 characters; required unless tool is set
          */
-        query: string;
+        query?: string;
         /**
          * only items at or after this time
          */
         since?: string;
+        /**
+         * only tool calls of this tool: its exact name, or a prefix when it ends with * or _; at most 128 characters
+         */
+        tool?: string;
     };
     url: '/api/v1/sessions/search';
 };
@@ -7423,6 +7427,75 @@ export type SessionSearchResponses = {
 };
 
 export type SessionSearchResponse = SessionSearchResponses[keyof SessionSearchResponses];
+
+export type SessionToolStatsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * only sessions of this agent, as namespace/name
+         */
+        agent?: string;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
+         * only tool calls at or after this time
+         */
+        since: string;
+    };
+    url: '/api/v1/sessions/tool-stats';
+};
+
+export type SessionToolStatsErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type SessionToolStatsError = SessionToolStatsErrors[keyof SessionToolStatsErrors];
+
+export type SessionToolStatsResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the 20 most frequent runs of 2 to 4 consecutive tool calls, longest first among equals
+         */
+        sequences: Array<{
+            /**
+             * how often the run happened
+             */
+            count: number;
+            /**
+             * up to 5 sessions it happened in
+             */
+            session_ids: Array<string>;
+            /**
+             * the tool names in call order, 2 to 4
+             */
+            tools: Array<string>;
+        }>;
+        /**
+         * calls per tool, most called first
+         */
+        tools: Array<{
+            /**
+             * tool calls
+             */
+            count: number;
+            /**
+             * tool name
+             */
+            name: string;
+        }>;
+    };
+};
+
+export type SessionToolStatsResponse = SessionToolStatsResponses[keyof SessionToolStatsResponses];
 
 export type SessionDeleteData = {
     body?: never;
@@ -8207,6 +8280,303 @@ export type SystemGetResponses = {
 };
 
 export type SystemGetResponse = SystemGetResponses[keyof SystemGetResponses];
+
+export type TemplateSkillsListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * agenttemplate or agent; empty for both
+         */
+        kind?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * one object; empty for all
+         */
+        name?: string;
+    };
+    url: '/api/v1/template-skills';
+};
+
+export type TemplateSkillsListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsListError = TemplateSkillsListErrors[keyof TemplateSkillsListErrors];
+
+export type TemplateSkillsListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * agenttemplate or agent
+             */
+            kind: string;
+            /**
+             * object name
+             */
+            name: string;
+            /**
+             * why required_by could not be computed for this object
+             */
+            needs_error?: string;
+            /**
+             * resource version as read
+             */
+            resource_version: string;
+            /**
+             * the skills of the template, in order
+             */
+            skills: Array<{
+                /**
+                 * skill name
+                 */
+                name: string;
+                /**
+                 * attached skills that need this one
+                 */
+                required_by: Array<string>;
+                /**
+                 * the pinned artifact, or the git url for a git source
+                 */
+                source: string;
+            }>;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type TemplateSkillsListResponse = TemplateSkillsListResponses[keyof TemplateSkillsListResponses];
+
+export type TemplateSkillsAddData = {
+    body: {
+        /**
+         * categories whose published skills are attached
+         */
+        categories?: null | Array<string>;
+        /**
+         * agenttemplate, or agent for the inline template of an Agent
+         */
+        kind: string;
+        /**
+         * object name in the agent namespace
+         */
+        name: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the resource version you read; a changed object is a conflict
+         */
+        resource_version?: string;
+        /**
+         * skills to attach; the skills they need are attached with them
+         */
+        skills?: null | Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/template-skills/add';
+};
+
+export type TemplateSkillsAddErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsAddError = TemplateSkillsAddErrors[keyof TemplateSkillsAddErrors];
+
+export type TemplateSkillsAddResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * skills that were written, dependencies first
+         */
+        added: Array<{
+            /**
+             * skill name
+             */
+            name: string;
+            /**
+             * the skills of the closure that need this one
+             */
+            required_by: Array<string>;
+        }>;
+        /**
+         * skills of the closure the object already had
+         */
+        already: Array<string>;
+        /**
+         * the resource version after the write
+         */
+        resource_version: string;
+        /**
+         * per skill of the closure, the tools it references that the template does not bind
+         */
+        unbound_tools: Array<{
+            /**
+             * skill name
+             */
+            skill: string;
+            /**
+             * server/name of the tools the skill references that the template does not bind
+             */
+            tools: Array<string>;
+        }>;
+    };
+};
+
+export type TemplateSkillsAddResponse = TemplateSkillsAddResponses[keyof TemplateSkillsAddResponses];
+
+export type TemplateSkillsRemoveData = {
+    body: {
+        /**
+         * agenttemplate, or agent for the inline template of an Agent
+         */
+        kind: string;
+        /**
+         * object name in the agent namespace
+         */
+        name: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the resource version you read; a changed object is a conflict
+         */
+        resource_version?: string;
+        /**
+         * attached skills to remove
+         */
+        skills: null | Array<string>;
+        /**
+         * also remove the attached skills that need them; without it a needed skill is refused
+         */
+        with_dependents?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/template-skills/remove';
+};
+
+export type TemplateSkillsRemoveErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type TemplateSkillsRemoveError = TemplateSkillsRemoveErrors[keyof TemplateSkillsRemoveErrors];
+
+export type TemplateSkillsRemoveResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * skills that were removed
+         */
+        removed: Array<string>;
+        /**
+         * the resource version after the write
+         */
+        resource_version: string;
+    };
+};
+
+export type TemplateSkillsRemoveResponse = TemplateSkillsRemoveResponses[keyof TemplateSkillsRemoveResponses];
+
+export type ToolCatalogueListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+        /**
+         * only this tool server; empty for all
+         */
+        server?: string;
+    };
+    url: '/api/v1/tool-catalogue';
+};
+
+export type ToolCatalogueListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ToolCatalogueListError = ToolCatalogueListErrors[keyof ToolCatalogueListErrors];
+
+export type ToolCatalogueListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * what the tool does, empty for a bound tool
+             */
+            description: string;
+            /**
+             * names the tool had before a rename
+             */
+            formerly: Array<string>;
+            /**
+             * tool name
+             */
+            name: string;
+            /**
+             * tool server name; any-agents for this service's own operations
+             */
+            server: string;
+            /**
+             * registry for an operation of this service, discovered for a tool the MCP server reported, bound for a name a template binds from a server that reported none
+             */
+            source: string;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type ToolCatalogueListResponse = ToolCatalogueListResponses[keyof ToolCatalogueListResponses];
 
 export type UsageGetData = {
     body?: never;

@@ -41,6 +41,8 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerAgentTools(reg, svc)
 	registerPlugins(reg, svc)
 	registerProjects(reg, svc)
+	registerTemplateSkills(reg, svc)
+	registerToolCatalogue(reg, svc)
 	return reg.Err()
 }
 
@@ -107,8 +109,10 @@ func registerSessions(r *ops.Registry, s Sessions) {
 	const tag = "sessions"
 	ops.Add(r, ops.Op{Name: "session_list", Summary: "List sessions", Description: "Sessions, most recently active first, or oldest first with oldest; page with next_cursor.",
 		Method: get, Path: "/sessions", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionList)
-	ops.Add(r, ops.Op{Name: "session_search", Summary: "Search transcripts", Description: "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent and since; page with next_cursor.",
+	ops.Add(r, ops.Op{Name: "session_search", Summary: "Search transcripts", Description: "Transcript items whose text contains query, case insensitive, newest first, with a masked snippet around the match; filter by agent, since and tool (a tool call name, exact or a prefix ending with * or _; with tool the query is optional); page with next_cursor.",
 		Method: get, Path: "/sessions/search", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionSearch)
+	ops.Add(r, ops.Op{Name: "session_tool_stats", Summary: "Count tool calls", Description: "How often each tool was called since a time, and the 20 most frequent runs of 2 to 4 consecutive tool calls with up to 5 example sessions each; filter by agent.",
+		Method: get, Path: "/sessions/tool-stats", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionToolStats)
 	ops.Add(r, ops.Op{Name: "session_tree", Summary: "Get the session tree", Description: "Sessions nested under the session that started them, in groups by project, else by agent.",
 		Method: get, Path: "/session-tree", Kind: read, Role: viewer, Tag: tag}, s.SessionTree)
 	ops.Add(r, ops.Op{Name: "session_get", Summary: "Get a session", Method: get, Path: "/sessions/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.SessionGet)
@@ -252,4 +256,19 @@ func registerPlugins(r *ops.Registry, s Plugins) {
 func registerProjects(r *ops.Registry, s Projects) {
 	ops.Add(r, ops.Op{Name: "project_list", Summary: "List the projects", Description: "Every project with its id and title.",
 		Method: get, Path: "/projects", Kind: read, Role: viewer, AllowAgent: true, Tag: "projects"}, s.ProjectList)
+}
+
+func registerTemplateSkills(r *ops.Registry, s TemplateSkillsOps) {
+	const tag = "skills"
+	ops.Add(r, ops.Op{Name: "template_skills_add", Summary: "Attach skills to a template", Description: "Adds the skills and every skill they need (their published mentions) to an AgentTemplate or to the inline template of an Agent, digest-pinned, in one write. Skills the object has stay. More than 50 skills are refused; a stale resource_version is a conflict.",
+		Method: post, Path: "/template-skills/add", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsAdd)
+	ops.Add(r, ops.Op{Name: "template_skills_remove", Summary: "Detach skills from a template", Description: "Removes skills from an AgentTemplate or the inline template of an Agent. A skill that another attached skill needs is refused, naming the dependents, unless with_dependents removes them too.",
+		Method: post, Path: "/template-skills/remove", Kind: write, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsRemove)
+	ops.Add(r, ops.Op{Name: "template_skills_list", Summary: "List the skills of templates", Description: "AgentTemplates and Agents with inline skills, each skill with the attached skills that need it (required_by). Ordered by kind and name.",
+		Method: get, Path: "/template-skills", Kind: read, Role: admin, AllowAgent: true, Tag: tag}, s.TemplateSkillsList)
+}
+
+func registerToolCatalogue(r *ops.Registry, s ToolCatalogueOps) {
+	ops.Add(r, ops.Op{Name: "tool_catalogue_list", Summary: "List the tools the system exposes", Description: "The operations of this service (server any-agents, with their former names), the tools every RemoteMCPServer reported as discovered, and, for a server that reported none, the tool names templates bind from it. By server and name.",
+		Method: get, Path: "/tool-catalogue", Kind: read, Role: viewer, AllowAgent: true, Tag: "skills"}, s.ToolCatalogueList)
 }

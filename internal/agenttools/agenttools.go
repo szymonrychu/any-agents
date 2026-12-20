@@ -24,7 +24,7 @@ import (
 )
 
 // Default is the set of operations agents may call until someone saves another.
-var Default = []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send"}
+var Default = []string{"agent_list", "run_create", "run_get", "run_list", "session_get", "session_items", "session_list", "session_search", "session_send", "session_tool_stats", "template_skills_add", "template_skills_list", "template_skills_remove", "tool_catalogue_list"}
 
 const cacheTTL = 15 * time.Second
 
@@ -76,12 +76,29 @@ func (s *Service) enabled(ctx context.Context) (map[string]bool, error) {
 			return nil, err
 		}
 	}
+	renamed := s.renamed()
 	s.set = make(map[string]bool, len(names))
 	for _, n := range names {
-		s.set[n] = true
+		s.set[renamed(n)] = true
 	}
 	s.expires = time.Now().Add(cacheTTL)
 	return s.set, nil
+}
+
+// renamed maps a name an operation had before a rename to its current name; other names stay.
+func (s *Service) renamed() func(string) string {
+	current := map[string]string{}
+	for _, op := range s.o.Operations() {
+		for _, old := range op.Formerly {
+			current[old] = op.Name
+		}
+	}
+	return func(n string) string {
+		if c, ok := current[n]; ok {
+			return c
+		}
+		return n
+	}
 }
 
 // AgentToolEnabled implements ops.AgentGate.
@@ -119,8 +136,10 @@ func (s *Service) AgentToolsPut(ctx context.Context, in contract.AgentToolsPutIn
 			callable[op.Name] = true
 		}
 	}
+	renamed := s.renamed()
 	names := make([]string, 0, len(in.Enabled))
 	for _, n := range in.Enabled {
+		n = renamed(n)
 		if !callable[n] {
 			return contract.AgentToolList{}, ops.Invalid("enabled: %q is not an operation that agents can call", n)
 		}

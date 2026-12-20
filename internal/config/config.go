@@ -57,6 +57,7 @@ type Config struct {
 	Deliver                   Deliver        `koanf:"deliver"`
 	Usage                     Usage          `koanf:"usage"`
 	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
+	ToolsSync                 ToolsSync      `koanf:"tools_sync"`
 	MessageRooms              MessageRooms   `koanf:"message_rooms"`
 }
 

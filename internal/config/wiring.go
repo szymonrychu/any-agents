@@ -128,6 +128,19 @@ func (c *Config) validateSkillsFollower() error {
 	return nil
 }
 
+// ToolsSync pushes the tool catalogue to any-skills every Interval. It is off while upstreams.skills is empty
+// and uses the identity of skills_follower.
+type ToolsSync struct {
+	Interval time.Duration `koanf:"interval"`
+}
+
+func (c *Config) validateToolsSync() error {
+	if c.ToolsSync.Interval <= 0 {
+		return errors.New("tools_sync.interval must be positive")
+	}
+	return nil
+}
+
 // MessageRooms gives a session and the sessions it starts an any-messages room. It is off while ClientID
 // is empty; it calls any-messages as its own client of the identity provider (client credentials).
 type MessageRooms struct {
@@ -164,6 +177,7 @@ const keysMin = 24 * time.Hour
 func defaultWiring(c *Config) {
 	c.Limits.Poll = 5 * time.Second
 	c.SkillsFollower.Interval = time.Minute
+	c.ToolsSync.Interval = 5 * time.Minute
 	c.MessageRooms.Trigger, c.MessageRooms.Interval = "all", 15*time.Second
 	c.AgentStartsDepth = 3
 	c.Auth.Mode = ModeLoopback
@@ -271,6 +285,9 @@ func (c *Config) validateWiring() error {
 		return errors.New("limits.poll must be positive")
 	}
 	if err := c.validateSkillsFollower(); err != nil {
+		return err
+	}
+	if err := c.validateToolsSync(); err != nil {
 		return err
 	}
 	if err := c.validateMessageRooms(); err != nil {

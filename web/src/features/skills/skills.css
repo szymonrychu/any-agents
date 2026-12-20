@@ -131,3 +131,24 @@
   justify-content: space-between;
   gap: var(--app-space-2);
 }
+
+.skl-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skl-select {
+  padding: 8px 16px;
+}
+
+.skl-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skl-pick .ui-choice span {
+  overflow-wrap: normal;
+  word-break: normal;
+}
