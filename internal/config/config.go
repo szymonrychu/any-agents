@@ -32,7 +32,7 @@ type Config struct {
 	AgentsFile string `koanf:"agentsfile"`
 	// Projects is a JSON map of project id to {title, repositories: {github, gitlab}}; the default project is always declared.
 	Projects string `koanf:"projects"`
-	Limits     Limits `koanf:"limits"`
+	Limits   Limits `koanf:"limits"`
 	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
 	AgentStarts      string `koanf:"agent_starts"`
 	AgentStartsDepth int    `koanf:"agent_starts_depth"`
