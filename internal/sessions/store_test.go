@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -9,6 +10,11 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/store"
 
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
 	"github.com/szymonrychu/any-agents/internal/transcript"
@@ -178,5 +184,95 @@ func TestItemsPageBackFromTheTailAndForwardFromItsCursor(t *testing.T) {
 		if _, err := w.s.SessionItems(t.Context(), in); err == nil {
 			t.Fatalf("%+v: want invalid", in)
 		}
+	}
+}
+
+func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
+	w := newWatcher(t)
+	pool := w.s.o.Pool
+	of := projects.New(projects.Options{Agents: map[string]string{"agents/chat": "mtg"}})
+	w.s.o.ProjectOf = of.ProjectOf
+	q, err := queue.New(pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.SetProjectOf(of.ProjectOf)
+	res, err := q.Enqueue(t.Context(), store.System, queue.EnqueueInput{Agent: "agents/chat", Source: "manual", Prompt: "x"})
+	if err != nil || res.Run.ProjectID != "mtg" {
+		t.Fatalf("run = %+v, %v", res.Run, err)
+	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s2", Name: "n", Agent: kagent.AgentRef{Namespace: "agents", Name: "chat"}}); err != nil {
+		t.Fatal(err)
+	}
+	projectOf := func(id string) (p *string) {
+		if err := pool.QueryRow(t.Context(), "SELECT project_id FROM sessions WHERE id = $1", id).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := projectOf("s2"); p == nil || *p != "mtg" {
+		t.Fatalf("adopted project_id = %v", p)
+	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s3", Name: "n", Agent: kagent.AgentRef{Namespace: "kagent", Name: "claude-code"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := projectOf("s3"); p == nil || *p != "default" {
+		t.Fatalf("unknown agent project_id = %v", p)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET project_id = 'default' WHERE id = 's2'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projects.Backfill(t.Context(), pool, map[string]string{"agents/chat": "mtg"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := projectOf("s1"); p == nil || *p != "mtg" {
+		t.Fatalf("backfilled project_id = %v", p)
+	}
+	if p := projectOf("s2"); p == nil || *p != "default" {
+		t.Fatalf("a filled row changed: %v", p)
+	}
+}
+
+func TestAnAgentSeesOnlySessionsOfItsProject(t *testing.T) {
+	s := searchFixture(t)
+	q, err := queue.New(s.o.Pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.o.Queue = q
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET project_id = CASE WHEN agent = 'agents/b' THEN 'b' ELSE 'a' END"); err != nil {
+		t.Fatal(err)
+	}
+	s.o.ProjectOf = func(agent string) string {
+		if agent == "agents/b" {
+			return "b"
+		}
+		return "a"
+	}
+	s.o.Reads = map[string][]string{"agents/a": {"*"}}
+	agent := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:a1", Name: "agents/a"})
+	ids := func(ctx context.Context, project string) []string {
+		out, err := s.SessionList(ctx, contract.SessionListIn{ProjectID: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range out.Items {
+			got = append(got, it.ID)
+		}
+		slices.Sort(got)
+		return got
+	}
+	if got := ids(agent, "b"); !slices.Equal(got, []string{"a1", "a1c"}) {
+		t.Fatalf("agent asking for b: %v", got)
+	}
+	if got := ids(t.Context(), "b"); !slices.Equal(got, []string{"b1"}) {
+		t.Fatalf("person asking for b: %v", got)
+	}
+	if _, err := s.SessionGet(agent, contract.SessionIDIn{ID: "b1"}); err == nil {
+		t.Fatal("session_get of another project was served to an agent")
+	}
+	if _, err := s.SessionSend(agent, contract.SessionSendIn{ID: "b1", Text: "hi"}); err == nil {
+		t.Fatal("session_send into another project was accepted")
 	}
 }

@@ -7,13 +7,13 @@ const ART = `harbor.example.com/skills/default/x@sha256:${'a'.repeat(64)}`
 
 describe('skillEntry', () => {
   it('mounts the artifact of a published skill', () => {
-    expect(skillEntry({ ...base, artifact: ART })).toEqual({ name: 'x', source: { oci: ART } })
-    expect(mountable({ ...base, artifact: ART })).toBe(true)
+    expect(skillEntry({ ...base, artifact: ART, artifactPath: 'x' })).toEqual({ name: 'x', source: { oci: ART, path: 'x' } })
+    expect(mountable({ ...base, artifact: ART, artifactPath: 'x' })).toBe(true)
   })
 
   it('mounts the artifact of a modified import, not GitHub', () => {
     const source = { repo: 'o/r', path: 'skills/x', version: 'main', sha: 'b'.repeat(40), modified: true, url: '' }
-    expect(skillEntry({ ...base, source, artifact: ART })).toEqual({ name: 'x', source: { oci: ART } })
+    expect(skillEntry({ ...base, source, artifact: ART, artifactPath: 'x' })).toEqual({ name: 'x', source: { oci: ART, path: 'x' } })
   })
 
   it('gives null for a skill without an artifact', () => {
@@ -22,10 +22,11 @@ describe('skillEntry', () => {
     expect(mountable(base)).toBe(false)
   })
 
-  it('sameEntry compares name and oci ref', () => {
-    const e = { name: 'x', source: { oci: ART } }
-    expect(sameEntry({ name: 'x', source: { oci: ART } }, e)).toBe(true)
-    expect(sameEntry({ name: 'x', source: { oci: ART.replace('a', 'b') } }, e)).toBe(false)
+  it('sameEntry compares name, oci ref and path', () => {
+    const e = { name: 'x', source: { oci: ART, path: 'x' } }
+    expect(sameEntry({ name: 'x', source: { oci: ART, path: 'x' } }, e)).toBe(true)
+    expect(sameEntry({ name: 'x', source: { oci: ART.replace('a', 'b'), path: 'x' } }, e)).toBe(false)
+    expect(sameEntry({ name: 'x', source: { oci: ART, path: 'y' } }, e)).toBe(false)
   })
 })
 

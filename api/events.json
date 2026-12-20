@@ -218,6 +218,10 @@
           "description": "free text that groups the session tree; defaults to the repository or the source",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project of the agent that does the work",
+          "type": "string"
+        },
         "prompt": {
           "description": "what the agent is asked to do",
           "type": "string"
@@ -520,6 +524,10 @@
         },
         "project": {
           "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project of the agent that does the work",
           "type": "string"
         },
         "prompt": {
@@ -961,6 +969,10 @@
           "description": "the project it is grouped under",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project the session is bound to",
+          "type": "string"
+        },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
           "type": "string"
@@ -1163,6 +1175,10 @@
           "description": "the project it is grouped under",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project the session is bound to",
+          "type": "string"
+        },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
           "type": "string"
@@ -1363,6 +1379,10 @@
         },
         "project": {
           "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project the session is bound to",
           "type": "string"
         },
         "root_session_id": {
@@ -3775,6 +3795,10 @@
         },
         "project": {
           "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project the session is bound to",
           "type": "string"
         },
         "root_session_id": {

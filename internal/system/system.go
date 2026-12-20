@@ -51,6 +51,7 @@ type Options struct {
 	Configured config.Upstreams
 	Upstreams  func(context.Context) []contract.Health
 	Prices     map[string]config.Price
+	ProjectOf  func(agent string) string
 }
 
 // Service implements contract.System.
@@ -190,24 +191,26 @@ func (s *Service) AttentionList(ctx context.Context, in contract.AttentionListIn
 		return ops.List[contract.Attention]{}, err
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
-	rows, err := store.Many[attentionRow](ctx, s.o.Pool, `
-		SELECT a.kind, a.id, a.title, coalesce(r.agent, '') AS agent, a.session_id, a.run_id, a.created_at AS since, a.change_id, NULL::timestamptz AS expires_at, ''::text AS reason
+	rows, err := store.Many[attentionRow](ctx, s.o.Pool, `SELECT kind, id, title, agent, session_id, run_id, since, change_id, expires_at, reason FROM (
+		SELECT a.kind, a.id, a.title, coalesce(r.agent, '') AS agent, a.session_id, a.run_id, a.created_at AS since, a.change_id, NULL::timestamptz AS expires_at, ''::text AS reason,
+		  coalesce(r.project_id, (SELECT s.project_id FROM sessions s WHERE s.id = a.session_id)) AS project_id
 		  FROM approvals a LEFT JOIN runs r ON r.id = a.run_id WHERE a.state = 'pending'
 		UNION ALL
-		SELECT 'failed_run', r.id, r.title, r.agent, r.session_id, r.id, r.finished_at, NULL, NULL, coalesce(r.outcome->>'message', '')
+		SELECT 'failed_run', r.id, r.title, r.agent, r.session_id, r.id, r.finished_at, NULL, NULL, coalesce(r.outcome->>'message', ''), r.project_id
 		  FROM runs r WHERE r.state = 'failed' AND r.finished_at > now() - make_interval(secs => $1)
 		   AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.parent_run_id = r.id)
 		UNION ALL
-		SELECT 'stop_not_confirmed', r.id, r.title, r.agent, r.session_id, r.id, r.stop_failing_since, NULL, NULL, ''
+		SELECT 'stop_not_confirmed', r.id, r.title, r.agent, r.session_id, r.id, r.stop_failing_since, NULL, NULL, '', r.project_id
 		  FROM runs r WHERE r.wait_reason->>'code' = 'stop_not_confirmed'
 		UNION ALL
-		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL, ''
+		SELECT 'kagent_unavailable', 0, 'kagent does not answer; the runs keep their state until it does', '', '', NULL, k.down_since, NULL, NULL, '', NULL
 		  FROM kagent_reach k WHERE k.down_since IS NOT NULL
 		UNION ALL
 		(SELECT 'alerts_blocked', 0, 'alerts are not sent: ' || CASE reason WHEN 'owner_room_unset' THEN 'the Matrix connector knows no room of the owner'
-		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL, ''
-		  FROM alert_outbox WHERE state = 'refused' AND $4 ORDER BY alert_outbox.id LIMIT 1)
-		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from, s.o.Alerts)
+		   ELSE 'the Matrix connector cannot use the room of the owner' END, '', '', NULL, created_at, NULL, NULL, '', NULL
+		  FROM alert_outbox WHERE state = 'refused' AND $4 ORDER BY alert_outbox.id LIMIT 1)) t
+		WHERE $5 = '' OR project_id = $5 OR (project_id IS NULL AND kind IN ('kagent_unavailable', 'alerts_blocked'))
+		ORDER BY since, id LIMIT $2 OFFSET $3`, attentionWindow.Seconds(), limit+1, from, s.o.Alerts, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Attention]{}, err
 	}
@@ -296,8 +299,12 @@ func (s *Service) AuditList(ctx context.Context, in contract.AuditListIn) (ops.L
 	}
 	rows, err := store.Many[row](ctx, s.o.Pool, `SELECT id, at, actor, action, target, result, detail FROM audit
 		WHERE ($1 = '' OR actor->>'subject' = $1) AND ($2 = '' OR action = $2) AND ($3 = '' OR target = $3)
-		AND ($4::timestamptz IS NULL OR at >= $4) AND ($5 = 0 OR id < $5) ORDER BY id DESC LIMIT $6`,
-		in.Actor, in.Operation, in.Target, since, before, limit+1)
+		AND ($4::timestamptz IS NULL OR at >= $4) AND ($5 = 0 OR id < $5)
+		AND ($7 = '' OR EXISTS (SELECT 1 FROM sessions s WHERE s.project_id = $7 AND (audit.actor->>'subject' = 'session:' || s.id
+			OR audit.target = '/sessions/' || s.id OR starts_with(audit.target, '/sessions/' || s.id || '/')))
+		OR EXISTS (SELECT 1 FROM runs r WHERE r.project_id = $7 AND (audit.target = '/runs/' || r.id OR starts_with(audit.target, '/runs/' || r.id || '/'))))
+		ORDER BY id DESC LIMIT $6`,
+		in.Actor, in.Operation, in.Target, since, before, limit+1, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.AuditRecord]{}, err
 	}
@@ -326,9 +333,9 @@ func (s *Service) AuditList(ctx context.Context, in contract.AuditListIn) (ops.L
 }
 
 // DashboardGet implements contract.System.
-func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.Dashboard, error) {
+func (s *Service) DashboardGet(ctx context.Context, in contract.DashboardGetIn) (contract.Dashboard, error) {
 	d := contract.Dashboard{Sessions: map[string]int{}, Pools: []contract.PoolUse{}, Health: []contract.Health{}, QuotasExhausted: []contract.Quota{}}
-	snap, err := s.o.Queue.Snapshot(ctx)
+	snap, err := s.o.Queue.Snapshot(ctx, in.ProjectID)
 	if err != nil {
 		return d, err
 	}
@@ -344,7 +351,7 @@ func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.D
 	states, err := store.Many[struct {
 		State string `db:"state"`
 		N     int    `db:"n"`
-	}](ctx, s.o.Pool, "SELECT state, count(*)::int AS n FROM sessions WHERE NOT archived AND state <> 'deleted' GROUP BY state")
+	}](ctx, s.o.Pool, "SELECT state, count(*)::int AS n FROM sessions WHERE NOT archived AND state <> 'deleted' AND ($1 = '' OR project_id = $1) GROUP BY state", in.ProjectID)
 	if err != nil {
 		return d, err
 	}
@@ -352,18 +359,20 @@ func (s *Service) DashboardGet(ctx context.Context, _ contract.None) (contract.D
 		d.Sessions[st.State] = st.N
 	}
 	if err := s.o.Pool.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM approvals WHERE state = 'pending')::int,
-		(SELECT count(*) FROM runs WHERE state = 'succeeded' AND finished_at > now() - interval '24 hours')::int,
-		(SELECT count(*) FROM runs WHERE state = 'failed' AND finished_at > now() - interval '24 hours')::int,
-		(SELECT count(*) FROM run_attempts WHERE kind = 'recover' AND started_at > now() - interval '24 hours')::int,
-		(SELECT count(*) FROM deliveries WHERE outcome = 'accepted' AND replayed_by IS NULL AND received_at > now() - interval '24 hours')::int,
-		(SELECT count(*) FROM deliveries WHERE outcome = 'ignored' AND replayed_by IS NULL AND received_at > now() - interval '24 hours')::int,
-		(SELECT count(*) FROM runs WHERE last_refusal = 'quota' AND updated_at > now() - interval '24 hours')::int`).
+		(SELECT count(*) FROM approvals a WHERE a.state = 'pending' AND ($1 = '' OR coalesce((SELECT r.project_id FROM runs r WHERE r.id = a.run_id),
+			(SELECT s.project_id FROM sessions s WHERE s.id = a.session_id)) = $1))::int,
+		(SELECT count(*) FROM runs WHERE state = 'succeeded' AND finished_at > now() - interval '24 hours' AND ($1 = '' OR project_id = $1))::int,
+		(SELECT count(*) FROM runs WHERE state = 'failed' AND finished_at > now() - interval '24 hours' AND ($1 = '' OR project_id = $1))::int,
+		(SELECT count(*) FROM run_attempts t JOIN runs r ON r.id = t.run_id WHERE t.kind = 'recover' AND t.started_at > now() - interval '24 hours' AND ($1 = '' OR r.project_id = $1))::int,
+		(SELECT count(*) FROM deliveries d WHERE d.outcome = 'accepted' AND d.replayed_by IS NULL AND d.received_at > now() - interval '24 hours' AND ($1 = '' OR EXISTS (
+			SELECT 1 FROM run_events e JOIN runs r ON r.id = e.run_id WHERE e.delivery_id = d.id AND r.project_id = $1)))::int,
+		(SELECT count(*) FROM deliveries d WHERE d.outcome = 'ignored' AND d.replayed_by IS NULL AND d.received_at > now() - interval '24 hours' AND $1 = '')::int,
+		(SELECT count(*) FROM runs WHERE last_refusal = 'quota' AND updated_at > now() - interval '24 hours' AND ($1 = '' OR project_id = $1))::int`, in.ProjectID).
 		Scan(&d.ApprovalsPending, &d.Last24h.RunsSucceeded, &d.Last24h.RunsFailed, &d.Last24h.Recovered,
 			&d.Last24h.DeliveriesAccepted, &d.Last24h.DeliveriesIgnored, &d.Last24h.QuotaHits); err != nil {
 		return d, err
 	}
-	if d.QuotasExhausted, err = s.o.Runs.Exhausted(ctx); err != nil {
+	if d.QuotasExhausted, err = s.o.Runs.Exhausted(ctx, in.ProjectID); err != nil {
 		return d, err
 	}
 	pools, perr := s.o.Capacity.Pools(ctx)

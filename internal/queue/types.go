@@ -124,6 +124,7 @@ type Run struct {
 	GroupKey          string      `json:"group_key" db:"group_key"`
 	Prompt            string      `json:"prompt" db:"prompt"`
 	Project           string      `json:"project,omitempty" db:"project"`
+	ProjectID         string      `json:"project_id,omitempty" db:"project_id"`
 	WaitReason        *WaitReason `json:"wait_reason,omitempty" db:"wait_reason"`
 	SessionID         string      `json:"session_id,omitempty" db:"session_id"`
 	ParentRunID       *int64      `json:"parent_run_id,omitempty" db:"parent_run_id"`
@@ -163,7 +164,7 @@ type Run struct {
 const runCols = `id, title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason, session_id,
 	parent_run_id, parent_session_id, continue_session_id, continue_message, attempt, max_attempts, created_by,
 	created_at, queued_at, started_at, finished_at, outcome, event_count, hold_until, hold_max_until, not_before, not_after,
-	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, stop_failing_since, project, updated_at`
+	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, stop_failing_since, project, COALESCE(project_id, '') AS project_id, updated_at`
 
 // RunEvent is one thing that joined a run: the first event, and every later one of its group.
 type RunEvent struct {

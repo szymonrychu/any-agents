@@ -63,6 +63,7 @@ type Run struct {
 	Priority          int         `json:"priority" jsonschema:"higher runs first among queued runs"`
 	GroupKey          string      `json:"group_key" jsonschema:"runs with the same key never run at the same time"`
 	Project           string      `json:"project" jsonschema:"free text that groups the session tree; defaults to the repository or the source"`
+	ProjectID         string      `json:"project_id,omitempty" jsonschema:"the project of the agent that does the work"`
 	Prompt            string      `json:"prompt" jsonschema:"what the agent is asked to do"`
 	WaitReason        *WaitReason `json:"wait_reason,omitempty" jsonschema:"why it is not running, while it waits"`
 	SessionID         string      `json:"session_id,omitempty" jsonschema:"the kagent session, once it started"`
@@ -125,6 +126,7 @@ type RunListIn struct {
 	GroupKey  string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
 	SessionID string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
 	Since     time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
+	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // RunIDIn addresses one run.
@@ -219,7 +221,12 @@ type QuotaResetIn struct {
 	Why
 }
 
+type QueueGetIn struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+}
+
 // QuotaListIn lists quotas.
 type QuotaListIn struct {
 	ops.Page
+	ProjectID string `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }

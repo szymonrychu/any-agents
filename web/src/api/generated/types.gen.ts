@@ -1546,6 +1546,10 @@ export type Run = {
      */
     project: string;
     /**
+     * the project of the agent that does the work
+     */
+    project_id?: string;
+    /**
      * what the agent is asked to do
      */
     prompt: string;
@@ -1712,6 +1716,10 @@ export type Session = {
      */
     project?: string;
     /**
+     * the project the session is bound to
+     */
+    project_id?: string;
+    /**
      * the top of its tree; its own id for a root
      */
     root_session_id: string;
@@ -1872,6 +1880,10 @@ export type SessionNode = {
      * the project it is grouped under
      */
     project?: string;
+    /**
+     * the project the session is bound to
+     */
+    project_id?: string;
     /**
      * the top of its tree; its own id for a root
      */
@@ -2179,6 +2191,10 @@ export type AgentListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/agents';
 };
@@ -2367,6 +2383,10 @@ export type ApprovalListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only approvals of this session
          */
@@ -2790,6 +2810,10 @@ export type AttentionListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/attention';
 };
@@ -2842,6 +2866,10 @@ export type AuditListData = {
          */
         operation?: string;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only calls at or after this time
          */
         since?: string;
@@ -2892,6 +2920,10 @@ export type ChangeListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only changes to this repository
          */
@@ -3532,7 +3564,12 @@ export type ChangeViewedSetResponse = ChangeViewedSetResponses[keyof ChangeViewe
 export type DashboardGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+    };
     url: '/api/v1/dashboard';
 };
 
@@ -3647,6 +3684,10 @@ export type DeliveryListData = {
          * only deliveries with this outcome
          */
         outcome?: string;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only deliveries of this webhook
          */
@@ -3848,6 +3889,10 @@ export type EventListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * only events of these types, e.g. run.updated
          */
@@ -4956,10 +5001,67 @@ export type PluginUsageResponses = {
 
 export type PluginUsageResponse = PluginUsageResponses[keyof PluginUsageResponses];
 
+export type ProjectListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        /**
+         * page size, 1 to 200 (default 50)
+         */
+        limit?: number;
+    };
+    url: '/api/v1/projects';
+};
+
+export type ProjectListErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type ProjectListError = ProjectListErrors[keyof ProjectListErrors];
+
+export type ProjectListResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the page, in the order stated by the operation
+         */
+        items: Array<{
+            /**
+             * project id
+             */
+            id: string;
+            /**
+             * display title
+             */
+            title: string;
+        }>;
+        /**
+         * cursor of the next page; empty on the last page
+         */
+        next_cursor: string;
+    };
+};
+
+export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponses];
+
 export type QueueGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+    };
     url: '/api/v1/queue';
 };
 
@@ -5207,6 +5309,10 @@ export type QuotaListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/quotas';
 };
@@ -5696,6 +5802,10 @@ export type RunListData = {
          */
         limit?: number;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only the run of this session
          */
         session_id?: string;
@@ -5877,6 +5987,10 @@ export type RunCreateResponses = {
          * free text that groups the session tree; defaults to the repository or the source
          */
         project: string;
+        /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
         /**
          * what the agent is asked to do
          */
@@ -6061,6 +6175,10 @@ export type RunCancelResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6201,6 +6319,10 @@ export type RunMoveResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6336,6 +6458,10 @@ export type RunReleaseResponses = {
          * free text that groups the session tree; defaults to the repository or the source
          */
         project: string;
+        /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
         /**
          * what the agent is asked to do
          */
@@ -6473,6 +6599,10 @@ export type RunRetryResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -6568,6 +6698,10 @@ export type ScheduleListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/schedules';
 };
@@ -6982,6 +7116,10 @@ export type ScheduleRunResponses = {
          */
         project: string;
         /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
          * what the agent is asked to do
          */
         prompt: string;
@@ -7034,6 +7172,14 @@ export type SessionTreeData = {
          * only sessions of this agent, as namespace/name
          */
         agent?: string;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
+         * only the trees under these root sessions, archived ones included
+         */
+        roots?: null | Array<string>;
     };
     url: '/api/v1/session-tree';
 };
@@ -7103,6 +7249,10 @@ export type SessionListData = {
          */
         oldest?: boolean;
         /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
+        /**
          * only sessions that no other session started
          */
         root_only?: boolean;
@@ -7161,6 +7311,10 @@ export type SessionSearchData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * text to find in the items, case insensitive, at most 200 characters
          */
@@ -7327,6 +7481,10 @@ export type SessionGetResponses = {
          */
         project?: string;
         /**
+         * the project the session is bound to
+         */
+        project_id?: string;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7431,6 +7589,10 @@ export type SessionRenameResponses = {
          */
         project?: string;
         /**
+         * the project the session is bound to
+         */
+        project_id?: string;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7534,6 +7696,10 @@ export type SessionArchiveResponses = {
          * the project it is grouped under
          */
         project?: string;
+        /**
+         * the project the session is bound to
+         */
+        project_id?: string;
         /**
          * the top of its tree; its own id for a root
          */
@@ -7786,6 +7952,10 @@ export type SessionRecoverResponses = {
          */
         project?: string;
         /**
+         * the project the session is bound to
+         */
+        project_id?: string;
+        /**
          * the top of its tree; its own id for a root
          */
         root_session_id: string;
@@ -7904,6 +8074,10 @@ export type UsageGetData = {
     body?: never;
     path?: never;
     query: {
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
         /**
          * how far back: 24h (hourly buckets), 7d or 30d (daily buckets)
          */
@@ -8050,6 +8224,10 @@ export type WebhookListData = {
          * page size, 1 to 200 (default 50)
          */
         limit?: number;
+        /**
+         * only what belongs to this project; an agent is held to its own project
+         */
+        project_id?: string;
     };
     url: '/api/v1/webhooks';
 };

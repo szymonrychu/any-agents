@@ -284,6 +284,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -437,6 +441,12 @@
     "description": "Queue, sessions, approvals, worker pools, component health and the last 24 hours.",
     "input": {
       "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "kind": "read",
@@ -718,6 +728,10 @@
     "input": {
       "additionalProperties": false,
       "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "range": {
           "description": "how far back: 24h (hourly buckets), 7d or 30d (daily buckets)",
           "type": "string",
@@ -937,6 +951,10 @@
           "description": "only calls of this operation",
           "type": "string"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "since": {
           "description": "only calls at or after this time",
           "format": "date-time",
@@ -1114,6 +1132,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "topics": {
           "description": "only events of these types, e.g. run.updated",
           "items": {
@@ -1284,6 +1306,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "session_id": {
           "description": "only the run of this session",
@@ -1497,6 +1523,10 @@
             },
             "project": {
               "description": "free text that groups the session tree; defaults to the repository or the source",
+              "type": "string"
+            },
+            "project_id": {
+              "description": "the project of the agent that does the work",
               "type": "string"
             },
             "prompt": {
@@ -2023,6 +2053,10 @@
               "description": "free text that groups the session tree; defaults to the repository or the source",
               "type": "string"
             },
+            "project_id": {
+              "description": "the project of the agent that does the work",
+              "type": "string"
+            },
             "prompt": {
               "description": "what the agent is asked to do",
               "type": "string"
@@ -2481,6 +2515,10 @@
           "description": "free text that groups the session tree; defaults to the repository or the source",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project of the agent that does the work",
+          "type": "string"
+        },
         "prompt": {
           "description": "what the agent is asked to do",
           "type": "string"
@@ -2806,6 +2844,10 @@
         },
         "project": {
           "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project of the agent that does the work",
           "type": "string"
         },
         "prompt": {
@@ -3135,6 +3177,10 @@
           "description": "free text that groups the session tree; defaults to the repository or the source",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project of the agent that does the work",
+          "type": "string"
+        },
         "prompt": {
           "description": "what the agent is asked to do",
           "type": "string"
@@ -3460,6 +3506,10 @@
         },
         "project": {
           "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project of the agent that does the work",
           "type": "string"
         },
         "prompt": {
@@ -3794,6 +3844,10 @@
           "description": "free text that groups the session tree; defaults to the repository or the source",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project of the agent that does the work",
+          "type": "string"
+        },
         "prompt": {
           "description": "what the agent is asked to do",
           "type": "string"
@@ -3885,6 +3939,12 @@
     "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
     "input": {
       "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "kind": "read",
@@ -4634,6 +4694,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -4848,6 +4912,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -4985,6 +5053,10 @@
         "oldest": {
           "description": "oldest activity first; page on with next_cursor, and when it is empty ask for later changes with after set to the last_activity_at of the last session",
           "type": "boolean"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "root_only": {
           "description": "only sessions that no other session started",
@@ -5173,6 +5245,10 @@
               "description": "the project it is grouped under",
               "type": "string"
             },
+            "project_id": {
+              "description": "the project the session is bound to",
+              "type": "string"
+            },
             "root_session_id": {
               "description": "the top of its tree; its own id for a root",
               "type": "string"
@@ -5257,6 +5333,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "query": {
           "description": "text to find in the items, case insensitive, at most 200 characters",
@@ -5399,6 +5479,20 @@
         "agent": {
           "description": "only sessions of this agent, as namespace/name",
           "type": "string"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
+        "roots": {
+          "description": "only the trees under these root sessions, archived ones included",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "type": "object"
@@ -5563,6 +5657,10 @@
             },
             "project": {
               "description": "the project it is grouped under",
+              "type": "string"
+            },
+            "project_id": {
+              "description": "the project the session is bound to",
               "type": "string"
             },
             "root_session_id": {
@@ -5862,6 +5960,10 @@
         },
         "project": {
           "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project the session is bound to",
           "type": "string"
         },
         "root_session_id": {
@@ -6367,6 +6469,10 @@
           "description": "the project it is grouped under",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project the session is bound to",
+          "type": "string"
+        },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
           "type": "string"
@@ -6586,6 +6692,10 @@
         },
         "project": {
           "description": "the project it is grouped under",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project the session is bound to",
           "type": "string"
         },
         "root_session_id": {
@@ -6814,6 +6924,10 @@
           "description": "the project it is grouped under",
           "type": "string"
         },
+        "project_id": {
+          "description": "the project the session is bound to",
+          "type": "string"
+        },
         "root_session_id": {
           "description": "the top of its tree; its own id for a root",
           "type": "string"
@@ -6928,6 +7042,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "session_id": {
           "description": "only approvals of this session",
@@ -8034,6 +8152,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         },
         "repository": {
           "description": "only changes to this repository",
@@ -10020,6 +10142,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -10977,6 +11103,10 @@
             "failed"
           ]
         },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
+        },
         "webhook": {
           "description": "only deliveries of this webhook",
           "type": "string"
@@ -11406,6 +11536,10 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "project_id": {
+          "description": "only what belongs to this project; an agent is held to its own project",
+          "type": "string"
         }
       },
       "type": "object"
@@ -12293,6 +12427,10 @@
         },
         "project": {
           "description": "free text that groups the session tree; defaults to the repository or the source",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "the project of the agent that does the work",
           "type": "string"
         },
         "prompt": {
@@ -16027,5 +16165,67 @@
     "role": "admin",
     "summary": "Remove a plugin from the catalogue",
     "tag": "plugins"
+  },
+  {
+    "allow_agent": true,
+    "description": "Every project with its id and title.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "opaque cursor from next_cursor of the previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "page size, 1 to 200 (default 50)",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "read",
+    "method": "GET",
+    "name": "project_list",
+    "output": {
+      "properties": {
+        "items": {
+          "description": "the page, in the order stated by the operation",
+          "items": {
+            "properties": {
+              "id": {
+                "description": "project id",
+                "type": "string"
+              },
+              "title": {
+                "description": "display title",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "cursor of the next page; empty on the last page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/projects",
+    "role": "viewer",
+    "summary": "List the projects",
+    "tag": "projects"
   }
 ]

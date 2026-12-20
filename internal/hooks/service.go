@@ -48,6 +48,9 @@ func (s *Service) WebhookList(ctx context.Context, in contract.WebhookListIn) (o
 		return out, kube.Translate(err)
 	}
 	for i := range list.Items {
+		if !s.inProject(&list.Items[i], in.ProjectID) {
+			continue
+		}
 		w, err := s.view(ctx, &list.Items[i])
 		if err != nil {
 			return out, err
@@ -56,6 +59,17 @@ func (s *Service) WebhookList(ctx context.Context, in contract.WebhookListIn) (o
 	}
 	out.NextCursor = list.GetContinue()
 	return out, nil
+}
+
+func (s *Service) inProject(o *unstructured.Unstructured, project string) bool {
+	if project == "" || s.ProjectOf == nil {
+		return true
+	}
+	var w v1alpha1.Webhook
+	if runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &w) != nil {
+		return false
+	}
+	return slices.ContainsFunc(w.Spec.Rules, func(r v1alpha1.WebhookRule) bool { return s.ProjectOf(s.AgentNamespace+"/"+r.Agent) == project })
 }
 
 // WebhookGet shows one Webhook object.

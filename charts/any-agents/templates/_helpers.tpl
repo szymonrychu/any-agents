@@ -113,6 +113,9 @@ app.kubernetes.io/component: {{ .component }}
 {{- if $v.agents }}
 {{- $_ := set $opt "ANY_AGENTS_AGENTS" (toJson $v.agents) }}
 {{- end }}
+{{- if $v.projects }}
+{{- $_ := set $opt "ANY_AGENTS_PROJECTS" (toJson $v.projects) }}
+{{- end }}
 {{- if $v.agentStarts }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS" (toJson $v.agentStarts) }}
 {{- end }}

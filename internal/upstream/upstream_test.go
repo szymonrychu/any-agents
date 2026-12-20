@@ -270,3 +270,29 @@ func TestMessagesReachesItsServiceWithTheTokenAndTenant(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillsReaderCurrent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/tenants":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenants": []string{"default", "broken"}})
+		case "/api/v1/skills":
+			if r.Header.Get("X-Any-Skills-Tenant") == "broken" {
+				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			}
+			_, _ = io.WriteString(w, `[{"name":"a","artifact":"reg/skills/default/categories/x@sha256:1","artifact_path":"a"},{"name":"b"}]`)
+		}
+	}))
+	defer srv.Close()
+	got, read, err := upstream.SkillsReader{URL: srv.URL, Prefix: "reg/skills/", HTTP: srv.Client()}.Current(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["default/a"] != (upstream.Pin{Ref: "reg/skills/default/categories/x@sha256:1", Path: "a"}) || got["default/b"] != (upstream.Pin{}) {
+		t.Errorf("current = %v", got)
+	}
+	if len(read) != 1 || read[0] != "default" {
+		t.Errorf("read = %v", read)
+	}
+}
