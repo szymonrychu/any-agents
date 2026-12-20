@@ -315,6 +315,24 @@ textarea {
   padding-inline: var(--app-margin);
 }
 
+.ui-graph--full {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  padding: var(--app-safe-top) var(--app-safe-right) var(--app-safe-bottom) var(--app-safe-left);
+  background: var(--md-sys-color-surface);
+}
+
+.ui-graph--full .ui-graph__bar,
+.ui-graph--full .ui-graph__legend {
+  padding-inline: var(--app-margin);
+}
+
+.ui-graph--full .ui-graph__stage {
+  min-height: 0;
+  border-radius: 0;
+}
+
 .ui-graph__bar {
   display: flex;
   align-items: center;
