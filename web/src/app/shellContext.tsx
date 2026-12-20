@@ -27,12 +27,30 @@ export interface ShellView {
 const ApiCtx = createContext<ShellApi | null>(null);
 const ViewCtx = createContext<ShellView>({ barMode: false, leadEl: null, titleEl: null, trailEl: null, railsExpanded: false });
 
+const RAIL_KEY = "console.rail.v1";
+
+function readExpanded(): boolean {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "expanded";
+  } catch {
+    return false;
+  }
+}
+
+function writeExpanded(expanded: boolean) {
+  try {
+    localStorage.setItem(RAIL_KEY, expanded ? "expanded" : "collapsed");
+  } catch {
+    /* storage is unavailable; the choice lasts until the page closes */
+  }
+}
+
 /** State the shell reads: details that asked for the bar to go, the title override, back claims, lanes on screen, the hamburger. */
 export function useShellState() {
   const [hiders, setHiders] = useState(0);
   const [backs, setBacks] = useState(0);
   const [lanes, setLanes] = useState(0);
-  const [railsExpanded, setRailsExpanded] = useState(false);
+  const [railsExpanded, setRailsExpanded] = useState(readExpanded);
   const [title, setTitle] = useState<string | null>(null);
   const api = useMemo<ShellApi>(
     () => ({
@@ -50,7 +68,11 @@ export function useShellState() {
         setLanes((n) => n + count);
         return () => setLanes((n) => n - count);
       },
-      toggleRails: () => setRailsExpanded((e) => !e),
+      toggleRails: () =>
+        setRailsExpanded((e) => {
+          writeExpanded(!e);
+          return !e;
+        }),
     }),
     [],
   );

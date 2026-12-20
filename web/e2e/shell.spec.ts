@@ -79,6 +79,22 @@ test.describe("lanes and the global hamburger", () => {
     await expect(hamburger(page)).toHaveCount(0);
   });
 
+  test("the expanded state survives a reload, and a collapse survives navigation", async ({ page }) => {
+    await page.goto("/settings/appearance");
+    await hamburger(page).click();
+    await expect(main(page)).toBeVisible();
+    await page.reload();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(main(page)).toBeVisible();
+    await hamburger(page).click();
+    await expect(main(page)).toBeHidden();
+    await page.getByRole("navigation", { name: "Kinds of settings" }).getByRole("link", { name: "Alerts" }).click();
+    await expect(page).toHaveURL(/\/settings\/alerts/);
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "false");
+    await page.reload();
+    await expect(hamburger(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("expanded lanes share one grid: the first tile of every lane has the same top", async ({ page }) => {
     await page.goto("/settings/modelconfigs");
     await expect(page.getByRole("navigation", { name: "Model configs", exact: true })).toBeVisible();
