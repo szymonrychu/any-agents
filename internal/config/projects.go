@@ -7,24 +7,20 @@ import (
 	"strings"
 )
 
-// DefaultProject is the project of an agent that names none; it is always declared.
 const DefaultProject = "default"
 
 var projectID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,38}[a-z0-9]$`)
 
-// ProjectRepositories lists the repositories of a project by forge.
 type ProjectRepositories struct {
 	GitHub []string `json:"github,omitempty"`
 	GitLab []string `json:"gitlab,omitempty"`
 }
 
-// Project is one space: a title and its repositories.
 type Project struct {
 	Title        string              `json:"title"`
 	Repositories ProjectRepositories `json:"repositories,omitempty"`
 }
 
-// ProjectMap parses the projects setting: project id to its title and repositories. The default project is always present.
 func (c *Config) ProjectMap() (map[string]Project, error) {
 	out := map[string]Project{}
 	if strings.TrimSpace(c.Projects) != "" {
@@ -43,7 +39,6 @@ func (c *Config) ProjectMap() (map[string]Project, error) {
 	return out, nil
 }
 
-// AgentProject is the project of an agent entry: its own, or the default one.
 func (c *Config) AgentProject(e AgentEntry) string {
 	if e.Project == "" {
 		return DefaultProject

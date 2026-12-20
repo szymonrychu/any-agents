@@ -211,6 +211,12 @@ func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
 	if p := projectOf("s2"); p == nil || *p != "mtg" {
 		t.Fatalf("adopted project_id = %v", p)
 	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s3", Name: "n", Agent: kagent.AgentRef{Namespace: "kagent", Name: "claude-code"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := projectOf("s3"); p == nil || *p != "default" {
+		t.Fatalf("unknown agent project_id = %v", p)
+	}
 	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET project_id = 'default' WHERE id = 's2'"); err != nil {
 		t.Fatal(err)
 	}

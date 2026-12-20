@@ -77,7 +77,6 @@ func agentSetups(a *App) (map[kagent.AgentRef]kagent.AgentSetup, error) {
 	return out, nil
 }
 
-// projectMaps gives the project titles and the project of each agent from the configuration.
 func projectMaps(c *config.Config) (titles, agents map[string]string, err error) {
 	declared, err := c.ProjectMap()
 	if err != nil {

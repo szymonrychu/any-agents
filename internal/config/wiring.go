@@ -280,7 +280,6 @@ func notConfigured(missing []string) error {
 	return nil
 }
 
-// AgentMap parses the agents setting: agent (namespace/name) to its template, pool and project.
 func (c *Config) AgentMap() (map[string]AgentEntry, error) {
 	out := map[string]AgentEntry{}
 	if strings.TrimSpace(c.Agents) == "" {

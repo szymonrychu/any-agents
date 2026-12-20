@@ -26,15 +26,13 @@ var NotifyChannel = strings.ReplaceAll(brand.Name, "-", "_") + "_queue"
 // Service is the API of the queue. Every call that changes a run writes its event in the same
 // transaction.
 type Service struct {
-	pool   *pgxpool.Pool
-	clock  *store.Clock
-	policy atomic.Pointer[Policy]
-	mask   Masker
-	// projectOf gives the project of an agent for the project_id of a new run; nil leaves it NULL.
+	pool      *pgxpool.Pool
+	clock     *store.Clock
+	policy    atomic.Pointer[Policy]
+	mask      Masker
 	projectOf func(agent string) string
 }
 
-// SetProjectOf sets how a new run gets its project_id. Call it while composing, before the service is used.
 func (s *Service) SetProjectOf(f func(agent string) string) { s.projectOf = f }
 
 func (s *Service) projectID(agent string) *string {
