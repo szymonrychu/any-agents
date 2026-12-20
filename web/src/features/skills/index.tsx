@@ -16,6 +16,7 @@ import { GraphPage } from "./graph";
 import { HistoryPage } from "./history";
 import { ImportDialog } from "./ImportDialog";
 import { NewSkillDialog } from "./newskill";
+import { READ_TABS, WRITE_TABS, skillHref } from "./skill";
 import "./skills.css";
 
 const BASE = "/skills";
@@ -205,6 +206,8 @@ export default function Skills() {
   const named = SECTIONS.find((s) => s.value !== "graph" && (s.value === "skills" ? "list" : s.value) === rest[0]);
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
   const skillOpen = !named && rest.length > 0;
+  const skill = skillOpen ? decodeURIComponent(rest[0] ?? "") : null;
+  const tab = rest[1] ?? "skill";
   const shown = SECTIONS.filter((s) => !s.admin || deleted !== null);
   return (
     <>
@@ -216,6 +219,7 @@ export default function Skills() {
         tenant={<TenantPicker service="skills" />}
         fill={!!section.wide}
         list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
+        inner={skill ? { title: "Skill sections", content: (write ? [...READ_TABS, ...WRITE_TABS] : READ_TABS).map((t) => <RailTile key={t.value} href={`${skillHref(skill)}/${t.value}`} label={t.label} selected={t.value === tab} />) } : undefined}
         detail={skillOpen ? <Outlet /> : undefined}
         actions={
           <>

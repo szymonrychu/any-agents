@@ -27,6 +27,8 @@ export interface TabPanelProps {
   list?: { title: string; content: ReactNode; hint: ReactNode };
   tenant?: ReactNode;
   fill?: boolean;
+  /** The open item's own sections, a lane of tiles between the list and the detail. */
+  inner?: { title: string; content: ReactNode };
   /** A routed detail; it replaces the section's page in the detail level. */
   detail?: ReactNode;
   /** The page of a section without a list; with a list, what shows under the hint while nothing is open. */
@@ -42,7 +44,7 @@ export function PanelFrame({ fill, children }: { fill?: boolean; children: React
   );
 }
 
-export function TabPanel({ title, label, tabs, active, actions, list, tenant, fill, detail, children }: TabPanelProps) {
+export function TabPanel({ title, label, tabs, active, actions, list, inner, tenant, fill, detail, children }: TabPanelProps) {
   const lead = actions && (
     <>
       {actions}
@@ -65,6 +67,7 @@ export function TabPanel({ title, label, tabs, active, actions, list, tenant, fi
   const home = tabs.find((t) => t.value === active)?.to ?? tabs[0]!.to;
   const levels: RailLevel[] = [{ id: "sections", kind: "lane", title: label, href: tabs[0]!.to, content: sections }];
   if (list) levels.push({ id: "list", kind: "lane", title: list.title, href: home, content: <>{lead}{list.content}</> });
+  if (inner) levels.push({ id: "inner", kind: "lane", title: inner.title, href: home, content: inner.content });
   if (detail) levels.push({ id: "detail", kind: "detail", title, href: home, content: <div className="list-pane tab-panel">{detail}</div> });
   else if (!list) {
     levels.push({

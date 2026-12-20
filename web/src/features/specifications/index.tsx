@@ -1,7 +1,7 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { useSpecs } from "@/api";
+import { useSpecPage, useSpecs } from "@/api";
 import type { SpecStatus } from "@/api";
 import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
 import { RailDivider, RailQuery } from "@/app/RailLane";
@@ -11,12 +11,14 @@ import type { IconName } from "@/ui";
 import { TenantPicker } from "../tenants/TenantPicker";
 import { BoardPage, specHref } from "./board";
 import { HistoryPage } from "./history";
-import { STATUS_LABEL } from "./spec";
+import { BUILT_IN, STATUS_LABEL, sectionHref, specTabs } from "./spec";
 import { SpecFormDialog } from "./specform";
 import { TasksLane } from "./tasks";
 import "./specifications.css";
 
 const ALL = "";
+
+const docValue = (kind: string, topic: string) => (BUILT_IN.includes(kind) ? kind : `doc:${kind}:${topic}`);
 
 function SpecsLane() {
   const { pathname } = useLocation();
@@ -76,12 +78,15 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Specifications() {
-  const { pathname } = useLocation();
+  const { pathname, searchStr } = useLocation();
   const [creating, setCreating] = useState(false);
   const rest = pathname.split("/").filter(Boolean).slice(1);
   const named = SECTIONS.find((s) => s.value !== "board" && s.value === rest[0]);
   const section = named ?? SECTIONS[rest.length > 0 ? 1 : 0]!;
   const detail = named ? rest.length >= 2 : rest.length > 0;
+  const spec = named ? undefined : decodeURIComponent(rest[0] ?? "") || undefined;
+  const page = useSpecPage(spec).data;
+  const current = rest[1] === "s" ? decodeURIComponent(rest[2] ?? "") : rest[1] === "docs" ? docValue(rest[2] ?? "", new URLSearchParams(searchStr).get("topic") ?? "") : "overview";
   return (
     <>
       <TabPanel
@@ -92,6 +97,7 @@ export default function Specifications() {
         tenant={<TenantPicker service="sdd" />}
         actions={<RailTile label="New" aria-label="New specification" icon="add" onClick={() => setCreating(true)} />}
         list={section.list && { title: section.list.title, hint: section.list.hint, content: section.list.content() }}
+        inner={spec && page ? { title: "Specification sections", content: specTabs(page).map((t) => <RailTile key={t.value} href={sectionHref(spec, t.value)} label={t.label} selected={t.value === current} />) } : undefined}
         detail={detail ? <Outlet /> : undefined}
       >
         {section.page?.()}

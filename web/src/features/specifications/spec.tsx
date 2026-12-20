@@ -1,11 +1,11 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Anchor } from "@/features/rag/Related";
-import { Button, Isolate, Progress, Tabs, useSnackbar } from "@/ui";
+import { Button, Isolate, Progress, useSnackbar } from "@/ui";
 import { specHref } from "./board";
 import { SpecGraph } from "./graph";
 import { HistoryList } from "./history";
@@ -38,7 +38,7 @@ const DOC_TABS = [
   { value: "retro", label: "Retro" },
 ];
 
-const BUILT_IN = DOC_TABS.map((t) => t.value);
+export const BUILT_IN = DOC_TABS.map((t) => t.value);
 
 const topicLabel = (d: SpecDocRow) => `${d.kind === "research" ? "Research" : d.kind}: ${d.topic}`;
 
@@ -73,13 +73,11 @@ export default function SpecRoute() {
 }
 
 function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
-  const navigate = useNavigate();
   const name = page.spec.name;
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
-      <Tabs label="Specification sections" tabs={specTabs(page)} value={tab} onChange={(v) => void navigate({ to: sectionHref(name, v) })} />
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="spc-panel">
+      <div className="spc-panel">
         {tab === "overview" ? (
           <Overview page={page} />
         ) : tab === "graph" ? (
