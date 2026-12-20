@@ -20,7 +20,6 @@ function startsInScroller(target: EventTarget | null, root: HTMLElement): boolea
   return false;
 }
 
-/** A horizontal swipe on `ref`: left calls onNext, right calls onPrev. The listeners are attached once and read the latest options. */
 export function useSwipe(ref: RefObject<HTMLElement | null>, options: SwipeOptions): void {
   const latest = useRef(options);
   useEffect(() => {

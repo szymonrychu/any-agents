@@ -22,7 +22,6 @@ export interface TabsProps extends CommonProps {
   variant?: "primary" | "secondary";
   /** Names the tab list. */
   label: string;
-  /** Joins the tab and panel ids as "tab-<idPrefix>-<value>", for a second tab list whose values may repeat another's. */
   idPrefix?: string;
   ref?: ElementRef;
 }

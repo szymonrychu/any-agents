@@ -7,7 +7,6 @@ const FROZEN = Date.parse("2026-12-16T12:00:00Z");
 /** Read once at load: client-side navigation drops the query string, the world stays frozen. */
 const IS_FROZEN = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("clock") === "frozen";
 
-/** `now`, moved forward to `expiry` by one timer when that moment arrives, so it holds on e-paper and under a frozen clock. */
 export function useNowReaching(base: number, expiryAfter: (now: number) => number | null): number {
   const [reached, setReached] = useState(0);
   const now = Math.max(base, reached);

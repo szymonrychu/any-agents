@@ -14,7 +14,6 @@ export const GROUP_LABEL: Record<GroupId, string> = {
   past: "Past",
 };
 
-/** A session stays active for this long after its last activity. */
 export const IDLE_MS = 3_600_000;
 
 // ---------- layout: structure and order only, so it can be frozen while the list is in use ----------
@@ -82,12 +81,10 @@ export function layoutOf(sessions: readonly Session[], now: number): Layout {
   return { groups: GROUPS.map((group) => ({ group, roots: buckets.get(group)! })).filter((g) => g.roots.length > 0) };
 }
 
-/** The roots shown as tabs and in the four active groups, in strip order. The one definition of "active". */
 export function activeRoots(layout: Layout): LayoutNode[] {
   return layout.groups.filter((g) => g.group !== "past").flatMap((g) => g.roots);
 }
 
-/** When the first Idle root passes the hour, or null when none is idle. */
 export function nextExpiry(sessions: readonly Session[], now: number): number | null {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const idle = layoutOf(sessions, now).groups.find((g) => g.group === "idle");
