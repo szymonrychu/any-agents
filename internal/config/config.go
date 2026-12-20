@@ -57,6 +57,7 @@ type Config struct {
 	Gate                      Gate           `koanf:"gate"`
 	Forge                     Forge          `koanf:"forge"`
 	Deliver                   Deliver        `koanf:"deliver"`
+	ProjectsFeed              ProjectsFeed   `koanf:"projects_feed"`
 	Usage                     Usage          `koanf:"usage"`
 	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
 	ToolsSync                 ToolsSync      `koanf:"tools_sync"`

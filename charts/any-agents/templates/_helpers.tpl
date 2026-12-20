@@ -35,6 +35,10 @@ app.kubernetes.io/component: {{ .component }}
   value: {{ .Release.Namespace | quote }}
 - name: ANY_AGENTS_AGENT_NAMESPACE
   value: {{ .Values.rbac.kagentNamespace | quote }}
+{{- if .Values.projectsReserved }}
+- name: ANY_AGENTS_PROJECTS_RESERVED
+  value: {{ join "," .Values.projectsReserved | quote }}
+{{- end }}
 {{- with .Values.kagent.url }}
 - name: ANY_AGENTS_KAGENT_URL
   value: {{ . | quote }}

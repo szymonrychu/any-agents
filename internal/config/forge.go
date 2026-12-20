@@ -24,7 +24,11 @@ func (c *Config) validateForge() error {
 	if len(f.ServiceAccounts) == 0 {
 		return nil
 	}
-	if err := c.ownOperation("forge", f.Listen, f.ServiceAccounts); err != nil {
+	var others []string
+	if len(c.ProjectsFeed.ServiceAccounts) > 0 {
+		others = append(others, c.ProjectsFeed.Listen)
+	}
+	if err := c.ownOperation("forge", f.Listen, f.ServiceAccounts, others...); err != nil {
 		return err
 	}
 	if c.Gate.URL == "" {

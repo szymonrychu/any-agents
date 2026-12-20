@@ -102,7 +102,7 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $name }}-settings}
 subjects: [{kind: ServiceAccount, name: {{ $sa }}, namespace: {{ $.Release.Namespace }}}]
 {{- end }}
-{{- if or .Values.forge.serviceAccounts .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts }}
+{{- if or .Values.forge.serviceAccounts .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts .Values.projectsFeed.serviceAccounts }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole

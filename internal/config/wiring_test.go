@@ -238,3 +238,17 @@ func TestGlobalAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectsFeedNeedsAListenerOfItsOwn(t *testing.T) {
+	load := func(listen string) error {
+		_, err := config.Load([]string{brand.EnvPrefix + "PROJECTS_FEED_SERVICE_ACCOUNTS=rag/any-rag", brand.EnvPrefix + "PROJECTS_FEED_LISTEN=" + listen,
+			brand.EnvPrefix + "DELIVER_SERVICE_ACCOUNTS=rag/any-messages"}, nil)
+		return err
+	}
+	if err := load("127.0.0.1:8088"); err != nil {
+		t.Fatal(err)
+	}
+	if err := load("127.0.0.1:8087"); err == nil {
+		t.Fatal("the deliver listener was accepted for the feed")
+	}
+}
