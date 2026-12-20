@@ -27,6 +27,12 @@ test("the list is a lane of tiles with full titles in group order, and the selec
   if (width(page) >= 600) await expect(rowOf(page, /Rotate Registry robot token/)).toHaveAttribute("aria-current", "page");
 });
 
+test("child sessions show under their root while another root is selected", async ({ page }) => {
+  test.skip(width(page) < 600, "a phone shows the list alone");
+  await page.goto("/agents/s-registry?clock=frozen");
+  await expect(rowOf(page, /Write cursor tests for the history endpoint/)).toBeVisible();
+});
+
 test("every active agent is a tab above the open one, and the selected tab follows the route", async ({ page }) => {
   test.skip(width(page) < 840, "the strip sits in the detail pane");
   await page.goto("/agents/s-registry?clock=frozen");
