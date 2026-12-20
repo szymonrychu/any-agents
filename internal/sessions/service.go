@@ -314,7 +314,6 @@ func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (cont
 	return s.toSession(r), nil
 }
 
-// SessionScope is the agent and the project a session is bound to; a session without a stored project takes its agent's.
 func (s *Service) SessionScope(ctx context.Context, id string) (string, string, error) {
 	r, err := getRow(ctx, s.o.Pool, id)
 	if err != nil {

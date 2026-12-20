@@ -46,13 +46,12 @@ type Options struct {
 	// Leader says whether some replica holds the lock of the leader.
 	Leader func(context.Context) (bool, error)
 	// BeatMaxAge is how old the last round of a loop may be before it counts as stuck (30 s).
-	BeatMaxAge time.Duration
-	Clock      *store.Clock
-	Alerts     bool
-	Configured config.Upstreams
-	Upstreams  func(context.Context) []contract.Health
-	Prices     map[string]config.Price
-	// SessionProject is the project a session is bound to.
+	BeatMaxAge     time.Duration
+	Clock          *store.Clock
+	Alerts         bool
+	Configured     config.Upstreams
+	Upstreams      func(context.Context) []contract.Health
+	Prices         map[string]config.Price
 	SessionProject func(ctx context.Context, id string) (string, error)
 }
 

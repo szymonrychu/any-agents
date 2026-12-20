@@ -209,7 +209,7 @@ func (o *Operation) Invoke(ctx context.Context, raw []byte) (any, error) {
 		finish(OutcomeRefused, e)
 		return nil, e
 	}
-	if actor.Kind == ActorAgent && o.reg.gate != nil {
+	if actor.Kind == ActorAgent && o.reg.gate != nil && !o.AgentUngated {
 		on, err := o.reg.gate.AgentToolEnabled(ctx, o.Name)
 		if err != nil {
 			o.reg.log.ErrorContext(ctx, "reading the agent tool settings failed", "operation", o.Name, "error", err)

@@ -30,6 +30,7 @@ type Op struct {
 	Role Role
 	// AllowAgent lets a kagent agent call it as well.
 	AllowAgent bool
+	AgentUngated bool
 	// Tag groups the operation in the generated document.
 	Tag string
 }

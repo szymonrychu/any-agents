@@ -25,7 +25,6 @@ type Sender interface {
 	SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error)
 }
 
-// Scoper tells the agent and the project a session is bound to.
 type Scoper interface {
 	SessionScope(ctx context.Context, id string) (agent, projectID string, err error)
 }

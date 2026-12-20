@@ -417,3 +417,21 @@ func TestAgentToolSettingsAreForPeopleOnlyAndPutNeedsAdmin(t *testing.T) {
 		t.Fatalf("get %+v put %+v", get.Op, put.Op)
 	}
 }
+
+type denyAll struct{}
+
+func (denyAll) AgentToolEnabled(context.Context, string) (bool, error) { return false, nil }
+
+func TestMeGetIsNotGatedByTheAgentToolSettings(t *testing.T) {
+	reg := ops.NewRegistry(ops.Options{Auditor: ops.Discard{}, AgentGate: denyAll{}})
+	if err := contract.Register(reg, contract.Unimplemented{}); err != nil {
+		t.Fatal(err)
+	}
+	op, _ := reg.Lookup("me_get")
+	agent := ops.WithActor(context.Background(), ops.Actor{Subject: "session:s1", Kind: ops.ActorAgent, Via: ops.ViaMCP})
+	_, err := op.Invoke(agent, nil)
+	var oe *ops.Error
+	if errors.As(err, &oe) && oe.Code == ops.CodeForbidden {
+		t.Fatalf("me_get refused to an agent: %v", err)
+	}
+}
