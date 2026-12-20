@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 const Q = "?clock=frozen";
 
 /** The CodeMirror line that holds some text. */
-const kinds = (page: Page) => page.getByRole("region", { name: "Kinds of settings" });
+const kinds = (page: Page) => page.getByRole("navigation", { name: "Kinds of settings" });
 
 const cmLine = (page: Page, text: string) => page.locator(".cm-line", { hasText: text }).first();
 
@@ -22,7 +22,11 @@ async function outside(page: Page, kind: string, name: string, from: string, to:
 /** Leaves the editor: the rail link on wide windows, the back arrow on narrow ones. */
 async function leave(page: Page) {
   const wide = (page.viewportSize()?.width ?? 0) >= 840;
-  if (wide) await page.getByRole("link", { name: "Webhooks" }).first().click();
+  if (wide) {
+    const show = page.getByRole("button", { name: "Show Navigation" });
+    if (await show.count()) await show.click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Webhooks" }).click();
+  }
   else await page.getByRole("button", { name: /Back to the list/ }).click();
 }
 
@@ -30,9 +34,11 @@ test.describe("settings frame", () => {
   test("lists the kinds in order and the objects of a kind", async ({ page }) => {
     await page.goto(`/settings${Q}`);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await expect(page.getByText("Chats the agents answer in")).toBeVisible();
+    await expect(page.getByText("Chats the agents answer in")).toHaveCount(0);
+    await expect(page.getByText("What runs your work")).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Model configs/ })).toBeVisible();
     const text = await kinds(page).innerText();
+    expect(text).not.toContain("When a message tells you");
     const order = ["Alerts", "Chats and requests", "Queue", "Activity", "Appearance", "Agents", "Agent templates", "Model configs", "MCP servers", "Egress policies", "Harnesses", "Matrix rooms"].map((n) => text.indexOf(n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
@@ -62,55 +68,28 @@ test.describe("nested rails", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("opening an object folds categories and agents into thin rails with aligned hamburgers", async ({ page }) => {
-      await page.goto(`/settings/agents${Q}`);
-      await expect(kinds(page)).toBeVisible();
-      expect((await kinds(page).boundingBox())!.width).toBeGreaterThan(96);
-      const agents = page.getByRole("region", { name: "Agents" });
-      const links = page.getByRole("group", { name: "Agents" }).getByRole("link");
-      await expect(links.first()).toBeVisible();
-      await links.nth(1).click();
-      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
-      const show = page.getByRole("button", { name: "Show Agents" });
-      await expect(show).toHaveAttribute("aria-expanded", "false");
-      await expect(page.getByRole("button", { name: "Show Kinds of settings" })).toHaveAttribute("aria-expanded", "false");
-      expect((await agents.boundingBox())!.width).toBe(96);
-      expect((await kinds(page).boundingBox())!.width).toBe(96);
-      const main = await page.getByRole("button", { name: "Show Navigation" }).boundingBox();
-      const nested = await show.boundingBox();
-      expect(Math.abs(main!.y - nested!.y)).toBeLessThanOrEqual(1);
-      expect(main!.height).toBe(nested!.height);
-      const opened = page.url();
-      await show.click();
-      await expect(page.getByRole("button", { name: "Fold Agents" })).toHaveAttribute("aria-expanded", "true");
-      await expect(links.first()).toBeVisible();
-      await links.first().click();
-      await expect(page).not.toHaveURL(opened);
-      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+    const lane = (page: Page, name: string) => page.getByRole("navigation", { name, exact: true });
+
+    test("an open kind shows only its objects, the hamburger shows every lane with the path selected", async ({ page }) => {
+      await page.goto(`/settings/modelconfigs${Q}`);
+      await expect(lane(page, "Model configs")).toBeVisible();
+      await expect(page.getByText("Pick a kind to see its objects.")).toBeVisible();
+      await expect(kinds(page)).toBeHidden();
+      await expect(lane(page, "Main")).toBeHidden();
+      await lane(page, "Model configs").getByRole("link", { name: /llama-local/ }).click();
+      await expect(page).toHaveURL(/\/settings\/modelconfigs\/.+\/llama-local/);
+      await page.getByRole("button", { name: "Show Navigation" }).click();
+      await expect(lane(page, "Main").getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+      await expect(kinds(page).getByRole("link", { name: "Model configs" })).toHaveAttribute("aria-current", "page");
     });
 
-    test("] folds and expands the agents rail, and types in a field", async ({ page }) => {
-      await page.goto(`/settings/agents${Q}`);
-      await page.getByRole("group", { name: "Agents" }).getByRole("link").nth(1).click();
-      await expect(page).toHaveURL(/\/settings\/agents\/.+\/.+/);
-      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
-      await page.keyboard.press("]");
-      await expect(page.getByRole("button", { name: "Fold Agents" })).toHaveAttribute("aria-expanded", "true");
-      await page.keyboard.press("]");
-      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
-      const field = page.getByRole("textbox").first();
-      await field.focus();
-      await page.keyboard.type("]");
-      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
-    });
-
-    test("creating an agent folds the rail too", async ({ page }) => {
+    test("creating an agent keeps the objects lane beside the new object", async ({ page }) => {
       await page.goto(`/settings/agents${Q}`);
       await page.getByRole("button", { name: "New agent" }).click();
       await page.getByRole("textbox", { name: "Name" }).fill("fresh-agent");
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page).toHaveURL(/_new/);
-      await expect(page.getByRole("button", { name: "Show Agents" })).toHaveAttribute("aria-expanded", "false");
+      await expect(lane(page, "Agents")).toBeVisible();
     });
   });
 
@@ -339,7 +318,7 @@ for (const scheme of ["light", "dark"] as const) {
     for (const [route, ready] of [
       ["/settings/modelconfigs/kagent/llama-local", "Model"],
       ["/settings/modelconfigs/kagent/claude-opus-5-5", "Model"],
-      ["/settings/agenttemplates", "Agent templates"],
+      ["/settings/agenttemplates", "Pick a kind to see its objects."],
     ] as const) {
       test(route, async ({ page }) => {
         await page.goto(`${route}${Q}`);

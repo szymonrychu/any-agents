@@ -1,6 +1,7 @@
 import { isRealTime } from "@/api";
 import { epaperTime, isEpaper } from "@/theme/useEpaper";
 import type { ConfigKind } from "@/api";
+import type { IconName } from "@/ui";
 
 export interface KindGroup {
   title: string;
@@ -27,20 +28,38 @@ export function groupKinds(kinds: readonly ConfigKind[]): KindGroup[] {
 
 export const SECRETS = "secrets";
 
-/** What a kind is for, in one short sentence. A kind that is not here has none: the title says enough. */
-export const KIND_BLURBS: Record<string, string> = {
-  agents: "What runs your work",
-  agenttemplates: "A starting point for new agents",
-  modelconfigs: "Which model answers and how to reach it",
-  remotemcpservers: "Tools that agents may call",
-  egresspolicies: "Where agents may connect to",
-  harnesses: "The program an agent runs in",
-  repositories: "Code the agents may work on",
-  runpolicies: "How many runs, and when",
-  matrixconnectors: "The connection to Matrix",
-  matrixrooms: "Chats the agents answer in",
-  matrixaccessrules: "Who may talk to the agents",
-  secrets: "Names and keys only, never values",
+export const FALLBACK_ICON: IconName = "settings";
+
+/** A kind's icon in the lane, by kind id. The server sends none. */
+export const KIND_ICONS: Record<string, IconName> = {
+  agents: "smart_toy",
+  agenttemplates: "content_copy",
+  harnesses: "terminal",
+  modelconfigs: "psychology",
+  modelproviderconfigs: "cloud",
+  remotemcpservers: "hub",
+  egresspolicies: "shield",
+  sandboxtemplates: "inventory_2",
+  workerpools: "groups",
+  sandboxconfigs: "deployed_code",
+  csidriverconfigs: "hard_drive",
+  webhooks: "webhook",
+  schedules: "schedule",
+  runpolicies: "rule",
+  repositories: "code",
+  matrixconnectors: "link",
+  matrixrooms: "meeting_room",
+  matrixaccessrules: "lock_person",
+  secrets: "key",
+};
+
+export const PAGE_ICONS: Record<string, IconName> = {
+  alerts: "notifications",
+  "agent-tools": "build",
+  matrix: "forum",
+  queue: "queue",
+  activity: "history",
+  appearance: "palette",
 };
 
 /** The pages of Settings that are not kinds. A kind id never equals one of these. */

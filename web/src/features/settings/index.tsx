@@ -1,10 +1,12 @@
-import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Outlet, useLocation } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { useConfigKinds } from "@/api";
 import { LoadProblem } from "@/app/LoadProblem";
+import { RailDivider } from "@/app/RailLane";
 import { RailStack } from "@/app/RailStack";
 import type { RailLevel } from "@/app/RailStack";
-import { List, ListItem } from "@/ui";
-import { KIND_BLURBS, PAGES, groupKinds, kindById, kindPath } from "./kinds";
+import { RailTile } from "@/ui";
+import { FALLBACK_ICON, KIND_ICONS, PAGES, PAGE_ICONS, groupKinds, kindById, kindPath } from "./kinds";
 import { ObjectsPane } from "./ObjectsPane";
 import { SlowLoading } from "./SlowLoading";
 import { listState } from "./listState";
@@ -32,67 +34,35 @@ interface PageEntry {
   to: string;
   slug: string;
   title: string;
-  blurb: string;
 }
 
 const PAGE_ENTRIES: PageEntry[] = [
-  { to: "/settings/alerts", slug: "alerts", title: PAGE_TITLES.alerts!, blurb: "When a message tells you that something needs you" },
-  { to: "/settings/agent-tools", slug: "agent-tools", title: PAGE_TITLES["agent-tools"]!, blurb: "What agents may call in this service" },
-  { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix!, blurb: "Who may talk to the agents, and what agents ask for" },
-  { to: "/settings/queue", slug: "queue", title: "Queue", blurb: "What runs and waits, and why" },
-  { to: "/settings/activity", slug: "activity", title: "Activity", blurb: "Who did what" },
-  { to: "/settings/appearance", slug: "appearance", title: PAGE_TITLES.appearance!, blurb: "Theme, color, navigation" },
+  { to: "/settings/alerts", slug: "alerts", title: PAGE_TITLES.alerts! },
+  { to: "/settings/agent-tools", slug: "agent-tools", title: PAGE_TITLES["agent-tools"]! },
+  { to: "/settings/matrix", slug: "matrix", title: PAGE_TITLES.matrix! },
+  { to: "/settings/queue", slug: "queue", title: "Queue" },
+  { to: "/settings/activity", slug: "activity", title: "Activity" },
+  { to: "/settings/appearance", slug: "appearance", title: PAGE_TITLES.appearance! },
 ];
 
 function KindsPane({ active }: { active: string | undefined }) {
-  const navigate = useNavigate();
   const kinds = useConfigKinds();
   const groups = groupKinds(kinds.data ?? []);
-  const go = (to: string) => void navigate({ to });
   return (
-    <div className="list-pane">
+    <>
       {listState(kinds) === "loading" && <SlowLoading what="The kinds of settings" />}
       {listState(kinds) === "error" && <LoadProblem what="The kinds of settings did not load" error={kinds.error ?? new Error("The request was dropped.")} onRetry={() => void kinds.refetch()} works="The pages above still work." />}
-      <section aria-label="Pages">
-        <h3 className="type-title-small objgroup__title">Every day</h3>
-        <List kind="actions" label="Pages">
-          {PAGE_ENTRIES.map((e) => (
-            <ListItem
-              key={e.slug}
-              href={e.to}
-              selected={e.slug === active}
-              supporting={e.blurb}
-              onClick={(ev) => {
-                ev.preventDefault();
-                go(e.to);
-              }}
-            >
-              {e.title}
-            </ListItem>
-          ))}
-        </List>
-      </section>
-      {groups.map((g) => (
-        <section key={g.title} aria-label={g.title}>
-          <h3 className="type-title-small objgroup__title">{g.title}</h3>
-          <List kind="actions" label={g.title}>
-            {g.kinds.map((k) => (
-              <ListItem
-                key={k.id}
-                href={kindPath(k.id)}
-                selected={k.id === active}
-                supporting={KIND_BLURBS[k.id]}
-                onClick={(ev) => {
-                  ev.preventDefault();
-                  go(kindPath(k.id));
-                }}
-              >
-                {k.title}
-              </ListItem>
-            ))}
-          </List>
-        </section>
+      {PAGE_ENTRIES.map((e) => (
+        <RailTile key={e.slug} href={e.to} label={e.title} icon={PAGE_ICONS[e.slug] ?? FALLBACK_ICON} selected={e.slug === active} />
       ))}
-    </div>
+      {groups.map((g) => (
+        <Fragment key={g.title}>
+          <RailDivider />
+          {g.kinds.map((k) => (
+            <RailTile key={k.id} href={kindPath(k.id)} label={k.title} icon={KIND_ICONS[k.id] ?? FALLBACK_ICON} selected={k.id === active} />
+          ))}
+        </Fragment>
+      ))}
+    </>
   );
 }

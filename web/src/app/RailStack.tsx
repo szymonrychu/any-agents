@@ -105,6 +105,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
   const layout = railLayout(kinds, bp, railsExpanded);
   const laneCount = kinds.filter((k) => k === "lane").length;
   const onlyLanes = laneCount === levels.length;
+  const hasDetail = kinds.includes("detail");
   const showPlaceholder = layout.placeholder && placeholder !== undefined;
   const detailPane = useMemo<PaneInfo>(
     () => ({ role: "detail", level: "h1", active: true, scrolled: false }),
@@ -129,6 +130,7 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
       {levels.map((level, i) => {
         const mode = layout.modes[i] ?? "hidden";
         const prev = levels[i - 1];
+        const alone = !lanesOn && !hasDetail && i === innermost && mode === "lane";
         const toggle =
           lanesOn && i === innermost && shell ? (
             <RailToggle name="Navigation" expanded={railsExpanded} controls={`${MAIN_RAIL_ID} ${stackId}`} shortcut="[" onToggle={shell.toggleRails} />
@@ -139,9 +141,9 @@ export function RailStack({ levels, placeholder, label }: RailStackProps) {
             level={level}
             mode={mode}
             heading={mode === "detail" || levels.length === 1 ? "h1" : "h2"}
-            headed={onlyLanes && !lanesOn && i === innermost && mode === "lane" ? label : undefined}
+            headed={alone ? (i === 0 ? label : level.title) : undefined}
             toggle={toggle}
-            onBack={mode === "detail" && prev && layout.modes[i - 1] === "hidden" ? () => void navigate({ to: prev.href }) : undefined}
+            onBack={(mode === "detail" || alone) && prev && layout.modes[i - 1] === "hidden" ? () => void navigate({ to: prev.href }) : undefined}
             backLabel={level.backLabel ?? (prev ? `Back to ${prev.title}` : undefined)}
           />
         );
