@@ -887,6 +887,34 @@ export interface SkillClosureEntry {
   tools: string[]
 }
 
+export interface SkillProposal {
+  skill: string
+  by: string
+  at: string
+}
+
+export interface SkillTool {
+  id: number
+  server: string
+  name: string
+  description: string
+  gone: boolean
+  usedBy: string[]
+}
+
+export interface TemplateSkillsInput {
+  kind: 'agenttemplate' | 'agent'
+  name: string
+  skills: string[]
+  resourceVersion?: string
+}
+
+export interface TemplateSkillsResult {
+  added: { name: string; requiredBy: string[] }[]
+  already: string[]
+  unboundTools: { skill: string; tools: string[] }[]
+}
+
 export interface SkillFile {
   path: string
   size: number

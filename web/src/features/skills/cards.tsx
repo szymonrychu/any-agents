@@ -8,6 +8,7 @@ import {
   useJoinSkillCard,
   useMoveSkillCard,
   useSkillDraft,
+  useSkillTools,
   useSplitSkillCard,
   useUpdateSkillCard,
 } from "@/api";
@@ -244,9 +245,28 @@ function CardDialog({
         value={body}
         onChange={setBody}
         variables={[]}
-        variablesHelp="Markdown of the card. Mention another skill as [[skill:name]]."
+        variablesHelp="Markdown of the card. Mention another skill as [[skill:name]] and a tool as [[tool:server/name]]."
       />
+      <ToolSuggestions body={body} onChange={setBody} />
     </FormDialog>
+  );
+}
+
+export function ToolSuggestions({ body, onChange }: { body: string; onChange: (body: string) => void }) {
+  const tools = useSkillTools().data ?? [];
+  const open = /\[\[tool:([^\]\s]*)$/.exec(body);
+  if (!open) return null;
+  const typed = (open[1] ?? "").toLowerCase();
+  const hits = tools.filter((t) => !t.gone && `${t.server}/${t.name}`.toLowerCase().includes(typed)).slice(0, 8);
+  if (hits.length === 0) return null;
+  return (
+    <div role="group" aria-label="Tools">
+      {hits.map((t) => (
+        <Button key={t.id} variant="outlined" size="small" aria-label={`${t.server}/${t.name}`} onClick={() => onChange(`${body.slice(0, open.index)}[[tool:${t.server}/${t.name}]]`)}>
+          {`${t.server}/${t.name}`}
+        </Button>
+      ))}
+    </div>
   );
 }
 

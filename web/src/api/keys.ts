@@ -60,6 +60,8 @@ export const keys = {
   skillsRoles: svc('skills', 'roles'),
   skillsHistory: (before: number) => svc('skills', 'history', before),
   skillsDeleted: svc('skills', 'deleted'),
+  skillProposals: svc('skills', 'proposals'),
+  skillTools: svc('skills', 'tools'),
   skillDraft: (name: string) => svc('skills', 'draft', name),
   skillChanges: (name: string) => svc('skills', 'changes', name),
   projects: ['projects'] as const,

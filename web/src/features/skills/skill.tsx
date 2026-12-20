@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { skillEntry, useCan, useDeleteSkill, useRestoreSkillVersion, useSkillCategories, useSkillDraft, useSkillFile, useSkillsRoles, useSkillText, useSkillView, useUpdateSkill } from "@/api";
+import { mountable, useCan, useDeleteSkill, useRestoreSkillVersion, useSkillCategories, useSkillDraft, useSkillFile, useSkillsRoles, useSkillText, useSkillTools, useSkillView, useUpdateSkill } from "@/api";
 import type { SkillDetail, SkillDraft, SkillView } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { PaneHeader } from "@/app/PaneHeader";
@@ -63,14 +63,14 @@ function SkillBody({ s }: { s: SkillDetail }) {
   const view = useSkillView(s.name);
   const tab = useParams({ strict: false }).tab ?? "skill";
   const [placing, setPlacing] = useState(false);
-  const entry = skillEntry(s);
+  const attachable = mountable(s);
   return (
     <>
       <PaneHeader
         title={s.name}
         actions={
           canTemplate &&
-          entry && (
+          attachable && (
             <Button variant="tonal" icon="add" onClick={() => setPlacing(true)}>
               Add to template
             </Button>
@@ -102,7 +102,7 @@ function SkillBody({ s }: { s: SkillDetail }) {
           ) : null}
         </div>
       </div>
-      {entry && <AddToTemplate entries={[entry]} open={placing} onClose={() => setPlacing(false)} />}
+      {attachable && <AddToTemplate names={[s.name]} open={placing} onClose={() => setPlacing(false)} />}
     </>
   );
 }
@@ -118,6 +118,26 @@ function Mentions({ label, names }: { label: string; names: string[] }) {
               <span key={n}>
                 {i > 0 && ", "}
                 <Anchor to={skillHref(n)}>{n}</Anchor>
+              </span>
+            ))}
+      </dd>
+    </>
+  );
+}
+
+export function UsesTools({ name }: { name: string }) {
+  const used = (useSkillTools().data ?? []).filter((t) => t.usedBy.includes(name));
+  return (
+    <>
+      <dt>Uses tools</dt>
+      <dd>
+        {used.length === 0
+          ? "None"
+          : used.map((t, i) => (
+              <span key={t.id}>
+                {i > 0 && ", "}
+                <Isolate>{`${t.server}/${t.name}`}</Isolate>
+                {t.gone && <span className="skl-muted"> gone</span>}
               </span>
             ))}
       </dd>
@@ -144,6 +164,7 @@ function Overview({ s, view }: { s: SkillDetail; view?: SkillView }) {
         )}
         {view && <Mentions label="Mentions" names={view.mentionsOut} />}
         {view && <Mentions label="Mentioned by" names={view.mentionsIn} />}
+        {view && <UsesTools name={s.name} />}
         {s.source ? (
           <>
             <dt>Repository</dt>

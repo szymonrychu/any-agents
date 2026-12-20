@@ -1,13 +1,13 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { skillEntry, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
+import { mountable, useCan, useCreateSkillCategory, useDeleteSkillCategory, useRenameSkillCategory, useSkillCategories, useSkillsHome, useSkillsRoles } from "@/api";
 import type { SkillCategory } from "@/api";
 import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
-import { RailDivider, RailQuery } from "@/app/RailLane";
+import { RailDivider, RailNote, RailQuery } from "@/app/RailLane";
 import { TabPanel } from "@/app/TabPanel";
 import { ConfirmDelete } from "@/features/rag/collections";
-import { Button, Dialog, IconButton, Isolate, MenuItem, RailTile, SearchField, TextField, useSnackbar } from "@/ui";
+import { Button, Checkbox, Dialog, IconButton, Isolate, MenuItem, RailTile, SearchField, TextField, useSnackbar } from "@/ui";
 import type { IconName } from "@/ui";
 import { ProjectGate } from "../projects/ProjectGate";
 import { AddToTemplate } from "./AddToTemplate";
@@ -16,6 +16,7 @@ import { GraphPage } from "./graph";
 import { HistoryPage } from "./history";
 import { ImportDialog } from "./ImportDialog";
 import { NewSkillDialog } from "./newskill";
+import { BrokenToolRefs, Proposed } from "./proposed";
 import { READ_TABS, WRITE_TABS, skillHref } from "./skill";
 import "./skills.css";
 
@@ -121,11 +122,17 @@ function SkillsLane() {
   const [searching, setSearching] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const categories = useSkillCategories().data ?? [];
   const query = useSkillsHome({ category: category || undefined, q: q.trim() || undefined });
   const selected = pathname.startsWith(`${BASE}/`) ? decodeURIComponent(pathname.slice(BASE.length + 1).split("/")[0] ?? "") : null;
   const listed = query.data ? (q.trim() ? query.data.found : query.data.groups.flatMap((g) => g.skills)) : [];
-  const batch = listed.flatMap((s) => skillEntry(s) ?? []);
+  const batch = listed.filter(mountable).map((s) => s.name);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+  };
   return (
     <>
       <FilterTile count={(category ? 1 : 0) + (q.trim() ? 1 : 0)}>
@@ -139,20 +146,45 @@ function SkillsLane() {
         ))}
         <MenuItem onSelect={() => setSearching(true)}>Search</MenuItem>
         {write && <MenuItem onSelect={() => setManaging(true)}>Manage categories</MenuItem>}
+        {canTemplate && !selecting && <MenuItem onSelect={() => setSelecting(true)}>Select skills</MenuItem>}
         {canTemplate && category && !q.trim() && (
           <MenuItem disabled={batch.length === 0} onSelect={() => setPlacing(true)}>
             Add category to template
           </MenuItem>
         )}
       </FilterTile>
+      {selecting && (
+        <>
+          <RailNote role="status">{`${picked.length} selected`}</RailNote>
+          <RailTile label="Add to templates" icon="add" disabled={picked.length === 0} onClick={() => setPlacing(true)} />
+          <RailTile label="Cancel" icon="close" onClick={stopSelecting} />
+        </>
+      )}
       <RailDivider />
       <RailQuery query={{ ...query, data: query.data ? listed : undefined }} what="skills">
-        {(rows) => rows.map((s) => <RailTile key={s.name} href={`${BASE}/${encodeURIComponent(s.name)}`} label={s.name} selected={s.name === selected} />)}
+        {(rows) =>
+          rows.map((s) =>
+            selecting ? (
+              <div key={s.name} className="skl-pick">
+                <Checkbox label={s.name} checked={picked.includes(s.name)} disabled={!mountable(s)} onChange={(on) => setPicked((p) => (on ? [...p, s.name] : p.filter((n) => n !== s.name)))} />
+              </div>
+            ) : (
+              <RailTile key={s.name} href={`${BASE}/${encodeURIComponent(s.name)}`} label={s.name} selected={s.name === selected} />
+            ),
+          )
+        }
       </RailQuery>
       <FilterDialog open={searching} title="Search skills" onClose={() => setSearching(false)}>
         <SearchField label="Search skills" value={q} onChange={setQ} />
       </FilterDialog>
-      <AddToTemplate entries={batch} open={placing} onClose={() => setPlacing(false)} />
+      <AddToTemplate
+        names={selecting ? picked : batch}
+        open={placing}
+        onClose={() => {
+          setPlacing(false);
+          stopSelecting();
+        }}
+      />
       <CategoriesDialog open={managing} onClose={() => setManaging(false)} />
     </>
   );
@@ -235,7 +267,15 @@ function SkillsPanel() {
           </>
         }
       >
-        {section.list ? <LatestPublishes /> : section.page?.()}
+        {section.list ? (
+          <>
+            <LatestPublishes />
+            <Proposed />
+            <BrokenToolRefs />
+          </>
+        ) : (
+          section.page?.()
+        )}
       </TabPanel>
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <NewSkillDialog open={creating} onClose={() => setCreating(false)} />

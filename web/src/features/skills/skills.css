@@ -131,3 +131,9 @@
   justify-content: space-between;
   gap: var(--app-space-2);
 }
+
+.skl-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
