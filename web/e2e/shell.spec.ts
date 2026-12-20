@@ -106,6 +106,47 @@ test.describe("lanes and the global hamburger", () => {
     expect(new Set(tops).size).toBe(1);
   });
 
+  test("tiles sit on one fixed grid across lanes and show their whole title", async ({ page }) => {
+    await page.goto("/settings/agents");
+    await hamburger(page).click();
+    await expect(main(page)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Agents", exact: true }).locator(".rail-tile").nth(1)).toBeVisible();
+    const lanes = await page.locator(".rail-lane:visible").evaluateAll((els) =>
+      els.map((l) =>
+        [...l.querySelectorAll<HTMLElement>(".rail-tile")]
+          .filter((t) => !t.closest(".agents-new"))
+          .map((t) => {
+            const text = t.querySelector<HTMLElement>(".rail-tile__pill--text, .rail-tile__label");
+            const top = Math.round(t.getBoundingClientRect().top - l.getBoundingClientRect().top);
+            const h = Math.round(t.getBoundingClientRect().height);
+            let clipped = false;
+            let broken = false;
+            if (text) {
+              clipped = text.scrollHeight > text.clientHeight;
+              text.style.overflowWrap = "normal";
+              const range = document.createRange();
+              range.selectNodeContents(text);
+              const css = getComputedStyle(text);
+              broken = range.getBoundingClientRect().width > text.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 0.5;
+              text.style.overflowWrap = "";
+            }
+            return { top, h, clipped, broken };
+          }),
+      ),
+    );
+    expect(lanes.length).toBe(3);
+    const all = lanes.flat();
+    expect(new Set(all.map((t) => t.h)).size).toBe(1);
+    const shared = Math.min(...lanes.map((l) => l.length));
+    expect(shared).toBeGreaterThan(3);
+    for (let i = 0; i < shared; i++) {
+      const tops = lanes.map((l) => l[i]!.top);
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    }
+    expect(all.filter((t) => t.clipped)).toEqual([]);
+    expect(all.filter((t) => t.broken)).toEqual([]);
+  });
+
   test("the [ key toggles every lane and is ignored in text fields", async ({ page }) => {
     await page.goto("/settings/appearance");
     await expect(hamburger(page)).toBeVisible();

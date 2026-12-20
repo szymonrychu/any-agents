@@ -108,8 +108,7 @@ test.describe("nested rails", () => {
       expect(textBox!.x).toBeGreaterThanOrEqual(laneBox!.x);
       expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(laneBox!.x + laneBox!.width);
       expect(textBox!.height).toBeLessThanOrEqual(tileBox!.height);
-      expect(tileBox!.height % 76).toBe(0);
-      expect(tileBox!.height).toBeGreaterThan(76);
+      expect(tileBox!.height).toBe(76);
     });
 
     test("secrets open by name in the detail, not in a lane", async ({ page }) => {

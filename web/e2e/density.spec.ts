@@ -21,12 +21,11 @@ for (const size of SIZES) {
         expect(overflow).toBeLessThanOrEqual(0);
       });
     }
-    test("an agent tile is a whole number of lane rows", async ({ page }) => {
+    test("an agent tile is exactly one lane row", async ({ page }) => {
       await page.goto("/agents");
       const tile = page.getByRole("navigation", { name: "Agents list" }).getByRole("link").first();
       await expect(tile).toBeVisible();
-      const [height, unit] = await tile.evaluate((el) => [el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).minHeight)] as const);
-      expect(Math.abs(height / unit - Math.round(height / unit))).toBeLessThan(0.02);
+      expect(await tile.evaluate((el) => el.getBoundingClientRect().height)).toBe(76);
     });
   });
 }
@@ -65,12 +64,12 @@ for (const t of [FINE, COARSE]) {
       expect(await height(page, "m3e-form-field")).toBe(t.field);
     });
 
-    test("rail tiles have the fixed lane width and whole row heights", async ({ page }) => {
+    test("rail tiles have the fixed lane width and row height", async ({ page }) => {
       await page.goto("/settings");
       const tiles = page.getByRole("navigation", { name: "Kinds of settings" }).locator(".rail-tile");
       await expect(tiles.first()).toBeVisible();
       const boxes = await tiles.evaluateAll((els) => els.map((el) => ({ w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) })));
-      for (const b of boxes) expect(b.h % 76).toBe(0);
+      for (const b of boxes) expect(b.h).toBe(76);
       if ((page.viewportSize()?.width ?? 0) >= 600) for (const b of boxes) expect(b.w).toBe(96);
     });
 
