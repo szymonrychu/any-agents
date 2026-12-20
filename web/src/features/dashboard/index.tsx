@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { AttentionItem, Dashboard as DashboardData, Session } from "@/api";
-import { isApiError, isRealTime, useConnection, useDashboard, useMarkVisit } from "@/api";
+import { GLOBAL_PROJECT, isApiError, isRealTime, useConnection, useDashboard, useMarkVisit, useProjects } from "@/api";
 import { PageHeading } from "@/app/PageHeading";
 import { useSentenceInBar } from "@/app/SentenceInBar";
 import { usePageTitle } from "@/app/shellContext";
@@ -12,6 +12,7 @@ import { age, ago, plural, shapeState, stateWord } from "@/features/agents/lib/f
 import { useNow } from "@/features/agents/lib/now";
 import { useDelayed } from "@/features/agents/lib/useDelayed";
 import { Button, Icon, Isolate, Skeleton, StateShape, capitalize } from "@/ui";
+import { GlobalView } from "@/features/projects/GlobalView";
 import { LiveAgentsBlock } from "./LiveAgents";
 import { UsageBlock } from "./Usage";
 import type { Decision } from "./model";
@@ -312,6 +313,11 @@ function Loaded({ data, unknown }: { data: DashboardData; unknown: boolean }) {
 }
 
 export default function Dashboard() {
+  const { chosen } = useProjects();
+  return chosen === GLOBAL_PROJECT ? <GlobalView /> : <ProjectDashboard />;
+}
+
+function ProjectDashboard() {
   const q = useDashboard();
   const conn = useConnection();
   const slow = useDelayed(q.isLoading);
