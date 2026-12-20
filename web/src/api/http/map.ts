@@ -77,6 +77,7 @@ export function toSession(s: WireSession | SessionNode, queue?: QueueItem): Sess
     project: s.project ?? null,
     runId: s.run_id ?? null,
     subagents: 'subagents' in s ? subagents(s) : [],
+    rooms: s.rooms?.map((r) => ({ name: r.name, role: r.role, state: r.state })),
   }
   return queue ? waiting(base, queue.position, queue.wait_reason) : base
 }
