@@ -48,7 +48,7 @@ func (s *Service) assignAgents(ctx context.Context, tx pgx.Tx, project string, i
 			return nil, err
 		}
 	}
-	if err := s.refuseSplitPairs(ctx, proposed); err != nil {
+	if err := s.refuseSplitPairs(proposed, current); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM project_agents WHERE project_id = $1", project); err != nil {
@@ -82,7 +82,7 @@ func assignments(ctx context.Context, tx pgx.Tx) (map[string]string, error) {
 }
 
 func (s *Service) refuseWhileAgentInUse(ctx context.Context, tx pgx.Tx, agent string) error {
-	if err := store.Lock(ctx, tx, AgentLock(agent)); err != nil {
+	if err := store.Lock(ctx, tx, store.AgentLock(agent)); err != nil {
 		return err
 	}
 	var active int
@@ -105,8 +105,7 @@ func (s *Service) refuseWhileAgentInUse(ctx context.Context, tx pgx.Tx, agent st
 	return nil
 }
 
-func (s *Service) refuseSplitPairs(ctx context.Context, proposed map[string]string) error {
-	now := s.placement(ctx)
+func (s *Service) refuseSplitPairs(proposed, current map[string]string) error {
 	project := func(agent string) string {
 		if p, ok := proposed[agent]; ok {
 			return p
@@ -114,7 +113,7 @@ func (s *Service) refuseSplitPairs(ctx context.Context, proposed map[string]stri
 		if p, ok := s.o.Agents[agent]; ok {
 			return p
 		}
-		if p, ok := now[agent]; ok {
+		if p, ok := current[agent]; ok {
 			return p
 		}
 		return config.DefaultProject
@@ -134,5 +133,3 @@ func (s *Service) refuseSplitPairs(ctx context.Context, proposed map[string]stri
 	}
 	return nil
 }
-
-func AgentLock(agent string) string { return "agentproject:" + agent }

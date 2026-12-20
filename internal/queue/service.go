@@ -41,18 +41,24 @@ func (s *Service) SetDeclared(f func(project string) bool) { s.declared = f }
 
 func (s *Service) SetUnpinned(f func(agent string) bool) { s.unpinned = f }
 
+const defaultProject = "default"
+
 func (s *Service) bind(ctx context.Context, tx pgx.Tx, explicit, agent string) (*string, error) {
 	if s.unpinned == nil || !s.unpinned(agent) {
 		return s.bound(explicit, agent), nil
 	}
-	if err := store.Lock(ctx, tx, "agentproject:"+agent); err != nil {
+	if err := store.Lock(ctx, tx, store.AgentLock(agent)); err != nil {
 		return nil, err
 	}
 	var assigned string
 	err := tx.QueryRow(ctx, "SELECT project_id FROM project_agents WHERE agent = $1 FOR SHARE", agent).Scan(&assigned)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return s.bound(explicit, agent), nil
+		if explicit != "" && explicit != defaultProject {
+			return nil, fmt.Errorf("%w: %s is not assigned to the project %s", ErrInvalid, agent, explicit)
+		}
+		def := defaultProject
+		return &def, nil
 	case err != nil:
 		return nil, err
 	case s.declared != nil && s.declared(assigned):
