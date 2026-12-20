@@ -17,7 +17,7 @@ import type {
   TranscriptPage,
   Webhook,
 } from './types'
-import { isApiError } from './types'
+import { isApiError, normalizeState } from './types'
 
 // ---------- cache writes (transport independent) ----------
 
@@ -63,6 +63,17 @@ function patchDelivery(qc: QueryClient, d: Delivery) {
   qc.setQueryData<Webhook>(keys.webhook(d.webhook), (w) => (w ? { ...w, lastDelivery: ref } : w))
 }
 
+function patchPast(qc: QueryClient, s: Session) {
+  if (s.parentId) return
+  const finished = ['done', 'stopped', 'failed'].includes(normalizeState(s.state))
+  for (const [key, data] of qc.getQueriesData<InfiniteData<PastPage>>({ queryKey: keys.pastSessionsRoot })) {
+    if (!data) continue
+    const pages = data.pages.map((p) => ({ ...p, sessions: p.sessions.filter((x) => x.id !== s.id) }))
+    if (finished && (key[1] === true || !s.archived) && pages[0]) pages[0] = { ...pages[0], sessions: [s, ...pages[0].sessions] }
+    qc.setQueryData<InfiniteData<PastPage>>(key, { ...data, pages })
+  }
+}
+
 /** Writes one event into the query cache. Unknown event types are ignored. */
 export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
   switch (ev.type) {
@@ -73,6 +84,7 @@ export function applyEvent(qc: QueryClient, ev: ServerEvent): void {
       const next = ev.session.subagents.length || !prev ? ev.session : { ...ev.session, subagents: prev.subagents }
       qc.setQueryData(keys.session(next.id), next)
       qc.setQueryData<Session[]>(keys.sessions, (l) => (l ? upsertBy(l, next, (s) => s.id === next.id) : l))
+      patchPast(qc, next)
       patchDashboardForSession(qc, prev, next)
       return
     }
