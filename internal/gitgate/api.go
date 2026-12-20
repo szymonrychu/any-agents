@@ -38,8 +38,7 @@ type Head struct {
 	Base  string `json:"base,omitempty"`
 	// Repository is the full path of the project, also when the call named a GitLab project by its number.
 	Repository string `json:"repository,omitempty"`
-	// Project is the project of the Repository object that served the call.
-	Project string `json:"project,omitempty"`
+	Project    string `json:"project,omitempty"`
 }
 
 // ForgeHeadGet reads a head at the forge with the read credential of the Repository object that the agent may use.
@@ -95,7 +94,7 @@ func (g *Gate) ForgeHeadGet(ctx context.Context, in HeadIn) (Head, error) {
 	}
 	err = g.ask(ctx, cred, endpoint, &answer)
 	if se, ok := errors.AsType[statusError](err); ok && se.status == http.StatusNotFound {
-		return Head{}, nil
+		return Head{Project: t.object.Spec.Project}, nil
 	}
 	if err != nil {
 		return Head{}, ops.Unavailable("%s", cleanText(err.Error(), cred, maxErrorText))
@@ -133,7 +132,7 @@ func (g *Gate) findForge(ctx context.Context, in HeadIn) (*target, error) {
 	}
 	var found *target
 	for _, r := range list {
-		if r.Spec.Forge != want || !mayUse(r.Spec.Agents, in.Agent) {
+		if r.Spec.Forge != want || !g.mayUse(r, in.Agent) {
 			continue
 		}
 		full, path, err := repourl.Canonical(r.Spec.URL)
@@ -160,7 +159,7 @@ func isNumber(s string) bool {
 func (g *Gate) projectPath(ctx context.Context, list []v1alpha1.Repository, in HeadIn) (string, error) {
 	asked := map[string]bool{}
 	for _, r := range list {
-		if r.Spec.Forge != v1alpha1.ProviderGitLab || !mayUse(r.Spec.Agents, in.Agent) {
+		if r.Spec.Forge != v1alpha1.ProviderGitLab || !g.mayUse(r, in.Agent) {
 			continue
 		}
 		full, _, err := repourl.Canonical(r.Spec.URL)

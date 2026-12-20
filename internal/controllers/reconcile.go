@@ -219,7 +219,6 @@ func (c *Controllers) agentProject(agent string) string {
 	return c.ProjectOf(agent)
 }
 
-// projectProblem says what keeps a Repository out of its project, empty when nothing does.
 func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
 	project := r.Spec.Project
 	if _, ok := c.ProjectRepos[project]; !ok {
@@ -240,8 +239,6 @@ func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
 	return ""
 }
 
-// listedIn is true when the project lists the repository, or lists its owner with a star while no
-// other project lists the repository itself.
 func (c *Controllers) listedIn(project string, r v1alpha1.Repository) bool {
 	_, path, err := repourl.Canonical(r.Spec.URL)
 	if err != nil {

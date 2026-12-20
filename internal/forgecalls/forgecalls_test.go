@@ -32,6 +32,7 @@ type fakeGate struct {
 	forbidden bool
 	resolved  string
 	project   string
+	noProject bool
 }
 
 func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
@@ -51,6 +52,9 @@ func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.H
 }
 
 func (h *fakeGate) projectOrDefault() string {
+	if h.noProject {
+		return ""
+	}
 	if h.project == "" {
 		return "default"
 	}
@@ -267,6 +271,14 @@ func TestAnAgentOfAnotherProjectIsRefusedTheRepository(t *testing.T) {
 	w.heads.project = "a"
 	if got := w.check(t, open("Fix")); got.Result != "refused" {
 		t.Fatalf("a repository of another project = %+v", got)
+	}
+}
+
+func TestAHeadThatNamesNoProjectIsRefused(t *testing.T) {
+	w := newWorld(t)
+	w.heads.noProject = true
+	if got := w.check(t, open("Fix")); got.Result != "refused" {
+		t.Fatalf("a head without a project = %+v", got)
 	}
 }
 

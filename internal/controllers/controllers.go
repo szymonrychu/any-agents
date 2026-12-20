@@ -55,10 +55,8 @@ type Options struct {
 	// never reads the Secrets of a Repository, which belong to the gate (GateKinds).
 	Kinds []string
 	// Leads stops the status writes of a replica that does not lead; nil writes always.
-	Leads func() bool
-	// ProjectOf is the project of an agent, as namespace/name; nil puts every agent in default.
-	ProjectOf func(agent string) string
-	// ProjectRepos are the repositories of each declared project, as owner/name or owner/*.
+	Leads        func() bool
+	ProjectOf    func(agent string) string
 	ProjectRepos map[string]config.ProjectRepositories
 }
 

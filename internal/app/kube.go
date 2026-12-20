@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/hooks"
 	"github.com/szymonrychu/any-agents/internal/kube"
@@ -139,18 +140,9 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 	if err != nil {
 		return err
 	}
-	users := func(plural, key string) []string {
-		var out []string
-		for agent, e := range entries {
-			if plural == "agents" && agent == key || plural == "agenttemplates" && e.Template == key {
-				out = append(out, a.Projects.ProjectOf(agent))
-			}
-		}
-		return out
-	}
 	a.AddLoop(Loop{Name: "skill pins", Run: func(ctx context.Context) error {
 		reader := upstream.SkillsReader{URL: a.Config.Upstreams.Skills, Prefix: f.RepositoryPrefix, HTTP: upstream.ServiceClient(ctx, f.TokenURL, f.ClientID, f.ClientSecret.Plain()), Log: a.Log}
-		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: users, Log: a.Log})
+		pins := controllers.NewSkillPins(controllers.SkillPinsOptions{Dyn: dyn, Namespace: a.Config.AgentNamespace, Prefix: f.RepositoryPrefix, Current: reader.Current, Users: skillPinUsers(entries, a.Projects.ProjectOf), Log: a.Log})
 		return every(ctx, f.Interval, func(ctx context.Context) error {
 			if err := pins.Pass(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("skill pins", "err", kube.Safe(err.Error()))
@@ -159,6 +151,21 @@ func (a *App) addSkillPins(dyn dynamic.Interface) error {
 		})
 	}})
 	return nil
+}
+
+func skillPinUsers(entries map[string]config.AgentEntry, projectOf func(string) string) func(plural, key string) []string {
+	return func(plural, key string) []string {
+		if plural == "agents" {
+			return []string{projectOf(key)}
+		}
+		var out []string
+		for agent, e := range entries {
+			if e.Template == key {
+				out = append(out, projectOf(agent))
+			}
+		}
+		return out
+	}
 }
 
 type noHooks struct{}

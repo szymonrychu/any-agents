@@ -72,10 +72,9 @@ type Options struct {
 	Reviewer Reviewer
 	// ServiceAccounts are the callers, as namespace/name; empty switches the operation off.
 	ServiceAccounts []string
-	// ProjectOf is the project of an agent, as namespace/name; nil puts every agent in default.
-	ProjectOf func(agent string) string
-	Tools     []string
-	Expire    time.Duration
+	ProjectOf       func(agent string) string
+	Tools           []string
+	Expire          time.Duration
 }
 
 // Request is what the proxy asks.
@@ -147,8 +146,8 @@ func refused(format string, a ...any) Answer {
 }
 
 type headState struct {
-	sha, title, link, base, repository, project, refusal string
-	missing                                              bool
+	sha, title, link, base, repository, refusal string
+	missing                                     bool
 }
 
 type found struct {
@@ -198,9 +197,6 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 	head := s.readHead(ctx, r.Agent, sh.provider, c)
 	if head.refusal != "" {
 		return refused("%s", head.refusal), nil
-	}
-	if head.project != "" && head.project != s.o.ProjectOf(r.Agent) {
-		return refused("the repository %s is not in the project of this agent", clean(c.repository, 200, true)), nil
 	}
 	if head.repository != "" {
 		c.repository = head.repository
@@ -330,10 +326,12 @@ func (s *Service) readHead(ctx context.Context, agent, provider string, c call) 
 	switch {
 	case err != nil:
 		return headState{}
+	case h.Project != s.o.ProjectOf(agent):
+		return headState{refusal: "the repository " + clean(c.repository, 200, true) + " is not in the project of this agent"}
 	case !h.Found:
 		return headState{missing: true}
 	}
-	return headState{sha: h.SHA, title: h.Title, link: h.Link, base: h.Base, repository: h.Repository, project: h.Project}
+	return headState{sha: h.SHA, title: h.Title, link: h.Link, base: h.Base, repository: h.Repository}
 }
 
 type created struct {

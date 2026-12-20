@@ -27,10 +27,8 @@ type SkillPinsOptions struct {
 	Namespace string
 	Prefix    string
 	Current   func(context.Context) (map[string]upstream.Pin, []string, error)
-	// Users returns the projects of the agents that use an object, for a plural and namespace/name;
-	// nothing for an object no agent uses.
-	Users func(plural, key string) []string
-	Log   *slog.Logger
+	Users     func(plural, key string) []string
+	Log       *slog.Logger
 }
 
 // SkillPins keeps the oci skills of the AgentTemplates and of the inline templates of Agents, whose

@@ -116,7 +116,6 @@ func mayUse(agents []string, agent string) bool {
 	return slices.Contains(agents, "*") || slices.Contains(agents, agent)
 }
 
-// mayUse reports whether the agent is in the list of the Repository and in its project.
 func (g *Gate) mayUse(r v1alpha1.Repository, agent string) bool {
 	project := "default"
 	if g.o.ProjectOf != nil {
