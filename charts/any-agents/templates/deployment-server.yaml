@@ -60,6 +60,12 @@ spec:
             - name: ANY_AGENTS_DELIVER_SERVICE_ACCOUNTS
               value: {{ join "," .Values.deliver.serviceAccounts | quote }}
             {{- end }}
+            {{- if .Values.projectsFeed.serviceAccounts }}
+            - name: ANY_AGENTS_PROJECTS_FEED_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.server.ports.projects | quote }}
+            - name: ANY_AGENTS_PROJECTS_FEED_SERVICE_ACCOUNTS
+              value: {{ join "," .Values.projectsFeed.serviceAccounts | quote }}
+            {{- end }}
             {{- include "any-agents.commonEnv" . | nindent 12 }}
             {{- include "any-agents.serverEnv" . | nindent 12 }}
             {{- if .Values.gateKey.existingSecret.name }}
@@ -79,6 +85,9 @@ spec:
             {{- end }}
             {{- if .Values.deliver.serviceAccounts }}
             - {name: deliver, containerPort: {{ .Values.server.ports.deliver }}}
+            {{- end }}
+            {{- if .Values.projectsFeed.serviceAccounts }}
+            - {name: projects, containerPort: {{ .Values.server.ports.projects }}}
             {{- end }}
             - {name: metrics, containerPort: {{ .Values.server.ports.metrics }}}
           livenessProbe:

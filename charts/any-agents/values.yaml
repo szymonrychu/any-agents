@@ -82,6 +82,14 @@ forge:
 deliver:
   serviceAccounts: []
 
+# The feed of the projects (GET /projects): any-rag, any-sdd, any-skills, any-messages and mcp-login read the console projects from it.
+# Off until serviceAccounts lists the callers (namespace/name); their tokens must have the audience any-agents-projects.
+projectsFeed:
+  serviceAccounts: []
+
+# Project ids a console project may not take besides the declared ones (an id once declared whose data may still exist).
+projectsReserved: []
+
 # The API of kagent-matrix-connector, with /api/v1. Empty switches the Matrix area and alerts off.
 matrix:
   url: ""
@@ -171,6 +179,8 @@ server:
     forge: 8086
     # The deliver listener: only any-messages reaches it (networkPolicy.ingress.deliver), only with deliver.serviceAccounts.
     deliver: 8087
+    # The projects feed listener: only its consumers reach it (networkPolicy.ingress.projects), only with projectsFeed.serviceAccounts.
+    projects: 8088
     metrics: 9090
   service:
     type: ClusterIP
@@ -288,6 +298,8 @@ networkPolicy:
     proxy: []
     # Who reaches the deliver port: any-messages. Nobody until you list it.
     deliver: []
+    # Who reaches the projects feed port: the services that follow it. Nobody until you list them.
+    projects: []
     # Who reaches the git port and the agents port: the sandboxes of the agents. Nobody until you list them.
     sandboxes: []
   egress:
