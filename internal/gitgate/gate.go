@@ -182,6 +182,8 @@ type Options struct {
 	Secrets      Secrets
 	Agents       Agents
 	Sessions     Sessions
+	// ProjectOf is the project of an agent, as namespace/name; nil puts every agent in default.
+	ProjectOf func(agent string) string
 
 	Limits Limits
 	// Retention is how long a change waits for a decision before it expires, and

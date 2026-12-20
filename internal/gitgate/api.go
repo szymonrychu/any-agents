@@ -38,6 +38,8 @@ type Head struct {
 	Base  string `json:"base,omitempty"`
 	// Repository is the full path of the project, also when the call named a GitLab project by its number.
 	Repository string `json:"repository,omitempty"`
+	// Project is the project of the Repository object that served the call.
+	Project string `json:"project,omitempty"`
 }
 
 // ForgeHeadGet reads a head at the forge with the read credential of the Repository object that the agent may use.
@@ -102,7 +104,7 @@ func (g *Gate) ForgeHeadGet(ctx context.Context, in HeadIn) (Head, error) {
 	if sha == "" {
 		return Head{}, ops.Unavailable("the forge named no head commit")
 	}
-	return Head{Found: true, SHA: sha, Title: cleanText(answer.Title, cred, 300), Link: link, Base: cleanText(firstOf(answer.Base.Ref, answer.Target), cred, 300), Repository: t.name}, nil
+	return Head{Found: true, SHA: sha, Title: cleanText(answer.Title, cred, 300), Link: link, Base: cleanText(firstOf(answer.Base.Ref, answer.Target), cred, 300), Repository: t.name, Project: t.object.Spec.Project}, nil
 }
 
 func firstOf(list ...string) string {

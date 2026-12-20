@@ -90,7 +90,7 @@ func (g *Gate) find(ctx context.Context, want, agent string) (*target, error) {
 	for _, r := range list {
 		if repourl.Key(r.Spec.URL) == key {
 			found = append(found, r)
-			allowed = allowed || mayUse(r.Spec.Agents, agent)
+			allowed = allowed || g.mayUse(r, agent)
 		}
 	}
 	if !allowed {
@@ -114,6 +114,15 @@ var errNoRepository = ops.NotFound("no such repository")
 // mayUse reports whether the agent, as namespace/name, is in the list.
 func mayUse(agents []string, agent string) bool {
 	return slices.Contains(agents, "*") || slices.Contains(agents, agent)
+}
+
+// mayUse reports whether the agent is in the list of the Repository and in its project.
+func (g *Gate) mayUse(r v1alpha1.Repository, agent string) bool {
+	project := "default"
+	if g.o.ProjectOf != nil {
+		project = g.o.ProjectOf(agent)
+	}
+	return r.Spec.Project == project && mayUse(r.Spec.Agents, agent)
 }
 
 // credential reads a token for the repository from its Secret, for the use

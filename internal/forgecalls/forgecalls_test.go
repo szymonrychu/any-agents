@@ -31,6 +31,7 @@ type fakeGate struct {
 	base      string
 	forbidden bool
 	resolved  string
+	project   string
 }
 
 func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
@@ -46,7 +47,14 @@ func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.H
 	if base == "" {
 		base = "main"
 	}
-	return gitgate.Head{Found: true, SHA: h.sha, Title: "Fix the lease", Base: base, Repository: h.resolved, Link: "https://forge.example.com/" + in.Repository}, nil
+	return gitgate.Head{Found: true, SHA: h.sha, Title: "Fix the lease", Base: base, Repository: h.resolved, Project: h.projectOrDefault(), Link: "https://forge.example.com/" + in.Repository}, nil
+}
+
+func (h *fakeGate) projectOrDefault() string {
+	if h.project == "" {
+		return "default"
+	}
+	return h.project
 }
 
 func (h *fakeGate) ForgeChange(ctx context.Context, in gitgate.ForgeChangeIn) (gitgate.ForgeChangeOut, error) {
@@ -251,6 +259,14 @@ func TestARepositoryTheAgentMayNotUseIsRefusedAndAnOpenCallWithoutAHeadCannotBeA
 	}
 	if err := w.decide(t, held.ID, contract.DecisionApprove, ""); err == nil {
 		t.Fatal("an opening without a known head was approved")
+	}
+}
+
+func TestAnAgentOfAnotherProjectIsRefusedTheRepository(t *testing.T) {
+	w := newWorld(t)
+	w.heads.project = "a"
+	if got := w.check(t, open("Fix")); got.Result != "refused" {
+		t.Fatalf("a repository of another project = %+v", got)
 	}
 }
 

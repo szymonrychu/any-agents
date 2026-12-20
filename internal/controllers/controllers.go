@@ -35,6 +35,7 @@ import (
 	"k8s.io/client-go/util/workqueue"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/kube"
 )
 
@@ -55,6 +56,10 @@ type Options struct {
 	Kinds []string
 	// Leads stops the status writes of a replica that does not lead; nil writes always.
 	Leads func() bool
+	// ProjectOf is the project of an agent, as namespace/name; nil puts every agent in default.
+	ProjectOf func(agent string) string
+	// ProjectRepos are the repositories of each declared project, as owner/name or owner/*.
+	ProjectRepos map[string]config.ProjectRepositories
 }
 
 // ServerKinds are the kinds the server process runs.

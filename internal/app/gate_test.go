@@ -25,7 +25,7 @@ func (w *world) gate(t *testing.T, c *cluster, f *gittest.Forge) (g *app.GatePro
 	t.Helper()
 	var env []string
 	for k, v := range map[string]string{"DATABASE_URL": w.url, "KAGENT_URL": w.fake.URL, "NAMESPACE": c.ns, "AGENT_NAMESPACE": "agents", "METRICS_LISTEN": "",
-		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": f.CA} {
+		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": f.CA, "PROJECTS": `{"default":{"title":"Default","repositories":{"github":["example-owner/*"]}}}`} {
 		env = append(env, brand.EnvPrefix+k+"="+v)
 	}
 	cfg, err := config.Load(append(env, gateKey), nil)

@@ -44,7 +44,7 @@ func startGate(ctx context.Context, t *tb, fake *fakekagent.Server, database, ns
 	forge.Create(repository, map[string]string{"queue/lease.go": "package queue\n\ntype Lease struct{}\n", "assets/logo.txt": forge.LFS(oldLogo)})
 	var env []string
 	for k, v := range map[string]string{"DATABASE_URL": database, "KAGENT_URL": fake.URL, "NAMESPACE": ns, "AGENT_NAMESPACE": "agents", "METRICS_LISTEN": "",
-		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": forge.CA, "GATE_KEY": gateKey} {
+		"GATE_LISTEN": "127.0.0.1:0", "GATE_INTERNAL_LISTEN": "127.0.0.1:0", "GATE_DIR": t.TempDir(), "GATE_CA": forge.CA, "GATE_KEY": gateKey, "PROJECTS": `{"default":{"title":"Default","repositories":{"github":["example-owner/*"]}}}`} {
 		env = append(env, brand.EnvPrefix+k+"="+v)
 	}
 	cfg, err := config.Load(env, nil)
