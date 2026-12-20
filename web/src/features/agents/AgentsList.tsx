@@ -234,9 +234,9 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   const inUse = useInUse(wrapRef, rowsRef);
   const all = q.data;
-  const filtered = useMemo(() => applyFilters(all ?? [], filters, now), [all, filters, now]);
+  const filtered = useMemo(() => applyFilters(all ?? [], filters), [all, filters]);
   const byId = useMemo(() => new Map(filtered.map((s) => [s.id, s])), [filtered]);
-  const live = useMemo(() => layoutOf(filtered, now), [filtered, now]);
+  const live = useMemo(() => layoutOf(filtered), [filtered]);
   const { layout, waiting, release } = useFrozenLayout(live, inUse);
   const expansion: Expansion = useMemo(() => ({ sessions: opened, collapsedGroups }), [opened, collapsedGroups]);
   const rows = useMemo(() => flatten(layout, byId, expansion), [layout, byId, expansion]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/api";
-import { applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, newIds, NO_FILTERS, rowLine } from "./listModel";
+import { applyFilters, belowText, defaultOpen, flatten, groupOf, layoutIds, layoutOf, mergePast, newIds, NO_FILTERS, rowLine } from "./listModel";
 
 const H = 3_600_000;
 const NOW = Date.UTC(2026, 11, 16, 12);
@@ -26,7 +26,7 @@ describe("agents list model", () => {
 
   it("groups roots and nests children, with a parent open when a child needs you", () => {
     const list = [s("a", "done"), s("a1", "needs_you", { parentId: "a" }), s("b", "working"), s("b1", "done", { parentId: "b" }), s("c", "queued")];
-    const layout = layoutOf(list, NOW);
+    const layout = layoutOf(list);
     expect(layout.groups.map((g) => g.group)).toEqual(["needs-you", "working", "queued"]);
     const rows = flatten(layout, byId(list), none);
     expect(rows.map((r) => r.key)).toEqual(["g:needs-you", "s:a", "s:a1", "g:working", "s:b", "g:queued", "s:c"]);
@@ -39,7 +39,7 @@ describe("agents list model", () => {
 
   it("lets the person open, close and fold groups", () => {
     const list = [s("b", "working"), s("b1", "working", { parentId: "b" }), s("q", "queued")];
-    const layout = layoutOf(list, NOW);
+    const layout = layoutOf(list);
     const open = flatten(layout, byId(list), { sessions: new Map([["b", true]]), collapsedGroups: new Set() });
     expect(open.map((r) => r.key)).toContain("s:b1");
     const folded = flatten(layout, byId(list), { sessions: new Map(), collapsedGroups: new Set(["queued"]) });
@@ -50,22 +50,22 @@ describe("agents list model", () => {
   it("orders working rows by start so that they do not shuffle", () => {
     const a = s("a", "working");
     const b = s("b", "working");
-    const first = layoutOf([a, b], NOW).groups[0]!.roots.map((r) => r.id);
-    const later = layoutOf([a, { ...b, updatedAt: "2030-01-01T00:00:00Z" }], NOW).groups[0]!.roots.map((r) => r.id);
+    const first = layoutOf([a, b]).groups[0]!.roots.map((r) => r.id);
+    const later = layoutOf([a, { ...b, updatedAt: "2030-01-01T00:00:00Z" }]).groups[0]!.roots.map((r) => r.id);
     expect(first).toEqual(["b", "a"]);
     expect(later).toEqual(first);
   });
 
   it("finds the rows that are new against a frozen layout", () => {
-    const old = layoutOf([s("a", "working")], NOW);
-    const live = layoutOf([s("a", "working"), s("z", "queued")], NOW);
+    const old = layoutOf([s("a", "working")]);
+    const live = layoutOf([s("a", "working"), s("z", "queued")]);
     expect(newIds(live, old)).toEqual(["z"]);
     expect(layoutIds(old).has("a")).toBe(true);
   });
 
   it("treats a missing parent as a root and drops rows with no data", () => {
     const list = [s("orphan", "working", { parentId: "gone" })];
-    const layout = layoutOf(list, NOW);
+    const layout = layoutOf(list);
     expect(layout.groups[0]!.roots.map((r) => r.id)).toEqual(["orphan"]);
     expect(flatten(layout, new Map(), none)).toEqual([]);
   });
@@ -82,23 +82,33 @@ describe("agents list model", () => {
 
   it("filters by search, state, agent and who started it", () => {
     const list = [s("a", "working", { title: "Rotate token" }), s("b", "queued", { agent: "reviewer", startedBy: { kind: "webhook", name: "gh", at: "" } }), s("c", "working", { archived: true })];
-    expect(applyFilters(list, NO_FILTERS, NOW).map((x) => x.id)).toEqual(["a", "b"]);
-    expect(applyFilters(list, { ...NO_FILTERS, search: "rotate" }, NOW).map((x) => x.id)).toEqual(["a"]);
-    expect(applyFilters(list, { ...NO_FILTERS, states: ["waiting"] }, NOW).map((x) => x.id)).toEqual(["b"]);
-    expect(applyFilters(list, { ...NO_FILTERS, agent: "reviewer" }, NOW).map((x) => x.id)).toEqual(["b"]);
-    expect(applyFilters(list, { ...NO_FILTERS, startedBy: "webhook" }, NOW).map((x) => x.id)).toEqual(["b"]);
+    expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["a", "b"]);
+    expect(applyFilters(list, { ...NO_FILTERS, search: "rotate" }).map((x) => x.id)).toEqual(["a"]);
+    expect(applyFilters(list, { ...NO_FILTERS, states: ["waiting"] }).map((x) => x.id)).toEqual(["b"]);
+    expect(applyFilters(list, { ...NO_FILTERS, agent: "reviewer" }).map((x) => x.id)).toEqual(["b"]);
+    expect(applyFilters(list, { ...NO_FILTERS, startedBy: "webhook" }).map((x) => x.id)).toEqual(["b"]);
   });
 
-  it("drops trees with no working, needs_you or queued session and no recent idle root, and keeps a tree with one working child", () => {
+  it("keeps trees of any age and hides archived sessions unless asked", () => {
     const old = { updatedAt: new Date(NOW - 30 * H).toISOString() };
-    const list = [s("a", "done", old), s("a1", "failed", { parentId: "a", ...old }), s("b", "done", old), s("b1", "working", { parentId: "b" }), s("c", "stopped", old)];
-    expect(applyFilters(list, NO_FILTERS, NOW).map((x) => x.id)).toEqual(["b", "b1"]);
+    const list = [s("a", "done", old), s("a1", "failed", { parentId: "a", ...old }), s("b", "stopped", old), s("c", "done", { archived: true })];
+    expect(applyFilters(list, NO_FILTERS).map((x) => x.id)).toEqual(["a", "a1", "b"]);
+    expect(applyFilters(list, { ...NO_FILTERS, archived: true }).map((x) => x.id)).toEqual(["a", "a1", "b", "c"]);
   });
 
-  it("lists idle trees active in the last 24h under Recent, newest first", () => {
+  it("lists done, stopped and failed roots of any age under Past, newest first", () => {
     const at = (h: number) => ({ updatedAt: new Date(NOW - h * H).toISOString() });
-    const list = [s("old", "done", at(30)), s("r2", "done", at(5)), s("r1", "done", at(1)), s("f", "failed", at(1)), s("w", "working", at(1)), s("p", "done", at(30)), s("p1", "done", { parentId: "p", ...at(2) })];
-    const layout = layoutOf(applyFilters(list, NO_FILTERS, NOW), NOW);
-    expect(layout.groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["w"]], ["recent", ["r1", "p", "r2"]]]);
+    const list = [s("old", "done", at(300)), s("r2", "done", at(5)), s("r1", "stopped", at(1)), s("f", "failed", at(3)), s("w", "working", at(1)), s("p", "done", at(30)), s("p1", "done", { parentId: "p", ...at(2) })];
+    const layout = layoutOf(applyFilters(list, NO_FILTERS));
+    expect(layout.groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["w"]], ["past", ["r1", "p", "f", "r2", "old"]]]);
+  });
+
+  it("merges the past roots into the active sessions by id, the active copy winning", () => {
+    const active = [s("a", "working"), s("a1", "done", { parentId: "a" })];
+    const past = [s("a", "done"), s("p", "done")];
+    const merged = mergePast(active, past);
+    expect(merged.map((x) => x.id)).toEqual(["a", "a1", "p"]);
+    expect(merged[0]!.state).toBe("working");
+    expect(layoutOf(merged).groups.map((g) => [g.group, g.roots.map((r) => r.id)])).toEqual([["working", ["a"]], ["past", ["p"]]]);
   });
 });
