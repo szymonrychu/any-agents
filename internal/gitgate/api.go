@@ -27,6 +27,7 @@ type HeadIn struct {
 	Repository string `json:"repository"`
 	Number     int64  `json:"number,omitempty"`
 	Branch     string `json:"branch,omitempty"`
+	Session    string `json:"session,omitempty"`
 }
 
 // Head is what the forge says. Found is false when it clearly says that there is no such branch or request.
@@ -130,7 +131,7 @@ func (g *Gate) findForge(ctx context.Context, in HeadIn) (*target, error) {
 			return nil, err
 		}
 	}
-	project, err := g.projectOf(ctx, in.Agent, "")
+	project, err := g.projectOf(ctx, in.Agent, in.Session)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +162,7 @@ func isNumber(s string) bool {
 // projectPath asks each GitLab host that has a Repository object of the agent for the path of the project
 // with this number, with that object's read credential, and keeps one that is a Repository object too.
 func (g *Gate) projectPath(ctx context.Context, list []v1alpha1.Repository, in HeadIn) (string, error) {
-	project, err := g.projectOf(ctx, in.Agent, "")
+	project, err := g.projectOf(ctx, in.Agent, in.Session)
 	if err != nil {
 		return "", err
 	}

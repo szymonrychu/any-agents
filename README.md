@@ -95,7 +95,7 @@ ServiceAccount token of audience `any-agents-forge`, checked with TokenReview) b
 `merge_pull_request`, `create_merge_request` or `merge_merge_request`: `{"agent": "namespace/name", "server": "github", "tool": "...", "arguments": {...}}`,
 answer `{"result": "allow"}`, `{"result": "held", "id": "42", "text": "..."}` or `{"result": "refused", "text": "..."}`. A held call is an approval of kind
 `forge` with the content of the pull request (commits, files, warnings, hidden parts, as for a push); after a person approved it the agent repeats exactly
-the call and one call passes. A merge must carry the head commit it merges (`expectedHeadSha` at GitHub, `sha` at GitLab); a moved head commit or a retargeted request at the forge voids the approval. Arguments outside the list of each tool are refused. Call the tool only on HTTP 200 with `result` `allow`: every other answer, also every error (which carries `result` `refused`), means do not call.
+the call and one call passes. A merge must carry the head commit it merges (`expectedHeadSha` at GitHub, `sha` at GitLab); a moved head commit or a retargeted request at the forge voids the approval. A global agent also sends the header `X-Actor-Token` with the actorJwt of its session (audience `any-agents`); the project is the binding of that session, and without the header a global agent finds no repository. Arguments outside the list of each tool are refused. Call the tool only on HTTP 200 with `result` `allow`: every other answer, also every error (which carries `result` `refused`), means do not call.
 
 ## Agent tool exposure
 

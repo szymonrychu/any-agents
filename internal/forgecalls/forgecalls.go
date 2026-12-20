@@ -37,6 +37,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/transcript"
 )
@@ -70,6 +71,8 @@ type Options struct {
 	// Changes ends and decides the content that the gate keeps.
 	Changes  *gitgate.Records
 	Reviewer Reviewer
+	// Actors resolves the actorJwt in the header X-Actor-Token to its agent and session; without it that header is refused.
+	Actors signin.AgentResolver
 	// ServiceAccounts are the callers, as namespace/name; empty switches the operation off.
 	ServiceAccounts []string
 	ProjectOf       func(agent string) string
@@ -83,6 +86,7 @@ type Request struct {
 	Server    string          `json:"server"`
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments"`
+	Session   string          `json:"-"`
 }
 
 // Answer is allow, held (ID, Text for the agent) or refused (Text).
@@ -194,7 +198,7 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 	sum := sha256.Sum256([]byte(strings.Join([]string{r.Agent, r.Server, r.Tool, string(canonical)}, "\x00")))
 	digest := hex.EncodeToString(sum[:])
 
-	head := s.readHead(ctx, r.Agent, sh.provider, c)
+	head := s.readHead(ctx, r.Agent, r.Session, sh.provider, c)
 	if head.refusal != "" {
 		return refused("%s", head.refusal), nil
 	}
@@ -269,7 +273,7 @@ func (s *Service) Check(ctx context.Context, r Request) (Answer, error) {
 		return Answer{}, err
 	}
 	if todo != nil {
-		s.makeChange(ctx, r.Agent, sh.provider, todo)
+		s.makeChange(ctx, r.Agent, r.Session, sh.provider, todo)
 	}
 	return out, nil
 }
@@ -317,8 +321,20 @@ func heldAnswer(id int64, unapprovable bool) Answer {
 	return Answer{Result: "held", ID: strconv.FormatInt(id, 10), Text: text}
 }
 
-func (s *Service) readHead(ctx context.Context, agent, provider string, c call) headState {
-	in := gitgate.HeadIn{Agent: agent, Provider: provider, Repository: c.repository, Number: c.number, Branch: c.head}
+func (s *Service) projectOf(ctx context.Context, agent, session string) string {
+	project := s.o.ProjectOf(agent)
+	if project != "global" {
+		return project
+	}
+	var bound *string
+	if err := s.o.Pool.QueryRow(ctx, "SELECT project_id FROM sessions WHERE id = $1", session).Scan(&bound); err != nil || bound == nil || *bound == "" {
+		return "global"
+	}
+	return *bound
+}
+
+func (s *Service) readHead(ctx context.Context, agent, session, provider string, c call) headState {
+	in := gitgate.HeadIn{Agent: agent, Session: session, Provider: provider, Repository: c.repository, Number: c.number, Branch: c.head}
 	h, err := s.o.Gate.ForgeHeadGet(ctx, in)
 	if e, ok := errors.AsType[*ops.Error](err); ok && e.Code == ops.CodeNotFound {
 		return headState{refusal: "no Repository object lets this agent use " + clean(c.repository, 200, true) + ": the call is not possible"}
@@ -326,7 +342,7 @@ func (s *Service) readHead(ctx context.Context, agent, provider string, c call) 
 	switch {
 	case err != nil:
 		return headState{}
-	case h.Project != s.o.ProjectOf(agent):
+	case h.Project != s.projectOf(ctx, agent, session):
 		return headState{refusal: "the repository " + clean(c.repository, 200, true) + " is not in the project of this agent"}
 	case !h.Found:
 		return headState{missing: true}
@@ -371,13 +387,20 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, r Request, sh shape, c 
 		verb = "Merge"
 	}
 	what := fmt.Sprintf("%s %s of %s: %s", verb, requestName(shapes[r.Tool].provider), c.repository, call.Title)
-	ap, err := approval.Create(ctx, tx, s.o.Clock, proxy, approval.Request{Kind: contract.ApprovalForge, SessionID: s.session(ctx, tx, r.Agent), Title: what, Forge: call})
+	ap, err := approval.Create(ctx, tx, s.o.Clock, proxy, approval.Request{Kind: contract.ApprovalForge, SessionID: s.sessionOf(ctx, tx, r), Title: what, Forge: call})
 	if err != nil {
 		return 0, err
 	}
 	id, _ := strconv.ParseInt(ap.ID, 10, 64)
 	_, err = tx.Exec(ctx, "UPDATE approvals SET forge_digest = $2, forge_key = $3, forge_until = $4 WHERE id = $1", id, digest, key, now.Add(s.o.Expire))
 	return id, err
+}
+
+func (s *Service) sessionOf(ctx context.Context, tx pgx.Tx, r Request) string {
+	if r.Session != "" {
+		return r.Session
+	}
+	return s.session(ctx, tx, r.Agent)
 }
 
 // session is the one running session of the agent, empty when there are none or several.
@@ -427,14 +450,14 @@ func (s *Service) use(ctx context.Context, tx pgx.Tx, id int64, out *Answer) err
 }
 
 // makeChange has the gate keep the content of the pull request; what it says goes on the approval.
-func (s *Service) makeChange(ctx context.Context, agent, provider string, m *created) {
+func (s *Service) makeChange(ctx context.Context, agent, session, provider string, m *created) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 	base := m.call.base
 	if m.call.action == merge {
 		base = m.head.base
 	}
-	res, err := s.o.Gate.ForgeChange(ctx, gitgate.ForgeChangeIn{Agent: agent, Provider: provider, Repository: m.call.repository, ApprovalID: strconv.FormatInt(m.id, 10),
+	res, err := s.o.Gate.ForgeChange(ctx, gitgate.ForgeChangeIn{Agent: agent, SessionID: session, Provider: provider, Repository: m.call.repository, ApprovalID: strconv.FormatInt(m.id, 10),
 		HeadSHA: m.head.sha, Base: base, Title: m.call.title})
 	note := ""
 	switch {
@@ -530,6 +553,11 @@ func (s *Service) Handler() http.Handler {
 			write(w, err.HTTPStatus(), refusal(err))
 			return
 		}
+		actor, aerr := s.actor(r)
+		if aerr != nil {
+			write(w, aerr.HTTPStatus(), refusal(aerr))
+			return
+		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		var req Request
 		dec := json.NewDecoder(strings.NewReader(string(body)))
@@ -537,6 +565,13 @@ func (s *Service) Handler() http.Handler {
 		if err != nil || dec.Decode(&req) != nil || len(req.Arguments) == 0 {
 			write(w, http.StatusBadRequest, refusal(ops.Invalid("the request must be {agent, server, tool, arguments}")))
 			return
+		}
+		if actor != nil {
+			if actor.Namespace+"/"+actor.Name != req.Agent {
+				write(w, http.StatusForbidden, refusal(ops.Forbidden("the actor token belongs to another agent")))
+				return
+			}
+			req.Session = actor.Session
 		}
 		ans, err := s.Check(r.Context(), req)
 		if err != nil {
@@ -547,6 +582,24 @@ func (s *Service) Handler() http.Handler {
 		write(w, http.StatusOK, ans)
 	})
 	return mux
+}
+
+func (s *Service) actor(r *http.Request) (*signin.AgentIdentity, *ops.Error) {
+	token := r.Header.Get("X-Actor-Token")
+	if token == "" {
+		return nil, nil
+	}
+	if s.o.Actors == nil {
+		return nil, ops.Forbidden("actor tokens are not accepted here")
+	}
+	id, err := s.o.Actors.Resolve(r.Context(), token)
+	switch {
+	case errors.Is(err, signin.ErrUnknownAgent):
+		return nil, ops.Unauthenticated("the actor token is not valid")
+	case err != nil || id.Session == "":
+		return nil, ops.Unavailable("the actor token cannot be checked")
+	}
+	return &id, nil
 }
 
 func (s *Service) caller(r *http.Request) *ops.Error {

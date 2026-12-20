@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/forgecalls"
 	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
 )
@@ -33,11 +34,13 @@ type fakeGate struct {
 	resolved  string
 	project   string
 	noProject bool
+	session   string
 }
 
 func (h *fakeGate) ForgeHeadGet(_ context.Context, in gitgate.HeadIn) (gitgate.Head, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.session = in.Session
 	if h.down {
 		return gitgate.Head{}, ops.Unavailable("no answer")
 	}
@@ -439,5 +442,53 @@ func TestHiddenPartsNeedAnAcknowledgementAndAMergeWithoutContentCannotBeApproved
 	}
 	if a, _ := w.approvals.ApprovalGet(t.Context(), contract.ApprovalIDIn{ID: again.ID}); a.Forge.Approvable || !strings.Contains(a.Forge.Note, "too many changed files") {
 		t.Fatalf("approval = %+v", a.Forge)
+	}
+}
+
+type actors map[string]signin.AgentIdentity
+
+func (a actors) Resolve(_ context.Context, token string) (signin.AgentIdentity, error) {
+	if id, ok := a[token]; ok {
+		return id, nil
+	}
+	return signin.AgentIdentity{}, signin.ErrUnknownAgent
+}
+
+func TestAGlobalAgentIsHeldToTheProjectOfTheSessionOfItsToken(t *testing.T) {
+	pool := storetest.New(t)
+	clock := &store.Clock{}
+	for id, project := range map[string]string{"s-a": "a", "s-b": "b"} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $1, 'agents/dev', 'idle', $1, '{}', now(), now(), 'console', $2)`, id, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heads := &fakeGate{sha: "aaaa", pool: pool, project: "a"}
+	svc, err := forgecalls.New(forgecalls.Options{Pool: pool, Clock: clock, Gate: heads, Changes: gitgate.NewRecords(pool, clock), Reviewer: reviewer{"good": "system:serviceaccount:proxy:mcp-login"},
+		ServiceAccounts: []string{"proxy/mcp-login"}, ProjectOf: func(string) string { return "global" },
+		Actors: actors{"tok-a": {Namespace: "agents", Name: "dev", Session: "s-a"}, "tok-b": {Namespace: "agents", Name: "dev", Session: "s-b"}, "tok-other": {Namespace: "agents", Name: "other", Session: "s-a"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(token string) (int, string) {
+		body := `{"agent":"agents/dev","server":"github","tool":"create_pull_request","arguments":{"owner":"example-owner","repo":"app-a","title":"Fix","head":"agent/lease","base":"main","body":"text"}}`
+		r := httptest.NewRequest(http.MethodPost, "/forge/check", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer good")
+		if token != "" {
+			r.Header.Set("X-Actor-Token", token)
+		}
+		w := httptest.NewRecorder()
+		svc.Handler().ServeHTTP(w, r)
+		var got struct{ Result string }
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		return w.Code, got.Result
+	}
+	if code, result := call("tok-a"); code != 200 || result != "held" || heads.session != "s-a" {
+		t.Fatalf("session bound to a: %d %s, gate saw session %q", code, result, heads.session)
+	}
+	for _, token := range []string{"tok-b", "", "tok-other", "unknown"} {
+		if code, result := call(token); result != "refused" {
+			t.Errorf("token %q: %d %s", token, code, result)
+		}
 	}
 }

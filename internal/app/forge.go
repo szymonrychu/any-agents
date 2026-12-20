@@ -26,7 +26,8 @@ func (a *App) composeForge(o Options, records *gitgate.Records) (*forgecalls.Ser
 	if o.ForgeGate != nil {
 		gate = o.ForgeGate(gate)
 	}
-	opts := forgecalls.Options{Pool: a.Pool, Clock: a.Clock, Gate: gate, Changes: records, ProjectOf: a.Projects.ProjectOf, ServiceAccounts: f.ServiceAccounts, Tools: f.Tools, Expire: f.Expire}
+	opts := forgecalls.Options{Pool: a.Pool, Clock: a.Clock, Gate: gate, Changes: records, ProjectOf: a.Projects.ProjectOf, ServiceAccounts: f.ServiceAccounts, Tools: f.Tools, Expire: f.Expire,
+		Actors: a.Kagent.AgentResolver(a.Config.SignIn().Audience())}
 	if len(f.ServiceAccounts) > 0 {
 		rc, err := clusterConfig(a.Config.Kubeconfig, o)
 		if err != nil {

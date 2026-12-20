@@ -38,7 +38,7 @@ type ForgeChangeOut struct {
 // ForgeChange analyses what the head commit adds to its base branch, exactly as for a push, and stores it as a
 // change of the approval, whose content is kept under refs/held/<id> and read with the change_* operations.
 func (g *Gate) ForgeChange(ctx context.Context, in ForgeChangeIn) (ForgeChangeOut, error) {
-	t, err := g.findForge(ctx, HeadIn{Agent: in.Agent, Provider: in.Provider, Repository: in.Repository})
+	t, err := g.findForge(ctx, HeadIn{Agent: in.Agent, Session: in.SessionID, Provider: in.Provider, Repository: in.Repository})
 	if err != nil {
 		return ForgeChangeOut{}, err
 	}
