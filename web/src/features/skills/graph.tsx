@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useSkillsGraph, useSkillsGraphStyle, useSkillsRoles } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { Anchor } from "@/features/rag/Related";
-import { Graph, Isolate, Switch } from "@/ui";
+import { Button, Dialog, Graph, Isolate, Switch } from "@/ui";
 import type { GraphEdge, GraphNode } from "@/ui";
 import "./skills.css";
 
@@ -40,18 +40,30 @@ export function GraphPage() {
           )
         }
       </QueryGate>
-      {node && (
-        <aside className="skl-preview" aria-label="Skill preview" data-testid="skills-graph-preview">
-          <h2 className="type-title-small">
-            <Isolate>{node.label}</Isolate>
-          </h2>
-          <p className="type-body-medium skl-muted">{node.category}</p>
-          <p className="type-body-medium">
-            <Isolate>{node.description}</Isolate>
-          </p>
-          <Anchor to={skillHref(node.id)}>Open skill</Anchor>
-        </aside>
-      )}
+      <Dialog
+        open={node != null}
+        onClose={() => setSelected(null)}
+        title="Skill preview"
+        className="skl-preview-dialog"
+        actions={
+          <Button variant="text" onClick={() => setSelected(null)}>
+            Close
+          </Button>
+        }
+      >
+        {node && (
+          <aside className="skl-preview" aria-label="Skill preview" data-testid="skills-graph-preview">
+            <h2 className="type-title-small">
+              <Isolate>{node.label}</Isolate>
+            </h2>
+            <p className="type-body-medium skl-muted">{node.category}</p>
+            <p className="type-body-medium">
+              <Isolate>{node.description}</Isolate>
+            </p>
+            <Anchor to={skillHref(node.id)}>Open skill</Anchor>
+          </aside>
+        )}
+      </Dialog>
     </div>
   );
 }
