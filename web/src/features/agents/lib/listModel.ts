@@ -2,17 +2,15 @@ import type { Session } from "@/api";
 import { normalizeState } from "@/api";
 import { mostUrgent, plural, stateWord } from "./format";
 
-export type GroupId = "needs-you" | "working" | "queued" | "recent";
+export type GroupId = "needs-you" | "working" | "queued" | "past";
 
-export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "recent"];
-
-const RECENT_MS = 24 * 3_600_000;
+export const GROUPS: readonly GroupId[] = ["needs-you", "working", "queued", "past"];
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   "needs-you": "Needs you",
   working: "Working",
   queued: "Waiting in queue",
-  recent: "Recent",
+  past: "Past",
 };
 
 // ---------- layout: structure and order only, so it can be frozen while the list is in use ----------
@@ -42,17 +40,10 @@ export function groupOf(states: readonly string[]): GroupId | null {
   return null;
 }
 
-/** Idle-like states: a finished or stopped session. A failed one is not idle. */
-const IDLE_STATES = ["done", "stopped"];
-
 /** Newest activity in a subtree, in ms. */
 function lastActivity(node: LayoutNode, byId: ReadonlyMap<string, Session>): number {
   const own = Date.parse(byId.get(node.id)?.updatedAt ?? "");
   return Math.max(Number.isNaN(own) ? 0 : own, ...node.children.map((c) => lastActivity(c, byId)));
-}
-
-function isRecent(node: LayoutNode, byId: ReadonlyMap<string, Session>, now: number): boolean {
-  return subtreeStates(node, byId).every((s) => IDLE_STATES.includes(normalizeState(s))) && now - lastActivity(node, byId) <= RECENT_MS;
 }
 
 function toNodes(sessions: readonly Session[]): LayoutNode[] {
@@ -72,18 +63,18 @@ function toNodes(sessions: readonly Session[]): LayoutNode[] {
  * Sessions into groups. Order inside a group does not depend on anything that changes while a session runs
  * (no "updated at" for working rows), so rows do not shuffle by themselves.
  */
-export function layoutOf(sessions: readonly Session[], now: number): Layout {
+export function layoutOf(sessions: readonly Session[]): Layout {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const buckets = new Map<GroupId, LayoutNode[]>(GROUPS.map((g) => [g, []]));
   for (const root of toNodes(sessions)) {
-    const group = groupOf(subtreeStates(root, byId)) ?? (isRecent(root, byId, now) ? "recent" : null);
-    if (group) buckets.get(group)!.push(root);
+    const group = groupOf(subtreeStates(root, byId)) ?? "past";
+    buckets.get(group)!.push(root);
   }
   const at = (n: LayoutNode, f: (s: Session) => string) => f(byId.get(n.id)!);
   buckets.get("needs-you")!.sort((a, b) => at(a, (s) => s.updatedAt).localeCompare(at(b, (s) => s.updatedAt)));
   buckets.get("working")!.sort((a, b) => at(b, (s) => s.createdAt).localeCompare(at(a, (s) => s.createdAt)));
   buckets.get("queued")!.sort((a, b) => (byId.get(a.id)!.queuePosition ?? 1e9) - (byId.get(b.id)!.queuePosition ?? 1e9) || at(a, (s) => s.createdAt).localeCompare(at(b, (s) => s.createdAt)));
-  buckets.get("recent")!.sort((a, b) => lastActivity(b, byId) - lastActivity(a, byId));
+  buckets.get("past")!.sort((a, b) => lastActivity(b, byId) - lastActivity(a, byId));
   return { groups: GROUPS.map((group) => ({ group, roots: buckets.get(group)! })).filter((g) => g.roots.length > 0) };
 }
 
@@ -210,13 +201,13 @@ export function belowText(below: { count: number; urgent: string; urgentCount: n
 
 // ---------- filters ----------
 
-export type StateFilter = "needs_you" | "working" | "waiting" | "recent";
+export type StateFilter = "needs_you" | "working" | "waiting" | "past";
 
 export const STATE_FILTERS: { id: StateFilter; label: string; states: string[] }[] = [
   { id: "needs_you", label: "Needs you", states: ["needs_you"] },
   { id: "working", label: "Working", states: ["working"] },
   { id: "waiting", label: "Waiting", states: ["queued"] },
-  { id: "recent", label: "Recent", states: IDLE_STATES },
+  { id: "past", label: "Past", states: ["done", "stopped", "failed"] },
 ];
 
 export interface ListFilters {
@@ -224,9 +215,10 @@ export interface ListFilters {
   states: StateFilter[];
   agent: string;
   startedBy: string;
+  archived: boolean;
 }
 
-export const NO_FILTERS: ListFilters = { search: "", states: [], agent: "", startedBy: "" };
+export const NO_FILTERS: ListFilters = { search: "", states: [], agent: "", startedBy: "", archived: false };
 
 export function agentFromSearch(ref: string | undefined): string {
   return ref ? ref.slice(ref.lastIndexOf("/") + 1) : "";
@@ -236,29 +228,17 @@ export function isFiltering(f: ListFilters): boolean {
   return f.search.trim() !== "" || f.states.length > 0 || f.agent !== "" || f.startedBy !== "";
 }
 
-function activeTrees(list: readonly Session[], now: number): Session[] {
-  const byId = new Map(list.map((s) => [s.id, s]));
-  const rootOf = (s: Session): string => {
-    let cur = s;
-    for (let i = 0; i < list.length; i++) {
-      const parent = byId.get(cur.parentId ?? "");
-      if (!parent || parent === cur) break;
-      cur = parent;
-    }
-    return cur.id;
-  };
-  const live = new Set(list.filter((s) => groupOf([s.state])).map(rootOf));
-  const nodes = toNodes(list);
-  for (const root of nodes) if (!live.has(root.id) && isRecent(root, byId, now)) live.add(root.id);
-  return list.filter((s) => live.has(rootOf(s)));
+export function mergePast(active: readonly Session[], past: readonly Session[]): Session[] {
+  const have = new Set(active.map((s) => s.id));
+  return [...active, ...past.filter((s) => !have.has(s.id) && have.add(s.id))];
 }
 
-export function applyFilters(list: readonly Session[], f: ListFilters, now: number): Session[] {
+export function applyFilters(list: readonly Session[], f: ListFilters): Session[] {
   const states = f.states.flatMap((id) => STATE_FILTERS.find((x) => x.id === id)?.states ?? []);
   const q = f.search.trim().toLowerCase();
-  return activeTrees(list, now).filter(
+  return list.filter(
     (s) =>
-      !s.archived &&
+      (!s.archived || f.archived) &&
       (states.length === 0 || states.includes(normalizeState(s.state))) &&
       (!f.agent || s.agent === f.agent) &&
       (!f.startedBy || s.startedBy.kind === f.startedBy) &&
