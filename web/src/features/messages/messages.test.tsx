@@ -94,4 +94,25 @@ describe("messages page", () => {
     await waitFor(() => expect(screen.getByText("Review done, two comments.")).toBeTruthy());
     expect(list).not.toHaveBeenCalled();
   });
+
+  it("a tenant switch reconnects the stream", async () => {
+    setTenant("messages", "default");
+    const backend = new MockBackend({ scenario: "calm", frozen: true, latency: 0 });
+    const mock = backend.api as MockApi;
+    const closes: ReturnType<typeof vi.fn>[] = [];
+    const stream = vi.spyOn(mock, "streamMessages").mockImplementation(() => {
+      const close = vi.fn();
+      closes.push(close);
+      return close;
+    });
+    render(
+      <ConsoleProvider backend={backend}>
+        <MessagesView />
+      </ConsoleProvider>,
+    );
+    await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
+    act(() => setTenant("messages", "team"));
+    await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
+    expect(closes[0]).toHaveBeenCalled();
+  });
 });

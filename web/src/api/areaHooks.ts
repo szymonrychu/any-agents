@@ -816,7 +816,9 @@ export function useMessageStream(open: string) {
   useEffect(() => {
     at.current = { open, me: subject ? `user:${subject}` : '' }
   }, [open, subject])
-  useEffect(() => api.streamMessages((m) => applyMessage(qc, m, at.current.open, at.current.me)), [api, qc])
+  const subscribe = useCallback((notify: () => void) => subscribeTenant((s) => s === 'messages' && notify()), [])
+  const tenant = useSyncExternalStore(subscribe, () => getTenant('messages'))
+  useEffect(() => api.streamMessages((m) => applyMessage(qc, m, at.current.open, at.current.me)), [api, qc, tenant])
 }
 
 export function usePostMessage(channel: string) {
