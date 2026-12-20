@@ -57,6 +57,12 @@ type Options struct {
 	ProjectOf func(agent string) string
 	Binding   func(agent string) string
 	CanWrite  func(agent, project string) bool
+	// WakeAgents are the agents that a spec wake may reach.
+	WakeAgents []string
+	// RecentWithin is how long after its last activity a session still takes a wake.
+	RecentWithin time.Duration
+	// WakeSpawnsPerHour caps the sessions that the wakes of one group may spawn in an hour.
+	WakeSpawnsPerHour int
 }
 
 func (s *Service) projectID(agent string) *string {
