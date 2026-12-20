@@ -6,7 +6,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: t
 const area = (page: Page, name: string | RegExp) => page.getByRole("tab", { name, exact: true }).click();
 
 test.describe("skills", () => {
-  test("scan a repository, import two skills, add one to a template @main", async ({ page }) => {
+  test("scan a repository, import two skills, add a published one to a template @main", async ({ page }) => {
     await page.goto(frozen("/skills/list"));
     await page.getByRole("button", { name: "Import skills" }).click();
     await expect(page.getByRole("dialog", { name: "Import skills" })).toBeVisible();
@@ -21,6 +21,8 @@ test.describe("skills", () => {
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("link", { name: "lint-values" }).click();
     await expect(page.locator("h1[data-page-heading]", { hasText: "lint-values" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add to template" })).toHaveCount(0);
+    await page.goto(frozen("/skills/review-diff"));
     await page.getByRole("button", { name: "Add to template" }).click();
     await page.getByRole("combobox", { name: "Template" }).click();
     await page.getByRole("option", { name: "coder" }).click();
