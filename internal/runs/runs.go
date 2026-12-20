@@ -235,7 +235,7 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
-	if pin != "" && r.ProjectID != pin {
+	if pin != "" && pin != config.GlobalProject && r.ProjectID != pin {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
 	one := []contract.Run{s.toRun(r)}
@@ -390,8 +390,11 @@ func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contra
 		if err != nil {
 			return err
 		}
-		if bound != targetProject {
+		if bound != targetProject && bound != config.GlobalProject {
 			return ops.Forbidden("this session is bound to the project %s: it may not start %s in %s", bound, agentString(target), targetProject)
+		}
+		if caller := signin.AgentOf(actor); s.o.ProjectOf(caller) == config.GlobalProject && (s.o.CanWrite == nil || !s.o.CanWrite(caller, targetProject)) {
+			return ops.Forbidden("%s holds no write grant on the project %s", caller, targetProject)
 		}
 	}
 	own, _ := signin.SessionOf(actor)

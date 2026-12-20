@@ -71,7 +71,6 @@ type Options struct {
 	// Changes ends and decides the content that the gate keeps.
 	Changes  *gitgate.Records
 	Reviewer Reviewer
-	// Actors resolves the actorJwt in the header X-Actor-Token to its agent and session; without it that header is refused.
 	Actors signin.AgentResolver
 	// ServiceAccounts are the callers, as namespace/name; empty switches the operation off.
 	ServiceAccounts []string

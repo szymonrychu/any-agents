@@ -170,7 +170,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Probe: func(ctx context.Context) error { return a.Kagent.Probe(ctx, agents) }})
 	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
-		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, ProjectOf: a.Projects.ProjectOf, Binding: a.Projects.Binding, TranscriptRetention: a.Config.Retention.Transcripts})
+		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, ProjectOf: a.Projects.ProjectOf, Binding: a.Projects.Binding, CanWrite: a.Projects.CanWrite, TranscriptRetention: a.Config.Retention.Transcripts})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools

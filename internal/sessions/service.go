@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
 	"github.com/szymonrychu/any-agents/internal/kagent"
@@ -29,6 +30,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/signin"
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
@@ -54,6 +56,7 @@ type Options struct {
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
 	Binding   func(agent string) string
+	CanWrite  func(agent, project string) bool
 }
 
 func (s *Service) projectID(agent string) *string {
@@ -658,6 +661,17 @@ func (s *Service) send(ctx context.Context, r row, text, key, title string) (con
 	return contract.SessionSendOut{Disposition: contract.QueuedSend, RunID: itoa(res.Run.ID)}, nil
 }
 
+func (s *Service) canWrite(ctx context.Context, project string) error {
+	a, ok := ops.ActorFrom(ctx)
+	if !ok || a.Kind != ops.ActorAgent || s.o.ProjectOf == nil || s.o.ProjectOf(signin.AgentOf(a)) != config.GlobalProject {
+		return nil
+	}
+	if s.o.CanWrite == nil || !s.o.CanWrite(signin.AgentOf(a), project) {
+		return ops.Forbidden("%s holds no write grant on the project %s", signin.AgentOf(a), project)
+	}
+	return nil
+}
+
 // SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
 // and the slots hold for it; "delivered" is never the answer.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
@@ -667,6 +681,9 @@ func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (c
 	}
 	if r.State == string(contract.SessionDeleted) {
 		return contract.SessionSendOut{}, ops.Conflict("the session is deleted", nil)
+	}
+	if err := s.canWrite(ctx, r.ProjectID); err != nil {
+		return contract.SessionSendOut{}, err
 	}
 	if strings.TrimSpace(in.Text) == "" {
 		return contract.SessionSendOut{}, ops.Invalid("text must not be empty")
@@ -770,6 +787,9 @@ func (s *Service) AgentList(ctx context.Context, in contract.AgentListIn) (ops.L
 	project, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Agent]{}, err
+	}
+	if a, ok := ops.ActorFrom(ctx); ok && a.Kind == ops.ActorAgent && project == config.GlobalProject {
+		project = ""
 	}
 	if project != "" && s.o.ProjectOf != nil {
 		infos = slices.DeleteFunc(infos, func(i kagent.AgentInfo) bool { return s.o.ProjectOf(i.Ref.String()) != project })
