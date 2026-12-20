@@ -3,6 +3,7 @@ import { bar, frozen, save, snackbar } from "./webhooks.helpers";
 
 test.describe("webhooks", () => {
   test("the list is a lane of tiles, New is a tile, the selected tile stays beside the detail", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 600, "a phone shows the list or the detail");
     await page.goto(frozen("/webhooks"));
     const lane = page.getByRole("navigation", { name: "Webhooks list" });
     await expect(lane.getByRole("button", { name: "New webhook" })).toBeVisible();

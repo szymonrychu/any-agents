@@ -84,6 +84,7 @@ test.describe("lanes and the global hamburger", () => {
     await expect(page.getByRole("navigation", { name: "Model configs", exact: true })).toBeVisible();
     await hamburger(page).click();
     await expect(main(page)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Model configs", exact: true }).getByRole("link").first()).toBeVisible();
     const tops = await page.locator(".rail-lane:visible").evaluateAll((lanes) => lanes.map((l) => Math.round(l.querySelector(".rail-tile")!.getBoundingClientRect().top)));
     expect(tops).toHaveLength(3);
     expect(new Set(tops).size).toBe(1);
