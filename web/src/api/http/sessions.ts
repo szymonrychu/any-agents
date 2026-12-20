@@ -220,9 +220,9 @@ async function sessionOf(id: string): Promise<Session> {
 }
 
 /** The sessions below the given roots: the list only pages roots, the tree has the rest. */
-async function childrenOf(roots: ReadonlySet<string>): Promise<Session[]> {
-  const { data } = await sessionTree({ ...ok })
-  const below = (nodes: SessionNode[]): Session[] => nodes.flatMap((n) => (roots.has(n.id) ? flattenTree(n.children ?? []) : below(n.children ?? [])))
+async function childrenOf(roots: string[]): Promise<Session[]> {
+  const { data } = await sessionTree({ ...ok, query: { roots } })
+  const below = (nodes: SessionNode[]): Session[] => nodes.flatMap((n) => (roots.includes(n.id) ? flattenTree(n.children ?? []) : below(n.children ?? [])))
   return data.groups.flatMap((g) => below(g.sessions))
 }
 
@@ -271,7 +271,7 @@ export const sessionsApi: SessionsApi = {
   async listPastSessions({ cursor, archived }) {
     const { data } = await sessionList({ ...ok, query: { root_only: true, limit: PAGE, archived, ...(cursor ? { cursor } : {}) } })
     const parents = new Set(data.items.filter((s) => s.child_count > 0).map((s) => s.id))
-    const kids = parents.size > 0 ? await childrenOf(parents) : []
+    const kids = parents.size > 0 ? await childrenOf([...parents]) : []
     return { sessions: [...data.items.map((s) => toSession(s)), ...kids], nextCursor: data.next_cursor }
   },
 

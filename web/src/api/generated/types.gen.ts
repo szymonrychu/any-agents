@@ -7034,6 +7034,10 @@ export type SessionTreeData = {
          * only sessions of this agent, as namespace/name
          */
         agent?: string;
+        /**
+         * only the trees under these root sessions, archived ones included
+         */
+        roots?: null | Array<string>;
     };
     url: '/api/v1/session-tree';
 };
