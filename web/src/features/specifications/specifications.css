@@ -51,19 +51,52 @@
   padding-bottom: var(--app-space-8);
 }
 
-.spc-board {
+.spc-toolbar {
   display: flex;
-  gap: var(--app-space-4);
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: 0 var(--app-margin) var(--app-space-3);
+}
+
+.spc-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.spc-board {
   padding: 0 var(--app-margin);
-  overflow-x: auto;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.spc-board--drag {
+  touch-action: none;
+}
+
+.spc-lanes {
+  display: flex;
+  width: max-content;
+  gap: var(--app-space-4);
 }
 
 .spc-column {
   display: flex;
-  flex: 1 1 13rem;
-  min-width: 0;
+  flex: none;
+  width: 16rem;
+  min-height: 18rem;
   flex-direction: column;
   gap: var(--app-space-2);
+  padding: var(--app-space-3);
+  border: 2px solid transparent;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.spc-column--over {
+  border: 2px dashed var(--md-sys-color-primary);
 }
 
 .spc-column h2 {
@@ -92,13 +125,6 @@
 .spc-card p,
 .spc-card__title {
   margin: 0;
-}
-
-.spc-card__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--app-space-2);
 }
 
 .spc-doc [data-testid="spec-doc"] p {
@@ -193,12 +219,31 @@
   vertical-align: top;
 }
 
-@media (max-width: 44.99rem) {
-  .spc-board {
-    flex-direction: column;
-  }
+.spc-card--lifted {
+  opacity: 0.4;
+}
 
-  .spc-column {
-    flex: none;
-  }
+.spc-card--before {
+  box-shadow: 0 -0.25rem 0 -0.125rem var(--md-sys-color-primary);
+}
+
+.spc-cards--end::after {
+  height: 0.25rem;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary);
+  content: "";
+}
+
+.spc-ghost {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  transform-origin: top left;
+  box-shadow: var(--md-sys-elevation-level3);
+  pointer-events: none;
+  rotate: 2deg;
+}
+
+.spc-page.ui-fullscreen {
+  overflow: auto;
 }

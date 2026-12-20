@@ -130,7 +130,7 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
-import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask, sddCreateTaskTree, sddRemoveEdge, sddUpdateTask, sddAddCard, sddAddCardTree, sddDeleteCard, sddExplodeCard, sddImportOutline, sddJoinCard, sddMoveCard, sddPublishOutline, sddSplitCard, sddUpdateCard, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask, sddCreateTaskTree, sddRemoveEdge, sddUpdateTask, sddAddCard, sddAddCardTree, sddDeleteCard, sddExplodeCard, sddImportOutline, sddJoinCard, sddMoveCard, sddMoveSpec, sddPublishOutline, sddSplitCard, sddUpdateCard, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
@@ -1501,6 +1501,7 @@ export class MockApi implements ConsoleApi {
   putSpecDoc(name: string, input: SpecDocInput): Promise<SpecDocVersion> { return this.call(null, () => sddPutDoc(this.sdd, name, input)) }
   addSpecCard(name: string, input: SpecCardInput): Promise<void> { return this.call(null, () => sddAddCard(this.sdd, name, input)) }
   addSpecCardTree(name: string, input: SpecCardTreeInput): Promise<void> { return this.call(null, () => sddAddCardTree(this.sdd, name, input)) }
+  moveSpec(name: string, relativeTo: string, position: 'before' | 'after'): Promise<void> { return this.call(null, () => sddMoveSpec(this.sdd, name, relativeTo, position)) }
   updateSpecCard(name: string, id: number, patch: SpecCardPatch): Promise<void> { return this.call(null, () => sddUpdateCard(this.sdd, name, id, patch)) }
   deleteSpecCard(name: string, id: number): Promise<void> { return this.call(null, () => sddDeleteCard(this.sdd, name, id)) }
   moveSpecCard(name: string, id: number, place: SpecCardPlace): Promise<void> { return this.call(null, () => sddMoveCard(this.sdd, name, id, place)) }
