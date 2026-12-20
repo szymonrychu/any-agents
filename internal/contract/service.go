@@ -129,4 +129,5 @@ type Service interface {
 	Alerts
 	AgentToolSettings
 	Plugins
+	Projects
 }

@@ -392,3 +392,7 @@ func (Unimplemented) PluginDelete(context.Context, PluginDeleteIn) (Ack, error) 
 func (Unimplemented) PluginUsage(context.Context, PluginIDIn) (PluginUsage, error) {
 	return notBuilt[PluginUsage]()
 }
+
+func (Unimplemented) ProjectList(context.Context, ProjectListIn) (ops.List[ProjectInfo], error) {
+	return notBuilt[ops.List[ProjectInfo]]()
+}

@@ -29,6 +29,7 @@ type row struct {
 	ParentSessionID  *string            `db:"parent_session_id"`
 	RootSessionID    string             `db:"root_session_id"`
 	Project          string             `db:"project"`
+	ProjectID        string             `db:"project_id"`
 	Creator          string             `db:"creator"`
 	CreatedAt        time.Time          `db:"created_at"`
 	LastActivityAt   time.Time          `db:"last_activity_at"`
@@ -43,7 +44,7 @@ type row struct {
 	ChildCount       int                `db:"child_count"`
 }
 
-const rowCols = `s.id, s.name, s.agent, s.state, s.run_id, s.parent_session_id, s.root_session_id, s.project, s.creator, s.created_at,
+const rowCols = `s.id, s.name, s.agent, s.state, s.run_id, s.parent_session_id, s.root_session_id, s.project, COALESCE(s.project_id, '') AS project_id, s.creator, s.created_at,
 	s.last_activity_at, s.current_activity, s.cause, s.archived, s.origin, s.turn_id, s.updated_at,
 	(SELECT count(*) FROM approvals a WHERE a.session_id = s.id AND a.state = 'pending')::int AS pending_approvals,
 	(SELECT count(*) FROM changes c WHERE c.session_id = s.id)::int AS changes,
@@ -80,7 +81,7 @@ func agentRef(s string) contract.AgentRef {
 func (s *Service) toSession(r row) contract.Session {
 	out := contract.Session{
 		ID: r.ID, Name: s.o.Mask(r.Name), Agent: agentRef(r.Agent), State: contract.SessionState(r.State), RootSessionID: r.RootSessionID,
-		Project: r.Project, Creator: creatorOf(r.Creator), CreatedAt: r.CreatedAt, LastActivityAt: r.LastActivityAt, CurrentActivity: r.CurrentActivity,
+		Project: r.Project, ProjectID: r.ProjectID, Creator: creatorOf(r.Creator), CreatedAt: r.CreatedAt, LastActivityAt: r.LastActivityAt, CurrentActivity: r.CurrentActivity,
 		PendingApprovals: r.PendingApprovals, Changes: r.Changes, ChildCount: r.ChildCount, Archived: r.Archived, Cause: contract.Cause(r.Cause),
 	}
 	if r.RunID != nil {

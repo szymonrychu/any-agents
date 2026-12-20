@@ -125,7 +125,7 @@ func ActorOfSubject(subject string) contract.Actor {
 func ToRun(r queue.Run, mask func(string) string) contract.Run {
 	out := contract.Run{
 		ID: strconv.FormatInt(r.ID, 10), Title: mask(r.Title), Agent: agentRef(r.Agent), Source: contract.RunSource(r.Source), SourceRef: r.SourceRef,
-		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, Prompt: mask(r.Prompt),
+		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, ProjectID: r.ProjectID, Prompt: mask(r.Prompt),
 		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
 		CreatedBy: ActorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,

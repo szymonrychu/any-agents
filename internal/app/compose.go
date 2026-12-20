@@ -22,6 +22,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/gitgate"
 	"github.com/szymonrychu/any-agents/internal/kagent"
 	"github.com/szymonrychu/any-agents/internal/ops"
+	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
 	"github.com/szymonrychu/any-agents/internal/runs"
@@ -40,6 +41,7 @@ const (
 	loginsKept       = 24 * time.Hour
 	idleArchiveAfter = 24 * time.Hour
 	messagesEvery    = 2 * time.Second
+	backfillEvery    = 10 * time.Second
 )
 
 func kagentConfig(c config.Kagent) (kagent.Config, error) {
@@ -75,6 +77,26 @@ func agentSetups(a *App) (map[kagent.AgentRef]kagent.AgentSetup, error) {
 	return out, nil
 }
 
+// projectMaps gives the project titles and the project of each agent from the configuration.
+func projectMaps(c *config.Config) (titles, agents map[string]string, err error) {
+	declared, err := c.ProjectMap()
+	if err != nil {
+		return nil, nil, err
+	}
+	entries, err := c.AgentMap()
+	if err != nil {
+		return nil, nil, err
+	}
+	titles, agents = map[string]string{}, map[string]string{}
+	for id, p := range declared {
+		titles[id] = p.Title
+	}
+	for name, e := range entries {
+		agents[name] = c.AgentProject(e)
+	}
+	return titles, agents, nil
+}
+
 // compose plugs the area packages into Services and collects their loops.
 func (a *App) compose(_ context.Context, o Options) error {
 	policy, err := a.Config.QueuePolicy()
@@ -86,6 +108,19 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	titles, agentProjects, err := projectMaps(a.Config)
+	if err != nil {
+		return err
+	}
+	a.Projects = projects.New(projects.Options{Titles: titles, Agents: agentProjects})
+	a.Services.Projects = a.Projects
+	a.Queue.SetProjectOf(a.Projects.ProjectOf)
+	a.AddLoop(Loop{Name: "project backfill", Run: func(ctx context.Context) error {
+		return every(ctx, backfillEvery, func(ctx context.Context) error {
+			_, err := projects.Backfill(ctx, a.Pool, agentProjects)
+			return err
+		})
+	}})
 	kc, err := kagentConfig(a.Config.Kagent)
 	if err != nil {
 		return err
@@ -130,7 +165,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Probe: func(ctx context.Context) error { return a.Kagent.Probe(ctx, agents) }})
 	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
-		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, TranscriptRetention: a.Config.Retention.Transcripts})
+		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, ProjectOf: a.Projects.ProjectOf, TranscriptRetention: a.Config.Retention.Transcripts})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools

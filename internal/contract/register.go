@@ -40,6 +40,7 @@ func Register(reg *ops.Registry, svc Service) error {
 	registerAlerts(reg, svc)
 	registerAgentTools(reg, svc)
 	registerPlugins(reg, svc)
+	registerProjects(reg, svc)
 	return reg.Err()
 }
 
@@ -246,4 +247,9 @@ func registerPlugins(r *ops.Registry, s Plugins) {
 	ops.Add(r, ops.Op{Name: "plugin_usage", Summary: "List what uses a plugin", Description: "The AgentTemplates and Agents whose plugin git url and commit match the plugin, read from the cluster.",
 		Method: get, Path: "/plugins/{id}/usage", Kind: read, Role: viewer, Tag: tag}, s.PluginUsage)
 	ops.Add(r, ops.Op{Name: "plugin_delete", Summary: "Remove a plugin from the catalogue", Description: "Refused with precondition_failed while an AgentTemplate or Agent uses the plugin; the refusal names them.", Method: del, Path: "/plugins/{id}", Kind: destr, Role: admin, Tag: tag}, s.PluginDelete)
+}
+
+func registerProjects(r *ops.Registry, s Projects) {
+	ops.Add(r, ops.Op{Name: "project_list", Summary: "List the projects", Description: "Every project with its id and title.",
+		Method: get, Path: "/projects", Kind: read, Role: viewer, AllowAgent: true, Tag: "projects"}, s.ProjectList)
 }

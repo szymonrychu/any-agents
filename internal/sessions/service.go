@@ -51,6 +51,18 @@ type Options struct {
 	TranscriptRetention time.Duration
 	// Reads says which agents an agent may also read the sessions of.
 	Reads map[string][]string
+	// ProjectOf gives the project of an agent (namespace/name) for the project_id of a session; nil leaves it NULL.
+	ProjectOf func(agent string) string
+}
+
+func (s *Service) projectID(agent string) *string {
+	if s.o.ProjectOf == nil {
+		return nil
+	}
+	if p := s.o.ProjectOf(agent); p != "" {
+		return &p
+	}
+	return nil
 }
 
 // Service implements contract.Sessions and contract.Agents.

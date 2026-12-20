@@ -9,6 +9,10 @@ import (
 
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/events"
+	"github.com/szymonrychu/any-agents/internal/kagent"
+	"github.com/szymonrychu/any-agents/internal/projects"
+	"github.com/szymonrychu/any-agents/internal/queue"
+	"github.com/szymonrychu/any-agents/internal/store"
 
 	"github.com/szymonrychu/any-agents/internal/store/storetest"
 	"github.com/szymonrychu/any-agents/internal/transcript"
@@ -178,5 +182,45 @@ func TestItemsPageBackFromTheTailAndForwardFromItsCursor(t *testing.T) {
 		if _, err := w.s.SessionItems(t.Context(), in); err == nil {
 			t.Fatalf("%+v: want invalid", in)
 		}
+	}
+}
+
+func TestProjectIDIsSetAtRunCreateAndAdoptionAndBackfilled(t *testing.T) {
+	w := newWatcher(t)
+	pool := w.s.o.Pool
+	of := projects.New(projects.Options{Agents: map[string]string{"agents/chat": "mtg"}})
+	w.s.o.ProjectOf = of.ProjectOf
+	q, err := queue.New(pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.SetProjectOf(of.ProjectOf)
+	res, err := q.Enqueue(t.Context(), store.System, queue.EnqueueInput{Agent: "agents/chat", Source: "manual", Prompt: "x"})
+	if err != nil || res.Run.ProjectID != "mtg" {
+		t.Fatalf("run = %+v, %v", res.Run, err)
+	}
+	if err := w.s.adopt(t.Context(), kagent.Session{ID: "s2", Name: "n", Agent: kagent.AgentRef{Namespace: "agents", Name: "chat"}}); err != nil {
+		t.Fatal(err)
+	}
+	projectOf := func(id string) (p *string) {
+		if err := pool.QueryRow(t.Context(), "SELECT project_id FROM sessions WHERE id = $1", id).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := projectOf("s2"); p == nil || *p != "mtg" {
+		t.Fatalf("adopted project_id = %v", p)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET project_id = 'default' WHERE id = 's2'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projects.Backfill(t.Context(), pool, map[string]string{"agents/chat": "mtg"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := projectOf("s1"); p == nil || *p != "mtg" {
+		t.Fatalf("backfilled project_id = %v", p)
+	}
+	if p := projectOf("s2"); p == nil || *p != "default" {
+		t.Fatalf("a filled row changed: %v", p)
 	}
 }

@@ -2315,6 +2315,10 @@
             "description": "free text that groups the session tree; defaults to the repository or the source",
             "type": "string"
           },
+          "project_id": {
+            "description": "the project of the agent that does the work",
+            "type": "string"
+          },
           "prompt": {
             "description": "what the agent is asked to do",
             "type": "string"
@@ -2580,6 +2584,10 @@
             "description": "the project it is grouped under",
             "type": "string"
           },
+          "project_id": {
+            "description": "the project the session is bound to",
+            "type": "string"
+          },
           "root_session_id": {
             "description": "the top of its tree; its own id for a root",
             "type": "string"
@@ -2840,6 +2848,10 @@
           },
           "project": {
             "description": "the project it is grouped under",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "the project the session is bound to",
             "type": "string"
           },
           "root_session_id": {
@@ -6153,6 +6165,10 @@
                           "description": "free text that groups the session tree; defaults to the repository or the source",
                           "type": "string"
                         },
+                        "project_id": {
+                          "description": "the project of the agent that does the work",
+                          "type": "string"
+                        },
                         "prompt": {
                           "description": "what the agent is asked to do",
                           "type": "string"
@@ -6311,6 +6327,10 @@
                         },
                         "project": {
                           "description": "free text that groups the session tree; defaults to the repository or the source",
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "description": "the project of the agent that does the work",
                           "type": "string"
                         },
                         "prompt": {
@@ -6519,6 +6539,10 @@
                           "description": "the project it is grouped under",
                           "type": "string"
                         },
+                        "project_id": {
+                          "description": "the project the session is bound to",
+                          "type": "string"
+                        },
                         "root_session_id": {
                           "description": "the top of its tree; its own id for a root",
                           "type": "string"
@@ -6631,6 +6655,10 @@
                           "description": "the project it is grouped under",
                           "type": "string"
                         },
+                        "project_id": {
+                          "description": "the project the session is bound to",
+                          "type": "string"
+                        },
                         "root_session_id": {
                           "description": "the top of its tree; its own id for a root",
                           "type": "string"
@@ -6741,6 +6769,10 @@
                         },
                         "project": {
                           "description": "the project it is grouped under",
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "description": "the project the session is bound to",
                           "type": "string"
                         },
                         "root_session_id": {
@@ -9637,6 +9669,91 @@
         "x-role": "viewer"
       }
     },
+    "/api/v1/projects": {
+      "get": {
+        "description": "Every project with its id and title.",
+        "operationId": "project_list",
+        "parameters": [
+          {
+            "description": "opaque cursor from next_cursor of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "opaque cursor from next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "page size, 1 to 200 (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "description": "the page, in the order stated by the operation",
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "description": "project id",
+                            "type": "string"
+                          },
+                          "title": {
+                            "description": "display title",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "cursor of the next page; empty on the last page",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "List the projects",
+        "tags": [
+          "projects"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "read",
+        "x-mcp-tool": "project_list",
+        "x-role": "viewer"
+      }
+    },
     "/api/v1/queue": {
       "get": {
         "description": "Whether it is paused, run counts by state, the waiting runs in order with their wait reason, and slots per pool.",
@@ -11085,6 +11202,10 @@
                       "description": "free text that groups the session tree; defaults to the repository or the source",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
                     "prompt": {
                       "description": "what the agent is asked to do",
                       "type": "string"
@@ -11371,6 +11492,10 @@
                       "description": "free text that groups the session tree; defaults to the repository or the source",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
                     "prompt": {
                       "description": "what the agent is asked to do",
                       "type": "string"
@@ -11589,6 +11714,10 @@
                       "description": "free text that groups the session tree; defaults to the repository or the source",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
                     "prompt": {
                       "description": "what the agent is asked to do",
                       "type": "string"
@@ -11801,6 +11930,10 @@
                       "description": "free text that groups the session tree; defaults to the repository or the source",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
                     "prompt": {
                       "description": "what the agent is asked to do",
                       "type": "string"
@@ -12011,6 +12144,10 @@
                     },
                     "project": {
                       "description": "free text that groups the session tree; defaults to the repository or the source",
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
                       "type": "string"
                     },
                     "prompt": {
@@ -12785,6 +12922,10 @@
                       "description": "free text that groups the session tree; defaults to the repository or the source",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
                     "prompt": {
                       "description": "what the agent is asked to do",
                       "type": "string"
@@ -13380,6 +13521,10 @@
                       "description": "the project it is grouped under",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project the session is bound to",
+                      "type": "string"
+                    },
                     "root_session_id": {
                       "description": "the top of its tree; its own id for a root",
                       "type": "string"
@@ -13541,6 +13686,10 @@
                     },
                     "project": {
                       "description": "the project it is grouped under",
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "description": "the project the session is bound to",
                       "type": "string"
                     },
                     "root_session_id": {
@@ -13707,6 +13856,10 @@
                     },
                     "project": {
                       "description": "the project it is grouped under",
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "description": "the project the session is bound to",
                       "type": "string"
                     },
                     "root_session_id": {
@@ -14124,6 +14277,10 @@
                       "description": "the project it is grouped under",
                       "type": "string"
                     },
+                    "project_id": {
+                      "description": "the project the session is bound to",
+                      "type": "string"
+                    },
                     "root_session_id": {
                       "description": "the top of its tree; its own id for a root",
                       "type": "string"
@@ -14395,6 +14552,10 @@
                         },
                         "project": {
                           "description": "the project it is grouped under",
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "description": "the project the session is bound to",
                           "type": "string"
                         },
                         "root_session_id": {
@@ -15337,6 +15498,9 @@
     },
     {
       "name": "plugins"
+    },
+    {
+      "name": "projects"
     },
     {
       "name": "events"

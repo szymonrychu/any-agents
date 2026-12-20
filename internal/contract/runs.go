@@ -63,6 +63,7 @@ type Run struct {
 	Priority          int         `json:"priority" jsonschema:"higher runs first among queued runs"`
 	GroupKey          string      `json:"group_key" jsonschema:"runs with the same key never run at the same time"`
 	Project           string      `json:"project" jsonschema:"free text that groups the session tree; defaults to the repository or the source"`
+	ProjectID         string      `json:"project_id,omitempty" jsonschema:"the project of the agent that does the work"`
 	Prompt            string      `json:"prompt" jsonschema:"what the agent is asked to do"`
 	WaitReason        *WaitReason `json:"wait_reason,omitempty" jsonschema:"why it is not running, while it waits"`
 	SessionID         string      `json:"session_id,omitempty" jsonschema:"the kagent session, once it started"`

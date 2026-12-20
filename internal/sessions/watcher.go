@@ -243,9 +243,9 @@ func (w *Watcher) ensure(ctx context.Context, run queue.Run) error {
 				parent, root = &run.ParentSessionID, pr
 			}
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, run_id, parent_session_id, root_session_id, project, creator, created_at, last_activity_at, origin)
-			VALUES ($1, $2, $3, 'working', $4, $5, $6, $7, $8, $9, now(), 'console') ON CONFLICT (id) DO NOTHING`,
-			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(runs.ActorOfSubject(run.CreatedBy)), created)
+		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, run_id, parent_session_id, root_session_id, project, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $2, $3, 'working', $4, $5, $6, $7, $8, $9, now(), 'console', $10) ON CONFLICT (id) DO NOTHING`,
+			run.SessionID, w.s.o.Mask(name), run.Agent, run.ID, parent, root, run.Project, creatorJSON(runs.ActorOfSubject(run.CreatedBy)), created, w.s.projectID(run.Agent))
 		if err != nil {
 			return err
 		}

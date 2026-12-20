@@ -213,9 +213,9 @@ func (s *Service) markDeleted(ctx context.Context, id string) error {
 func (s *Service) adopt(ctx context.Context, ks kagent.Session) error {
 	creator := contract.Actor{Subject: ks.Creator, Name: "unknown origin", Kind: ops.ActorSystem}
 	return store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin)
-			VALUES ($1, $2, $3, 'idle', $1, $4, $5, $6, 'unknown') ON CONFLICT (id) DO NOTHING`,
-			ks.ID, s.o.Mask(ks.Name), ks.Agent.String(), creatorJSON(creator), ks.CreatedAt, ks.CreatedAt)
+		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $2, $3, 'idle', $1, $4, $5, $6, 'unknown', $7) ON CONFLICT (id) DO NOTHING`,
+			ks.ID, s.o.Mask(ks.Name), ks.Agent.String(), creatorJSON(creator), ks.CreatedAt, ks.CreatedAt, s.projectID(ks.Agent.String()))
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
