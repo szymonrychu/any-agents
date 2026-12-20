@@ -110,7 +110,10 @@ usage:
 # Pause everything on the very first start of an empty database.
 startPaused: false
 
-# Agent (namespace/name) to {template: namespace/name, pool: name}. Or the path of a JSON file.
+# Project id to {title, repositories: {github: [owner/repo], gitlab: [group/project]}}. The project default always exists.
+projects: {}
+
+# Agent (namespace/name) to {template: namespace/name, pool: name, project: id}; no project means default. Or the path of a JSON file.
 agents: {}
 agentsFile: ""
 

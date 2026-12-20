@@ -149,6 +149,7 @@ func defaultWiring(c *Config) {
 type AgentEntry struct {
 	Template string `json:"template"`
 	Pool     string `json:"pool,omitempty"`
+	Project  string `json:"project,omitempty"`
 }
 
 func (c *Config) resolveFiles() error {
@@ -220,6 +221,9 @@ func (c *Config) validateWiring() error {
 	if c.Matrix.URL != "" && c.Matrix.TokenFile == "" {
 		return errors.New("matrix.url is set without matrix.token_file: the connector takes only the token of a ServiceAccount")
 	}
+	if err := c.validateProjects(); err != nil {
+		return err
+	}
 	if _, err := c.AgentStartMap(); err != nil {
 		return err
 	}
@@ -276,7 +280,7 @@ func notConfigured(missing []string) error {
 	return nil
 }
 
-// AgentMap parses the agents setting: agent (namespace/name) to its template and pool.
+// AgentMap parses the agents setting: agent (namespace/name) to its template, pool and project.
 func (c *Config) AgentMap() (map[string]AgentEntry, error) {
 	out := map[string]AgentEntry{}
 	if strings.TrimSpace(c.Agents) == "" {
