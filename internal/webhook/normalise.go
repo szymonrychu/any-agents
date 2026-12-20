@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 )
@@ -47,20 +48,27 @@ var groupValue = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 // when the field at the group key path holds safe text or an integer.
 func NormaliseGeneric(hook string, src v1alpha1.GenericSource, event string, body []byte) Event {
 	ev := Event{Provider: v1alpha1.ProviderGeneric, Name: v1alpha1.EventName(event), Body: strings.ToValidUTF8(string(body), "?")}
-	if src.GroupKeyPath == nil {
+	if src.GroupKeyPath == nil && src.StaleAfterPath == nil {
 		return ev
 	}
 	root, err := decode(body)
 	if err != nil {
 		return ev
 	}
-	value := at(root, strings.Split(*src.GroupKeyPath, ".")...)
-	text := str(value)
-	if n, ok := integer(value); ok {
-		text = strconv.FormatInt(n, 10)
+	if src.GroupKeyPath != nil {
+		value := at(root, strings.Split(*src.GroupKeyPath, ".")...)
+		text := str(value)
+		if n, ok := integer(value); ok {
+			text = strconv.FormatInt(n, 10)
+		}
+		if groupValue.MatchString(text) {
+			ev.Group = "generic/" + hook + "/" + text
+		}
 	}
-	if groupValue.MatchString(text) {
-		ev.Group = "generic/" + hook + "/" + text
+	if src.StaleAfterPath != nil {
+		if t, err := time.Parse(time.RFC3339, str(at(root, strings.Split(*src.StaleAfterPath, ".")...))); err == nil {
+			ev.StaleAfter = &t
+		}
 	}
 	return ev
 }

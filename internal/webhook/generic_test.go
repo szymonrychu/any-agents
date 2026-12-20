@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -166,5 +167,19 @@ func TestAnUnknownProviderIsRefused(t *testing.T) {
 	}})
 	if status != 401 || *stored != 0 {
 		t.Errorf("unknown provider delivery: %d, stored %d", status, *stored)
+	}
+}
+
+func TestNormaliseGenericReadsStaleAfterAsRFC3339(t *testing.T) {
+	src := v1alpha1.GenericSource{StaleAfterPath: ptr("meta.stale_after")}
+	ev := webhook.NormaliseGeneric("h", src, "e", []byte(`{"meta":{"stale_after":"2026-12-21T15:30:00Z"}}`))
+	want := time.Date(2026, 12, 21, 15, 30, 0, 0, time.UTC)
+	if ev.StaleAfter == nil || !ev.StaleAfter.Equal(want) {
+		t.Fatalf("StaleAfter = %v, want %v", ev.StaleAfter, want)
+	}
+	for _, body := range []string{`{}`, `{"meta":{"stale_after":"tomorrow"}}`, `not json`} {
+		if ev := webhook.NormaliseGeneric("h", src, "e", []byte(body)); ev.StaleAfter != nil {
+			t.Errorf("body %q: StaleAfter = %v, want nil", body, ev.StaleAfter)
+		}
 	}
 }

@@ -142,6 +142,7 @@ type Run struct {
 	HoldUntil         *time.Time  `json:"hold_until,omitempty" db:"hold_until"`
 	HoldMaxUntil      *time.Time  `json:"-" db:"hold_max_until"`
 	NotBefore         *time.Time  `json:"not_before,omitempty" db:"not_before"`
+	NotAfter          *time.Time  `json:"-" db:"not_after"`
 	RetryUntil        *time.Time  `json:"-" db:"retry_until"`
 	RetryCode         string      `json:"-" db:"retry_code"`
 	Pool              string      `json:"-" db:"pool"`
@@ -161,7 +162,7 @@ type Run struct {
 
 const runCols = `id, title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason, session_id,
 	parent_run_id, parent_session_id, continue_session_id, continue_message, attempt, max_attempts, created_by,
-	created_at, queued_at, started_at, finished_at, outcome, event_count, hold_until, hold_max_until, not_before,
+	created_at, queued_at, started_at, finished_at, outcome, event_count, hold_until, hold_max_until, not_before, not_after,
 	retry_until, retry_code, pool, slot_until, lease_owner, lease_until, recovery, cancel_requested_at, refusals, last_refusal, stop_failures, stop_retry_until, last_stop_error, stop_failing_since, project, updated_at`
 
 // RunEvent is one thing that joined a run: the first event, and every later one of its group.

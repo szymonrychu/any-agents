@@ -8,6 +8,7 @@ package webhook
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
 )
@@ -66,6 +67,10 @@ type Event struct {
 	// Group is the finished group key of a Generic delivery, without the
 	// agent; empty means no grouping.
 	Group string
+
+	// StaleAfter is the time a Generic delivery names as its last useful
+	// moment; nil means none.
+	StaleAfter *time.Time
 }
 
 // Label is the event and action in one word, for example pull_request.opened; the event alone when there is no action.

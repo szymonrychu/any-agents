@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -122,6 +123,22 @@ func TestStep_NotBeforeAndQuotaReasonsCarryUntil(t *testing.T) {
 	got := e.get(t, nb.ID)
 	if got.WaitReason == nil || got.WaitReason.Code != queue.WaitNotBefore || got.WaitReason.Until == nil || !got.WaitReason.Until.Equal(later) {
 		t.Fatalf("not_before reason = %+v", got.WaitReason)
+	}
+}
+
+func TestStep_StaleRunIsCancelledWithoutStart(t *testing.T) {
+	e := newEnv(t, queue.Policy{})
+	caps, starter := &fakeCapacity{}, newStarter()
+	caps.set("kagent/a", queue.AgentCapacity{Ready: true, Pool: "p", FreeSlots: 1, CanEverFit: true})
+	past := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	run := e.enqueue(t, queue.EnqueueInput{Agent: "kagent/a", NotAfter: &past}).Run
+	e.step(t, e.dispatcher(caps, starter))
+	got := e.get(t, run.ID)
+	if got.State != queue.StateCancelled || got.Outcome == nil || !strings.HasPrefix(got.Outcome.Message, "stale:") {
+		t.Fatalf("state %s, outcome %+v, want cancelled with a stale message", got.State, got.Outcome)
+	}
+	if starter.totalCalls() != 0 {
+		t.Error("a stale run was sent")
 	}
 }
 

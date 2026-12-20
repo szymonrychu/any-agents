@@ -89,6 +89,7 @@ type EnqueueInput struct {
 	Project         string
 	Priority        int
 	NotBefore       *time.Time
+	NotAfter        *time.Time
 	ParentSessionID string
 	// ContinueSessionID makes the run continue that session, for a message to a session that no run holds.
 	ContinueSessionID string
@@ -350,11 +351,11 @@ func (s *Service) create(ctx context.Context, tx pgx.Tx, actor store.Actor, in E
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO runs (title, agent, source, source_ref, state, priority, group_key, prompt, wait_reason,
 			parent_run_id, parent_session_id, continue_session_id, max_attempts, created_by, created_at, queued_at, event_count,
-			hold_until, hold_max_until, not_before, project, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $15) RETURNING id`,
+			hold_until, hold_max_until, not_before, project, not_after, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, 1, $16, $17, $18, $19, $20, $15) RETURNING id`,
 		in.Title, in.Agent, in.Source, in.SourceRef, string(state), in.Priority, in.GroupKey, truncate(in.Prompt, s.Policy().MaxPromptBytes), jsonArg(reason),
 		parent, in.ParentSessionID, continueSession, s.Policy().Recovery.MaxAttempts, actor.Subject, now,
-		holdUntil, holdMax, in.NotBefore, in.Project).Scan(&id)
+		holdUntil, holdMax, in.NotBefore, in.Project, in.NotAfter).Scan(&id)
 	if err != nil {
 		return Run{}, err
 	}
