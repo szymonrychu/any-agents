@@ -16,6 +16,9 @@ spec:
     {{- if or .Values.deliver.serviceAccounts .Values.deliver.wakeServiceAccounts }}
     - {name: deliver, port: {{ .Values.server.ports.deliver }}, targetPort: deliver}
     {{- end }}
+    {{- if .Values.projectsFeed.serviceAccounts }}
+    - {name: projects, port: {{ .Values.server.ports.projects }}, targetPort: projects}
+    {{- end }}
     - {name: metrics, port: {{ .Values.server.ports.metrics }}, targetPort: metrics}
   selector:
     {{- include "any-agents.selectorLabels" (dict "root" . "component" "server") | nindent 4 }}

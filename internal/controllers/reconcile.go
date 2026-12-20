@@ -236,7 +236,7 @@ func (c *Controllers) runProjectProblem(agent, project string) string {
 	if project == "" {
 		return fmt.Sprintf("the agent %s is global: project says which project its runs are bound to", agent)
 	}
-	if _, ok := c.ProjectRepos[project]; !ok {
+	if _, ok := c.Options.Repositories()[project]; !ok {
 		return fmt.Sprintf("the project %q is not declared", project)
 	}
 	return ""
@@ -244,10 +244,11 @@ func (c *Controllers) runProjectProblem(agent, project string) string {
 
 func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
 	project := r.Spec.Project
-	if _, ok := c.ProjectRepos[project]; !ok {
+	known := c.Options.Repositories()
+	if _, ok := known[project]; !ok {
 		return fmt.Sprintf("the project %q is not declared", project)
 	}
-	if !c.listedIn(project, r) {
+	if !listedIn(known, project, r) {
 		return fmt.Sprintf("the url is not one of the repositories of the project %q", project)
 	}
 	agents := slices.Clone(r.Spec.Agents)
@@ -262,7 +263,7 @@ func (c *Controllers) projectProblem(r v1alpha1.Repository) string {
 	return ""
 }
 
-func (c *Controllers) listedIn(project string, r v1alpha1.Repository) bool {
+func listedIn(known map[string]config.ProjectRepositories, project string, r v1alpha1.Repository) bool {
 	_, path, err := repourl.Canonical(r.Spec.URL)
 	if err != nil {
 		return false
@@ -276,18 +277,15 @@ func (c *Controllers) listedIn(project string, r v1alpha1.Repository) bool {
 	exact := func(list []string) bool {
 		return slices.ContainsFunc(list, func(e string) bool { return strings.EqualFold(e, path) })
 	}
-	if exact(entries(c.ProjectRepos[project])) {
+	if exact(entries(known[project])) {
 		return true
 	}
-	for other, p := range c.ProjectRepos {
+	for other, p := range known {
 		if other != project && exact(entries(p)) {
 			return false
 		}
 	}
-	return slices.ContainsFunc(entries(c.ProjectRepos[project]), func(e string) bool {
-		owner, star := strings.CutSuffix(e, "/*")
-		return star && len(path) > len(owner) && strings.EqualFold(path[:len(owner)+1], owner+"/")
-	})
+	return config.RepositoryListed(entries(known[project]), path)
 }
 
 // sameRepository names the other objects whose URL is the same repository.

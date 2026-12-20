@@ -31,8 +31,10 @@ type Config struct {
 	Agents     string `koanf:"agents"`
 	AgentsFile string `koanf:"agentsfile"`
 	Projects   string `koanf:"projects"`
-	Global     string `koanf:"global"`
-	Limits     Limits `koanf:"limits"`
+	// ProjectsReserved lists project ids that a console project may not take besides the declared ones.
+	ProjectsReserved []string `koanf:"projects_reserved"`
+	Global           string   `koanf:"global"`
+	Limits           Limits   `koanf:"limits"`
 	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
 	AgentStarts      string `koanf:"agent_starts"`
 	AgentStartsDepth int    `koanf:"agent_starts_depth"`
@@ -55,6 +57,7 @@ type Config struct {
 	Gate                      Gate           `koanf:"gate"`
 	Forge                     Forge          `koanf:"forge"`
 	Deliver                   Deliver        `koanf:"deliver"`
+	ProjectsFeed              ProjectsFeed   `koanf:"projects_feed"`
 	Usage                     Usage          `koanf:"usage"`
 	SkillsFollower            SkillsFollower `koanf:"skills_follower"`
 	ToolsSync                 ToolsSync      `koanf:"tools_sync"`

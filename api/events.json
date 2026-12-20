@@ -3391,6 +3391,237 @@
   },
   {
     "payload": {
+      "properties": {
+        "agents": {
+          "description": "the agents of the project",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "agent, namespace/name",
+                "type": "string"
+              },
+              "pinned": {
+                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "managed_by": {
+          "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+          "type": "string"
+        },
+        "repositories": {
+          "description": "the repositories of the project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "shadowed": {
+          "description": "a console project of this id is stored but inert, because the id is declared in code",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "repositories",
+        "agents",
+        "managed_by"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A console project was created.",
+    "type": "project.created"
+  },
+  {
+    "payload": {
+      "properties": {
+        "agents": {
+          "description": "the agents of the project",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "agent, namespace/name",
+                "type": "string"
+              },
+              "pinned": {
+                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "managed_by": {
+          "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+          "type": "string"
+        },
+        "repositories": {
+          "description": "the repositories of the project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "shadowed": {
+          "description": "a console project of this id is stored but inert, because the id is declared in code",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "repositories",
+        "agents",
+        "managed_by"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A console project changed.",
+    "type": "project.updated"
+  },
+  {
+    "payload": {
+      "properties": {
+        "agents": {
+          "description": "the agents of the project",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "agent, namespace/name",
+                "type": "string"
+              },
+              "pinned": {
+                "description": "true when the configuration lists the agent in this project (read-only); false when it is unpinned and the project holds it by default or by assignment",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "project id",
+          "type": "string"
+        },
+        "managed_by": {
+          "description": "helm for a project declared in code (read-only), console for one created in the web UI",
+          "type": "string"
+        },
+        "repositories": {
+          "description": "the repositories of the project",
+          "properties": {
+            "github": {
+              "description": "GitHub repositories, owner/repo, or owner/* for a declared project",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "gitlab": {
+              "description": "GitLab repositories, group/path",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "github",
+            "gitlab"
+          ],
+          "type": "object"
+        },
+        "shadowed": {
+          "description": "a console project of this id is stored but inert, because the id is declared in code",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "display title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "repositories",
+        "agents",
+        "managed_by"
+      ],
+      "type": "object"
+    },
+    "stream": "events",
+    "summary": "A console project was deleted.",
+    "type": "project.deleted"
+  },
+  {
+    "payload": {
       "$defs": {
         "AgentRef": {
           "properties": {

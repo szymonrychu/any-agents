@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,18 +13,124 @@ import (
 )
 
 type Options struct {
-	Titles map[string]string
-	Agents map[string]string
-	Global map[string]config.GlobalAgent
+	Titles       map[string]string
+	Agents       map[string]string
+	Unpinned     []string
+	Reads        map[string][]string
+	Starts       map[string][]string
+	Global       map[string]config.GlobalAgent
+	Repositories map[string]config.ProjectRepositories
+	Reserved     []string
+	Store        *Store
 }
 
-type Service struct{ o Options }
+type Service struct {
+	o          Options
+	inUse      func(ctx context.Context, project string) ([]string, error)
+	agentInUse func(ctx context.Context, agent string) ([]string, error)
+}
+
+func (s *Service) SetAgentInUse(f func(ctx context.Context, agent string) ([]string, error)) {
+	s.agentInUse = f
+}
+
+func (s *Service) SetInUse(f func(ctx context.Context, project string) ([]string, error)) {
+	s.inUse = f
+}
 
 func New(o Options) *Service { return &Service{o: o} }
 
-func (s *Service) ProjectList(_ context.Context, in contract.ProjectListIn) (ops.List[contract.ProjectInfo], error) {
-	ids := make([]string, 0, len(s.o.Titles))
-	for id := range s.o.Titles {
+type entry struct {
+	title    string
+	repos    config.ProjectRepositories
+	managed  string
+	shadowed bool
+	agents   []contract.AgentPin
+}
+
+func (s *Service) view(ctx context.Context) map[string]entry {
+	out := make(map[string]entry, len(s.o.Titles))
+	for id, title := range s.o.Titles {
+		out[id] = entry{title: title, repos: s.o.Repositories[id], managed: "helm"}
+	}
+	if s.o.Store != nil {
+		rows, _ := s.o.Store.Rows(ctx)
+		for _, r := range rows {
+			if e, declared := out[r.ID]; declared {
+				e.shadowed = true
+				out[r.ID] = e
+				continue
+			}
+			out[r.ID] = entry{title: r.Title, repos: r.Repositories, managed: "console"}
+		}
+	}
+	for agent, project := range s.placement(ctx) {
+		if e, ok := out[project]; ok {
+			e.agents = append(e.agents, contract.AgentPin{Name: agent})
+			out[project] = e
+		}
+	}
+	for agent, project := range s.o.Agents {
+		if e, ok := out[project]; ok {
+			e.agents = append(e.agents, contract.AgentPin{Name: agent, Pinned: true})
+			out[project] = e
+		}
+	}
+	for id, e := range out {
+		sort.Slice(e.agents, func(i, j int) bool { return e.agents[i].Name < e.agents[j].Name })
+		out[id] = e
+	}
+	return out
+}
+
+func (s *Service) Unpinned(agent string) bool { return slices.Contains(s.o.Unpinned, agent) }
+
+func (s *Service) placement(ctx context.Context) map[string]string {
+	var rows []Row
+	ok := true
+	if s.o.Store != nil {
+		rows, ok = s.o.Store.Rows(ctx)
+	}
+	return s.place(rows, ok)
+}
+
+func (s *Service) place(rows []Row, ok bool) map[string]string {
+	out := make(map[string]string, len(s.o.Unpinned))
+	for _, agent := range s.o.Unpinned {
+		if ok {
+			out[agent] = config.DefaultProject
+		} else {
+			out[agent] = ""
+		}
+	}
+	for _, r := range rows {
+		_, declared := s.o.Titles[r.ID]
+		for _, agent := range r.Agents {
+			if !ok || !s.Unpinned(agent) {
+				continue
+			}
+			if declared {
+				out[agent] = ""
+			} else {
+				out[agent] = r.ID
+			}
+		}
+	}
+	return out
+}
+
+func (s *Service) AllRepositories() map[string]config.ProjectRepositories {
+	out := map[string]config.ProjectRepositories{}
+	for id, e := range s.view(context.Background()) {
+		out[id] = e.repos
+	}
+	return out
+}
+
+func (s *Service) ProjectList(ctx context.Context, in contract.ProjectListIn) (ops.List[contract.ProjectInfo], error) {
+	view := s.view(ctx)
+	ids := make([]string, 0, len(view))
+	for id := range view {
 		if id > in.Cursor {
 			ids = append(ids, id)
 		}
@@ -36,9 +143,18 @@ func (s *Service) ProjectList(_ context.Context, in contract.ProjectListIn) (ops
 			out.NextCursor = ids[i-1]
 			break
 		}
-		out.Items = append(out.Items, contract.ProjectInfo{ID: id, Title: s.o.Titles[id]})
+		e := view[id]
+		out.Items = append(out.Items, contract.ProjectInfo{ID: id, Title: e.title, ManagedBy: e.managed, Shadowed: e.shadowed, Agents: nonNilPins(e.agents),
+			Repositories: contract.ProjectRepositories{GitHub: e.repos.GitHub, GitLab: e.repos.GitLab}})
 	}
 	return out, nil
+}
+
+func nonNilPins(l []contract.AgentPin) []contract.AgentPin {
+	if l == nil {
+		return []contract.AgentPin{}
+	}
+	return l
 }
 
 func (s *Service) isGlobal(agent string) bool {
@@ -52,6 +168,9 @@ func (s *Service) ProjectOf(agent string) string {
 	}
 	if p, ok := s.o.Agents[agent]; ok {
 		return p
+	}
+	if s.Unpinned(agent) {
+		return s.placement(context.Background())[agent]
 	}
 	return config.DefaultProject
 }
@@ -68,7 +187,10 @@ func (s *Service) Binding(agent string) string {
 
 func (s *Service) CanWrite(agent, project string) bool {
 	g, ok := s.o.Global[agent]
-	if _, declared := s.o.Titles[project]; !ok || !declared {
+	if !ok {
+		return false
+	}
+	if _, known := s.view(context.Background())[project]; !known {
 		return false
 	}
 	role, ok := g.Grants[project]

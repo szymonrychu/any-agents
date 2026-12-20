@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,14 +92,31 @@ func projectOptions(c *config.Config) (projects.Options, error) {
 	if err != nil {
 		return projects.Options{}, err
 	}
-	o := projects.Options{Titles: map[string]string{}, Agents: map[string]string{}, Global: global}
+	reserved, err := c.Reserved()
+	if err != nil {
+		return projects.Options{}, err
+	}
+	o := projects.Options{Reserved: reserved, Titles: map[string]string{}, Agents: map[string]string{}, Global: global, Repositories: map[string]config.ProjectRepositories{}}
 	for id, p := range declared {
 		o.Titles[id] = p.Title
+		o.Repositories[id] = p.Repositories
 	}
 	for name, e := range entries {
-		if _, isGlobal := global[name]; !isGlobal {
-			o.Agents[name] = c.AgentProject(e)
+		if _, isGlobal := global[name]; isGlobal {
+			continue
 		}
+		if e.Project == "" {
+			o.Unpinned = append(o.Unpinned, name)
+		} else {
+			o.Agents[name] = e.Project
+		}
+	}
+	slices.Sort(o.Unpinned)
+	if o.Reads, err = c.AgentReadMap(); err != nil {
+		return projects.Options{}, err
+	}
+	if o.Starts, err = c.AgentStartMap(); err != nil {
+		return projects.Options{}, err
 	}
 	return o, nil
 }
@@ -118,9 +136,12 @@ func (a *App) compose(_ context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	projectOpts.Store = projects.NewStore(a.Pool, nil)
 	a.Projects = projects.New(projectOpts)
 	a.Services.Projects = a.Projects
 	a.Queue.SetProjectOf(a.Projects.ProjectOf)
+	a.Queue.SetUnpinned(a.Projects.Unpinned)
+	a.Queue.SetDeclared(func(id string) bool { _, ok := projectOpts.Titles[id]; return ok })
 	a.AddLoop(Loop{Name: "project backfill", Run: func(ctx context.Context) error {
 		return every(ctx, backfillEvery, func(ctx context.Context) error {
 			_, err := a.Projects.Backfill(ctx, a.Pool)
@@ -215,6 +236,9 @@ func (a *App) compose(_ context.Context, o Options) error {
 		deciders[contract.ApprovalForge] = a.forgeCalls
 	}
 	if err := a.composeDeliver(o); err != nil {
+		return err
+	}
+	if err := a.composeProjectsFeed(o); err != nil {
 		return err
 	}
 	a.Services.Approvals = approval.New(approval.Options{Pool: a.Pool, Clock: a.Clock, Deciders: deciders})

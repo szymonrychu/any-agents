@@ -138,6 +138,23 @@ func TestMetricsListenDefaultsToLoopbackAndCannotShareTheAPIListener(t *testing.
 	}
 }
 
+func TestReservedProjectIDsHoldTheDeclaredOnes(t *testing.T) {
+	load := func(reserved string) (*config.Config, error) {
+		return config.Load([]string{brand.EnvPrefix + "PROJECTS={\"mtg\":{\"title\":\"MTG\"}}", brand.EnvPrefix + "PROJECTS_RESERVED=" + reserved}, nil)
+	}
+	c, err := load("old-one, other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Reserved()
+	if err != nil || strings.Join(got, ",") != "default,mtg,old-one,other" {
+		t.Fatalf("reserved = %v (%v)", got, err)
+	}
+	if _, err := load("Bad_Id"); err == nil {
+		t.Fatal("an invalid reserved id was accepted")
+	}
+}
+
 func TestProjectsAndAgentProjects(t *testing.T) {
 	load := func(projects, agents string) (*config.Config, error) {
 		return config.Load([]string{brand.EnvPrefix + "PROJECTS=" + projects, brand.EnvPrefix + "AGENTS=" + agents}, nil)
@@ -219,5 +236,19 @@ func TestGlobalAgents(t *testing.T) {
 		if _, err := load(in); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+func TestProjectsFeedNeedsAListenerOfItsOwn(t *testing.T) {
+	load := func(listen string) error {
+		_, err := config.Load([]string{brand.EnvPrefix + "PROJECTS_FEED_SERVICE_ACCOUNTS=rag/any-rag", brand.EnvPrefix + "PROJECTS_FEED_LISTEN=" + listen,
+			brand.EnvPrefix + "DELIVER_SERVICE_ACCOUNTS=rag/any-messages"}, nil)
+		return err
+	}
+	if err := load("127.0.0.1:8088"); err != nil {
+		t.Fatal(err)
+	}
+	if err := load("127.0.0.1:8087"); err == nil {
+		t.Fatal("the deliver listener was accepted for the feed")
 	}
 }

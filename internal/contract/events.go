@@ -87,6 +87,9 @@ var EventTypes = []EventDef{
 	def[ResourceChange]("resource.updated", "A Kubernetes object the console shows changed."),
 	def[Health]("health.updated", "A component changed health."),
 	def[AlertSettings]("alerts.updated", "The alert settings changed."),
+	def[ProjectInfo]("project.created", "A console project was created."),
+	def[ProjectInfo]("project.updated", "A console project changed."),
+	def[ProjectInfo]("project.deleted", "A console project was deleted."),
 	def[Attention]("attention.created", "Something waits for a person."),
 	def[Resolved]("attention.resolved", "Something no longer waits for a person."),
 }

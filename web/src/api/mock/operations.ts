@@ -84,4 +84,7 @@ export const ALL_OPERATIONS: string[] = [
   'plugin_get',
   'plugin_usage',
   'plugin_delete',
+  'project_create',
+  'project_update',
+  'project_delete',
 ]

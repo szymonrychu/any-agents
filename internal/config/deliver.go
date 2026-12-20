@@ -52,5 +52,8 @@ func (c *Config) validateDeliver() error {
 	if len(c.Forge.ServiceAccounts) > 0 {
 		others = append(others, c.Forge.Listen)
 	}
+	if len(c.ProjectsFeed.ServiceAccounts) > 0 {
+		others = append(others, c.ProjectsFeed.Listen)
+	}
 	return c.ownOperation("deliver", d.Listen, append(append([]string{}, d.ServiceAccounts...), d.WakeServiceAccounts...), others...)
 }

@@ -71,20 +71,18 @@ func NewGate(ctx context.Context, cfg *config.Config, o Options) (_ *GateProcess
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: %w", err)
 	}
-	declared, err := cfg.ProjectMap()
-	if err != nil {
-		return nil, err
-	}
 	projectOpts, err := projectOptions(cfg)
 	if err != nil {
 		return nil, err
 	}
-	projectOf := projects.New(projectOpts).ProjectOf
-	repos := map[string]config.ProjectRepositories{}
-	for id, p := range declared {
-		repos[id] = p.Repositories
+	if g.pool, err = openDatabase(ctx, cfg); err != nil {
+		return nil, err
 	}
-	if g.controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: cfg.Namespace, AgentNamespace: cfg.AgentNamespace, Log: o.Log, Kinds: controllers.GateKinds(), ProjectOf: projectOf, ProjectRepos: repos}); err != nil {
+	g.closes = append(g.closes, g.pool.Close)
+	projectOpts.Store = projects.NewStore(g.pool, nil)
+	projectService := projects.New(projectOpts)
+	projectOf := projectService.ProjectOf
+	if g.controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: cfg.Namespace, AgentNamespace: cfg.AgentNamespace, Log: o.Log, Kinds: controllers.GateKinds(), ProjectOf: projectOf, Repositories: projectService.AllRepositories}); err != nil {
 		return nil, err
 	}
 	kc, err := kagentConfig(cfg.Kagent)
@@ -96,10 +94,6 @@ func NewGate(ctx context.Context, cfg *config.Config, o Options) (_ *GateProcess
 		return nil, fmt.Errorf("kagent: %w", err)
 	}
 	g.closes = append(g.closes, func() { _ = client.Close() })
-	if g.pool, err = openDatabase(ctx, cfg); err != nil {
-		return nil, err
-	}
-	g.closes = append(g.closes, g.pool.Close)
 	if g.gate, err = gitgate.New(gitgate.Options{Pool: g.pool, Dir: cfg.Gate.Dir, CAFile: cfg.Gate.CA, Log: o.Log,
 		Limits: gitgate.Limits{LFSObjectBytes: cfg.Gate.LFSObjectBytes, LFSPushBytes: cfg.Gate.LFSPushBytes, LFSRepoBytes: cfg.Gate.LFSRepoBytes}, Repositories: g.controllers, Secrets: g.controllers, ProjectOf: projectOf,
 		Agents: gatelink.Agents{Resolver: client.AgentResolver(gatelink.Audience)}, Sessions: gatelink.Outbox{Pool: g.pool}}); err != nil {
