@@ -140,7 +140,7 @@ func ToRun(r queue.Run, mask func(string) string) contract.Run {
 	out := contract.Run{
 		ID: strconv.FormatInt(r.ID, 10), Title: mask(r.Title), Agent: agentRef(r.Agent), Source: contract.RunSource(r.Source), SourceRef: r.SourceRef,
 		State: contract.RunState(r.State), Priority: r.Priority, GroupKey: r.GroupKey, Project: r.Project, ProjectID: r.ProjectID, Prompt: mask(r.Prompt),
-		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
+		SessionID: r.SessionID, ParentSessionID: r.ParentSessionID, ContinueSessionID: r.ContinueSessionID, Attempt: r.Attempt, MaxAttempts: r.MaxAttempts,
 		CreatedBy: ActorOfSubject(r.CreatedBy), CreatedAt: r.CreatedAt, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		CancelRequestedAt: r.CancelRequestedAt, EventCount: r.EventCount,
 	}
@@ -582,7 +582,7 @@ func (s *Service) queueState(ctx context.Context, project string) (contract.Queu
 	}
 	for _, w := range snap.Waiting {
 		item := contract.QueueItem{Position: w.Position, RunID: strconv.FormatInt(w.RunID, 10), Title: s.o.Mask(w.Title), Agent: agentRef(w.Agent),
-			Priority: w.Priority, QueuedAt: w.QueuedAt}
+			Priority: w.Priority, QueuedAt: w.QueuedAt, ContinueSessionID: w.ContinueSessionID}
 		if w.Reason != nil {
 			item.WaitReason = waitReason(*w.Reason, s.o.Mask)
 		}

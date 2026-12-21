@@ -1000,15 +1000,16 @@ func (s *Service) ResetQuota(ctx context.Context, actor store.Actor, agent, grou
 
 // Waiting is a run that waits, with its place and its reason.
 type Waiting struct {
-	RunID    int64       `json:"run_id"`
-	Title    string      `json:"title"`
-	Agent    string      `json:"agent"`
-	State    State       `json:"state"`
-	Priority int         `json:"priority"`
-	GroupKey string      `json:"group_key"`
-	QueuedAt time.Time   `json:"queued_at"`
-	Position int         `json:"position"`
-	Reason   *WaitReason `json:"reason,omitempty"`
+	RunID             int64       `json:"run_id"`
+	Title             string      `json:"title"`
+	Agent             string      `json:"agent"`
+	State             State       `json:"state"`
+	Priority          int         `json:"priority"`
+	GroupKey          string      `json:"group_key"`
+	QueuedAt          time.Time   `json:"queued_at"`
+	Position          int         `json:"position"`
+	Reason            *WaitReason `json:"reason,omitempty"`
+	ContinueSessionID string      `json:"continue_session_id,omitempty"`
 }
 
 // Snapshot is the state of the queue at one moment.
@@ -1045,7 +1046,7 @@ func (s *Service) Snapshot(ctx context.Context, project string) (Snapshot, error
 	}
 	for i, r := range runs {
 		snap.Waiting = append(snap.Waiting, Waiting{RunID: r.ID, Title: r.Title, Agent: r.Agent, State: r.State, Priority: r.Priority,
-			GroupKey: r.GroupKey, QueuedAt: r.QueuedAt, Position: i + 1, Reason: r.WaitReason})
+			GroupKey: r.GroupKey, QueuedAt: r.QueuedAt, Position: i + 1, Reason: r.WaitReason, ContinueSessionID: r.ContinueSessionID})
 		if w := int64(now.Sub(r.QueuedAt).Seconds()); w > snap.OldestWaitSeconds {
 			snap.OldestWaitSeconds = w
 		}

@@ -1476,6 +1476,10 @@
                 "string"
               ]
             },
+            "continue_session_id": {
+              "description": "the session this run continues: a message queued for it",
+              "type": "string"
+            },
             "created_at": {
               "description": "creation time",
               "format": "date-time",
@@ -2008,6 +2012,10 @@
                 "string"
               ]
             },
+            "continue_session_id": {
+              "description": "the session this run continues: a message queued for it",
+              "type": "string"
+            },
             "created_at": {
               "description": "creation time",
               "format": "date-time",
@@ -2478,6 +2486,10 @@
             "string"
           ]
         },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
+        },
         "created_at": {
           "description": "creation time",
           "format": "date-time",
@@ -2819,6 +2831,10 @@
             "string"
           ]
         },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
+        },
         "created_at": {
           "description": "creation time",
           "format": "date-time",
@@ -3153,6 +3169,10 @@
             "null",
             "string"
           ]
+        },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
         },
         "created_at": {
           "description": "creation time",
@@ -3489,6 +3509,10 @@
             "string"
           ]
         },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
+        },
         "created_at": {
           "description": "creation time",
           "format": "date-time",
@@ -3823,6 +3847,10 @@
             "null",
             "string"
           ]
+        },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
         },
         "created_at": {
           "description": "creation time",
@@ -4164,6 +4192,10 @@
             "string"
           ]
         },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
+        },
         "created_at": {
           "description": "creation time",
           "format": "date-time",
@@ -4382,6 +4414,10 @@
             "agent": {
               "$ref": "#/$defs/AgentRef",
               "description": "its agent"
+            },
+            "continue_session_id": {
+              "description": "the session this run continues: a message queued for it",
+              "type": "string"
             },
             "position": {
               "description": "1-based place in the order the runs will start",
@@ -4619,6 +4655,10 @@
               "$ref": "#/$defs/AgentRef",
               "description": "its agent"
             },
+            "continue_session_id": {
+              "description": "the session this run continues: a message queued for it",
+              "type": "string"
+            },
             "position": {
               "description": "1-based place in the order the runs will start",
               "type": "integer"
@@ -4851,6 +4891,10 @@
             "agent": {
               "$ref": "#/$defs/AgentRef",
               "description": "its agent"
+            },
+            "continue_session_id": {
+              "description": "the session this run continues: a message queued for it",
+              "type": "string"
             },
             "position": {
               "description": "1-based place in the order the runs will start",
@@ -13004,6 +13048,10 @@
             "null",
             "string"
           ]
+        },
+        "continue_session_id": {
+          "description": "the session this run continues: a message queued for it",
+          "type": "string"
         },
         "created_at": {
           "description": "creation time",

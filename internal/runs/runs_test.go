@@ -3,6 +3,7 @@ package runs_test
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -282,6 +283,36 @@ func TestQueueGetPauseResumeAndWaitReasons(t *testing.T) {
 	st, err = svc.QueueResume(ctx, contract.QueueResumeIn{Agent: &ag})
 	if err != nil || len(st.PausedAgents) != 0 {
 		t.Fatalf("resume agent: %+v, %v", st, err)
+	}
+}
+
+func TestQueueGetAndRunGetCarryTheContinuedSession(t *testing.T) {
+	svc, q, _, _ := newEnv(t, queue.Policy{})
+	ctx := person("alice")
+	res, err := q.Enqueue(ctx, store.ActorFrom(ctx), queue.EnqueueInput{Agent: "kagent/implementor", Source: "session", GroupKey: "session:s-1", Prompt: "p",
+		ContinueSessionID: "s-1", Hold: &queue.HoldPolicy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := svc.RunCreate(ctx, contract.RunCreateIn{Agent: agent, Prompt: "p"})
+	if err != nil || plain.ContinueSessionID != "" {
+		t.Fatalf("plain run: %+v, %v", plain, err)
+	}
+	st, err := svc.QueueGet(ctx, contract.QueueGetIn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, w := range st.Waiting {
+		got[w.RunID] = w.ContinueSessionID
+	}
+	id := strconv.FormatInt(res.Run.ID, 10)
+	if got[id] != "s-1" || got[plain.ID] != "" {
+		t.Fatalf("waiting continue sessions = %v", got)
+	}
+	d, err := svc.RunGet(ctx, contract.RunIDIn{ID: id})
+	if err != nil || d.Run.ContinueSessionID != "s-1" {
+		t.Fatalf("run get: %+v, %v", d.Run, err)
 	}
 }
 
