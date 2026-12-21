@@ -23,6 +23,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/plugins"
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/resources"
+	"github.com/szymonrychu/any-agents/internal/rooms"
 	"github.com/szymonrychu/any-agents/internal/schedules"
 	"github.com/szymonrychu/any-agents/internal/templateskills"
 	"github.com/szymonrychu/any-agents/internal/toolcatalogue"
@@ -96,7 +97,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	a.Projects.SetInUse(projects.ClusterInUse(dyn, ns))
 	a.Projects.SetAgentInUse(projects.ClusterAgentInUse(dyn, ns))
 	a.Controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: agents, Log: a.Log,
-		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, CanBindGlobal: a.Projects.CanBindGlobal, Repositories: a.Projects.AllRepositories})
+		Kinds: controllers.ServerKinds(), Channels: a.channelSync(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, CanBindGlobal: a.Projects.CanBindGlobal, Repositories: a.Projects.AllRepositories})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -142,6 +143,16 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		return nil, nil, err
 	}
 	return a.Controllers, hk.Sink(), nil
+}
+
+// channelSync is the static channels of MessageChannel objects; nil while message rooms are off, so the kind is not served.
+func (a *App) channelSync() controllers.ChannelSync {
+	m := a.Config.MessageRooms
+	if !m.Enabled() {
+		return nil
+	}
+	return &rooms.Static{Client: rooms.Client{URL: a.Config.Upstreams.Messages, HTTP: upstream.ServiceClient(context.Background(), m.TokenURL, m.ClientID, m.ClientSecret.Plain())},
+		AgentNamespace: a.Config.AgentNamespace, Sessions: rooms.AliveSessions(a.Pool)}
 }
 
 func (a *App) addTemplateSkills(access *kube.Access) error {

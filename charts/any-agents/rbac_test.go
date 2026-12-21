@@ -156,6 +156,8 @@ func checkResource(at string, r rules, discovery []string, group, res string, ru
 		}
 	default:
 		plural, status := strings.CutSuffix(res, "/status")
+		plural, finalizers := strings.CutSuffix(plural, "/finalizers")
+		status = status || finalizers
 		var found *kube.Kind
 		for i := range kube.Kinds {
 			if kube.Kinds[i].Group == group && kube.Kinds[i].Plural() == plural {

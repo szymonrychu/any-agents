@@ -26,6 +26,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/reports"
 	"github.com/szymonrychu/any-agents/internal/rooms"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/sessions"
@@ -44,6 +45,7 @@ const (
 	idleArchiveAfter = 24 * time.Hour
 	messagesEvery    = 2 * time.Second
 	backfillEvery    = 10 * time.Second
+	reportsEvery     = 15 * time.Second
 )
 
 func kagentConfig(c config.Kagent) (kagent.Config, error) {
@@ -197,6 +199,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		WakesPerGroupPerHour: a.Config.Deliver.WakesPerGroupPerHour, WakesPerTenantPerHour: a.Config.Deliver.WakesPerTenantPerHour})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.addMessageRooms()
+	a.addRunReports()
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions, ProjectOf: a.Projects.ProjectOf, AgentNamespace: a.Config.AgentNamespace})
@@ -257,7 +260,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		return err
 	}
 
-	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach}, o.Dispatcher...)
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach, sink: a.reportSink}, o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
 		for {
 			changed := a.Hub.Changed()
@@ -313,6 +316,36 @@ func (a *App) addMessageRooms() {
 	}})
 }
 
+func (a *App) addRunReports() {
+	loop := &reports.Loop{Pool: a.Pool, Send: a.Sessions.SessionSend, Scope: a.Sessions.SessionScope}
+	if m := a.Config.MessageRooms; m.Enabled() {
+		loop.Sink = a.reportSink
+		client := rooms.Client{URL: a.Config.Upstreams.Messages, HTTP: upstream.ServiceClient(context.Background(), m.TokenURL, m.ClientID, m.ClientSecret.Plain())}
+		loop.Post = func(ctx context.Context, tenant, channel, body, key string) error {
+			if out, text := client.Post(ctx, tenant, channel, body, key); out != rooms.Done {
+				return errors.New(text)
+			}
+			return nil
+		}
+	}
+	a.AddLoop(Loop{Name: "run reports", Run: func(ctx context.Context) error {
+		return every(ctx, reportsEvery, func(ctx context.Context) error {
+			if err := loop.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("run reports", "err", transcript.Mask(err.Error()))
+			}
+			return nil
+		})
+	}})
+}
+
+// reportSink is the report channel of a project, from the MessageChannel objects; none while there is no cluster.
+func (a *App) reportSink(project string) (tenant, channel string, memberAgents []string, open, ok bool) {
+	if a.Controllers == nil {
+		return "", "", nil, false, false
+	}
+	return a.Controllers.ReportSink(project)
+}
+
 // poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
 // fits most sessions in it.
 func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
@@ -359,6 +392,7 @@ type carefulStarter struct {
 	inner queue.Starter
 	pool  *pgxpool.Pool
 	reach *reach.Record
+	sink  func(project string) (tenant, channel string, memberAgents []string, open, ok bool)
 }
 
 func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
@@ -373,8 +407,11 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 		if err != nil {
 			return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
 		}
+		if room == "" {
+			r.Prompt += c.sinkLine(r)
+		}
 		if room != "" {
-			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children; post there with message_post."
+			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children. Post there with message_post when you are blocked, waiting on the owner, or hit an error you cannot fix; any-agents reports your finish."
 		}
 	}
 	st, err := c.inner.Start(ctx, r, messageID)
@@ -382,6 +419,20 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 		err = c.judge(ctx, err)
 	}
 	return st, err
+}
+
+// sinkLine tells a run that has no room where to post when the project has an open report channel, which is
+// not the channel of the agent itself.
+func (c carefulStarter) sinkLine(r queue.Run) string {
+	project := r.ProjectID
+	if project == "" {
+		project = "default"
+	}
+	tenant, channel, members, open, ok := c.sink(project)
+	if !ok || !open || tenant != project || slices.Contains(members, r.Agent) {
+		return ""
+	}
+	return "\n\nYou have no room; post blockers, owner waits and errors you cannot fix with message_post to channel " + channel + "; the platform reports your finish."
 }
 
 func (c carefulStarter) Stop(ctx context.Context, r queue.Run, session string) error {

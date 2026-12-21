@@ -48,7 +48,7 @@ type Kind struct {
 	Title      string
 	Section    Section
 	Namespaced bool
-	// Ours is one of the four kinds the console owns; the controllers keep their status.
+	// Ours is one of the kinds the console owns; the controllers keep their status.
 	Ours bool
 }
 
@@ -77,6 +77,7 @@ var Kinds = []Kind{
 	{ID: "schedules", Group: brand.APIGroup, Kind: "Schedule", Title: "Schedules", Section: SectionConsole, Namespaced: true, Ours: true},
 	{ID: "runpolicies", Group: brand.APIGroup, Kind: "RunPolicy", Title: "Run policies", Section: SectionConsole, Namespaced: true, Ours: true},
 	{ID: "repositories", Group: brand.APIGroup, Kind: "Repository", Title: "Repositories", Section: SectionConsole, Namespaced: true, Ours: true},
+	{ID: "messagechannels", Group: brand.APIGroup, Kind: "MessageChannel", Title: "Message channels", Section: SectionConsole, Namespaced: true, Ours: true},
 	{ID: "matrixconnectors", Group: GroupMatrix, Kind: "MatrixConnector", Title: "Matrix connector", Section: SectionMatrix, Namespaced: true},
 	{ID: "matrixrooms", Group: GroupMatrix, Kind: "MatrixRoom", Title: "Matrix rooms", Section: SectionMatrix, Namespaced: true},
 	{ID: "matrixaccessrules", Group: GroupMatrix, Kind: "MatrixAccessRule", Title: "Matrix access rules", Section: SectionMatrix, Namespaced: true},
