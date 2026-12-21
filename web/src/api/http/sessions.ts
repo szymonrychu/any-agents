@@ -238,12 +238,21 @@ export const sessionsApi: SessionsApi = {
     const sessions = tree.groups.flatMap((g) => flattenTree(g.sessions))
     const byRun = new Map(sessions.filter((s) => s.runId).map((s) => [s.runId!, s]))
     const waitingRuns = new Map(queue.waiting.map((w) => [w.run_id, w]))
+    const asQueued = (s: Session, q: (typeof queue.waiting)[number]): Session => ({ ...s, state: 'queued', queuePosition: q.position, liveLine: q.wait_reason?.message ?? 'Waiting in the queue', waitingFor: null })
+    const messages = new Map<string, (typeof queue.waiting)[number]>()
+    for (const q of queue.waiting) if (q.continue_session_id && !messages.has(q.continue_session_id)) messages.set(q.continue_session_id, q)
     const out = sessions.map((s) => {
       const q = s.runId ? waitingRuns.get(s.runId) : undefined
-      return q ? { ...s, state: 'queued', queuePosition: q.position, liveLine: q.wait_reason?.message ?? 'Waiting in the queue', waitingFor: null } : s
+      if (q) return asQueued(s, q)
+      const m = messages.get(s.id)
+      return m && s.state !== 'working' && s.state !== 'needs_you' ? asQueued(s, m) : s
     })
+    const listed = new Set(sessions.map((s) => s.id))
+    for (const [id, q] of messages) {
+      if (!listed.has(id)) out.push(asQueued(await sessionOf(id), q))
+    }
     for (const q of queue.waiting) {
-      if (byRun.has(q.run_id)) continue
+      if (byRun.has(q.run_id) || q.continue_session_id) continue
       out.push(
         fromRun(
           {
@@ -377,14 +386,14 @@ export const sessionsEvents: EventMappers = {
   'session.created': on((s: Parameters<typeof toSession>[0]) => [{ type: 'session.upsert', session: toSession(s) }]),
   'session.updated': on((s: Parameters<typeof toSession>[0]) => [{ type: 'session.upsert', session: toSession(s) }]),
   'session.deleted': on((s: { id: string }) => [{ type: 'session.removed', sessionId: s.id }]),
-  'run.created': on((r: Parameters<typeof fromRun>[0]) => (r.session_id ? [] : [{ type: 'session.upsert', session: fromRun(r) }])),
-  'run.updated': on((r: Parameters<typeof fromRun>[0]) =>
-    r.session_id
-      ? [{ type: 'session.removed', sessionId: RUN_PREFIX + r.id }]
-      : [{ type: 'session.upsert', session: fromRun(r) }],
-  ),
+  'run.created': on((r: Parameters<typeof fromRun>[0]) => (r.session_id ? [] : runEvent(r))),
+  'run.updated': on((r: Parameters<typeof fromRun>[0]) => (r.session_id ? [{ type: 'session.removed', sessionId: RUN_PREFIX + r.id }] : runEvent(r))),
   'approval.created': on((a: Approval) => approvalEvent(a, 'transcript.append')),
   'approval.decided': on((a: Approval) => approvalEvent(a, 'transcript.update')),
+}
+
+function runEvent(r: Parameters<typeof fromRun>[0]): ServerEventInput[] {
+  return r.continue_session_id ? [{ type: 'invalidate', key: ['sessions'] }] : [{ type: 'session.upsert', session: fromRun(r) }]
 }
 
 function approvalEvent(a: Approval, type: 'transcript.append' | 'transcript.update'): ServerEventInput[] {
