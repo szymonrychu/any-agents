@@ -20,9 +20,12 @@ vi.mock("@/api", async (orig) => ({
 }));
 
 describe("useActiveTabs", () => {
-  it("gives a tab to every active root, none to an archived or an hour-old one, and keeps the open one", () => {
-    tree = [s("work", "working", 5), s("fresh", "done", 30), s("old", "done", 90), s("gone", "working", 5, { archived: true })];
-    expect(renderHook(() => useActiveTabs(null)).result.current.map((x) => x.id)).toEqual(["work", "fresh"]);
+  it("gives a tab to every needs you, working or queued root, none to a done, failed or archived one, and keeps the open one", () => {
+    tree = [
+      s("work", "working", 5), s("wait", "queued", 5), s("ask", "needs_you", 5), s("fresh", "done", 30), s("bad", "failed", 5),
+      s("gone", "working", 5, { archived: true }), s("p", "done", 5, { childCount: 1 }), s("c", "working", 5, { parentId: "p" }),
+    ];
+    expect(renderHook(() => useActiveTabs(null)).result.current.map((x) => x.id)).toEqual(["ask", "work", "p", "wait"]);
 
     tree = [s("work", "working", 5, { archived: true })];
     expect(renderHook(() => useActiveTabs("work")).result.current.map((x) => x.id)).toEqual([]);

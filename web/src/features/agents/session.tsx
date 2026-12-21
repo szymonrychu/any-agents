@@ -34,7 +34,7 @@ function stateLine(s: Session, unknown: boolean, now: number): string {
     case "working":
       return `Now: ${s.liveLine ?? "working"}`;
     case "queued":
-      return s.queuePosition ? `Number ${s.queuePosition} in the queue` : "Waiting in queue";
+      return s.queuePosition ? `Number ${s.queuePosition} in the queue${s.liveLine && s.liveLine !== "Waiting in the queue" ? `: ${s.liveLine}` : ""}` : "Waiting in queue";
     case "failed":
       return s.failure?.message ?? "Failed";
     default:

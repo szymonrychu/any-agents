@@ -73,7 +73,7 @@ export function layoutOf(sessions: readonly Session[], now: number): Layout {
 }
 
 export function activeRoots(layout: Layout): LayoutNode[] {
-  return layout.groups.filter((g) => g.group !== "past").flatMap((g) => g.roots);
+  return layout.groups.filter((g) => g.group === "needs-you" || g.group === "working" || g.group === "queued").flatMap((g) => g.roots);
 }
 
 export function nextExpiry(sessions: readonly Session[], now: number): number | null {
