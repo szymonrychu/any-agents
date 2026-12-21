@@ -181,15 +181,24 @@ test.describe("session", () => {
     await expect(page).toHaveURL(/\/agents\/s-registry\/review$/);
   });
 
-  test("tabs: changes and details", async ({ page }) => {
-    await page.goto("/agents/s-registry?clock=frozen");
-    if (width(page) < 1100) {
-      await page.getByRole("tab", { name: /Changes/ }).click();
-    }
-    await expect(page.getByRole("button", { name: "Review changes" }).last()).toBeVisible();
-    await page.getByRole("tab", { name: "Details" }).click();
-    await expect(page.getByText("Session id")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Copy .*id/i }).first()).toBeVisible();
+  test("the session has Activity and Spec tabs only when it works on a spec", async ({ page }) => {
+    await page.goto("/agents/s-history?clock=frozen");
+    const tabs = page.locator('[aria-label="Parts of this agent"]');
+    await expect(tabs.getByRole("tab")).toHaveText(["Activity", "Spec"]);
+    await tabs.getByRole("tab", { name: "Spec" }).click();
+    await expect(page.getByText("queue-limits", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the spec" })).toHaveAttribute("href", "/specifications/queue-limits");
+    await page.goto("/agents/s-4k?clock=frozen");
+    await expect(page.locator('[aria-label="Parts of this agent"]')).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /Details|Changes/ })).toHaveCount(0);
+  });
+
+  test("the More menu renames, archives and deletes", async ({ page }) => {
+    await page.goto("/agents/s-4k?clock=frozen");
+    await page.getByRole("button", { name: "More" }).click();
+    for (const name of ["Rename", "Archive", "Delete"]) await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await expect(page.getByRole("dialog", { name: "Rename" })).toBeVisible();
   });
 
   test("a question answers with an option and says what is next", async ({ page }) => {
@@ -396,18 +405,16 @@ for (const scheme of ["light", "dark"] as const) {
         expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
       });
     }
-    test("agents session details and changes", async ({ page }) => {
-      await page.goto("/agents/s-registry?clock=frozen");
-      await page.getByRole("tab", { name: "Details" }).click();
+    test("agents session spec and menu", async ({ page }) => {
+      await page.goto("/agents/s-history?clock=frozen");
+      await page.getByRole("tab", { name: "Spec" }).click();
       await page.waitForTimeout(300);
       let r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(r.violations.map((v) => v.id)).toEqual([]);
-      if (width(page) < 1100) {
-        await page.getByRole("tab", { name: /Changes/ }).click();
-        await page.waitForTimeout(300);
-        r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-        expect(r.violations.map((v) => v.id)).toEqual([]);
-      }
+      await page.getByRole("button", { name: "More" }).click();
+      await page.waitForTimeout(300);
+      r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(r.violations.map((v) => v.id)).toEqual([]);
     });
   });
 }

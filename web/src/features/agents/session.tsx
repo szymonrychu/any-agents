@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useRecoverSession, useRetryRun, useSession, useSessionSpecs, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -18,11 +18,10 @@ import type { ForgeAttention } from "./lib/transcript";
 import { useDelayed } from "./lib/useDelayed";
 import { useElementWidth, useKeyboardInset } from "./lib/useViewport";
 import { SessionMenu } from "./SessionMenu";
-import { DetailsPanel } from "./SessionDetails";
-import { ChangesPanel } from "./SessionChanges";
+import { SessionSpec } from "./SessionSpec";
 import "./session.css";
 
-/** From this pane width the Changes tab stands beside the Activity. */
+/** From this pane width the side panel stands beside the Activity. */
 export const SIDE_BY_SIDE_PX = 1100;
 
 function stateLine(s: Session, unknown: boolean, now: number): string {
@@ -52,7 +51,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const snackbar = useSnackbar();
   const transcript = useTranscript(id);
   const changes = useChangeSet(id);
-  const pendingChanges = useSessionChanges(isRunId(id) ? undefined : id).data ?? [];
+  const specs = useSessionSpecs(isRunId(id) ? undefined : id).data ?? [];
   const all = useSessions();
   const stop = useStopSession(id);
   const recover = useRecoverSession(id);
@@ -63,7 +62,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const running = runningChildrenOf(all.data ?? [], id);
   const [withChildren, setWithChildren] = useState(true);
   useSessionStream(isRunId(id) ? undefined : id, gone);
-  const [tab, setTab] = useState<"activity" | "changes" | "details">("activity");
+  const [tab, setTab] = useState<"activity" | "spec">("activity");
   const [stopping, setStopping] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const navigate = useNavigate();
@@ -74,7 +73,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   usePageTitle(`${stateWord(session.state)}: ${session.title}`);
 
   const wide = width >= SIDE_BY_SIDE_PX;
-  const active = wide && tab === "changes" ? "activity" : tab;
+  const active = specs.length > 0 ? tab : "activity";
   const subagentNames = useMemo(() => new Map(session.subagents.map((h) => [h.id, h.name])), [session.subagents]);
   const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
@@ -84,13 +83,11 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const pending = pendingDecision(session, transcript.items, cs, forge);
   const lastError = [...rows].reverse().find((r) => r.kind === "error");
   const focusRowId = hash === "error" && lastError ? lastError.id : null;
-  const changeCount = cs?.files.length ?? 0;
   const canStop = !gone && canInterrupt && ["working", "queued", "needs_you"].includes(session.state);
 
   const tabs = [
     { value: "activity", label: "Activity" },
-    ...(wide ? [] : [{ value: "changes", label: changeCount ? `Changes ${changeCount}` : "Changes" }]),
-    { value: "details", label: "Details" },
+    { value: "spec", label: "Spec" },
   ];
 
   const activity = (
@@ -182,25 +179,17 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         <span>{gone ? "This agent no longer exists. You can still read what it did." : stateLine(session, !online, now)}</span>
       </p>
 
-      <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />
+      {specs.length > 0 && <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />}
 
       <div className="session__panels">
-        <section id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" className="session__panel session__panel--activity" hidden={active !== "activity"}>
+        <section id="panel-activity" role={specs.length > 0 ? "tabpanel" : undefined} aria-labelledby={specs.length > 0 ? "tab-activity" : undefined} className="session__panel session__panel--activity" hidden={active !== "activity"}>
           {activity}
         </section>
-        {wide && (
-          <aside className="session__side" aria-label="Changes">
-            <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} heading />
-          </aside>
-        )}
-        {!wide && (
-          <section id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" className="session__panel session__panel--scroll" hidden={active !== "changes"}>
-            {active === "changes" && <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} />}
+        {specs.length > 0 && (
+          <section id="panel-spec" role="tabpanel" aria-labelledby="tab-spec" className="session__panel session__panel--scroll" hidden={active !== "spec"}>
+            <SessionSpec specs={specs} />
           </section>
         )}
-        <section id="panel-details" role="tabpanel" aria-labelledby="tab-details" className="session__panel session__panel--scroll" hidden={active !== "details"}>
-          {active === "details" && <DetailsPanel session={session} now={now} />}
-        </section>
       </div>
 
       <Dialog
