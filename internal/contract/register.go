@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"github.com/szymonrychu/any-agents/internal/brand"
 	"github.com/szymonrychu/any-agents/internal/ops"
 )
 
@@ -74,6 +75,8 @@ func registerRuns(r *ops.Registry, s Runs) {
 		Method: get, Path: "/runs/{id}", Kind: read, Role: viewer, AllowAgent: true, Tag: tag}, s.RunGet)
 	ops.Add(r, ops.Op{Name: "run_create", Summary: "Create a run", Description: "Queues one piece of agent work. The same idempotency_key and input gives the same run for 24 hours.",
 		Method: post, Path: "/runs", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.RunCreate)
+	ops.Add(r, ops.Op{Name: "run_fanout", Summary: "Start the caller's own agent in one project", Description: "For an agent listed in " + brand.EnvPrefix + "AGENT_FANOUT whose session is bound to global: starts the same agent bound to project_id, as a child of the calling session, with a prompt built from project_id and since only. One run per calling session and project.",
+		Method: post, Path: "/runs/fanout", Kind: write, Role: oper, AllowAgent: true, Tag: tag}, s.RunFanout)
 	ops.Add(r, ops.Op{Name: "run_cancel", Summary: "Cancel a run", Description: "Removes a waiting run from the queue or stops a running one. On a run that is starting or running it answers at once with the run and cancel_requested_at set, while the run settles; it is cancelled when its state says so.",
 		Method: post, Path: "/runs/{id}/cancel", Kind: destr, Role: oper, Tag: tag}, s.RunCancel)
 	ops.Add(r, ops.Op{Name: "run_retry", Summary: "Retry a run", Description: "Starts a failed or cancelled run again as a new attempt.",

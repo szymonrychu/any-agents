@@ -53,6 +53,7 @@ func (Unimplemented) RunGet(context.Context, RunIDIn) (RunDetail, error) {
 }
 
 func (Unimplemented) RunCreate(context.Context, RunCreateIn) (Run, error) { return notBuilt[Run]() }
+func (Unimplemented) RunFanout(context.Context, RunFanoutIn) (Run, error) { return notBuilt[Run]() }
 
 func (Unimplemented) RunCancel(context.Context, RunCancelIn) (Run, error) { return notBuilt[Run]() }
 

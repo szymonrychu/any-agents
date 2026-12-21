@@ -69,8 +69,11 @@ func (s *Service) bind(ctx context.Context, tx pgx.Tx, explicit, agent string) (
 	return &assigned, nil
 }
 
+// globalProject is config.GlobalProject, which this package cannot import.
+const globalProject = "global"
+
 func (s *Service) admit(ctx context.Context, tx pgx.Tx, project *string) error {
-	if project == nil || s.declared == nil || s.declared(*project) {
+	if project == nil || *project == globalProject || s.declared == nil || s.declared(*project) {
 		return nil
 	}
 	var one int

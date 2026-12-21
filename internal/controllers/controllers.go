@@ -57,6 +57,8 @@ type Options struct {
 	// Leads stops the status writes of a replica that does not lead; nil writes always.
 	Leads     func() bool
 	ProjectOf func(agent string) string
+	// CanBindGlobal says whether a global agent may have its runs bound to the project global.
+	CanBindGlobal func(agent string) bool
 	// Repositories lists the repositories of every project as they are now, console projects included.
 	Repositories func() map[string]config.ProjectRepositories
 }

@@ -2,6 +2,7 @@ package schedules_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -288,13 +289,14 @@ func TestARunNowKeepsToTheProjectTheAgentMayStartIn(t *testing.T) {
 		return "a"
 	}
 	o.CanWrite = func(agent, project string) bool { return agent == "kagent/dreamer" && project == "a" }
+	o.CanBindGlobal = func(agent string) bool { return agent == "kagent/dreamer" }
 	svc, err := schedules.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := actx(t)
 	for name, c := range map[string]struct{ agent, project string }{"own": {"reviewer", "a"}, "global-granted": {"dreamer", "a"},
-		"other": {"reviewer", "b"}, "global-bare": {"dreamer", ""}, "global-ungranted": {"dreamer", "b"}} {
+		"global-bound": {"dreamer", "global"}, "other": {"reviewer", "b"}, "global-bare": {"dreamer", ""}, "global-ungranted": {"dreamer", "b"}} {
 		s := spec("0 3 * * *")
 		s["agent"], s["project"] = c.agent, c.project
 		if c.project == "" {
@@ -304,8 +306,54 @@ func TestARunNowKeepsToTheProjectTheAgentMayStartIn(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := svc.ScheduleRun(ctx, contract.ScheduleRunIn{Name: name})
-		if want := name == "own" || name == "global-granted"; (err == nil) != want {
+		if want := name == "own" || name == "global-granted" || name == "global-bound"; (err == nil) != want {
 			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	var bound string
+	if err := r.pool.QueryRow(t.Context(), "SELECT project_id FROM runs WHERE source_ref = 'global-bound'").Scan(&bound); err != nil || bound != "global" {
+		t.Fatalf("global-bound run project = %q, %v", bound, err)
+	}
+}
+
+func TestAGlobalAgentScheduleIsListedUnderItsBoundProject(t *testing.T) {
+	r := newRig(t)
+	o := r.opts(t)
+	o.ProjectOf = func(agent string) string {
+		if agent == "kagent/dreamer" {
+			return "global"
+		}
+		return "a"
+	}
+	o.CanWrite = func(agent, project string) bool { return agent == "kagent/dreamer" && project == "a" }
+	o.CanBindGlobal = func(agent string) bool { return agent == "kagent/dreamer" }
+	svc, err := schedules.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := actx(t)
+	for name, c := range map[string]struct{ agent, project string }{"dreamer-a": {"dreamer", "a"}, "dreamer-g": {"dreamer", "global"}, "reviewer-own": {"reviewer", ""}} {
+		s := spec("0 3 * * *")
+		s["agent"] = c.agent
+		if c.project != "" {
+			s["project"] = c.project
+		}
+		if _, err := svc.SchedulePut(ctx, contract.SchedulePutIn{Name: name, Spec: s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for project, want := range map[string][]string{"a": {"dreamer-a", "reviewer-own"}, "global": {"dreamer-g"}} {
+		list, err := svc.ScheduleList(ctx, contract.ScheduleListIn{ProjectID: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range list.Items {
+			got = append(got, s.Name)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("project %s lists %v, want %v", project, got, want)
 		}
 	}
 }

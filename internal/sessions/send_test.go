@@ -100,3 +100,39 @@ func TestASendNeedsAWriteGrantOnTheBoundProject(t *testing.T) {
 		t.Fatalf("send on a write grant: %v", err)
 	}
 }
+
+func TestACrossReaderReadsEveryProjectAndSendsNothing(t *testing.T) {
+	s := searchFixture(t)
+	q, err := queue.New(s.o.Pool, new(store.Clock), queue.Policy{}, queue.NoMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.o.Queue = q
+	s.o.Hub = events.NewHub(s.o.Pool, 0)
+	s.o.ProjectOf = func(string) string { return "global" }
+	s.o.CrossRead = func(agent string) bool { return agent == "agents/a" }
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET project_id = CASE id WHEN 'a1' THEN 'global' WHEN 'a1c' THEN 'a' ELSE 'b' END WHERE id IN ('a1', 'a1c', 'b1')"); err != nil {
+		t.Fatal(err)
+	}
+	agent := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:a1", Name: "agents/a"})
+	if _, err := s.SessionItems(agent, contract.SessionItemsIn{ID: "a1c"}); err != nil {
+		t.Fatalf("items of a session of another project: %v", err)
+	}
+	if _, err := s.SessionGet(agent, contract.SessionIDIn{ID: "b1"}); err != nil {
+		t.Fatalf("get of a session of another project: %v", err)
+	}
+	list, err := s.SessionList(agent, contract.SessionListIn{ProjectID: "b"})
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != "b1" {
+		t.Fatalf("list of project b = %+v, %v", list.Items, err)
+	}
+	var e *ops.Error
+	if _, err := s.SessionSend(agent, contract.SessionSendIn{ID: "a1c", Text: "hi"}); !errors.As(err, &e) || e.Code != ops.CodeForbidden {
+		t.Fatalf("send from a session that reads every project: %v", err)
+	}
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET project_id = NULL WHERE id = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SessionItems(agent, contract.SessionItemsIn{ID: "a1c"}); !errors.As(err, &e) || e.Code != ops.CodeNotFound {
+		t.Fatalf("items with an unbound session row: %v", err)
+	}
+}

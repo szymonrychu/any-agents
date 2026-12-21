@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/kube"
 	"github.com/szymonrychu/any-agents/internal/ops"
@@ -69,7 +70,13 @@ func (s *Service) inProject(o *unstructured.Unstructured, project string) bool {
 	if runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &w) != nil {
 		return false
 	}
-	return slices.ContainsFunc(w.Spec.Rules, func(r v1alpha1.WebhookRule) bool { return s.ProjectOf(s.AgentNamespace+"/"+r.Agent) == project })
+	return slices.ContainsFunc(w.Spec.Rules, func(r v1alpha1.WebhookRule) bool {
+		own := s.ProjectOf(s.AgentNamespace + "/" + r.Agent)
+		if own == config.GlobalProject {
+			return r.Project == project
+		}
+		return own == project
+	})
 }
 
 // WebhookGet shows one Webhook object.

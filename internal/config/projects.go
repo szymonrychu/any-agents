@@ -84,6 +84,8 @@ func (c *Config) Reserved() ([]string, error) {
 type GlobalAgent struct {
 	Grants map[string]string `json:"grants,omitempty"`
 	Matrix string            `json:"matrix,omitempty"`
+	// CrossRead lets a session bound to global read every project; it then starts and sends nothing.
+	CrossRead bool `json:"cross_read,omitempty"`
 }
 
 type globalSetting struct {
@@ -94,7 +96,7 @@ func (c *Config) GlobalMap() (map[string]GlobalAgent, error) {
 	var in globalSetting
 	if strings.TrimSpace(c.Global) != "" {
 		if err := json.Unmarshal([]byte(c.Global), &in); err != nil {
-			return nil, fmt.Errorf("global is not a JSON object {agents: {agent: {grants, matrix}}}: %w", err)
+			return nil, fmt.Errorf("global is not a JSON object {agents: {agent: {grants, matrix, cross_read}}}: %w", err)
 		}
 	}
 	if in.Agents == nil {

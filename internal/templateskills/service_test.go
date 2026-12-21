@@ -206,6 +206,23 @@ func TestAnAgentIsHeldToTemplatesOfItsOwnProject(t *testing.T) {
 	}
 }
 
+func TestASessionBoundToGlobalChangesNoTemplatesSkills(t *testing.T) {
+	users := map[string][]string{}
+	e := setup(t, users, "global")
+	e.mk(t, "agenttemplates", "AgentTemplate", "dreamer", map[string]any{})
+	users["agenttemplates/"+e.ns+"/dreamer"] = []string{"global"}
+
+	if _, err := e.svc.TemplateSkillsAdd(agent(), contract.TemplateSkillsAddIn{Kind: "agenttemplate", Name: "dreamer", Skills: []string{"a"}}); !isForbidden(err) {
+		t.Fatalf("add err = %v, want forbidden", err)
+	}
+	if _, err := e.svc.TemplateSkillsRemove(agent(), contract.TemplateSkillsRemoveIn{Kind: "agenttemplate", Name: "dreamer", Skills: []string{"a"}}); !isForbidden(err) {
+		t.Fatalf("remove err = %v, want forbidden", err)
+	}
+	if got := e.skills(t, "agenttemplates", "dreamer", "spec", "skills"); len(got) != 0 {
+		t.Errorf("a refused agent wrote %v", got)
+	}
+}
+
 func TestListSaysWhatEachSkillIsRequiredBy(t *testing.T) {
 	e := setup(t, nil, "")
 	if _, err := e.svc.TemplateSkillsAdd(person(), contract.TemplateSkillsAddIn{Kind: "agent", Name: "x", Skills: []string{"a"}}); err == nil {

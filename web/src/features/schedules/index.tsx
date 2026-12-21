@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import { useCan, useSchedules } from "@/api";
+import { useCan, useProjects, useSchedules } from "@/api";
 import { TriggersLayout } from "../triggers/TriggersLayout";
 import type { TriggerRow } from "../triggers/rows";
 import { CreateSchedule } from "./CreateSchedule";
 import type { ScheduleCopy } from "./CreateSchedule";
-import { rowOf } from "./model";
+import { boundProject, projectTitle, rowOf } from "./model";
 
 export default function Schedules() {
   const q = useSchedules();
   const canCreate = useCan("schedule_put");
-  const rows = useMemo<TriggerRow[] | undefined>(() => q.data?.map(rowOf), [q.data]);
+  const { projects, chosen } = useProjects();
+  const rows = useMemo<TriggerRow[] | undefined>(() => q.data?.map((s) => rowOf(s, projectTitle(boundProject(s, chosen), projects))), [q.data, projects, chosen]);
   return (
     <TriggersLayout<TriggerRow, ScheduleCopy>
       base="/schedules"

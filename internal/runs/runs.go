@@ -51,6 +51,12 @@ type Options struct {
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
 	CanWrite  func(agent, project string) bool
+	// CanBindGlobal says whether a global agent may have a run bound to the project global.
+	CanBindGlobal func(agent string) bool
+	// CrossRead says which global agents read every project once their session is bound to global.
+	CrossRead func(agent string) bool
+	// Fanout lists the agents that may call run_fanout.
+	Fanout []string
 	// Rooms makes a run that an agent starts join the any-messages room of its parent.
 	Rooms bool
 }
@@ -168,7 +174,7 @@ func (s *Service) toRun(r queue.Run) contract.Run { return ToRun(r, s.o.Mask) }
 
 // RunList implements contract.Runs.
 func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[contract.Run], error) {
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -177,7 +183,7 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -229,14 +235,14 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
 	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, "")
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
@@ -364,11 +370,43 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 	if !in.NotBefore.IsZero() {
 		in2.NotBefore = &in.NotBefore
 	}
+	return s.enqueue(ctx, actor, in2)
+}
+
+// RunFanout implements contract.Runs: the caller's own agent, bound to one project, as a child of the calling session.
+func (s *Service) RunFanout(ctx context.Context, in contract.RunFanoutIn) (contract.Run, error) {
+	actor, _ := ops.ActorFrom(ctx)
+	caller := signin.AgentOf(actor)
+	if actor.Kind != ops.ActorAgent || !slices.Contains(s.o.Fanout, caller) {
+		return contract.Run{}, ops.Forbidden("this agent may not fan out: list it in %sAGENT_FANOUT", brand.EnvPrefix)
+	}
+	bound, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	if err != nil {
+		return contract.Run{}, err
+	}
+	if bound != config.GlobalProject {
+		return contract.Run{}, ops.Forbidden("this session is bound to the project %s: only a session bound to global fans out", bound)
+	}
+	if in.ProjectID == config.GlobalProject || s.o.CanWrite == nil || !s.o.CanWrite(caller, in.ProjectID) {
+		return contract.Run{}, ops.Forbidden("%s holds no write grant on the project %s", caller, in.ProjectID)
+	}
+	if in.Since.IsZero() {
+		return contract.Run{}, ops.Invalid("since is required")
+	}
+	session, _ := signin.SessionOf(actor)
+	prompt := fmt.Sprintf("Dream run for project %s, sessions since %s. Follow your ROLE prompt.", in.ProjectID, in.Since.UTC().Format(time.RFC3339))
+	return s.enqueue(ctx, actor, queue.EnqueueInput{
+		IdempotencyKey: "fanout:" + session + ":" + in.ProjectID, Title: firstLine(prompt, 80), Agent: caller, Source: string(contract.SourceSession), SourceRef: actor.Subject,
+		Prompt: prompt, ProjectID: in.ProjectID, ParentSessionID: session,
+	})
+}
+
+func (s *Service) enqueue(ctx context.Context, actor ops.Actor, in queue.EnqueueInput) (contract.Run, error) {
 	var res queue.EnqueueResult
 	var room string
-	err = store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
 		var err error
-		if res, err = s.o.Queue.EnqueueTx(ctx, tx, store.ActorOf(actor), in2); err != nil {
+		if res, err = s.o.Queue.EnqueueTx(ctx, tx, store.ActorOf(actor), in); err != nil {
 			return err
 		}
 		if s.o.Rooms && actor.Kind == ops.ActorAgent && in.ParentSessionID != "" {
@@ -380,7 +418,7 @@ func (s *Service) RunCreate(ctx context.Context, in contract.RunCreateIn) (contr
 		return contract.Run{}, mapErr(err)
 	}
 	s.o.Queue.Notify(ctx)
-	if res.Duplicate && (res.Run.Agent != in2.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project || (projectID != "" && res.Run.ProjectID != projectID)) {
+	if res.Duplicate && (res.Run.Agent != in.Agent || !strings.HasPrefix(in.Prompt, res.Run.Prompt) || res.Run.Project != in.Project || (in.ProjectID != "" && res.Run.ProjectID != in.ProjectID)) {
 		return contract.Run{}, ops.Conflict("this idempotency_key was used before with other input", nil)
 	}
 	out := s.toRun(res.Run)
@@ -420,6 +458,12 @@ func (s *Service) bind(in contract.RunCreateIn) (string, error) {
 	if in.ProjectID == "" {
 		return "", ops.Invalid("%s is a global agent: project_id says which project the run is bound to", agent)
 	}
+	if in.ProjectID == config.GlobalProject {
+		if s.o.CanBindGlobal == nil || !s.o.CanBindGlobal(agent) {
+			return "", ops.Forbidden("%s holds no grant on every project: it cannot be bound to global", agent)
+		}
+		return in.ProjectID, nil
+	}
 	if s.o.CanWrite == nil || !s.o.CanWrite(agent, in.ProjectID) {
 		return "", ops.Forbidden("%s holds no write grant on the project %s", agent, in.ProjectID)
 	}
@@ -429,6 +473,11 @@ func (s *Service) bind(in contract.RunCreateIn) (string, error) {
 func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, targetProject string, parent *string) error {
 	if actor.Kind != ops.ActorAgent {
 		return nil
+	}
+	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
+		return err
+	} else if cross {
+		return ops.Forbidden("a session that reads every project starts and sends nothing")
 	}
 	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
 		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)

@@ -57,6 +57,8 @@ type Options struct {
 	ProjectOf func(agent string) string
 	Binding   func(agent string) string
 	CanWrite  func(agent, project string) bool
+	// CrossRead says which global agents read every project once their session is bound to global.
+	CrossRead func(agent string) bool
 	// WakeAgents are the agents that a spec wake may reach.
 	WakeAgents []string
 	// RecentWithin is how long after its last activity a session still takes a wake.
@@ -165,11 +167,11 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 		after = &in.After
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
@@ -204,7 +206,7 @@ const maxTreeRows = 2000
 
 // SessionTree implements contract.Sessions.
 func (s *Service) SessionTree(ctx context.Context, in contract.SessionTreeIn) (contract.SessionTree, error) {
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return contract.SessionTree{}, err
 	}
@@ -354,7 +356,7 @@ func (s *Service) SessionScope(ctx context.Context, id string) (string, string, 
 
 // readable is the session when the actor may read it; the others are not found.
 func (s *Service) readable(ctx context.Context, id string) (row, error) {
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return row{}, err
 	}
@@ -365,7 +367,7 @@ func (s *Service) readable(ctx context.Context, id string) (row, error) {
 	if err != nil {
 		return r, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, "")
 	if err != nil {
 		return row{}, err
 	}
@@ -686,6 +688,11 @@ func (s *Service) canWrite(ctx context.Context, project string) error {
 // SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
 // and the slots hold for it; "delivered" is never the answer.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
+	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
+		return contract.SessionSendOut{}, err
+	} else if cross {
+		return contract.SessionSendOut{}, ops.Forbidden("a session that reads every project starts and sends nothing")
+	}
 	r, err := s.readable(ctx, in.ID)
 	if err != nil {
 		return contract.SessionSendOut{}, err

@@ -6,6 +6,7 @@ import {
   keys,
   useCan,
   useDeleteSchedule,
+  useProjects,
   usePutSchedule,
   useRunScheduleNow,
   useSchedule,
@@ -24,7 +25,7 @@ import { dateText, runShape } from "../triggers/format";
 import { useDelayed } from "../triggers/useDelayed";
 import { useNow } from "../triggers/useNow";
 import { ScheduleForm } from "./ScheduleForm";
-import { agentOf, statusLine, timeWords } from "./model";
+import { agentOf, boundProject, projectTitle, statusLine, timeWords } from "./model";
 
 export default function ScheduleDetail() {
   const { name } = useParams({ strict: false });
@@ -79,6 +80,8 @@ function ScheduleBody({ s }: { s: Schedule }) {
   const pause = useSetSchedulePaused(s.name);
   const run = useRunScheduleNow(s.name);
   const del = useDeleteSchedule(s.name);
+  const { projects, chosen } = useProjects();
+  const project = projectTitle(boundProject(s, chosen), projects);
   const [toggling, setToggling] = useState<boolean | null>(null);
 
   const editable = s.managedBy.writable && canPut;
@@ -105,7 +108,7 @@ function ScheduleBody({ s }: { s: Schedule }) {
     try {
       const r = await run.mutateAsync();
       snackbar.show({
-        message: "Run started",
+        message: `Run started in ${project}`,
         action: r.sessionId
           ? {
               label: "Open session",
@@ -166,6 +169,9 @@ function ScheduleBody({ s }: { s: Schedule }) {
         </>
       }
     >
+      <p className="type-body-medium trg-muted">
+        Project: <span>{project}</span>
+      </p>
       {editable ? (
         s.lastRun && (
           <p className="type-body-medium trg-muted">

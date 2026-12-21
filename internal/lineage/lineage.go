@@ -33,10 +33,13 @@ func (s Scope) Has(id string) bool {
 
 // Of is the one place to widen what an agent may read: its own session and what it started, and the sessions of the
 // agents that reads lists for it.
-func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf func(string) string) (Scope, error) {
+func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf func(string) string, crossRead func(agent string) bool) (Scope, error) {
 	a, ok := ops.ActorFrom(ctx)
 	if !ok || a.Kind != ops.ActorAgent {
 		return Scope{All: true}, nil
+	}
+	if cross, err := CrossReads(ctx, db, crossRead); err != nil || cross {
+		return Scope{All: cross}, err
 	}
 	own, _ := signin.SessionOf(a)
 	if own == "" {
@@ -62,6 +65,30 @@ func Of(ctx context.Context, db store.DB, reads map[string][]string, projectOf f
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	return Scope{IDs: ids}, err
+}
+
+// CrossReads says whether the actor is an agent flagged to read every project whose own session row is bound to global
+// itself; a session with no row or a NULL project reads nothing more.
+func CrossReads(ctx context.Context, db store.DB, crossRead func(agent string) bool) (bool, error) {
+	a, ok := ops.ActorFrom(ctx)
+	if !ok || a.Kind != ops.ActorAgent || crossRead == nil || !crossRead(signin.AgentOf(a)) {
+		return false, nil
+	}
+	session, _ := signin.SessionOf(a)
+	var bound *string
+	err := db.QueryRow(ctx, `SELECT project_id FROM sessions WHERE id = $1`, session).Scan(&bound)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && bound != nil && *bound == config.GlobalProject, err
+}
+
+// ReadProject is the project a read is pinned to: what a cross reader asked for, else Project.
+func ReadProject(ctx context.Context, db store.DB, projectOf func(string) string, crossRead func(agent string) bool, requested string) (string, error) {
+	if cross, err := CrossReads(ctx, db, crossRead); err != nil || cross {
+		return requested, err
+	}
+	return Project(ctx, db, projectOf, requested)
 }
 
 func Project(ctx context.Context, db store.DB, projectOf func(string) string, requested string) (string, error) {

@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube"
@@ -78,6 +79,7 @@ type Options struct {
 	AgentNamespace string
 	ProjectOf      func(agent string) string
 	CanWrite       func(agent, project string) bool
+	CanBindGlobal  func(agent string) bool
 	Interval       time.Duration
 	Log            *slog.Logger
 }
@@ -147,7 +149,11 @@ func (s *Service) inProject(o *unstructured.Unstructured, project string) bool {
 	if runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &sch) != nil {
 		return false
 	}
-	return s.ProjectOf(s.AgentNamespace+"/"+sch.Spec.Agent) == project
+	own := s.ProjectOf(s.AgentNamespace + "/" + sch.Spec.Agent)
+	if own == config.GlobalProject {
+		return sch.Spec.Project == project
+	}
+	return own == project
 }
 
 func (s *Service) object(ctx context.Context, name string) (*unstructured.Unstructured, error) {
@@ -320,7 +326,7 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 }
 
 func (s *Service) checkProject(sch v1alpha1.Schedule) error {
-	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
+	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.CanBindGlobal, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
 }
 
 // enqueue queues the run of a schedule in the transaction. key is the idempotency key, empty for a run now.

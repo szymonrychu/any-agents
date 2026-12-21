@@ -200,6 +200,19 @@ func (s *Service) CanWrite(agent, project string) bool {
 	return role == "write"
 }
 
+func (s *Service) CanBindGlobal(agent string) bool {
+	g, ok := s.o.Global[agent]
+	if !ok {
+		return false
+	}
+	role := g.Grants["*"]
+	return role == "read" || role == "write"
+}
+
+func (s *Service) CrossRead(agent string) bool {
+	return s.CanBindGlobal(agent) && s.o.Global[agent].CrossRead
+}
+
 func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	agents, projects, globals := []string{}, []string{}, []string{}
 	for agent, project := range s.o.Agents {
@@ -220,7 +233,7 @@ func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, erro
 	return total, nil
 }
 
-func CheckRunProject(projectOf func(string) string, canWrite func(agent, project string) bool, agent, project string) error {
+func CheckRunProject(projectOf func(string) string, canWrite func(agent, project string) bool, canBindGlobal func(agent string) bool, agent, project string) error {
 	if projectOf == nil {
 		return nil
 	}
@@ -233,6 +246,12 @@ func CheckRunProject(projectOf func(string) string, canWrite func(agent, project
 	}
 	if project == "" {
 		return ops.Forbidden("%s is a global agent: project says which project its runs are bound to", agent)
+	}
+	if project == config.GlobalProject {
+		if canBindGlobal == nil || !canBindGlobal(agent) {
+			return ops.Forbidden("%s holds no grant on every project: it cannot be bound to global", agent)
+		}
+		return nil
 	}
 	if canWrite == nil || !canWrite(agent, project) {
 		return ops.Forbidden("%s holds no write grant on the project %s", agent, project)

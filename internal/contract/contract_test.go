@@ -18,7 +18,7 @@ import (
 // operationNames is the list of the contract brief, in full.
 var operationNames = []string{
 	"system_get", "me_get", "visit_mark", "attention_list", "dashboard_get", "usage_get", "audit_list", "event_list",
-	"run_list", "run_get", "run_create", "run_cancel", "run_retry", "run_release", "run_move",
+	"run_list", "run_get", "run_create", "run_fanout", "run_cancel", "run_retry", "run_release", "run_move",
 	"queue_clear", "queue_get", "queue_pause", "queue_resume", "quota_list", "quota_reset",
 	"agent_list", "session_list", "session_search", "session_tool_stats", "session_tree", "session_get", "session_items", "session_send",
 	"session_interrupt", "session_archive", "session_recover", "session_rename", "session_delete",
@@ -66,7 +66,7 @@ func TestRegisterAddsEveryOperationOfTheBrief(t *testing.T) {
 
 func TestOperationRules(t *testing.T) {
 	// The eight matrix operations are open to agents by the owner's decision 140; which agents is a setting of the Matrix area (empty by default).
-	agentMay := map[string]bool{"run_create": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_tool_stats": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true, "template_skills_add": true, "template_skills_remove": true, "template_skills_list": true, "tool_catalogue_list": true,
+	agentMay := map[string]bool{"run_create": true, "run_fanout": true, "run_list": true, "run_get": true, "session_list": true, "session_search": true, "session_tool_stats": true, "session_get": true, "session_items": true, "session_send": true, "agent_list": true, "project_list": true, "me_get": true, "template_skills_add": true, "template_skills_remove": true, "template_skills_list": true, "tool_catalogue_list": true,
 		"matrix_chat_list": true, "matrix_chat_get": true, "matrix_chat_allow": true, "matrix_chat_block": true,
 		"matrix_request_list": true, "matrix_request_get": true, "matrix_request_approve": true, "matrix_request_reject": true}
 	for _, op := range registry(t).Operations() {

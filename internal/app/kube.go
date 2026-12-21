@@ -96,7 +96,7 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 	a.Projects.SetInUse(projects.ClusterInUse(dyn, ns))
 	a.Projects.SetAgentInUse(projects.ClusterAgentInUse(dyn, ns))
 	a.Controllers, err = controllers.New(controllers.Options{Dyn: dyn, Namespace: ns, AgentNamespace: agents, Log: a.Log,
-		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, Repositories: a.Projects.AllRepositories})
+		Kinds: controllers.ServerKinds(), Leads: a.Leader.IsLeader, ProjectOf: a.Projects.ProjectOf, CanBindGlobal: a.Projects.CanBindGlobal, Repositories: a.Projects.AllRepositories})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -115,12 +115,12 @@ func (a *App) composeCluster(rc *rest.Config) (webhook.Source, webhook.Sink, err
 		return nil, nil, err
 	}
 	hk, err := hooks.New(hooks.Options{Pool: a.Pool, Queue: a.Queue, Access: access, Resources: res, Settings: a.Controllers, Namespace: ns,
-		AgentNamespace: agents, PublicURL: a.Config.Webhook.PublicURL, Retention: a.Config.Retention.Deliveries, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, Log: a.Log})
+		AgentNamespace: agents, PublicURL: a.Config.Webhook.PublicURL, Retention: a.Config.Retention.Deliveries, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, CanBindGlobal: a.Projects.CanBindGlobal, Log: a.Log})
 	if err != nil {
 		return nil, nil, err
 	}
 	a.Schedules, err = schedules.New(schedules.Options{Pool: a.Pool, Clock: a.Clock, Queue: a.Queue, Access: access, Resources: res,
-		Settings: a.Controllers, Source: a.Controllers, Namespace: ns, AgentNamespace: agents, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, Log: a.Log})
+		Settings: a.Controllers, Source: a.Controllers, Namespace: ns, AgentNamespace: agents, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, CanBindGlobal: a.Projects.CanBindGlobal, Log: a.Log})
 	if err != nil {
 		return nil, nil, err
 	}

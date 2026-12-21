@@ -155,6 +155,13 @@ type RunCreateIn struct {
 	Why
 }
 
+// RunFanoutIn starts the caller's own agent in one project.
+type RunFanoutIn struct {
+	ProjectID string    `json:"project_id" jsonschema:"the project to start the run in: not global, and one the caller holds a write grant on"`
+	Since     time.Time `json:"since" jsonschema:"the start of the history the run looks at, as an RFC 3339 time"`
+	Why
+}
+
 // RunMoveIn changes the priority of a queued run.
 type RunMoveIn struct {
 	ID       string `json:"id" jsonschema:"run id"`
