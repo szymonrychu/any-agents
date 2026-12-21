@@ -236,6 +236,12 @@ func (c *Controllers) runProjectProblem(agent, project string) string {
 	if project == "" {
 		return fmt.Sprintf("the agent %s is global: project says which project its runs are bound to", agent)
 	}
+	if project == config.GlobalProject {
+		if c.CanBindGlobal == nil || !c.CanBindGlobal(c.AgentNamespace+"/"+agent) {
+			return fmt.Sprintf("the agent %s holds no grant on every project: it cannot be bound to global", agent)
+		}
+		return ""
+	}
 	if _, ok := c.Options.Repositories()[project]; !ok {
 		return fmt.Sprintf("the project %q is not declared", project)
 	}

@@ -60,7 +60,8 @@ func startWith(t *testing.T, kinds []string, wrap func(dynamic.Interface) dynami
 			}
 			return "default"
 		},
-		Repositories: func() map[string]config.ProjectRepositories { return *repos.Load() }})
+		CanBindGlobal: func(agent string) bool { return agent == "kagent/dreamer" },
+		Repositories:  func() map[string]config.ProjectRepositories { return *repos.Load() }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestAScheduleOfAGlobalAgentNeedsAProjectAndOthersKeepTheirOwn(t *testing.T)
 	for name, c := range map[string]struct {
 		agent, project, reason string
 	}{
-		"global-bare": {"dreamer", "", "WrongProject"}, "global-unknown": {"dreamer", "nowhere", "WrongProject"}, "global-ok": {"dreamer", "default", ""},
+		"global-bare": {"dreamer", "", "WrongProject"}, "global-unknown": {"dreamer", "nowhere", "WrongProject"}, "global-ok": {"dreamer", "default", ""}, "global-self": {"dreamer", "global", ""},
 		"project-other": {"reviewer", "beta", "WrongProject"}, "project-own": {"reviewer", "default", ""}, "project-bare": {"reviewer", "", ""},
 	} {
 		o := example(t, "schedule-nightly.yaml")
@@ -237,7 +238,7 @@ func TestAScheduleOfAGlobalAgentNeedsAProjectAndOthersKeepTheirOwn(t *testing.T)
 	for _, name := range []string{"global-bare", "global-unknown", "project-other"} {
 		r.ready(t, "schedules", name, notReady("WrongProject"))
 	}
-	for _, name := range []string{"global-ok", "project-own", "project-bare"} {
+	for _, name := range []string{"global-ok", "global-self", "project-own", "project-bare"} {
 		r.ready(t, "schedules", name, isReady)
 	}
 }
