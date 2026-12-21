@@ -11,6 +11,7 @@ export const ALL_OPERATIONS: string[] = [
   'run_list',
   'run_get',
   'run_create',
+  'run_fanout',
   'run_cancel',
   'run_retry',
   'run_release',

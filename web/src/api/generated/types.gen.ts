@@ -6349,6 +6349,153 @@ export type RunCreateResponses = {
 
 export type RunCreateResponse = RunCreateResponses[keyof RunCreateResponses];
 
+export type RunFanoutData = {
+    body: {
+        /**
+         * the project to start the run in: not global, and one the caller holds a write grant on
+         */
+        project_id: string;
+        /**
+         * why, free text kept in the audit trail
+         */
+        reason?: string;
+        /**
+         * the start of the history the run looks at, as an RFC 3339 time
+         */
+        since: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/runs/fanout';
+};
+
+export type RunFanoutErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type RunFanoutError = RunFanoutErrors[keyof RunFanoutErrors];
+
+export type RunFanoutResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the agent that does the work
+         */
+        agent: AgentRef;
+        /**
+         * what a person has to decide while the run waits for one; in run_get and run_list only
+         */
+        approval_id?: string;
+        /**
+         * number of the current attempt
+         */
+        attempt: number;
+        /**
+         * when someone asked to cancel; the run is still settling
+         */
+        cancel_requested_at?: null | string;
+        /**
+         * creation time
+         */
+        created_at: string;
+        /**
+         * who created the run
+         */
+        created_by: Actor;
+        /**
+         * number of events in the session so far
+         */
+        event_count: number;
+        /**
+         * when it ended
+         */
+        finished_at?: null | string;
+        /**
+         * runs with the same key never run at the same time
+         */
+        group_key: string;
+        /**
+         * run id
+         */
+        id: string;
+        /**
+         * attempts allowed
+         */
+        max_attempts: number;
+        /**
+         * how it ended
+         */
+        outcome?: Outcome;
+        /**
+         * the run that asked for this one
+         */
+        parent_run_id?: string;
+        /**
+         * the session that asked for this run
+         */
+        parent_session_id?: string;
+        /**
+         * higher runs first among queued runs
+         */
+        priority: number;
+        /**
+         * free text that groups the session tree; defaults to the repository or the source
+         */
+        project: string;
+        /**
+         * the project of the agent that does the work
+         */
+        project_id?: string;
+        /**
+         * what the agent is asked to do
+         */
+        prompt: string;
+        /**
+         * when it entered the queue
+         */
+        queued_at: string;
+        /**
+         * the any-messages room the session shares with the session that started it, in run_create only
+         */
+        room?: string;
+        /**
+         * the kagent session, once it started
+         */
+        session_id?: string;
+        /**
+         * what created the run
+         */
+        source: string;
+        /**
+         * the webhook, schedule or person that created it
+         */
+        source_ref: string;
+        /**
+         * when it started
+         */
+        started_at?: null | string;
+        /**
+         * where the run is in its life
+         */
+        state: string;
+        /**
+         * short title
+         */
+        title: string;
+        /**
+         * why it is not running, while it waits
+         */
+        wait_reason?: WaitReason;
+    };
+};
+
+export type RunFanoutResponse = RunFanoutResponses[keyof RunFanoutResponses];
+
 export type RunGetData = {
     body?: never;
     path: {
