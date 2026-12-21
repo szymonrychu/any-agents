@@ -345,6 +345,16 @@ func (s *Service) SessionGet(ctx context.Context, in contract.SessionIDIn) (cont
 
 func (s *Service) SessionScope(ctx context.Context, id string) (string, string, error) {
 	r, err := getRow(ctx, s.o.Pool, id)
+	if e, _ := ops.FromError(err); e != nil && e.Code == ops.CodeNotFound {
+		var agent string
+		var project *string
+		if qerr := s.o.Pool.QueryRow(ctx, "SELECT agent, project_id FROM runs WHERE session_id = $1 ORDER BY id DESC LIMIT 1", id).Scan(&agent, &project); qerr == nil {
+			r, err = row{Agent: agent}, nil
+			if project != nil {
+				r.ProjectID = *project
+			}
+		}
+	}
 	if err != nil {
 		return "", "", err
 	}
