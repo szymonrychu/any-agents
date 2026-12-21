@@ -5,9 +5,8 @@ import { FilterChoice, FilterDialog, FilterTile } from "@/app/FilterTile";
 import { LoadProblem } from "@/app/LoadProblem";
 import { RailDivider, RailNote } from "@/app/RailLane";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
-import { Menu, MenuItem, RailTile, Select, Skeleton, StateShape } from "@/ui";
+import { Menu, MenuItem, RailTile, Select, Skeleton } from "@/ui";
 import { OFFLINE_REASON, useOnline } from "./Connection";
-import { shapeState } from "./lib/format";
 import type { GroupId, LayoutNode, ListFilters, SortOrder, StateFilter } from "./lib/listModel";
 import { NO_FILTERS, SORT_ORDERS, STATE_FILTERS, agentFromSearch, applyFilters, layoutOf, nextExpiry, sortRoots } from "./lib/listModel";
 import { useNow, useNowReaching } from "./lib/now";
@@ -68,7 +67,7 @@ export function AgentsList({ selectedId, onStart }: { selectedId: string | null;
 
   const tile = (id: string) => {
     const s = byId.get(id)!;
-    return <RailTile key={id} href={`/agents/${encodeURIComponent(id)}`} label={s.title} leading={<StateShape state={shapeState(online ? s.state : "unknown")} size={20} />} selected={id === selectedId} onClick={() => open(id)} />;
+    return <RailTile key={id} href={`/agents/${encodeURIComponent(id)}`} label={s.title} selected={id === selectedId} onClick={() => open(id)} />;
   };
 
   const tiles = roots.flatMap((root, i) => {

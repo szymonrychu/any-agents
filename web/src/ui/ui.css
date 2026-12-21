@@ -398,6 +398,7 @@ textarea {
   justify-content: center;
   width: 100%;
   height: var(--app-rail-row);
+  overflow: hidden;
   padding: 0 var(--app-space-1);
   border: 0;
   background: transparent;
