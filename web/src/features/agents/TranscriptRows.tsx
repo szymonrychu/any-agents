@@ -32,15 +32,15 @@ function Who({ name, at }: { name: string; at: string }) {
   );
 }
 
-function Call({ call, ctx }: { call: ToolCallItem; ctx: RowContext }) {
-  const open = ctx.openCalls.has(call.id);
-  const end = call.endedAt ? Date.parse(call.endedAt) : ctx.now;
+export function Call({ call, now, open, onToggle }: { call: ToolCallItem; now: number; open: boolean; onToggle: () => void }) {
+  const end = call.endedAt ? Date.parse(call.endedAt) : now;
   const ms = Math.max(0, end - Date.parse(call.startedAt));
   const bodyId = `call-${call.id}`;
   return (
     <li className="call" data-call-state={call.state}>
-      <button type="button" className="call__head" aria-expanded={open} aria-controls={bodyId} onClick={() => ctx.toggleCall(call.id)}>
+      <button type="button" className="call__head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
         <Icon name={open ? "expand_more" : "chevron_right"} />
+        <StateShape state={shapeState(call.state === "running" ? "working" : call.state)} size={20} decorative />
         <span className="call__label type-body-medium">{callLabel(call)}</span>
         <span className="call__meta type-label-medium">
           {call.state === "failed" ? "Failed" : call.state === "stopped" ? "Stopped" : call.state === "running" ? "Running" : duration(ms)}
@@ -92,7 +92,7 @@ export function RowView({ row, ctx }: { row: TranscriptRow; ctx: RowContext }) {
           {open && (
             <ul id={bodyId} className="run__calls">
               {row.calls.map((c) => (
-                <Call key={c.id} call={c} ctx={ctx} />
+                <Call key={c.id} call={c} now={ctx.now} open={ctx.openCalls.has(c.id)} onToggle={() => ctx.toggleCall(c.id)} />
               ))}
             </ul>
           )}

@@ -10,6 +10,7 @@ import { OFFLINE_REASON, useOnline } from "./Connection";
 import { Composer } from "./Composer";
 import { DecisionBlock } from "./DecisionBlock";
 import { StateMessage, describeError } from "./StateMessage";
+import { ToolLog } from "./ToolLog";
 import { TranscriptView } from "./TranscriptView";
 import { age, ago, plural, shapeState, stateWord } from "./lib/format";
 import { useNow } from "./lib/now";
@@ -192,6 +193,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
             <SessionSpec specs={specs} />
           </section>
         )}
+        {wide && <ToolLog items={transcript.items} hasOlder={transcript.hasOlder} loadOlder={transcript.loadOlder} now={now} />}
       </div>
 
       <Dialog

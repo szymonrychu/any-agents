@@ -517,3 +517,9 @@ figure.mermaid svg {
   flex-direction: column;
   gap: var(--app-space-1);
 }
+
+.session__side .run__calls {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
