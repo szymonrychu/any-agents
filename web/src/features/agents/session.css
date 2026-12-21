@@ -597,3 +597,16 @@ figure.mermaid svg {
   max-width: 100%;
   height: auto;
 }
+
+.session-specs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  max-width: var(--app-measure);
+}
+
+.session-spec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}

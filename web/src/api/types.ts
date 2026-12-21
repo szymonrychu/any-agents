@@ -1612,6 +1612,7 @@ export interface SpecDecision {
 
 export interface SpecSubscription {
   id: number
+  spec: string
   agent: string
   session: string
   level: 1 | 2 | 3

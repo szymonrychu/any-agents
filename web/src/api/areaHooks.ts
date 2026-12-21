@@ -717,6 +717,11 @@ export function useSpecSubscriptions(name: string | undefined) {
   return useQuery<SpecSubscription[]>({ queryKey: keys.specSubscriptions(name ?? ''), queryFn: () => api.listSpecSubscriptions(name!), enabled: !!name })
 }
 
+export function useSessionSpecs(sessionId: string | undefined) {
+  const api = useApi()
+  return useQuery<SpecSubscription[]>({ queryKey: keys.sessionSpecs(sessionId ?? ''), queryFn: () => api.listSessionSubscriptions(sessionId!), enabled: !!sessionId })
+}
+
 export function useEndSpecSubscription() {
   const api = useApi()
   return useSddWrite<number>((id) => api.endSpecSubscription(id))

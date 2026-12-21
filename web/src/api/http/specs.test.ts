@@ -16,6 +16,17 @@ describe('getSpecDoc', () => {
   })
 })
 
+describe('listSessionSubscriptions', () => {
+  it('keeps the active subscriptions of one session', async () => {
+    const wire = (id: number, spec: string, session: string, state: string) => ({ id, spec, agent: 'kagent/dev', session, level: 2, state })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([wire(1, 'a', 's1', 'active'), wire(2, 'b', 's1', 'ended'), wire(3, 'c', 's2', 'active')]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const got = await specsApi.listSessionSubscriptions('s1')
+    expect(got.map((x) => x.spec)).toEqual(['a'])
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).not.toContain('spec=')
+  })
+})
+
 describe('sortDecisions', () => {
   it('puts open first, then by id', () => {
     const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, answer: '', infoRequest: '', note: '', state })
