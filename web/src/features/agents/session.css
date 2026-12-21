@@ -523,3 +523,8 @@ figure.mermaid svg {
   padding: 0;
   list-style: none;
 }
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

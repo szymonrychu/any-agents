@@ -6107,6 +6107,10 @@ export type RunListData = {
          */
         agent?: string;
         /**
+         * only the runs that continue this session: the messages queued for it
+         */
+        continue_session_id?: string;
+        /**
          * opaque cursor from next_cursor of the previous page
          */
         cursor?: string;

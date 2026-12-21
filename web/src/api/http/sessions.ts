@@ -207,6 +207,11 @@ async function queueByRun() {
   return new Map(data.waiting.map((w) => [w.run_id, w]))
 }
 
+async function firstRunOf(sessionId: string) {
+  const runs = await allPages((cursor) => runList({ ...ok, query: { session_id: sessionId, ...(cursor ? { cursor } : {}) } }).then((r) => r.data))
+  return runs.reduce((a, b) => (Number(b.id) < Number(a.id) ? b : a))
+}
+
 async function sessionOf(id: string): Promise<Session> {
   if (isRunId(id)) {
     const { data } = await runGet({ ...ok, path: { id: runIdOf(id) } })
@@ -223,7 +228,8 @@ async function sessionOf(id: string): Promise<Session> {
   } catch {
     return session
   }
-  const withTrigger: Session = { ...session, trigger: { source: run.source, ref: run.source_ref } }
+  const first = await firstRunOf(id).catch(() => run)
+  const withTrigger: Session = { ...session, trigger: { source: first.source, ref: first.source_ref } }
   const said = run.outcome?.message
   if (session.state !== 'failed' || (session.failure && session.failure.reason !== 'unknown' && session.failure.reason !== 'failed') || !said) return withTrigger
   // The server did not name a cause: the run's outcome says what happened.
@@ -341,7 +347,7 @@ export const sessionsApi: SessionsApi = {
 
   async listQueuedMessages(sessionId) {
     if (isRunId(sessionId)) return []
-    const lists = await Promise.all(['queued', 'held'].map((state) => allPages((cursor) => runList({ ...ok, query: { session_id: sessionId, state, ...(cursor ? { cursor } : {}) } }).then((r) => r.data))))
+    const lists = await Promise.all(['queued', 'held'].map((state) => allPages((cursor) => runList({ ...ok, query: { continue_session_id: sessionId, state, ...(cursor ? { cursor } : {}) } }).then((r) => r.data))))
     return lists
       .flat()
       .filter((r) => r.continue_session_id === sessionId && (r.state === 'queued' || r.state === 'held'))

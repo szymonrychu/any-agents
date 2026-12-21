@@ -87,7 +87,7 @@ describe('listSessions', () => {
 })
 
 describe('getSession', () => {
-  it('carries the source of the run that started it', async () => {
+  it('carries the source of the first run of the session, not the newest', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
@@ -96,10 +96,19 @@ describe('getSession', () => {
         if (path.endsWith('/sessions/s7')) return Response.json(node('s7', { run_id: '7' }))
         if (path.endsWith('/sessions/s0')) return Response.json(node('s0'))
         if (path.endsWith('/runs/7')) return Response.json({ run: { id: '7', source: 'webhook', source_ref: 'github/review' } })
+        if (path.endsWith('/runs/9')) return Response.json({ run: { id: '9', source: 'manual', source_ref: '' } })
+        if (path.endsWith('/sessions/s9')) return Response.json(node('s9', { run_id: '9' }))
+        if (path.endsWith('/runs')) {
+          const mine = new URL(req.url).searchParams.get('session_id')
+          const webhook = { id: '7', source: 'webhook', source_ref: 'github/review' }
+          const followUp = { id: '9', source: 'manual', source_ref: '' }
+          return Response.json({ items: mine === 's9' ? [followUp, webhook] : [webhook], next_cursor: '' })
+        }
         return new Response('{}', { status: 404 })
       }),
     )
     expect((await sessionsApi.getSession('s7')).trigger).toEqual({ source: 'webhook', ref: 'github/review' })
+    expect((await sessionsApi.getSession('s9')).trigger).toEqual({ source: 'webhook', ref: 'github/review' })
     expect((await sessionsApi.getSession('s0')).trigger).toBeUndefined()
   })
 })
@@ -119,14 +128,15 @@ describe('listQueuedMessages', () => {
       'fetch',
       vi.fn(async (req: Request) => {
         const url = new URL(req.url)
-        seen.push(`${url.searchParams.get('session_id')}:${url.searchParams.get('state')}`)
+        seen.push(`${url.searchParams.get('continue_session_id')}:${url.searchParams.get('session_id')}:${url.searchParams.get('state')}`)
         const state = url.searchParams.get('state')
-        const items = state === 'queued' ? [run('1', 'queued', { continue_session_id: 'a' }), run('2', 'running', { continue_session_id: 'a' }), run('3', 'queued', { continue_session_id: 'b' })] : []
+        const mine = url.searchParams.get('continue_session_id') === 'a'
+        const items = state === 'queued' && mine ? [run('1', 'queued', { continue_session_id: 'a' })] : []
         return Response.json({ items, next_cursor: '' })
       }),
     )
     const out = await sessionsApi.listQueuedMessages('a')
-    expect(seen.sort()).toEqual(['a:held', 'a:queued'])
+    expect(seen.sort()).toEqual(['a:null:held', 'a:null:queued'])
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({ kind: 'person_message', id: 'queued-1', text: 'hi', delivery: 'queued' })
   })
