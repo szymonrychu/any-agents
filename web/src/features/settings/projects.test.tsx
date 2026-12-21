@@ -89,6 +89,22 @@ describe("settings projects", () => {
     expect(await screen.findByRole("article", { name: "Blog" })).toBeTruthy();
   });
 
+  it("keeps the dialog on the created project when the agent assignment is refused", async () => {
+    const backend = mount();
+    vi.spyOn(backend.api, "updateProject").mockRejectedValue(new Error("an agent has runs in flight"));
+    const create = vi.spyOn(backend.api, "createProject");
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    fireEvent.change(await screen.findByLabelText("Id"), { target: { value: "blog" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Blog" } });
+    fireEvent.click(await screen.findByLabelText("researcher"));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("an agent has runs in flight")).toBeTruthy();
+    expect(await screen.findByRole("article", { name: "Blog" })).toBeTruthy();
+    expect(screen.queryByLabelText("Id")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("lists pinned agents disabled with their project in the picker", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Edit Live test" }));

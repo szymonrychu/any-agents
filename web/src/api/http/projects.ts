@@ -34,7 +34,6 @@ export const projectsApi: ProjectsApi = {
 
   async createProject(i) {
     await projectCreate({ ...ok, body: { id: i.id, ...content(i) } })
-    if (i.agents.length > 0) await projectUpdate({ ...ok, path: { id: i.id }, body: { ...content(i), agents: i.agents } })
   },
   async updateProject(i) {
     await projectUpdate({ ...ok, path: { id: i.id }, body: { ...content(i), agents: i.agents } })

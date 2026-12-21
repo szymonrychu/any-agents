@@ -72,7 +72,9 @@ function ProjectDialog({ project, all, onClose }: { project: ProjectDetail | nul
   const [github, setGithub] = useState((project?.github ?? []).join("\n"));
   const [gitlab, setGitlab] = useState((project?.gitlab ?? []).join("\n"));
   const [agents, setAgents] = useState<string[]>(project?.agents.filter((a) => !a.pinned).map((a) => a.name) ?? []);
-  const mutation = project ? update : create;
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const editing = project !== null || createdId !== null;
+  const mutation = editing ? update : create;
   const pinned = new Map<string, string>();
   const names = new Set<string>();
   for (const p of all) {
@@ -83,10 +85,19 @@ function ProjectDialog({ project, all, onClose }: { project: ProjectDetail | nul
   }
   const submit = () => {
     const input: ProjectInput = { id, title, github: lines(github), gitlab: lines(gitlab), agents };
-    mutation.mutate(input, {
+    if (editing) {
+      update.mutate({ ...input, id: project?.id ?? createdId! }, { onSuccess: onClose });
+      return;
+    }
+    create.mutate(input, {
       onSuccess: () => {
-        if (!project) snackbar.show({ message: "Created. The other services pick it up in about a minute." });
-        onClose();
+        snackbar.show({ message: "Created. The other services pick it up in about a minute." });
+        if (agents.length === 0) {
+          onClose();
+          return;
+        }
+        setCreatedId(id);
+        update.mutate(input, { onSuccess: onClose });
       },
     });
   };
@@ -94,20 +105,20 @@ function ProjectDialog({ project, all, onClose }: { project: ProjectDetail | nul
     <Dialog
       open
       onClose={onClose}
-      title={project ? `Edit ${project.title}` : "New project"}
+      title={project ? `Edit ${project.title}` : createdId ? `Edit ${title}` : "New project"}
       actions={
         <>
           <Button variant="text" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="text" disabled={mutation.isPending || !title.trim() || (!project && !id)} onClick={submit}>
-            {project ? "Save" : "Create"}
+          <Button variant="text" disabled={mutation.isPending || !title.trim() || (!editing && !id)} onClick={submit}>
+            {editing ? "Save" : "Create"}
           </Button>
         </>
       }
     >
       <div className="prj-form">
-        {!project && <TextField label="Id" value={id} onChange={(e) => setId(e.target.value)} helper="Lowercase letters, digits and hyphens. It cannot be changed later." />}
+        {!editing && <TextField label="Id" value={id} onChange={(e) => setId(e.target.value)} helper="Lowercase letters, digits and hyphens. It cannot be changed later." />}
         <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <TextArea label="GitHub repositories" rows={3} value={github} onChange={(e) => setGithub(e.target.value)} helper="One owner/repo per line, exact." />
         <TextArea label="GitLab repositories" rows={3} value={gitlab} onChange={(e) => setGitlab(e.target.value)} helper="One group/path per line, exact." />

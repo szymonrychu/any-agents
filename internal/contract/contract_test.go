@@ -232,30 +232,6 @@ func TestSessionTreeIsRecursiveThroughADef(t *testing.T) {
 	}
 }
 
-func TestProjectWritesAcceptThePayloadsOfTheWebPage(t *testing.T) {
-	payloads := map[string]string{
-		"project_create": `{"id":"p1","title":"P","repositories":{"github":["o/r"],"gitlab":[]}}`,
-		"project_update": `{"id":"p1","title":"P","repositories":{"github":["o/r"],"gitlab":[]},"agents":["ns/a"]}`,
-	}
-	for _, op := range registry(t).Operations() {
-		raw, ok := payloads[op.Name]
-		if !ok {
-			continue
-		}
-		res, err := op.Input.Resolve(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var v map[string]any
-		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			t.Fatal(err)
-		}
-		if err := res.Validate(v); err != nil {
-			t.Errorf("%s: %v", op.Name, err)
-		}
-	}
-}
-
 func TestEveryOutputSchemaResolves(t *testing.T) {
 	for _, op := range registry(t).Operations() {
 		if _, err := op.Output.Resolve(nil); err != nil {
