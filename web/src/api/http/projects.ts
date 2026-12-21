@@ -14,7 +14,7 @@ export interface ProjectsApi {
 }
 
 const listAll = () => allPages((cursor) => projectList({ ...ok, query: { cursor, limit: 200 } }).then((r) => r.data))
-const body = (i: ProjectInput) => ({ title: i.title, repositories: { github: i.github, gitlab: i.gitlab }, agents: i.agents })
+const content = (i: ProjectInput) => ({ title: i.title, repositories: { github: i.github, gitlab: i.gitlab } })
 
 export const projectsApi: ProjectsApi = {
   listProjects: () => listAll().then((l) => l.map((p) => ({ id: p.id, title: p.title }))),
@@ -33,10 +33,10 @@ export const projectsApi: ProjectsApi = {
     ),
 
   async createProject(i) {
-    await projectCreate({ ...ok, body: { id: i.id, ...body(i) } })
+    await projectCreate({ ...ok, body: { id: i.id, ...content(i) } })
   },
   async updateProject(i) {
-    await projectUpdate({ ...ok, path: { id: i.id }, body: body(i) })
+    await projectUpdate({ ...ok, path: { id: i.id }, body: { ...content(i), agents: i.agents } })
   },
   async deleteProject(id) {
     await projectDelete({ ...ok, path: { id } })
