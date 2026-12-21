@@ -112,6 +112,9 @@ func (s *Service) tenantOf(ctx context.Context, t target, o *unstructured.Unstru
 		if err != nil {
 			return "", err
 		}
+		if project == config.GlobalProject {
+			return "", ops.Forbidden("a session bound to global changes no template's skills")
+		}
 		if len(users) == 0 || slices.ContainsFunc(users, func(p string) bool { return p != project }) {
 			return "", ops.Forbidden("an agent may change the skills only of a template that only agents of its own project use")
 		}
