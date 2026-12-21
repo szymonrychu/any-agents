@@ -178,7 +178,8 @@ func channelObject(name string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": group + "/v1alpha1", "kind": "MessageChannel", "metadata": map[string]any{"name": name},
 		"spec": map[string]any{"project": "default", "membersOnly": false, "topic": "reports",
-			"members": []any{map[string]any{"agent": "owner-chat", "trigger": "all", "sessions": "latest"}}},
+			"members":    []any{map[string]any{"agent": "owner-chat", "trigger": "all", "sessions": "latest"}},
+			"runReports": map[string]any{"projects": []any{"default", "global"}}},
 	}}
 }
 
@@ -224,6 +225,14 @@ func TestMessageChannel(t *testing.T) {
 		c, ok := cr.f.channel("agent-reports")
 		if !ok || c.membersOnly || c.topic != "reports" || !slices.Equal(c.members, []string{"s2"}) {
 			t.Fatalf("channel %+v", c)
+		}
+
+		cr.eventually(t, "the sink of global is the channel", func() bool {
+			tenant, channel, members, open, ok := cr.c.ReportSink("global")
+			return ok && tenant == "default" && channel == "agent-reports" && open && slices.Equal(members, []string{"kagent/owner-chat"})
+		})
+		if _, _, _, _, ok := cr.c.ReportSink("mtg"); ok {
+			t.Fatal("a project the channel does not list has a sink")
 		}
 
 		cr.setSessions("s3", "s2", "s1")

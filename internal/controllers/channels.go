@@ -99,3 +99,27 @@ func (c *Controllers) writeChannelStatus(ctx context.Context, o *unstructured.Un
 	}
 	return err
 }
+
+// ReportSink is the Ready MessageChannel that takes the run reports of a project (the first by name):
+// its tenant and name, the qualified agents that are its members and whether it is open.
+func (c *Controllers) ReportSink(project string) (tenant, channel string, memberAgents []string, open, ok bool) {
+	if c.informers["messagechannels"] == nil {
+		return "", "", nil, false, false
+	}
+	var best *v1alpha1.MessageChannel
+	chans := all[v1alpha1.MessageChannel](c, "messagechannels")
+	for i, ch := range chans {
+		listed := ch.Spec.RunReports != nil && slices.Contains(ch.Spec.RunReports.Projects, v1alpha1.ProjectName(project))
+		isReady := meta.IsStatusConditionTrue(ch.Status.Conditions, v1alpha1.ConditionReady)
+		if listed && isReady && ch.Status.ObservedGeneration == ch.Generation && (best == nil || ch.Name < best.Name) {
+			best = &chans[i]
+		}
+	}
+	if best == nil {
+		return "", "", nil, false, false
+	}
+	for _, m := range best.Spec.Members {
+		memberAgents = append(memberAgents, c.AgentNamespace+"/"+m.Agent)
+	}
+	return string(best.Spec.Project), best.Name, memberAgents, !best.Spec.MembersOnly, true
+}

@@ -260,7 +260,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		return err
 	}
 
-	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach}, o.Dispatcher...)
+	dispatcher := queue.NewDispatcher(a.Queue, a.Capacity, carefulStarter{inner: kagent.NewStarter(a.Kagent), pool: a.Pool, reach: a.Reach, sink: a.reportSink}, o.Dispatcher...)
 	a.AddLoop(Loop{Name: "dispatcher", Run: func(ctx context.Context) error {
 		for {
 			changed := a.Hub.Changed()
@@ -318,6 +318,16 @@ func (a *App) addMessageRooms() {
 
 func (a *App) addRunReports() {
 	loop := &reports.Loop{Pool: a.Pool, Send: a.Sessions.SessionSend, Scope: a.Sessions.SessionScope}
+	if m := a.Config.MessageRooms; m.Enabled() {
+		loop.Sink = a.reportSink
+		client := rooms.Client{URL: a.Config.Upstreams.Messages, HTTP: upstream.ServiceClient(context.Background(), m.TokenURL, m.ClientID, m.ClientSecret.Plain())}
+		loop.Post = func(ctx context.Context, tenant, channel, body, key string) error {
+			if out, text := client.Post(ctx, tenant, channel, body, key); out != rooms.Done {
+				return errors.New(text)
+			}
+			return nil
+		}
+	}
 	a.AddLoop(Loop{Name: "run reports", Run: func(ctx context.Context) error {
 		return every(ctx, reportsEvery, func(ctx context.Context) error {
 			if err := loop.Pass(ctx); err != nil && ctx.Err() == nil {
@@ -326,6 +336,14 @@ func (a *App) addRunReports() {
 			return nil
 		})
 	}})
+}
+
+// reportSink is the report channel of a project, from the MessageChannel objects; none while there is no cluster.
+func (a *App) reportSink(project string) (tenant, channel string, memberAgents []string, open, ok bool) {
+	if a.Controllers == nil {
+		return "", "", nil, false, false
+	}
+	return a.Controllers.ReportSink(project)
 }
 
 // poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
@@ -374,6 +392,7 @@ type carefulStarter struct {
 	inner queue.Starter
 	pool  *pgxpool.Pool
 	reach *reach.Record
+	sink  func(project string) (tenant, channel string, memberAgents []string, open, ok bool)
 }
 
 func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string) (queue.Started, error) {
@@ -388,6 +407,9 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 		if err != nil {
 			return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
 		}
+		if room == "" {
+			r.Prompt += c.sinkLine(r)
+		}
 		if room != "" {
 			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children. Post there with message_post when you are blocked, waiting on the owner, or hit an error you cannot fix; any-agents reports your finish."
 		}
@@ -397,6 +419,20 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 		err = c.judge(ctx, err)
 	}
 	return st, err
+}
+
+// sinkLine tells a run that has no room where to post when the project has an open report channel, which is
+// not the channel of the agent itself.
+func (c carefulStarter) sinkLine(r queue.Run) string {
+	project := r.ProjectID
+	if project == "" {
+		project = "default"
+	}
+	_, channel, members, open, ok := c.sink(project)
+	if !ok || !open || slices.Contains(members, r.Agent) {
+		return ""
+	}
+	return "\n\nYou have no room; post blockers, owner waits and errors you cannot fix with message_post to channel " + channel + "; the platform reports your finish."
 }
 
 func (c carefulStarter) Stop(ctx context.Context, r queue.Run, session string) error {

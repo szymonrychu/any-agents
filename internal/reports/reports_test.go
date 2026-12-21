@@ -3,6 +3,7 @@ package reports_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +30,11 @@ type rig struct {
 	sent  []contract.SessionSendIn
 	actor string
 	fail  error
+	posts []post
+	sink  bool
 }
+
+type post struct{ tenant, channel, body, key string }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
@@ -51,6 +56,18 @@ func newRig(t *testing.T) *rig {
 			}
 			r.sent = append(r.sent, in)
 			return contract.SessionSendOut{}, nil
+		},
+		Sink: func(project string) (string, string, []string, bool, bool) {
+			if !r.sink {
+				return "", "", nil, false, false
+			}
+			return "default", "agent-reports", []string{"kagent/owner-chat"}, true, true
+		},
+		Post: func(_ context.Context, tenant, channel, body, key string) error {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.posts = append(r.posts, post{tenant, channel, body, key})
+			return nil
 		},
 		Scope: func(ctx context.Context, id string) (string, string, error) {
 			project := "default"
@@ -298,6 +315,93 @@ func TestRunReports(t *testing.T) {
 			t.Fatalf("no data sentence:\n%s", text)
 		}
 	})
+
+	t.Run("a report with no session to take it goes to the sink once", func(t *testing.T) {
+		r := newRig(t)
+		r.sink = true
+		r.session(t, "ended", "failed", "")
+		r.session(t, "p", "idle", "")
+		r.session(t, "c", "idle", "p")
+		none := r.enqueue(t, "manual", "", "")
+		orphan := r.enqueue(t, "manual", "", "ended")
+		exhausted := r.enqueue(t, "manual", "", "p")
+		for _, run := range []queue.Run{none, orphan, exhausted} {
+			r.project(t, run.ID, "default")
+			r.end(t, run.ID, queue.StateFailed, queue.Outcome{Code: "boom", Message: "secret detail"})
+		}
+		r.fail = errors.New("queue is down")
+		for range 10 {
+			r.pass(t)
+		}
+		r.pass(t)
+		r.pass(t)
+		posts := r.posted()
+		if len(posts) != 3 {
+			t.Fatalf("posts %+v", posts)
+		}
+		for _, run := range []queue.Run{none, orphan, exhausted} {
+			if !slices.ContainsFunc(posts, func(p post) bool {
+				return p.key == "report:"+itoa(run.ID) && p.channel == "agent-reports" && p.tenant == "default" && strings.Contains(p.body, "secret detail")
+			}) {
+				t.Errorf("run %d is not in the sink: %+v", run.ID, posts)
+			}
+			if state, _, _ := r.report(t, run.ID); state != "sent" {
+				t.Errorf("run %d is %s", run.ID, state)
+			}
+		}
+	})
+
+	t.Run("the sink skips its own member agents and takes other projects with fixed fields", func(t *testing.T) {
+		r := newRig(t)
+		r.sink = true
+		own, err := r.svc.Enqueue(t.Context(), actor, queue.EnqueueInput{Agent: "kagent/owner-chat", Source: "manual"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.project(t, own.Run.ID, "default")
+		r.end(t, own.Run.ID, queue.StateSucceeded, queue.Outcome{Code: "succeeded"})
+		foreign := map[string]queue.Run{"mtg": r.enqueue(t, "manual", "", ""), "global": r.enqueue(t, "manual", "", "")}
+		for project, run := range foreign {
+			r.project(t, run.ID, project)
+			r.end(t, run.ID, queue.StateFailed, queue.Outcome{Code: "boom", Message: "private text"})
+		}
+		r.pass(t)
+		if state, why, _ := r.report(t, own.Run.ID); state != "skipped" || !strings.Contains(why, "member") {
+			t.Errorf("own run: %s %q", state, why)
+		}
+		posts := r.posted()
+		if len(posts) != 2 {
+			t.Fatalf("posts %+v", posts)
+		}
+		for _, p := range posts {
+			if strings.Contains(p.body, "private text") || strings.Contains(p.body, "session:") || !strings.Contains(p.body, "outcome: boom") {
+				t.Errorf("not fixed fields only:\n%s", p.body)
+			}
+		}
+	})
+
+	t.Run("without a sink the report is skipped", func(t *testing.T) {
+		r := newRig(t)
+		run := r.enqueue(t, "manual", "", "")
+		r.end(t, run.ID, queue.StateFailed, queue.Outcome{Code: "boom"})
+		r.pass(t)
+		if state, _, _ := r.report(t, run.ID); state != "skipped" || len(r.posted()) != 0 {
+			t.Fatalf("state %s", state)
+		}
+	})
+}
+
+func (r *rig) project(t *testing.T, id int64, project string) {
+	t.Helper()
+	if _, err := r.pool.Exec(t.Context(), "UPDATE runs SET project_id = $2 WHERE id = $1", id, project); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *rig) posted() []post {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]post(nil), r.posts...)
 }
 
 func (r *rig) get(t *testing.T, id int64) queue.Run {
