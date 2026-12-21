@@ -171,7 +171,7 @@ func (s *Service) SessionList(ctx context.Context, in contract.SessionListIn) (o
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Session]{}, err
 	}
@@ -367,7 +367,7 @@ func (s *Service) readable(ctx context.Context, id string) (row, error) {
 	if err != nil {
 		return r, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, "")
 	if err != nil {
 		return row{}, err
 	}
@@ -688,6 +688,11 @@ func (s *Service) canWrite(ctx context.Context, project string) error {
 // SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
 // and the slots hold for it; "delivered" is never the answer.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
+	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
+		return contract.SessionSendOut{}, err
+	} else if cross {
+		return contract.SessionSendOut{}, ops.Forbidden("a session that reads every project starts and sends nothing")
+	}
 	r, err := s.readable(ctx, in.ID)
 	if err != nil {
 		return contract.SessionSendOut{}, err

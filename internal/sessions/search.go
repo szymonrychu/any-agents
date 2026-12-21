@@ -69,7 +69,7 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}

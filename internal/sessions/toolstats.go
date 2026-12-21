@@ -39,7 +39,7 @@ func (s *Service) SessionToolStats(ctx context.Context, in contract.SessionToolS
 	if err != nil {
 		return contract.SessionToolStats{}, err
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return contract.SessionToolStats{}, err
 	}
