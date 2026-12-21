@@ -223,7 +223,7 @@ export function buildTriggers(nowMs: number, world: Pick<World, 'sessions'>, fai
   const schedules: Schedule[] = [
     sch('weekly-rotation', scheduleSpec('0 6 * * 1', 'Europe/Berlin', 'implementor', 'Rotate the Registry robot token as described in docs/runbooks/registry-robot-rotation.md.'), sRun('r-sc1', 42, 'succeeded', 's-registry')),
     sch('morning-scan', scheduleSpec('30 7 * * 1-5', 'Europe/Berlin', 'report-researcher', 'Summarise overnight spend per team and list anything that crossed a budget level.'), sRun('r-sc2', 400, 'succeeded', 's-market'), fromGit('schedules/morning-scan.yaml')),
-    sch('weekly-drift', scheduleSpec('0 8 * * 0', 'Europe/Berlin', 'researcher', 'Compare live objects in the kagent namespace with the deploy raw manifests.', { overlap: 'Queue' }), sRun('r-sc3', 2900, 'succeeded', 's-drift')),
+    sch('weekly-drift', scheduleSpec('0 8 * * 0', 'Europe/Berlin', 'researcher', 'Compare live objects in the kagent namespace with the deploy raw manifests.', { overlap: 'Queue', project: 'default' }), sRun('r-sc3', 2900, 'succeeded', 's-drift')),
     sch('nightly-backup', scheduleSpec('15 3 * * *', 'Europe/Berlin', 'researcher', "Check that last night's database backups exist and are not empty."), sRun('r-sc4', 560, failedSchedule ? 'failed' : 'succeeded')),
   ]
   return { webhooks, schedules, deliveries }

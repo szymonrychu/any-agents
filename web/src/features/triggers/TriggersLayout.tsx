@@ -105,6 +105,7 @@ export function TriggersLayout<R extends TriggerRow, I>({
                 label={r.name}
                 leading={<StateShape state={!r.on ? "paused" : (r.last?.shape ?? "queued")} />}
                 selected={r.name === selectedId}
+                badge={r.project}
               />
             ))}
           </>

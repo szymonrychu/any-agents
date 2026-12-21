@@ -1,4 +1,5 @@
-import type { Schedule } from "@/api";
+import { GLOBAL_PROJECT } from "@/api";
+import type { ProjectOption, Schedule } from "@/api";
 import { describeCron } from "../triggers/builder";
 import { isValidTimeZone, parseCron } from "../triggers/cron";
 import { ago, runShape, runWord, whenText } from "../triggers/format";
@@ -7,7 +8,13 @@ import { NAME_RULE } from "../triggers/specdoc";
 
 export const agentOf = (s: Schedule): string => (typeof s.spec.agent === "string" ? s.spec.agent : "");
 
-export function rowOf(s: Schedule): TriggerRow {
+/** The project a schedule binds its runs to: its own `spec.project`, else the project on screen. */
+export const boundProject = (s: Schedule, chosen: string): string => (typeof s.spec.project === "string" && s.spec.project !== "" ? s.spec.project : chosen);
+
+export const projectTitle = (id: string, projects: ProjectOption[]): string =>
+  id === GLOBAL_PROJECT ? "Global" : (projects.find((p) => p.id === id)?.title ?? id);
+
+export function rowOf(s: Schedule, project: string): TriggerRow {
   const l = s.lastRun;
   const next = s.nextRuns[0];
   return {
@@ -18,6 +25,7 @@ export function rowOf(s: Schedule): TriggerRow {
     last: l ? { at: l.at, word: runWord(l.state), shape: runShape(l.state), failed: l.state === "failed" } : null,
     nextAt: next ? Date.parse(next) : null,
     tz: s.timeZone,
+    project,
   };
 }
 

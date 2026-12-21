@@ -11,6 +11,8 @@ export interface TriggerRow {
   nextAt?: number | null;
   /** Schedules only: the zone the next run is shown in. */
   tz?: string;
+  /** Schedules only: the title of the project its runs are bound to. */
+  project?: string;
 }
 
 /** Rows whose last delivery or run failed come first, then by name. Does not change the list it is given. */
