@@ -128,7 +128,8 @@ startPaused: false
 # Project id to {title, repositories: {github: [owner/repo], gitlab: [group/project]}}. The project default always exists.
 projects: {}
 
-# Global agents: agents.<namespace/name> is {grants: {<project id> or "*": read|write}, matrix: <project id>}. Each must also be in agents, without a project.
+# Global agents: agents.<namespace/name> is {grants: {<project id> or "*": read|write}, matrix: <project id>, cross_read: true|false}. Each must also be in agents, without a project.
+# cross_read: a session bound to global reads every project (needs a "*" grant) and then starts and sends nothing.
 # Their sessions are bound to one project, or to global, when they start; matrix is the project of a session adopted from kagent, global when empty.
 global:
   agents: {}

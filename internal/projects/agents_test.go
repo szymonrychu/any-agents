@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/ops"
 	"github.com/szymonrychu/any-agents/internal/projects"
@@ -166,5 +167,20 @@ func TestARunOfAnAgentThatLeftItsProjectIsNotRetriedIntoIt(t *testing.T) {
 	}
 	if _, err := e.queue.Retry(t.Context(), store.Actor{Subject: "t", Kind: "person", Via: "api"}, res.Run.ID); !errors.Is(err, queue.ErrInvalid) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestOnlyAFlaggedStarGrantedGlobalAgentReadsAcrossProjects(t *testing.T) {
+	cfg := config.Config{Global: `{"agents": {"kagent/dreamer": {"grants": {"*": "write"}, "cross_read": true},
+		"kagent/chat": {"grants": {"*": "read"}}, "kagent/gamma": {"grants": {"a": "write"}, "cross_read": true}}}`}
+	global, err := cfg.GlobalMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := projects.New(projects.Options{Global: global})
+	for agent, want := range map[string]bool{"kagent/dreamer": true, "kagent/chat": false, "kagent/gamma": false, "kagent/nobody": false} {
+		if got := svc.CrossRead(agent); got != want {
+			t.Errorf("CrossRead(%s) = %v, want %v", agent, got, want)
+		}
 	}
 }

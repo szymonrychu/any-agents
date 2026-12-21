@@ -209,6 +209,10 @@ func (s *Service) CanBindGlobal(agent string) bool {
 	return role == "read" || role == "write"
 }
 
+func (s *Service) CrossRead(agent string) bool {
+	return s.CanBindGlobal(agent) && s.o.Global[agent].CrossRead
+}
+
 func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	agents, projects, globals := []string{}, []string{}, []string{}
 	for agent, project := range s.o.Agents {
