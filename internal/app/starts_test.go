@@ -137,7 +137,7 @@ func TestAgentRunCreateNamesTheRoomAndTheChildIsToldAtDispatch(t *testing.T) {
 		s := w.fake.Sessions()
 		return len(s) > 0 && len(w.fake.Turns(s[0].ID)) > 0
 	})
-	if text := w.fake.Turns(w.fake.Sessions()[0].ID)[0].Text; !strings.HasPrefix(text, "hello") || !strings.HasSuffix(text, "post there with message_post.") || !strings.Contains(text, "spawn-s1-1") {
+	if text := w.fake.Turns(w.fake.Sessions()[0].ID)[0].Text; !strings.HasPrefix(text, "hello") || !strings.HasSuffix(text, "any-agents reports your finish.") || !strings.Contains(text, "spawn-s1-1") {
 		t.Fatalf("first message %q", text)
 	}
 	var prompt string

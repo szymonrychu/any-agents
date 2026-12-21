@@ -26,6 +26,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/projects"
 	"github.com/szymonrychu/any-agents/internal/queue"
 	"github.com/szymonrychu/any-agents/internal/reach"
+	"github.com/szymonrychu/any-agents/internal/reports"
 	"github.com/szymonrychu/any-agents/internal/rooms"
 	"github.com/szymonrychu/any-agents/internal/runs"
 	"github.com/szymonrychu/any-agents/internal/sessions"
@@ -44,6 +45,7 @@ const (
 	idleArchiveAfter = 24 * time.Hour
 	messagesEvery    = 2 * time.Second
 	backfillEvery    = 10 * time.Second
+	reportsEvery     = 15 * time.Second
 )
 
 func kagentConfig(c config.Kagent) (kagent.Config, error) {
@@ -197,6 +199,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		WakesPerGroupPerHour: a.Config.Deliver.WakesPerGroupPerHour, WakesPerTenantPerHour: a.Config.Deliver.WakesPerTenantPerHour})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.addMessageRooms()
+	a.addRunReports()
 	a.AgentTools = agenttools.New(agenttools.Options{Pool: a.Pool, Operations: func() []*ops.Operation { return a.Registry.Operations() }, Log: a.Log})
 	a.Services.AgentToolSettings = a.AgentTools
 	a.Events = events.NewLog(events.Options{Pool: a.Pool, Hub: a.Hub, Rewrite: a.Runs.Rewrite, Sessions: a.Sessions, ProjectOf: a.Projects.ProjectOf, AgentNamespace: a.Config.AgentNamespace})
@@ -313,6 +316,18 @@ func (a *App) addMessageRooms() {
 	}})
 }
 
+func (a *App) addRunReports() {
+	loop := &reports.Loop{Pool: a.Pool, Send: a.Sessions.SessionSend, Scope: a.Sessions.SessionScope}
+	a.AddLoop(Loop{Name: "run reports", Run: func(ctx context.Context) error {
+		return every(ctx, reportsEvery, func(ctx context.Context) error {
+			if err := loop.Pass(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("run reports", "err", transcript.Mask(err.Error()))
+			}
+			return nil
+		})
+	}})
+}
+
 // poolSlots is the slot use per worker pool for the queue state. A pool is shown by the agent that
 // fits most sessions in it.
 func (a *App) poolSlots(ctx context.Context) ([]contract.PoolSlots, error) {
@@ -374,7 +389,7 @@ func (c carefulStarter) Start(ctx context.Context, r queue.Run, messageID string
 			return queue.Started{}, fmt.Errorf("%w: %w", queue.ErrUnreachable, err)
 		}
 		if room != "" {
-			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children; post there with message_post."
+			r.Prompt += "\n\nYou share the any-messages room " + room + " with the session that started you and its other children. Post there with message_post when you are blocked, waiting on the owner, or hit an error you cannot fix; any-agents reports your finish."
 		}
 	}
 	st, err := c.inner.Start(ctx, r, messageID)
