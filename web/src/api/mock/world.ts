@@ -103,6 +103,19 @@ const DEFS: Def[] = [
   { id: 's-drift', parentId: null, title: 'Weekly cluster drift report', agent: 'researcher', state: 'queued', by: 'schedule', byName: 'weekly drift', createdAgo: 2900, updatedAgo: 2880, live: 'No free slot in pool "default"', prompt: 'Compare live objects in the kagent namespace with the deploy raw manifests and list differences.', end: 'done' },
 ]
 
+function triggerOf(d: Def): { source: string; ref: string } {
+  switch (d.by) {
+    case 'webhook':
+      return { source: 'webhook', ref: d.id === 's-mr42' ? 'github/review' : 'github/renovate' }
+    case 'schedule':
+      return { source: 'schedule', ref: d.byName.replace(/ /g, '-') }
+    case 'mcp':
+      return { source: 'session', ref: '' }
+    default:
+      return { source: 'manual', ref: '' }
+  }
+}
+
 function makeSession(d: Def, nowMs: number): Session {
   return {
     id: d.id,
@@ -111,6 +124,7 @@ function makeSession(d: Def, nowMs: number): Session {
     agent: d.agent,
     state: d.state,
     startedBy: { kind: d.by, name: d.byName, at: iso(nowMs - d.createdAgo * min) },
+    trigger: triggerOf(d),
     createdAt: iso(nowMs - d.createdAgo * min),
     updatedAt: iso(nowMs - d.updatedAgo * min),
     liveLine: d.live ?? null,

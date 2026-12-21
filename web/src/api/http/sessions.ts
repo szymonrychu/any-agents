@@ -212,15 +212,18 @@ async function sessionOf(id: string): Promise<Session> {
   const { data } = await sessionGet({ ...ok, path: { id } })
   const q = data.run_id ? (await queueByRun()).get(data.run_id) : undefined
   const session = toSession(data, q)
-  if (session.state !== 'failed' || !data.run_id || (session.failure && session.failure.reason !== 'unknown' && session.failure.reason !== 'failed')) return session
-  // The server did not name a cause: the run's outcome says what happened.
+  if (!data.run_id) return session
+  let run
   try {
-    const { data: r } = await runGet({ ...ok, path: { id: data.run_id } })
-    const said = r.run.outcome?.message
-    return said ? { ...session, failure: { reason: r.run.outcome?.cause ?? 'failed', message: said.charAt(0).toUpperCase() + said.slice(1) } } : session
+    run = (await runGet({ ...ok, path: { id: data.run_id } })).data.run
   } catch {
     return session
   }
+  const withTrigger: Session = { ...session, trigger: { source: run.source, ref: run.source_ref } }
+  const said = run.outcome?.message
+  if (session.state !== 'failed' || (session.failure && session.failure.reason !== 'unknown' && session.failure.reason !== 'failed') || !said) return withTrigger
+  // The server did not name a cause: the run's outcome says what happened.
+  return { ...withTrigger, failure: { reason: run.outcome?.cause ?? 'failed', message: said.charAt(0).toUpperCase() + said.slice(1) } }
 }
 
 /** The sessions below the given roots: the list only pages roots, the tree has the rest. */

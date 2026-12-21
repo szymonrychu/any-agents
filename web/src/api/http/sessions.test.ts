@@ -85,3 +85,21 @@ describe('listSessions', () => {
     expect(sessionsEvents['run.created']!(run, {})).toEqual([{ type: 'invalidate', key: ['sessions'] }])
   })
 })
+
+describe('getSession', () => {
+  it('carries the source of the run that started it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (req: Request) => {
+        const path = new URL(req.url).pathname
+        if (path.endsWith('/queue')) return Response.json({ counts: {}, paused: false, waiting: [] })
+        if (path.endsWith('/sessions/s7')) return Response.json(node('s7', { run_id: '7' }))
+        if (path.endsWith('/sessions/s0')) return Response.json(node('s0'))
+        if (path.endsWith('/runs/7')) return Response.json({ run: { id: '7', source: 'webhook', source_ref: 'github/review' } })
+        return new Response('{}', { status: 404 })
+      }),
+    )
+    expect((await sessionsApi.getSession('s7')).trigger).toEqual({ source: 'webhook', ref: 'github/review' })
+    expect((await sessionsApi.getSession('s0')).trigger).toBeUndefined()
+  })
+})

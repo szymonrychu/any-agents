@@ -152,6 +152,8 @@ export interface Session {
   agent: string
   state: OpenString<SessionState>
   startedBy: Actor
+  /** what started the run: source and its reference (hook/event, schedule name, sdd:spec) */
+  trigger?: { source: string; ref: string }
   createdAt: string
   updatedAt: string
   /** "what it does now" or why it waits, one plain sentence */
