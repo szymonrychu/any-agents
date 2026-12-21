@@ -434,7 +434,8 @@ func globalEnv(t *testing.T) (*runs.Service, *pgxpool.Pool) {
 		Global: map[string]config.GlobalAgent{"kagent/dreamer": {Grants: map[string]string{"a": "write", "b": "read", "*": "read"}}},
 	})
 	q.SetProjectOf(of.ProjectOf)
-	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: of.ProjectOf, CanWrite: of.CanWrite, StartsDepth: 3,
+	q.SetDeclared(func(id string) bool { return id == "a" || id == "b" || id == "c" })
+	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: of.ProjectOf, CanWrite: of.CanWrite, CanBindGlobal: of.CanBindGlobal, StartsDepth: 3,
 		Agents: map[string]bool{"kagent/dreamer": true, "kagent/worker": true, "kagent/other": true}, Starts: map[string][]string{"kagent/dreamer": {"*"}}})
 	return svc, pool
 }
@@ -442,7 +443,7 @@ func globalEnv(t *testing.T) (*runs.Service, *pgxpool.Pool) {
 func TestAGlobalAgentRunIsBoundToAProjectItHoldsAWriteGrantOn(t *testing.T) {
 	svc, pool := globalEnv(t)
 	dreamer := contract.AgentRef{Namespace: "kagent", Name: "dreamer"}
-	for name, project := range map[string]string{"no project": "", "read grant": "b", "wildcard read": "c", "global is not a project": "global"} {
+	for name, project := range map[string]string{"no project": "", "read grant": "b", "wildcard read": "c"} {
 		if _, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: dreamer, Prompt: "x", ProjectID: project}); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
@@ -450,6 +451,13 @@ func TestAGlobalAgentRunIsBoundToAProjectItHoldsAWriteGrantOn(t *testing.T) {
 	r, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: dreamer, Prompt: "x", ProjectID: "a"})
 	if err != nil || r.ProjectID != "a" {
 		t.Fatalf("run = %+v, %v", r, err)
+	}
+	g, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: dreamer, Prompt: "x", ProjectID: "global"})
+	if err != nil || g.ProjectID != "global" {
+		t.Fatalf("run bound to global = %+v, %v", g, err)
+	}
+	if _, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "x", ProjectID: "global"}); err == nil {
+		t.Fatal("an agent of project a was bound to global")
 	}
 	if _, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: contract.AgentRef{Namespace: "kagent", Name: "worker"}, Prompt: "x", ProjectID: "b"}); err == nil {
 		t.Fatal("an agent of project a was bound to b")

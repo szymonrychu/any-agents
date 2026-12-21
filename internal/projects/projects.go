@@ -200,6 +200,15 @@ func (s *Service) CanWrite(agent, project string) bool {
 	return role == "write"
 }
 
+func (s *Service) CanBindGlobal(agent string) bool {
+	g, ok := s.o.Global[agent]
+	if !ok {
+		return false
+	}
+	role := g.Grants["*"]
+	return role == "read" || role == "write"
+}
+
 func (s *Service) Backfill(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	agents, projects, globals := []string{}, []string{}, []string{}
 	for agent, project := range s.o.Agents {

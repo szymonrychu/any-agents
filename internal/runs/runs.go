@@ -51,6 +51,8 @@ type Options struct {
 	Reads     map[string][]string
 	ProjectOf func(agent string) string
 	CanWrite  func(agent, project string) bool
+	// CanBindGlobal says whether a global agent may have a run bound to the project global.
+	CanBindGlobal func(agent string) bool
 	// Rooms makes a run that an agent starts join the any-messages room of its parent.
 	Rooms bool
 }
@@ -419,6 +421,12 @@ func (s *Service) bind(in contract.RunCreateIn) (string, error) {
 	}
 	if in.ProjectID == "" {
 		return "", ops.Invalid("%s is a global agent: project_id says which project the run is bound to", agent)
+	}
+	if in.ProjectID == config.GlobalProject {
+		if s.o.CanBindGlobal == nil || !s.o.CanBindGlobal(agent) {
+			return "", ops.Forbidden("%s holds no grant on every project: it cannot be bound to global", agent)
+		}
+		return in.ProjectID, nil
 	}
 	if s.o.CanWrite == nil || !s.o.CanWrite(agent, in.ProjectID) {
 		return "", ops.Forbidden("%s holds no write grant on the project %s", agent, in.ProjectID)
