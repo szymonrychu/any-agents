@@ -258,6 +258,7 @@
 }
 
 .skl-summary {
+  padding-top: var(--app-space-3);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

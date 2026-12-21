@@ -141,13 +141,14 @@ export function ImportList({
                   <div key={r.skill.path} className={`skl-irow${r.nameless ? " skl-irow--nameless" : ""}`} data-path={r.skill.path}>
                     <div
                       className="skl-irow__line"
+                      onClickCapture={(e) => {
+                        if (!r.selectable || !e.shiftKey || (e.target as HTMLElement).closest("button, a")) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        pick(r.skill.path, !chosen, true);
+                      }}
                       onClick={(e) => {
-                        if (!r.selectable) return;
-                        const target = e.target as HTMLElement;
-                        if (e.shiftKey) {
-                          e.preventDefault();
-                          pick(r.skill.path, !chosen, true);
-                        } else if (!target.closest("button, a, label, m3e-checkbox, input")) pick(r.skill.path, !chosen, false);
+                        if (r.selectable && !(e.target as HTMLElement).closest("button, a, label, m3e-checkbox, input")) pick(r.skill.path, !chosen, false);
                       }}
                     >
                       <Checkbox label={r.label} checked={!!chosen} disabled={!r.selectable} onChange={(v) => pick(r.skill.path, v, false)} />
@@ -160,7 +161,7 @@ export function ImportList({
                         </span>
                       )}
                     </div>
-                    {rename && (
+                    {(rename || r.skill.status === "edited") && (
                       <div className="skl-irow__extra">
                         {note && <p className="type-body-small skl-muted">{note}</p>}
                         {rename && <TextField label="New name" value={chosen.rename} onChange={(e) => onRename(r.skill.path, e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />}

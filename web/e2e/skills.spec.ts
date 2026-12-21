@@ -76,6 +76,7 @@ test.describe("skills", () => {
     await expect(page.getByText("Adds 3 skills: review-diff, bump-chart; also adds check-spec (needed by review-diff)")).toBeVisible();
     await page.getByRole("checkbox", { name: "coder" }).check();
     await page.getByRole("checkbox", { name: "local-chat (inline template)" }).check();
+    await page.screenshot({ path: info.outputPath("add-dialog.png"), fullPage: true });
     await page.getByRole("button", { name: "Add", exact: true }).click();
     const results = page.getByRole("list", { name: "Results" });
     await expect(results).toContainText("coder: added check-spec, review-diff, bump-chart");
@@ -95,6 +96,7 @@ test.describe("skills", () => {
     expect(await radius(tool)).toBe(0);
     expect(await radius(skill)).toBeGreaterThan(0);
     await expect(tool).toContainText("session_search");
+    await page.screenshot({ path: info.outputPath("diagram.png"), fullPage: true });
     await mock(page, (m) => m.renameSkillTool("any-agents", "session_search", "history_search"));
     await tab(page, "Versions");
     await page.getByRole("button", { name: "Open version 1" }).click();
@@ -349,6 +351,7 @@ test.describe("skills import dialog", () => {
     expect(grown.h).toBeGreaterThan(grown.lh * 2);
     await expect(irow(page, "pstack/skills/plan")).toContainText("manual only");
     await expect(irow(page, "tools/format-diff").getByRole("link", { name: "check-spec" })).toHaveAttribute("href", "/skills/check-spec");
+    await expect(irow(page, "tools/format-diff")).toContainText("Edited here; importing replaces the edits");
 
     const search = page.getByRole("searchbox", { name: "Search skills" });
     await search.fill("review");
@@ -435,7 +438,15 @@ test.describe("skills import dialog", () => {
       await expect(page.getByRole("textbox", { name: "Repository" })).toBeVisible();
       return;
     }
+    await page.screenshot({ path: info.outputPath("big-scan.png") });
     expect(await inView()).toBeGreaterThanOrEqual(20);
+    const room = await page.evaluate(() => {
+      const form = document.querySelector("m3e-dialog .skl-scan")!;
+      const top = form.assignedSlot!.parentElement!.getBoundingClientRect().top;
+      const field = document.querySelector(".skl-summary m3e-form-field")!;
+      return field.shadowRoot!.querySelector(".label")!.getBoundingClientRect().top - top;
+    });
+    expect(room, "category label sits inside the dialog content").toBeGreaterThanOrEqual(0);
 
     const importBtn = page.getByRole("button", { name: /^Import( \d+)?$/ });
     await irow(page, "plug-00/skills/skill-4").getByRole("checkbox").check();
@@ -443,8 +454,12 @@ test.describe("skills import dialog", () => {
     await expect(importBtn).toHaveText("Import 9");
     await expect(irow(page, "plug-01/skills/skill-9").getByRole("checkbox")).toBeChecked();
     await expect(irow(page, "plug-01/skills/skill-10").getByRole("checkbox")).not.toBeChecked();
+    await page.screenshot({ path: info.outputPath("big-range.png") });
     await irow(page, "plug-00/skills/skill-5").click({ modifiers: ["Shift"] });
     await expect(importBtn).toHaveText("Import 1");
+    await irow(page, "plug-01/skills/skill-8").getByRole("checkbox").click({ modifiers: ["Shift"] });
+    await expect(importBtn).toHaveText("Import 5");
+    await expect(irow(page, "plug-00/skills/skill-7").getByRole("checkbox")).toBeChecked();
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await irow(page, "plug-00/skills/skill-4").locator(".skl-irow__desc").click();
     await expect(importBtn).toHaveText("Import 1");
