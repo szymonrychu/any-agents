@@ -105,7 +105,15 @@ func (l *Loop) one(ctx context.Context, tx pgx.Tx, id int64) error {
 	case !r.Alive:
 		return l.fallback(ctx, tx, r, "parent session ended")
 	}
-	if _, project, err := l.Scope(ctx, r.Parent); err == nil && project == globalProject {
+	_, project, err := l.Scope(ctx, r.Parent)
+	if err != nil {
+		why := transcript.Mask(err.Error())
+		if r.Attempts+1 >= maxAttempts || r.Stale {
+			return l.fallback(ctx, tx, r, why)
+		}
+		return retry(ctx, tx, r, why)
+	}
+	if project == globalProject {
 		return l.fallback(ctx, tx, r, "parent session is bound to global")
 	}
 	as := ops.WithActor(ctx, ops.Actor{Subject: queue.ReportsSubject, Name: "run reports", Kind: ops.ActorSystem, Via: ops.ViaAPI})
@@ -216,12 +224,15 @@ func text(r report) string {
 	return b.String()
 }
 
+var escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;",
+	"\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n", "\u0085", "\n")
+
 // quote masks s, cuts it to limit characters and prefixes every line, so that none of it reads as a line of the report.
 func quote(s string, limit int) string {
 	s = transcript.Mask(s)
 	if utf8.RuneCountInString(s) > limit {
 		s = string([]rune(s)[:limit]) + "..."
 	}
-	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
+	s = escaper.Replace(s)
 	return "> " + strings.ReplaceAll(s, "\n", "\n> ")
 }
