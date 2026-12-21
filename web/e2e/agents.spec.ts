@@ -57,6 +57,13 @@ test("a queued message shows in its session, never as its own tab or tile @main"
   }
 });
 
+test("a waiting message ends the Activity of its session with the queued note", async ({ page }) => {
+  await page.goto("/agents/s-drift?clock=frozen");
+  const last = page.locator("#panel-activity .trow").last();
+  await expect(last).toContainText("Also list the CRDs that drifted.");
+  await expect(last).toContainText("Waits in the queue as its own run");
+});
+
 test("a done agent idle under an hour has no tab unless open", async ({ page }) => {
   test.skip(width(page) < 840, "the strip sits in the detail pane");
   const strip = page.locator("m3e-tabs[aria-label='Active agents']");
@@ -278,7 +285,7 @@ test.describe("session", () => {
       return m ? `${m[1]}: ${m[2]!.replaceAll("_", " ")}` : `${c.name} ${String(c.input.file_path)}`;
     });
     const older = side.getByRole("button", { name: "Show older" });
-    while (await older.isVisible()) await older.click();
+    while (await older.isVisible()) await older.click({ timeout: 1000 }).catch(() => undefined);
     await expect(side.locator(".call__label")).toHaveCount(expected.length);
     expect(await side.locator(".call__label").allInnerTexts()).toEqual(expected);
     await side.locator(".call__head").first().click();

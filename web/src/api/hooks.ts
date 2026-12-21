@@ -168,6 +168,11 @@ export function useSessionStream(sessionId: string | undefined, gone = false) {
   useEffect(() => (sessionId && !gone ? controller.watchSession(sessionId) : undefined), [controller, sessionId, gone])
 }
 
+export function useQueuedMessages(sessionId: string | undefined) {
+  const api = useApi()
+  return useQuery<TranscriptItem[]>({ queryKey: keys.queuedMessages(sessionId ?? ''), queryFn: () => api.listQueuedMessages(sessionId!), enabled: !!sessionId })
+}
+
 export interface TranscriptView {
   items: TranscriptItem[]
   isLoading: boolean

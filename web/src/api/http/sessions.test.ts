@@ -103,3 +103,31 @@ describe('getSession', () => {
     expect((await sessionsApi.getSession('s0')).trigger).toBeUndefined()
   })
 })
+
+describe('listQueuedMessages', () => {
+  it('returns the waiting messages of a session as queued person messages', async () => {
+    const run = (id: string, state: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      state,
+      prompt: 'hi',
+      created_at: '2026-12-20T10:06:00Z',
+      created_by: { kind: 'user', name: 'me', subject: 'me', via: 'web' },
+      ...extra,
+    })
+    const seen: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (req: Request) => {
+        const url = new URL(req.url)
+        seen.push(`${url.searchParams.get('session_id')}:${url.searchParams.get('state')}`)
+        const state = url.searchParams.get('state')
+        const items = state === 'queued' ? [run('1', 'queued', { continue_session_id: 'a' }), run('2', 'running', { continue_session_id: 'a' }), run('3', 'queued', { continue_session_id: 'b' })] : []
+        return Response.json({ items, next_cursor: '' })
+      }),
+    )
+    const out = await sessionsApi.listQueuedMessages('a')
+    expect(seen.sort()).toEqual(['a:held', 'a:queued'])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ kind: 'person_message', id: 'queued-1', text: 'hi', delivery: 'queued' })
+  })
+})

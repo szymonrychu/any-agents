@@ -15,6 +15,8 @@ export const keys = {
   pastSessions: (archived: boolean) => ['sessions-past', archived] as const,
   session: (id: string) => ['session', id] as const,
   transcript: (id: string) => ['transcript', id] as const,
+  /** under the sessions key, so the stream's sessions invalidation refreshes it */
+  queuedMessages: (id: string) => ['sessions', 'queued-messages', id] as const,
   /** the change of a session that waits for a decision, else its newest */
   changeSet: (sessionId: string) => ['changeset', sessionId] as const,
   /** every pending change of a session: one per branch */

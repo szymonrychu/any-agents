@@ -559,6 +559,12 @@ export class MockApi implements ConsoleApi {
   }
 
   // ----- transcript -----
+  listQueuedMessages(sessionId: string): Promise<TranscriptItem[]> {
+    return this.call('transcript', () => {
+      this.core.session(sessionId)
+      return (this.w.queuedMessages.get(sessionId) ?? []).map((m): TranscriptItem => ({ id: `queued-${m.runId}`, at: m.at, kind: 'person_message', text: m.text, delivery: 'queued', actor: clone(m.actor) }))
+    })
+  }
   getTranscript(sessionId: string, opts: { before?: string; limit?: number } = {}): Promise<TranscriptPage> {
     return this.call('transcript', () => {
       this.core.session(sessionId)

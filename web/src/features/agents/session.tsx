@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useRecoverSession, useRetryRun, useSession, useSessionSpecs, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import type { Session, TranscriptItem } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useRecoverSession, useQueuedMessages, useRetryRun, useSession, useSessionSpecs, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -44,6 +44,13 @@ function stateLine(s: Session, unknown: boolean, now: number): string {
   }
 }
 
+function withQueued(items: TranscriptItem[], queued: TranscriptItem[]): TranscriptItem[] {
+  let end = items.length;
+  while (end > 0 && items[end - 1]!.kind === "person_message") end--;
+  const trailing = new Set(items.slice(end).flatMap((i) => (i.kind === "person_message" && i.delivery !== "delivered" ? [i.text] : [])));
+  return [...items, ...queued.filter((q) => q.kind !== "person_message" || !trailing.has(q.text))];
+}
+
 function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const id = session.id;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -52,6 +59,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const now = useNow();
   const snackbar = useSnackbar();
   const transcript = useTranscript(id);
+  const queued = useQueuedMessages(isRunId(id) ? undefined : id).data;
   const changes = useChangeSet(id);
   const specs = useSessionSpecs(isRunId(id) ? undefined : id).data ?? [];
   const all = useSessions();
@@ -77,7 +85,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const wide = width >= SIDE_BY_SIDE_PX;
   const active = specs.length > 0 ? tab : "activity";
   const subagentNames = useMemo(() => new Map(session.subagents.map((h) => [h.id, h.name])), [session.subagents]);
-  const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
+  const rows = useMemo(() => buildRows(withQueued(transcript.items, queued ?? [])), [transcript.items, queued]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
   const cs = changes.data ?? null;
   const attention = useDashboard().data?.attention;

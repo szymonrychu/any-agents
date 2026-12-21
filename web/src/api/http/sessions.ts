@@ -7,6 +7,7 @@ import {
   runCancel,
   runCreate,
   runGet,
+  runList,
   runRetry,
   sessionArchive,
   sessionDelete,
@@ -40,7 +41,7 @@ import type {
 } from '../types'
 import { allPages, ok, type EventMappers } from './core'
 import { projectScope } from './tenants'
-import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, toSession } from './map'
+import { RUN_PREFIX, flattenTree, fromRun, isRunId, runIdOf, toActor, toSession } from './map'
 
 /** Where an approval or a run is shown, for the address routes. */
 export interface Target {
@@ -71,6 +72,9 @@ export interface SessionsApi {
   deleteSession(id: string, opts?: { force: boolean }): Promise<void>
   /** starts a failed or cancelled run again */
   retryRun(runId: string): Promise<Session>
+
+  /** the messages that wait in the queue for the next run of a session */
+  listQueuedMessages(sessionId: string): Promise<TranscriptItem[]>
 
   /** newest page, or the page before `before` (a seq); oldest first, the pending questions and approvals in place */
   getTranscript(sessionId: string, opts?: { before?: string; limit?: number }): Promise<TranscriptPage>
@@ -333,6 +337,15 @@ export const sessionsApi: SessionsApi = {
   async retryRun(runId) {
     const { data } = await runRetry({ ...ok, path: { id: runId }, body: {} })
     return fromRun(data)
+  },
+
+  async listQueuedMessages(sessionId) {
+    if (isRunId(sessionId)) return []
+    const lists = await Promise.all(['queued', 'held'].map((state) => allPages((cursor) => runList({ ...ok, query: { session_id: sessionId, state, ...(cursor ? { cursor } : {}) } }).then((r) => r.data))))
+    return lists
+      .flat()
+      .filter((r) => r.continue_session_id === sessionId && (r.state === 'queued' || r.state === 'held'))
+      .map((r): TranscriptItem => ({ id: `queued-${r.id}`, at: r.created_at, kind: 'person_message', text: r.prompt, delivery: 'queued', actor: toActor(r.created_by, r.created_at) }))
   },
 
   async getTranscript(sessionId, opts = {}) {
