@@ -260,6 +260,14 @@ export class Simulation {
       s.state = 'working'
       s.liveLine = 'Starting up'
     })
+    const waiting = c.world.queuedMessages.get(next.id) ?? []
+    c.world.queuedMessages.delete(next.id)
+    const list = this.items(next.id)
+    for (const m of waiting) {
+      const item: TranscriptItem = { id: `${next.id}-q${m.runId}`, at: c.iso(), kind: 'person_message', text: m.text, delivery: 'delivered', actor: m.actor }
+      list.push(item)
+      c.emit({ type: 'transcript.append', sessionId: next.id, item }, sys)
+    }
     this.startWork(next.id, c.rng.int(10, 24))
     c.emitQueue(sys)
   }

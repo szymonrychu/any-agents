@@ -33,7 +33,8 @@ test("every active agent is a tab above the open one, and the selected tab follo
   const strip = page.locator("m3e-tabs[aria-label='Active agents']");
   const tabs = strip.getByRole("tab");
   await expect(tabs).toHaveCount(7);
-  await expect(tabs.filter({ hasText: "Weekly cost report" })).toHaveCount(1);
+  await expect(tabs.filter({ hasText: "Weekly cost report" })).toHaveCount(0);
+  await expect(tabs.filter({ hasText: "Weekly cluster drift report" })).toHaveCount(1);
   await expect(tabs.filter({ hasText: "Morning cost scan" })).toHaveCount(0);
   await tabs.filter({ hasText: "Review !42" }).click();
   await expect(page).toHaveURL(/\/agents\/s-mr42$/);
@@ -41,6 +42,30 @@ test("every active agent is a tab above the open one, and the selected tab follo
   await page.goto("/agents/s-market?clock=frozen");
   await expect(page.locator("h1").first()).toBeVisible();
   await expect(strip.getByRole("tab", { selected: true })).toHaveCount(0);
+});
+
+test("a queued message shows in its session, never as its own tab or tile @main", async ({ page }) => {
+  await page.goto("/agents?clock=frozen");
+  await expect(rowOf(page, /Weekly cluster drift report/)).toBeVisible();
+  await expect(lane(page).getByText(/Message to/)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /Message to/ })).toHaveCount(0);
+  await page.goto("/agents/s-drift?clock=frozen");
+  await expect(page.getByTestId("session-state")).toHaveText('Number 1 in the queue: No free slot in pool "default"');
+  if (width(page) >= 840) {
+    const tab = page.locator("m3e-tabs[aria-label='Active agents']").getByRole("tab", { name: /Weekly cluster drift report/ });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+test("a done agent idle under an hour has no tab unless open", async ({ page }) => {
+  test.skip(width(page) < 840, "the strip sits in the detail pane");
+  const strip = page.locator("m3e-tabs[aria-label='Active agents']");
+  await page.goto("/agents/s-mr42?clock=frozen");
+  await expect(strip.getByRole("tab", { name: /Review !42/ })).toBeVisible();
+  await expect(strip.getByRole("tab", { name: /Weekly cost report/ })).toHaveCount(0);
+  await page.goto("/agents/s-reporter?clock=frozen");
+  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(strip.getByRole("tab", { name: /Weekly cost report/ })).toHaveCount(0);
 });
 
 test("/agents lands on the tabs view of the active agents", async ({ page }) => {

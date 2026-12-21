@@ -23,13 +23,13 @@ describe('scenarios', () => {
   it('busy is the default shape of a busy homelab', async () => {
     const b = mk()
     const sessions = await b.api.listSessions()
-    expect(sessions).toHaveLength(10)
+    expect(sessions).toHaveLength(11)
     expect(sessions.filter((s) => s.parentId).length).toBeGreaterThanOrEqual(3)
     const d = await b.api.getDashboard()
     expect(d.attention.map((a) => a.kind).sort()).toEqual(['answer_question', 'approve_push', 'failed_run', 'failed_trigger'])
     const since = d.attention.map((a) => a.since)
     expect(since).toEqual([...since].sort())
-    expect(d.queue.waiting).toBe(2)
+    expect(d.queue.waiting).toBe(3)
     expect(d.queue.reason).toMatch(/slots are busy/)
     expect(d.health.some((h) => h.state !== 'ok')).toBe(true)
   })
@@ -99,7 +99,7 @@ describe('scenarios', () => {
     expect(errors).toEqual(['open', 'network'])
     c.close()
     b.setOffline(false)
-    expect(await b.api.listSessions()).toHaveLength(10)
+    expect(await b.api.listSessions()).toHaveLength(11)
   })
 
   it('the offline scenario starts the loss after 2 seconds', async () => {
@@ -302,6 +302,7 @@ describe('sessions', () => {
     expect(s.state).toBe('queued')
     await b.api.stopSession('s-history')
     await b.api.stopSession('s-mr42')
+    await b.api.stopSession('s-drift')
     for (let i = 0; i < 6; i++) b.tick()
     expect((await b.api.getSession(s.id)).state).toBe('working')
     expect((await fails(b.api.startSession({ agent: 'nobody', prompt: 'x' }))).code).toBe('validation')
