@@ -65,7 +65,7 @@ func (s *Service) SessionSearch(ctx context.Context, in contract.SessionSearchIn
 		since = &in.Since
 	}
 	limit := in.Limit.Or(ops.DefaultLimit)
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return ops.List[contract.SessionHit]{}, err
 	}

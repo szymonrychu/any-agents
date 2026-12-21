@@ -35,7 +35,7 @@ func (s *Service) SessionToolStats(ctx context.Context, in contract.SessionToolS
 	if in.Since.IsZero() {
 		return contract.SessionToolStats{}, ops.Invalid("since is required")
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return contract.SessionToolStats{}, err
 	}

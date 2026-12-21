@@ -53,6 +53,8 @@ type Options struct {
 	CanWrite  func(agent, project string) bool
 	// CanBindGlobal says whether a global agent may have a run bound to the project global.
 	CanBindGlobal func(agent string) bool
+	// CrossRead says which global agents read every project once their session is bound to global.
+	CrossRead func(agent string) bool
 	// Rooms makes a run that an agent starts join the any-messages room of its parent.
 	Rooms bool
 }
@@ -179,7 +181,7 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -231,7 +233,7 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if err != nil {
 		return contract.RunDetail{}, mapErr(err)
 	}
-	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf)
+	scope, err := lineage.Of(ctx, s.o.Pool, s.o.Reads, s.o.ProjectOf, s.o.CrossRead)
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
