@@ -156,7 +156,7 @@ export class Core {
     mutate(s)
     s.updatedAt = this.iso()
     refreshDerived(this.world.sessions)
-    this.emit({ type: 'session.upsert', session: { ...s } }, actor)
+    this.emit({ type: 'session.upsert', session: { ...s, trigger: undefined } }, actor)
     return s
   }
 
