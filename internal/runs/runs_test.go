@@ -514,6 +514,49 @@ func TestACrossReadingSessionReadsEveryRunInFullAndStartsNothing(t *testing.T) {
 	}
 }
 
+func TestRunFanoutStartsTheCallersOwnAgentInOneProject(t *testing.T) {
+	svc, pool := globalEnv(t, func(o *runs.Options) {
+		o.Fanout = []string{"kagent/dreamer"}
+		o.CrossRead = func(agent string) bool { return agent == "kagent/dreamer" }
+	})
+	for id, project := range map[string]string{"s-g": "global", "s-a": "a"} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+			VALUES ($1, $1, 'kagent/dreamer', 'idle', $1, '{}', now(), now(), 'console', $2)`, id, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	as := func(session string) context.Context {
+		return ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:" + session, Name: "kagent/dreamer"})
+	}
+	since := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+	r, err := svc.RunFanout(as("s-g"), contract.RunFanoutIn{ProjectID: "a", Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Agent != (contract.AgentRef{Namespace: "kagent", Name: "dreamer"}) || r.ProjectID != "a" || r.ParentSessionID != "s-g" ||
+		r.Prompt != "Dream run for project a, sessions since 2026-12-20T00:00:00Z. Follow your ROLE prompt." {
+		t.Fatalf("run = %+v", r)
+	}
+
+	noFanout, _ := globalEnv(t)
+	for name, c := range map[string]struct {
+		svc *runs.Service
+		ctx context.Context
+		in  contract.RunFanoutIn
+	}{
+		"read grant":         {svc, as("s-g"), contract.RunFanoutIn{ProjectID: "b", Since: since}},
+		"global":             {svc, as("s-g"), contract.RunFanoutIn{ProjectID: "global", Since: since}},
+		"child of a project": {svc, as("s-a"), contract.RunFanoutIn{ProjectID: "a", Since: since}},
+		"person":             {svc, person("alice"), contract.RunFanoutIn{ProjectID: "a", Since: since}},
+		"not listed":         {noFanout, as("s-g"), contract.RunFanoutIn{ProjectID: "a", Since: since}},
+	} {
+		if _, err := c.svc.RunFanout(c.ctx, c.in); code(err) != ops.CodeForbidden {
+			t.Errorf("%s: err = %v, want forbidden", name, err)
+		}
+	}
+}
+
 func TestAGlobalBoundSessionStartsOnlyInWriteGrantedProjectsAndReadsOnlyRunStatus(t *testing.T) {
 	svc, pool := globalEnv(t)
 	for id, project := range map[string]string{"s-g": "global", "s-r": "global"} {
