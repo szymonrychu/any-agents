@@ -84,7 +84,7 @@ export interface SddState {
   approvals: Record<string, SpecApproval[]>
   events: SpecEvent[]
   comments: { target: string; comment: SpecComment }[]
-  subscriptions: { spec: string; subscription: SpecSubscription }[]
+  subscriptions: SpecSubscription[]
 }
 
 const card = (id: number, title: string, body: string, children: SpecCard[] = []): SpecCard => ({ id, title, body, children })
@@ -178,8 +178,9 @@ const seed = (): SddState => ({
   events: events(),
   comments: [],
   subscriptions: [
-    { spec: 'queue-limits', subscription: { id: 1, agent: 'kagent/dev', session: 's-7', level: 2, state: 'active', lastDeliveredAt: '2026-12-09T10:00:00Z', lastError: '' } },
-    { spec: 'queue-limits', subscription: { id: 2, agent: 'kagent/review', session: '', level: 3, state: 'failed', lastDeliveredAt: '', lastError: 'any-agents answered 400: bad group' } },
+    { id: 1, spec: 'queue-limits', agent: 'kagent/dev', session: 's-7', level: 2, state: 'active', lastDeliveredAt: '2026-12-09T10:00:00Z', lastError: '' },
+    { id: 2, spec: 'queue-limits', agent: 'kagent/review', session: '', level: 3, state: 'failed', lastDeliveredAt: '', lastError: 'any-agents answered 400: bad group' },
+    { id: 3, spec: 'queue-limits', agent: 'implementor', session: 's-history', level: 2, state: 'active', lastDeliveredAt: '2026-12-09T10:30:00Z', lastError: '' },
   ],
 })
 
@@ -379,12 +380,14 @@ export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => 
   return found.decision
 }
 
-export const sddSubscriptions = (s: SddState, name: string): SpecSubscription[] => s.subscriptions.filter((x) => x.spec === byName(s, name).name).map((x) => x.subscription)
+export const sddSubscriptions = (s: SddState, name: string): SpecSubscription[] => s.subscriptions.filter((x) => x.spec === byName(s, name).name)
+
+export const sddSessionSubscriptions = (s: SddState, session: string): SpecSubscription[] => s.subscriptions.filter((x) => x.state === 'active' && x.session === session)
 
 export const sddEndSubscription = (s: SddState, id: number): void => {
-  const found = s.subscriptions.find((x) => x.subscription.id === id)
+  const found = s.subscriptions.find((x) => x.id === id)
   if (!found) throw new ApiError({ code: 'not_found', message: `Subscription ${id} does not exist.` })
-  found.subscription.state = 'ended'
+  found.state = 'ended'
 }
 
 const taskRow = (t: SddTask, s: SddState): SpecTask => ({ id: t.id, spec: t.spec, title: t.title, status: t.status, assignee: t.assignee, labels: [...t.labels], blocked: unmet(s, t).length > 0 })

@@ -57,6 +57,7 @@ export interface SpecsApi {
   approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval>
   listSpecDecisions(name: string): Promise<SpecDecision[]>
   listSpecSubscriptions(name: string): Promise<SpecSubscription[]>
+  listSessionSubscriptions(session: string): Promise<SpecSubscription[]>
   endSpecSubscription(id: number): Promise<void>
   decideSpec(input: SpecDecideInput): Promise<SpecDecision>
   listSpecTasks(filter?: SpecTasksFilter): Promise<SpecTask[]>
@@ -268,6 +269,7 @@ export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
 
 interface WireSubscription {
   id: number
+  spec: string
   agent: string
   session?: string
   level: SpecSubscription['level']
@@ -278,6 +280,7 @@ interface WireSubscription {
 
 const subscriptionOf = (s: WireSubscription): SpecSubscription => ({
   id: s.id,
+  spec: s.spec,
   agent: s.agent,
   session: s.session ?? '',
   level: s.level,
@@ -395,6 +398,9 @@ export const specsApi: SpecsApi = {
   },
   async listSpecSubscriptions(name) {
     return (await v1.call<WireSubscription[]>(`/subscriptions?spec=${seg(name)}`)).map(subscriptionOf)
+  },
+  async listSessionSubscriptions(session) {
+    return (await v1.call<WireSubscription[]>('/subscriptions')).filter((s) => s.state === 'active' && s.session === session).map(subscriptionOf)
   },
   async endSpecSubscription(id) {
     await v1.post(`/subscriptions/${id}/end`)

@@ -26,6 +26,13 @@ import { createRng, type Rng } from './rng'
 import { buildTriggers } from './triggers'
 import { CRD_SCHEMAS } from './schemas'
 
+export interface QueuedMessage {
+  runId: string
+  text: string
+  actor: Actor
+  at: string
+}
+
 export type Scenario = 'busy' | 'calm' | 'empty' | 'offline' | 'errors' | 'long'
 export const SCENARIOS: readonly Scenario[] = ['busy', 'calm', 'empty', 'offline', 'errors', 'long']
 
@@ -36,6 +43,8 @@ export interface World {
   agents: Omit<AgentOption, 'live'>[]
   sessions: Session[]
   transcripts: Map<string, TranscriptItem[]>
+  /** messages sent to a session that wait for its next run, by session id */
+  queuedMessages: Map<string, QueuedMessage[]>
   attention: AttentionItem[]
   /** the current change of a session: the pending one, else the last */
   changeSets: Map<string, ChangeSet>
@@ -91,8 +100,21 @@ const DEFS: Def[] = [
   { id: 's-renovate', parentId: null, title: 'Renovate: grafana 12.3 values for the monitoring release', agent: 'implementor', state: 'queued', by: 'webhook', byName: 'github-webhook', createdAgo: 8, updatedAgo: 8, repo: 'example-org/deploy', prompt: 'Apply the Renovate bump of grafana to 12.3 and fix the values that changed.' },
   { id: 's-docs', parentId: null, title: 'Docs pass: deploy README', agent: 'implementor', state: 'queued', by: 'person', byName: 'alex', createdAgo: 5, updatedAgo: 5, repo: 'example-org/deploy', prompt: 'Bring the README of the deploy repository in line with the folder layout.' },
   { id: 's-local', parentId: null, title: 'Local model smoke test', agent: 'local-chat', state: 'stopped', by: 'person', byName: 'alex', createdAgo: 1500, updatedAgo: 1490, prompt: 'Say hello in one sentence.' },
-  { id: 's-drift', parentId: null, title: 'Weekly cluster drift report', agent: 'researcher', state: 'done', by: 'schedule', byName: 'weekly drift', createdAgo: 2900, updatedAgo: 2880, prompt: 'Compare live objects in the kagent namespace with the deploy raw manifests and list differences.', end: 'done' },
+  { id: 's-drift', parentId: null, title: 'Weekly cluster drift report', agent: 'researcher', state: 'queued', by: 'schedule', byName: 'weekly drift', createdAgo: 2900, updatedAgo: 2880, live: 'No free slot in pool "default"', prompt: 'Compare live objects in the kagent namespace with the deploy raw manifests and list differences.', end: 'done' },
 ]
+
+function triggerOf(d: Def): { source: string; ref: string } {
+  switch (d.by) {
+    case 'webhook':
+      return { source: 'webhook', ref: d.id === 's-mr42' ? 'github/review' : 'github/renovate' }
+    case 'schedule':
+      return { source: 'schedule', ref: d.byName.replace(/ /g, '-') }
+    case 'mcp':
+      return { source: 'session', ref: '' }
+    default:
+      return { source: 'manual', ref: '' }
+  }
+}
 
 function makeSession(d: Def, nowMs: number): Session {
   return {
@@ -102,6 +124,7 @@ function makeSession(d: Def, nowMs: number): Session {
     agent: d.agent,
     state: d.state,
     startedBy: { kind: d.by, name: d.byName, at: iso(nowMs - d.createdAgo * min) },
+    trigger: triggerOf(d),
     createdAt: iso(nowMs - d.createdAgo * min),
     updatedAt: iso(nowMs - d.updatedAgo * min),
     liveLine: d.live ?? null,
@@ -204,6 +227,11 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
   const fileVersions = new Map<string, Map<string, FileVersions>>()
   const reviews = new Map<string, Review>()
   const attention: AttentionItem[] = []
+  const queuedMessages = new Map<string, QueuedMessage[]>()
+  const drift = sessions.find((s) => s.id === 's-drift')
+  if (drift) {
+    queuedMessages.set(drift.id, [{ runId: '9001', text: 'Also list the CRDs that drifted.', actor: { kind: 'system', name: 'any-messages', at: iso(nowMs - 3 * min) }, at: iso(nowMs - 3 * min) }])
+  }
 
   for (const d of defs) {
     const start = nowMs - d.createdAgo * min
@@ -269,6 +297,7 @@ export function buildWorld(scenario: Scenario, seed: number, nowMs: number): Wor
     agents: buildAgents(),
     sessions,
     transcripts,
+    queuedMessages,
     attention,
     changeSets,
     changes,

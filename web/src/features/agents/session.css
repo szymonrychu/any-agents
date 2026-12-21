@@ -38,6 +38,11 @@
   background: transparent;
 }
 
+.session__trigger {
+  padding: 0 var(--app-margin) var(--app-space-2);
+  overflow-wrap: anywhere;
+}
+
 .session__state {
   display: flex;
   align-items: center;
@@ -47,6 +52,7 @@
 }
 
 .session[data-wide] .session__state,
+.session[data-wide] .session__trigger,
 .session[data-wide] .session__bottom,
 .session[data-wide] .transcript__scroll {
   padding-inline: var(--app-space-6);
@@ -454,8 +460,7 @@
 
 .composer textarea,
 .decision-block input,
-.decision-dialog textarea,
-.details input {
+.decision-dialog textarea {
   font-size: 1rem;
 }
 
@@ -468,98 +473,6 @@
 
 .composer .composer__field > m3e-icon-button {
   margin-bottom: var(--app-space-4);
-}
-
-/* Details and changes */
-.details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-  max-width: var(--app-measure);
-}
-
-.details__list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--app-space-1) var(--app-space-4);
-  margin: 0;
-}
-
-.details__list dt {
-  margin-top: var(--app-space-3);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.details__list dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-@media (min-width: 600px) {
-  .details__list {
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-  }
-
-  .details__list dt {
-    margin-top: 0;
-  }
-}
-
-.details__id {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-1);
-}
-
-.details__id code {
-  overflow-wrap: anywhere;
-}
-
-.details__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2);
-}
-
-.changes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-}
-
-.changes__files {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.changes__file {
-  display: flex;
-  flex-direction: column;
-  padding: var(--app-space-2) var(--app-space-3);
-  border-radius: var(--md-sys-shape-corner-small);
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.changes__path {
-  overflow-wrap: anywhere;
-}
-
-.changes__meta {
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.changes__none {
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.num {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .trow__nested {
@@ -580,12 +493,6 @@
   gap: 8px;
 }
 
-.details__helpers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 /* Diagram from a mermaid fence */
 figure.mermaid {
   margin: 0;
@@ -596,4 +503,28 @@ figure.mermaid {
 figure.mermaid svg {
   max-width: 100%;
   height: auto;
+}
+
+.session-specs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  max-width: var(--app-measure);
+}
+
+.session-spec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+.session__side .run__calls {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

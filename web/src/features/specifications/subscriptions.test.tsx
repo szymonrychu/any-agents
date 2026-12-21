@@ -6,7 +6,7 @@ import type { SpecSubscription } from "@/api";
 import { Subscriptions } from "./subscriptions";
 
 const end = vi.fn();
-const sub: SpecSubscription = { id: 4, agent: "kagent/dev", session: "s-9", level: 2, state: "failed", lastDeliveredAt: "", lastError: "any-agents answered 400: bad group" };
+const sub: SpecSubscription = { id: 4, spec: "queue-limits", agent: "kagent/dev", session: "s-9", level: 2, state: "failed", lastDeliveredAt: "", lastError: "any-agents answered 400: bad group" };
 
 vi.mock("@/api", () => ({
   useCan: () => true,

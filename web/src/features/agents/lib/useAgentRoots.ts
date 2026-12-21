@@ -1,8 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Session } from "@/api";
 import { usePastSessions, useSessions } from "@/api";
-import { activeRoots, applyFilters, layoutOf, mergePast, nextExpiry, NO_FILTERS } from "./listModel";
-import { useNow, useNowReaching } from "./now";
+import { activeRoots, applyFilters, layoutOf, mergePast, NO_FILTERS } from "./listModel";
 
 export function useAgentRoots(archived: boolean) {
   const tree = useSessions();
@@ -14,11 +13,8 @@ export function useAgentRoots(archived: boolean) {
 
 export function useActiveTabs(selectedId: string | null): Session[] {
   const { all } = useAgentRoots(false);
-  const tick = useNow();
   const visible = useMemo(() => applyFilters(all ?? [], NO_FILTERS), [all]);
-  const expiryAfter = useCallback((at: number) => nextExpiry(visible, at), [visible]);
-  const now = useNowReaching(tick, expiryAfter);
-  const roots = useMemo(() => activeRoots(layoutOf(visible, now)).map((r) => r.id), [visible, now]);
+  const roots = useMemo(() => activeRoots(layoutOf(visible, 0)).map((r) => r.id), [visible]);
   const selectedActive = selectedId !== null && roots.includes(selectedId);
   const byId = useMemo(() => new Map((all ?? []).map((s) => [s.id, s])), [all]);
   const [pinned, setPinned] = useState<Session | null>(null);

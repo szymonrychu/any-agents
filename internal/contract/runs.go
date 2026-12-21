@@ -69,6 +69,7 @@ type Run struct {
 	SessionID         string      `json:"session_id,omitempty" jsonschema:"the kagent session, once it started"`
 	ParentRunID       string      `json:"parent_run_id,omitempty" jsonschema:"the run that asked for this one"`
 	ParentSessionID   string      `json:"parent_session_id,omitempty" jsonschema:"the session that asked for this run"`
+	ContinueSessionID string      `json:"continue_session_id,omitempty" jsonschema:"the session this run continues: a message queued for it"`
 	Room              string      `json:"room,omitempty" jsonschema:"the any-messages room the session shares with the session that started it, in run_create only"`
 	ApprovalID        string      `json:"approval_id,omitempty" jsonschema:"what a person has to decide while the run waits for one; in run_get and run_list only"`
 	Attempt           int         `json:"attempt" jsonschema:"number of the current attempt"`
@@ -120,14 +121,15 @@ type RunDetail struct {
 // RunListIn filters runs.
 type RunListIn struct {
 	ops.Page
-	State     RunState  `json:"state,omitempty" jsonschema:"only runs in this state"`
-	Agent     string    `json:"agent,omitempty" jsonschema:"only runs of this agent, as namespace/name"`
-	Source    RunSource `json:"source,omitempty" jsonschema:"only runs from this source"`
-	SourceRef string    `json:"source_ref,omitempty" jsonschema:"only runs from this webhook, schedule or person"`
-	GroupKey  string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
-	SessionID string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
-	Since     time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
-	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+	State             RunState  `json:"state,omitempty" jsonschema:"only runs in this state"`
+	Agent             string    `json:"agent,omitempty" jsonschema:"only runs of this agent, as namespace/name"`
+	Source            RunSource `json:"source,omitempty" jsonschema:"only runs from this source"`
+	SourceRef         string    `json:"source_ref,omitempty" jsonschema:"only runs from this webhook, schedule or person"`
+	GroupKey          string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
+	SessionID         string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
+	ContinueSessionID string    `json:"continue_session_id,omitempty" jsonschema:"only the runs that continue this session: the messages queued for it"`
+	Since             time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
+	ProjectID         string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // RunIDIn addresses one run.
@@ -171,13 +173,14 @@ type RunMoveIn struct {
 
 // QueueItem is one waiting run.
 type QueueItem struct {
-	Position   int         `json:"position" jsonschema:"1-based place in the order the runs will start"`
-	RunID      string      `json:"run_id" jsonschema:"the run"`
-	Title      string      `json:"title" jsonschema:"its title"`
-	Agent      AgentRef    `json:"agent" jsonschema:"its agent"`
-	Priority   int         `json:"priority" jsonschema:"its priority"`
-	QueuedAt   time.Time   `json:"queued_at" jsonschema:"when it entered the queue"`
-	WaitReason *WaitReason `json:"wait_reason,omitempty" jsonschema:"why it waits, when something other than the order holds it"`
+	Position          int         `json:"position" jsonschema:"1-based place in the order the runs will start"`
+	RunID             string      `json:"run_id" jsonschema:"the run"`
+	Title             string      `json:"title" jsonschema:"its title"`
+	Agent             AgentRef    `json:"agent" jsonschema:"its agent"`
+	Priority          int         `json:"priority" jsonschema:"its priority"`
+	QueuedAt          time.Time   `json:"queued_at" jsonschema:"when it entered the queue"`
+	WaitReason        *WaitReason `json:"wait_reason,omitempty" jsonschema:"why it waits, when something other than the order holds it"`
+	ContinueSessionID string      `json:"continue_session_id,omitempty" jsonschema:"the session this run continues: a message queued for it"`
 }
 
 // PoolSlots is the slot use of one worker pool.

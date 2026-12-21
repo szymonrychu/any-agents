@@ -93,6 +93,13 @@ describe('StreamController event merge', () => {
     expect(qc.getQueryData<Session>(keys.session('s1'))!.state).toBe('needs_you')
   })
 
+  it('keeps the trigger of an open session across an upsert that has none', () => {
+    const trigger = { source: 'webhook', ref: 'github/review' }
+    qc.setQueryData(keys.session('s1'), session({ trigger }))
+    applyEvent(qc, { id: 1, actor, type: 'session.upsert', session: session({ state: 'needs_you' }) })
+    expect(qc.getQueryData<Session>(keys.session('s1'))!.trigger).toEqual(trigger)
+  })
+
   it('keeps the rooms of an open session across an upsert that has none', () => {
     const rooms = [{ name: 'spawn-s1-1', role: 'parent', state: 'open' }]
     qc.setQueryData(keys.session('s1'), session({ rooms }))

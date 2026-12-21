@@ -33,7 +33,8 @@ test("every active agent is a tab above the open one, and the selected tab follo
   const strip = page.locator("m3e-tabs[aria-label='Active agents']");
   const tabs = strip.getByRole("tab");
   await expect(tabs).toHaveCount(7);
-  await expect(tabs.filter({ hasText: "Weekly cost report" })).toHaveCount(1);
+  await expect(tabs.filter({ hasText: "Weekly cost report" })).toHaveCount(0);
+  await expect(tabs.filter({ hasText: "Weekly cluster drift report" })).toHaveCount(1);
   await expect(tabs.filter({ hasText: "Morning cost scan" })).toHaveCount(0);
   await tabs.filter({ hasText: "Review !42" }).click();
   await expect(page).toHaveURL(/\/agents\/s-mr42$/);
@@ -41,6 +42,37 @@ test("every active agent is a tab above the open one, and the selected tab follo
   await page.goto("/agents/s-market?clock=frozen");
   await expect(page.locator("h1").first()).toBeVisible();
   await expect(strip.getByRole("tab", { selected: true })).toHaveCount(0);
+});
+
+test("a queued message shows in its session, never as its own tab or tile @main", async ({ page }) => {
+  await page.goto("/agents?clock=frozen");
+  await expect(rowOf(page, /Weekly cluster drift report/)).toBeVisible();
+  await expect(lane(page).getByText(/Message to/)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /Message to/ })).toHaveCount(0);
+  await page.goto("/agents/s-drift?clock=frozen");
+  await expect(page.getByTestId("session-state")).toHaveText('Number 1 in the queue: No free slot in pool "default"');
+  if (width(page) >= 840) {
+    const tab = page.locator("m3e-tabs[aria-label='Active agents']").getByRole("tab", { name: /Weekly cluster drift report/ });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+test("a waiting message ends the Activity of its session with the queued note", async ({ page }) => {
+  await page.goto("/agents/s-drift?clock=frozen");
+  const last = page.locator("#panel-activity .trow").last();
+  await expect(last).toContainText("Also list the CRDs that drifted.");
+  await expect(last).toContainText("Waits in the queue as its own run");
+});
+
+test("a done agent idle under an hour has no tab unless open", async ({ page }) => {
+  test.skip(width(page) < 840, "the strip sits in the detail pane");
+  const strip = page.locator("m3e-tabs[aria-label='Active agents']");
+  await page.goto("/agents/s-mr42?clock=frozen");
+  await expect(strip.getByRole("tab", { name: /Review !42/ })).toBeVisible();
+  await expect(strip.getByRole("tab", { name: /Weekly cost report/ })).toHaveCount(0);
+  await page.goto("/agents/s-reporter?clock=frozen");
+  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(strip.getByRole("tab", { name: /Weekly cost report/ })).toHaveCount(0);
 });
 
 test("/agents lands on the tabs view of the active agents", async ({ page }) => {
@@ -156,15 +188,24 @@ test.describe("session", () => {
     await expect(page).toHaveURL(/\/agents\/s-registry\/review$/);
   });
 
-  test("tabs: changes and details", async ({ page }) => {
-    await page.goto("/agents/s-registry?clock=frozen");
-    if (width(page) < 1100) {
-      await page.getByRole("tab", { name: /Changes/ }).click();
-    }
-    await expect(page.getByRole("button", { name: "Review changes" }).last()).toBeVisible();
-    await page.getByRole("tab", { name: "Details" }).click();
-    await expect(page.getByText("Session id")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Copy .*id/i }).first()).toBeVisible();
+  test("the session has Activity and Spec tabs only when it works on a spec", async ({ page }) => {
+    await page.goto("/agents/s-history?clock=frozen");
+    const tabs = page.locator('[aria-label="Parts of this agent"]');
+    await expect(tabs.getByRole("tab")).toHaveText(["Activity", "Spec"]);
+    await tabs.getByRole("tab", { name: "Spec" }).click();
+    await expect(page.getByText("queue-limits", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the spec" })).toHaveAttribute("href", "/specifications/queue-limits");
+    await page.goto("/agents/s-4k?clock=frozen");
+    await expect(page.locator('[aria-label="Parts of this agent"]')).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /Details|Changes/ })).toHaveCount(0);
+  });
+
+  test("the More menu renames, archives and deletes", async ({ page }) => {
+    await page.goto("/agents/s-4k?clock=frozen");
+    await page.getByRole("button", { name: "More" }).click();
+    for (const name of ["Rename", "Archive", "Delete"]) await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await expect(page.getByRole("dialog", { name: "Rename" })).toBeVisible();
   });
 
   test("a question answers with an option and says what is next", async ({ page }) => {
@@ -224,6 +265,38 @@ test.describe("session", () => {
     await call.click();
     await expect(page.locator(".code-block").first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Copy/ }).first()).toBeVisible();
+  });
+
+  test("from 1100 px the side shows every tool call in order", async ({ page }) => {
+    test.skip(width(page) < 1100, "the side stands beside the Activity from 1100 px");
+    await page.goto("/agents/s-registry?clock=frozen");
+    const side = page.getByRole("complementary", { name: "Tool calls" });
+    await expect(side).toBeVisible();
+    const sideBox = (await side.boundingBox())!;
+    const activityBox = (await page.locator("#panel-activity").boundingBox())!;
+    expect(sideBox.x).toBeGreaterThanOrEqual(activityBox.x + activityBox.width - 1);
+    const calls = await page.evaluate(async () => {
+      const api = (window as unknown as { __anyAgentsMock: { api: { getTranscript(id: string, o: { limit: number }): Promise<{ items: { kind: string; name: string; input: Record<string, unknown> }[] }> } } }).__anyAgentsMock.api;
+      return (await api.getTranscript("s-registry", { limit: 200 })).items.filter((i) => i.kind === "tool_call");
+    });
+    const expected = calls.map((c) => {
+      if (c.name === "Bash") return String(c.input.description);
+      const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
+      return m ? `${m[1]}: ${m[2]!.replaceAll("_", " ")}` : `${c.name} ${String(c.input.file_path)}`;
+    });
+    const older = side.getByRole("button", { name: "Show older" });
+    while (await older.isVisible()) await older.click({ timeout: 1000 }).catch(() => undefined);
+    await expect(side.locator(".call__label")).toHaveCount(expected.length);
+    expect(await side.locator(".call__label").allInnerTexts()).toEqual(expected);
+    await side.locator(".call__head").first().click();
+    await expect(side.locator(".code-block").first()).toBeVisible();
+  });
+
+  test("a phone has no tool call side", async ({ page }) => {
+    test.skip(width(page) > 400, "phones only");
+    await page.goto("/agents/s-registry?clock=frozen");
+    await expect(page.locator("#panel-activity")).toBeVisible();
+    await expect(page.locator('aside[aria-label="Tool calls"]')).toHaveCount(0);
   });
 
   test("stop asks once and names the running children", async ({ page }) => {
@@ -371,18 +444,16 @@ for (const scheme of ["light", "dark"] as const) {
         expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
       });
     }
-    test("agents session details and changes", async ({ page }) => {
-      await page.goto("/agents/s-registry?clock=frozen");
-      await page.getByRole("tab", { name: "Details" }).click();
+    test("agents session spec and menu", async ({ page }) => {
+      await page.goto("/agents/s-history?clock=frozen");
+      await page.getByRole("tab", { name: "Spec" }).click();
       await page.waitForTimeout(300);
       let r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(r.violations.map((v) => v.id)).toEqual([]);
-      if (width(page) < 1100) {
-        await page.getByRole("tab", { name: /Changes/ }).click();
-        await page.waitForTimeout(300);
-        r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-        expect(r.violations.map((v) => v.id)).toEqual([]);
-      }
+      await page.getByRole("button", { name: "More" }).click();
+      await page.waitForTimeout(300);
+      r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(r.violations.map((v) => v.id)).toEqual([]);
     });
   });
 }
@@ -396,4 +467,18 @@ test("the 320 px window has no horizontal scroll on the list or a session", asyn
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, url).toBeLessThanOrEqual(0);
   }
+});
+
+test("the trigger line links what started the agent", async ({ page }) => {
+  await page.goto("/agents/s-history-tests?clock=frozen");
+  const line = page.locator(".session__trigger");
+  await expect(line).toContainText("Started by");
+  await line.getByRole("link", { name: /S-18 task 3/ }).click();
+  await expect(page).toHaveURL(/\/agents\/s-history(\?|$)/);
+  await page.goto("/agents/s-history-tests?clock=frozen");
+  await page.locator(".session__trigger").getByRole("link", { name: "spawn-s-history-1" }).click();
+  await expect(page).toHaveURL(/\/messages\/spawn-s-history-1/);
+  await page.goto("/agents/s-mr42?clock=frozen");
+  await page.locator(".session__trigger").getByRole("link", { name: "github" }).click();
+  await expect(page).toHaveURL(/\/webhooks\/github/);
 });

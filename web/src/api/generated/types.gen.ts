@@ -1301,6 +1301,10 @@ export type QueueItem = {
      */
     agent: AgentRef;
     /**
+     * the session this run continues: a message queued for it
+     */
+    continue_session_id?: string;
+    /**
      * 1-based place in the order the runs will start
      */
     position: number;
@@ -1497,6 +1501,10 @@ export type Run = {
      * when someone asked to cancel; the run is still settling
      */
     cancel_requested_at?: null | string;
+    /**
+     * the session this run continues: a message queued for it
+     */
+    continue_session_id?: string;
     /**
      * creation time
      */
@@ -6099,6 +6107,10 @@ export type RunListData = {
          */
         agent?: string;
         /**
+         * only the runs that continue this session: the messages queued for it
+         */
+        continue_session_id?: string;
+        /**
          * opaque cursor from next_cursor of the previous page
          */
         cursor?: string;
@@ -6253,6 +6265,10 @@ export type RunCreateResponses = {
          */
         cancel_requested_at?: null | string;
         /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
+        /**
          * creation time
          */
         created_at: string;
@@ -6399,6 +6415,10 @@ export type RunFanoutResponses = {
          * when someone asked to cancel; the run is still settling
          */
         cancel_requested_at?: null | string;
+        /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
         /**
          * creation time
          */
@@ -6591,6 +6611,10 @@ export type RunCancelResponses = {
          */
         cancel_requested_at?: null | string;
         /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
+        /**
          * creation time
          */
         created_at: string;
@@ -6739,6 +6763,10 @@ export type RunMoveResponses = {
          */
         cancel_requested_at?: null | string;
         /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
+        /**
          * creation time
          */
         created_at: string;
@@ -6883,6 +6911,10 @@ export type RunReleaseResponses = {
          */
         cancel_requested_at?: null | string;
         /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
+        /**
          * creation time
          */
         created_at: string;
@@ -7026,6 +7058,10 @@ export type RunRetryResponses = {
          * when someone asked to cancel; the run is still settling
          */
         cancel_requested_at?: null | string;
+        /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
         /**
          * creation time
          */
@@ -7547,6 +7583,10 @@ export type ScheduleRunResponses = {
          * when someone asked to cancel; the run is still settling
          */
         cancel_requested_at?: null | string;
+        /**
+         * the session this run continues: a message queued for it
+         */
+        continue_session_id?: string;
         /**
          * creation time
          */

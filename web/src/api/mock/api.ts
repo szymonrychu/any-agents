@@ -139,7 +139,7 @@ import { AreaMock } from './area'
 import { PLUGIN_SEED_COUNT, SCANNABLE } from './fixtures/plugins'
 import { RAG_COLLECTIONS, RAG_DOCUMENTS, RAG_GRAPH_STYLE, RAG_JOBS, RAG_LINKS, RAG_META_FIELDS } from './fixtures/rag'
 import type { RagFixtureDoc, RagFixtureLink } from './fixtures/rag'
-import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask, sddCreateTaskTree, sddRemoveEdge, sddUpdateTask, sddAddCard, sddAddCardTree, sddDeleteCard, sddExplodeCard, sddImportOutline, sddJoinCard, sddMoveCard, sddMoveSpec, sddPublishOutline, sddSplitCard, sddUpdateCard, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddEndSubscription, sddSubscriptions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
+import { SDD_GRAPH_STYLE, sddAddComment, sddAddEdge, sddComments, sddCreateTask, sddCreateTaskTree, sddRemoveEdge, sddUpdateTask, sddAddCard, sddAddCardTree, sddDeleteCard, sddExplodeCard, sddImportOutline, sddJoinCard, sddMoveCard, sddMoveSpec, sddPublishOutline, sddSplitCard, sddUpdateCard, sddApprovals, sddApprove, sddBoard, sddCreateSpec, sddDecide, sddDecisions, sddEndSubscription, sddSessionSubscriptions, sddSubscriptions, sddDoc, sddHistory, sddOutline, sddPage, sddPutDoc, sddSpecs, sddTask, sddTasks, sddUpdateSpec, seedSdd } from './fixtures/specs'
 import { HISTORY_PAGE, sortDecisions } from '../http/specs'
 import type { GraphStyle } from '@/ui'
 import { getTenant } from '../http/tenants'
@@ -559,6 +559,12 @@ export class MockApi implements ConsoleApi {
   }
 
   // ----- transcript -----
+  listQueuedMessages(sessionId: string): Promise<TranscriptItem[]> {
+    return this.call('transcript', () => {
+      this.core.session(sessionId)
+      return (this.w.queuedMessages.get(sessionId) ?? []).map((m): TranscriptItem => ({ id: `queued-${m.runId}`, at: m.at, kind: 'person_message', text: m.text, delivery: 'queued', actor: clone(m.actor) }))
+    })
+  }
   getTranscript(sessionId: string, opts: { before?: string; limit?: number } = {}): Promise<TranscriptPage> {
     return this.call('transcript', () => {
       this.core.session(sessionId)
@@ -1597,6 +1603,7 @@ export class MockApi implements ConsoleApi {
   approveSpec(name: string, input: SpecApprovalInput): Promise<SpecApproval> { return this.call(null, () => clone(sddApprove(this.sdd, name, input.verdict, input.note))) }
   listSpecDecisions(name: string): Promise<SpecDecision[]> { return this.call(null, () => sortDecisions(clone(sddDecisions(this.sdd, name)))) }
   listSpecSubscriptions(name: string): Promise<SpecSubscription[]> { return this.call(null, () => clone(sddSubscriptions(this.sdd, name))) }
+  listSessionSubscriptions(session: string): Promise<SpecSubscription[]> { return this.call(null, () => clone(sddSessionSubscriptions(this.sdd, session))) }
   endSpecSubscription(id: number): Promise<void> { return this.call(null, () => sddEndSubscription(this.sdd, id)) }
   decideSpec(input: SpecDecideInput): Promise<SpecDecision> { return this.call(null, () => clone(sddDecide(this.sdd, input))) }
   listSpecTasks(filter: SpecTasksFilter = {}): Promise<SpecTask[]> { return this.call(null, () => sddTasks(this.sdd, filter)) }

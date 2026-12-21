@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import type { Session } from "@/api";
-import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useSessionChanges, useRecoverSession, useRetryRun, useSession, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
+import type { Session, TranscriptItem } from "@/api";
+import { isApiError, isRunId, runningChildrenOf, useCan, useChangeSet, useDashboard, useRecoverSession, useQueuedMessages, useRetryRun, useSession, useSessionSpecs, useSessionStream, useSessions, useStopSession, useTranscript } from "@/api";
 import { PaneHeader } from "@/app/PaneHeader";
 import { useHideNavBar, usePageTitle } from "@/app/shellContext";
 import { useBreakpoint } from "@/app/breakpoints";
@@ -10,18 +10,20 @@ import { OFFLINE_REASON, useOnline } from "./Connection";
 import { Composer } from "./Composer";
 import { DecisionBlock } from "./DecisionBlock";
 import { StateMessage, describeError } from "./StateMessage";
+import { ToolLog } from "./ToolLog";
 import { TranscriptView } from "./TranscriptView";
-import { age, ago, plural, shapeState, startedByText, stateWord } from "./lib/format";
+import { age, ago, plural, shapeState, stateWord } from "./lib/format";
 import { useNow } from "./lib/now";
 import { buildRows, pendingDecision } from "./lib/transcript";
 import type { ForgeAttention } from "./lib/transcript";
 import { useDelayed } from "./lib/useDelayed";
 import { useElementWidth, useKeyboardInset } from "./lib/useViewport";
-import { DetailsPanel } from "./SessionDetails";
-import { ChangesPanel } from "./SessionChanges";
+import { SessionMenu } from "./SessionMenu";
+import { SessionSpec } from "./SessionSpec";
+import { SessionTrigger } from "./SessionTrigger";
 import "./session.css";
 
-/** From this pane width the Changes tab stands beside the Activity. */
+/** From this pane width the side panel stands beside the Activity. */
 export const SIDE_BY_SIDE_PX = 1100;
 
 function stateLine(s: Session, unknown: boolean, now: number): string {
@@ -34,12 +36,19 @@ function stateLine(s: Session, unknown: boolean, now: number): string {
     case "working":
       return `Now: ${s.liveLine ?? "working"}`;
     case "queued":
-      return s.queuePosition ? `Number ${s.queuePosition} in the queue` : "Waiting in queue";
+      return s.queuePosition ? `Number ${s.queuePosition} in the queue${s.liveLine && s.liveLine !== "Waiting in the queue" ? `: ${s.liveLine}` : ""}` : "Waiting in queue";
     case "failed":
       return s.failure?.message ?? "Failed";
     default:
       return `${stateWord(s.state)}, ${ago(s.updatedAt, now)}`;
   }
+}
+
+function withQueued(items: TranscriptItem[], queued: TranscriptItem[]): TranscriptItem[] {
+  let end = items.length;
+  while (end > 0 && items[end - 1]!.kind === "person_message") end--;
+  const trailing = new Set(items.slice(end).flatMap((i) => (i.kind === "person_message" && i.delivery !== "delivered" ? [i.text] : [])));
+  return [...items, ...queued.filter((q) => q.kind !== "person_message" || !trailing.has(q.text))];
 }
 
 function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
@@ -50,8 +59,9 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const now = useNow();
   const snackbar = useSnackbar();
   const transcript = useTranscript(id);
+  const queued = useQueuedMessages(isRunId(id) ? undefined : id).data;
   const changes = useChangeSet(id);
-  const pendingChanges = useSessionChanges(isRunId(id) ? undefined : id).data ?? [];
+  const specs = useSessionSpecs(isRunId(id) ? undefined : id).data ?? [];
   const all = useSessions();
   const stop = useStopSession(id);
   const recover = useRecoverSession(id);
@@ -62,7 +72,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const running = runningChildrenOf(all.data ?? [], id);
   const [withChildren, setWithChildren] = useState(true);
   useSessionStream(isRunId(id) ? undefined : id, gone);
-  const [tab, setTab] = useState<"activity" | "changes" | "details">("activity");
+  const [tab, setTab] = useState<"activity" | "spec">("activity");
   const [stopping, setStopping] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const navigate = useNavigate();
@@ -73,9 +83,9 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   usePageTitle(`${stateWord(session.state)}: ${session.title}`);
 
   const wide = width >= SIDE_BY_SIDE_PX;
-  const active = wide && tab === "changes" ? "activity" : tab;
+  const active = specs.length > 0 ? tab : "activity";
   const subagentNames = useMemo(() => new Map(session.subagents.map((h) => [h.id, h.name])), [session.subagents]);
-  const rows = useMemo(() => buildRows(transcript.items), [transcript.items]);
+  const rows = useMemo(() => buildRows(withQueued(transcript.items, queued ?? [])), [transcript.items, queued]);
   const byId = useMemo(() => new Map((all.data ?? []).map((s) => [s.id, s])), [all.data]);
   const cs = changes.data ?? null;
   const attention = useDashboard().data?.attention;
@@ -83,13 +93,11 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
   const pending = pendingDecision(session, transcript.items, cs, forge);
   const lastError = [...rows].reverse().find((r) => r.kind === "error");
   const focusRowId = hash === "error" && lastError ? lastError.id : null;
-  const changeCount = cs?.files.length ?? 0;
   const canStop = !gone && canInterrupt && ["working", "queued", "needs_you"].includes(session.state);
 
   const tabs = [
     { value: "activity", label: "Activity" },
-    ...(wide ? [] : [{ value: "changes", label: changeCount ? `Changes ${changeCount}` : "Changes" }]),
-    { value: "details", label: "Details" },
+    { value: "spec", label: "Spec" },
   ];
 
   const activity = (
@@ -131,7 +139,33 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
     </>
   );
 
-  const subtitle = `${session.agent}, started by ${startedByText(session.startedBy)}, ${age(session.createdAt, now)}`;
+  const primary = (
+    canStop ? (
+      compact ? (
+        <Tooltip text="Stop">
+          <IconButton icon="stop" label="Stop" variant="tonal" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)} />
+        </Tooltip>
+      ) : (
+        <Button variant="tonal" icon="stop" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)}>
+          Stop
+        </Button>
+      )
+    ) : canRecover ? (
+      <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
+        Recover
+      </Button>
+    ) : gone ? (
+      <Button variant="tonal" onClick={() => void navigate({ to: "/agents" })}>
+        All agents
+      </Button>
+    ) : canRetry ? (
+      <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
+        Try again
+      </Button>
+    ) : undefined
+  );
+
+  const subtitle = `${session.agent}, ${age(session.createdAt, now)}`;
 
   return (
     <div className="session" ref={rootRef} data-wide={wide ? "" : undefined}>
@@ -139,29 +173,10 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         title={session.title}
         subtitle={subtitle}
         actions={
-          canStop ? (
-            compact ? (
-              <Tooltip text="Stop">
-                <IconButton icon="stop" label="Stop" variant="tonal" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)} />
-              </Tooltip>
-            ) : (
-              <Button variant="tonal" icon="stop" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)}>
-                Stop
-              </Button>
-            )
-          ) : canRecover ? (
-            <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
-              Recover
-            </Button>
-          ) : gone ? (
-            <Button variant="tonal" onClick={() => void navigate({ to: "/agents" })}>
-              All agents
-            </Button>
-          ) : canRetry ? (
-            <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
-              Try again
-            </Button>
-          ) : undefined
+          <>
+            {primary}
+            {!isRunId(id) && <SessionMenu session={session} />}
+          </>
         }
       />
       {!online && (
@@ -173,26 +188,20 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         <StateShape state={shapeState(online ? session.state : "unknown")} size={20} decorative />
         <span>{gone ? "This agent no longer exists. You can still read what it did." : stateLine(session, !online, now)}</span>
       </p>
+      <SessionTrigger session={session} />
 
-      <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />
+      {specs.length > 0 && <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />}
 
       <div className="session__panels">
-        <section id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" className="session__panel session__panel--activity" hidden={active !== "activity"}>
+        <section id="panel-activity" role={specs.length > 0 ? "tabpanel" : undefined} aria-labelledby={specs.length > 0 ? "tab-activity" : undefined} className="session__panel session__panel--activity" hidden={active !== "activity"}>
           {activity}
         </section>
-        {wide && (
-          <aside className="session__side" aria-label="Changes">
-            <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} heading />
-          </aside>
-        )}
-        {!wide && (
-          <section id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" className="session__panel session__panel--scroll" hidden={active !== "changes"}>
-            {active === "changes" && <ChangesPanel session={session} changeSet={cs} pending={pendingChanges} error={changes.error} onRetry={() => void changes.refetch()} />}
+        {specs.length > 0 && (
+          <section id="panel-spec" role="tabpanel" aria-labelledby="tab-spec" className="session__panel session__panel--scroll" hidden={active !== "spec"}>
+            <SessionSpec specs={specs} />
           </section>
         )}
-        <section id="panel-details" role="tabpanel" aria-labelledby="tab-details" className="session__panel session__panel--scroll" hidden={active !== "details"}>
-          {active === "details" && <DetailsPanel session={session} now={now} />}
-        </section>
+        {wide && <ToolLog items={transcript.items} hasOlder={transcript.hasOlder} loadOlder={transcript.loadOlder} now={now} />}
       </div>
 
       <Dialog

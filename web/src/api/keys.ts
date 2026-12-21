@@ -15,6 +15,8 @@ export const keys = {
   pastSessions: (archived: boolean) => ['sessions-past', archived] as const,
   session: (id: string) => ['session', id] as const,
   transcript: (id: string) => ['transcript', id] as const,
+  /** under the sessions key, so the stream's sessions invalidation refreshes it */
+  queuedMessages: (id: string) => ['sessions', 'queued-messages', id] as const,
   /** the change of a session that waits for a decision, else its newest */
   changeSet: (sessionId: string) => ['changeset', sessionId] as const,
   /** every pending change of a session: one per branch */
@@ -85,6 +87,7 @@ export const keys = {
   specApprovals: (name: string) => svc('sdd', 'approvals', name),
   specDecisions: (name: string) => svc('sdd', 'decisions', name),
   specSubscriptions: (name: string) => svc('sdd', 'subscriptions', name),
+  sessionSpecs: (id: string) => svc('sdd', 'session-specs', id),
   specTasks: (spec: string, status: string, assignee: string, blocked: string, label: string) => svc('sdd', 'tasks', spec, status, assignee, blocked, label),
   specTask: (id: number) => svc('sdd', 'task', id),
   specComments: (target: string) => svc('sdd', 'comments', target),

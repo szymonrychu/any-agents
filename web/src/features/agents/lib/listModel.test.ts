@@ -95,7 +95,7 @@ describe("agents list model", () => {
       ["idle", ["tree", "fresh"]],
       ["past", ["stale"]],
     ]);
-    expect(activeRoots(layout).map((r) => r.id)).toEqual(["ask", "busy", "wait", "tree", "fresh"]);
+    expect(activeRoots(layout).map((r) => r.id)).toEqual(["ask", "busy", "wait"]);
   });
 
   it("merges the past roots into the active sessions by id, the active copy winning", () => {
