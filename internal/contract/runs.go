@@ -121,14 +121,15 @@ type RunDetail struct {
 // RunListIn filters runs.
 type RunListIn struct {
 	ops.Page
-	State     RunState  `json:"state,omitempty" jsonschema:"only runs in this state"`
-	Agent     string    `json:"agent,omitempty" jsonschema:"only runs of this agent, as namespace/name"`
-	Source    RunSource `json:"source,omitempty" jsonschema:"only runs from this source"`
-	SourceRef string    `json:"source_ref,omitempty" jsonschema:"only runs from this webhook, schedule or person"`
-	GroupKey  string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
-	SessionID string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
-	Since     time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
-	ProjectID string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
+	State             RunState  `json:"state,omitempty" jsonschema:"only runs in this state"`
+	Agent             string    `json:"agent,omitempty" jsonschema:"only runs of this agent, as namespace/name"`
+	Source            RunSource `json:"source,omitempty" jsonschema:"only runs from this source"`
+	SourceRef         string    `json:"source_ref,omitempty" jsonschema:"only runs from this webhook, schedule or person"`
+	GroupKey          string    `json:"group_key,omitempty" jsonschema:"only runs with this group key"`
+	SessionID         string    `json:"session_id,omitempty" jsonschema:"only the run of this session"`
+	ContinueSessionID string    `json:"continue_session_id,omitempty" jsonschema:"only the runs that continue this session: the messages queued for it"`
+	Since             time.Time `json:"since,omitempty" jsonschema:"only runs created at or after this time"`
+	ProjectID         string    `json:"project_id,omitempty" jsonschema:"only what belongs to this project; an agent is held to its own project"`
 }
 
 // RunIDIn addresses one run.

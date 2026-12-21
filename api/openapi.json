@@ -11845,6 +11845,16 @@
             }
           },
           {
+            "description": "only the runs that continue this session: the messages queued for it",
+            "in": "query",
+            "name": "continue_session_id",
+            "required": false,
+            "schema": {
+              "description": "only the runs that continue this session: the messages queued for it",
+              "type": "string"
+            }
+          },
+          {
             "description": "opaque cursor from next_cursor of the previous page",
             "in": "query",
             "name": "cursor",

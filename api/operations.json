@@ -1296,6 +1296,10 @@
           "description": "only runs of this agent, as namespace/name",
           "type": "string"
         },
+        "continue_session_id": {
+          "description": "only the runs that continue this session: the messages queued for it",
+          "type": "string"
+        },
         "cursor": {
           "description": "opaque cursor from next_cursor of the previous page",
           "type": "string"

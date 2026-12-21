@@ -497,11 +497,13 @@ type ListFilter struct {
 	// SourceRef, SessionID and Since narrow the list further; empty values select everything.
 	SourceRef string
 	SessionID string
-	Since     time.Time
-	Within    []string
-	ProjectID string
-	Limit     int
-	Cursor    string
+	// ContinueSessionID selects the runs that continue that session: the messages queued for it.
+	ContinueSessionID string
+	Since             time.Time
+	Within            []string
+	ProjectID         string
+	Limit             int
+	Cursor            string
 }
 
 // Page is one page of runs. Next is empty on the last page.
@@ -541,8 +543,8 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 		AND (cardinality($2::text[]) = 0 OR state = ANY($2)) AND ($3 = '' OR agent = $3)
 		AND ($4 = '' OR group_key = $4) AND ($5 = '' OR source = $5) AND ($6 = '' OR source_ref = $6) AND ($7 = '' OR session_id = $7)
 		AND ($8::timestamptz IS NULL OR created_at >= $8) AND ($10::text[] IS NULL OR session_id = ANY($10) OR parent_session_id = ANY($10))
-		AND ($11 = '' OR project_id = $11) ORDER BY id DESC LIMIT $9`,
-		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1, f.Within, f.ProjectID)
+		AND ($11 = '' OR project_id = $11) AND ($12 = '' OR continue_session_id = $12) ORDER BY id DESC LIMIT $9`,
+		before, states, f.Agent, f.GroupKey, f.Source, f.SourceRef, f.SessionID, since, limit+1, f.Within, f.ProjectID, f.ContinueSessionID)
 	if err != nil {
 		return Page{}, err
 	}

@@ -178,7 +178,7 @@ func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
-	f := queue.ListFilter{Agent: in.Agent, GroupKey: in.GroupKey, Source: string(in.Source), SourceRef: in.SourceRef, SessionID: in.SessionID,
+	f := queue.ListFilter{Agent: in.Agent, GroupKey: in.GroupKey, Source: string(in.Source), SourceRef: in.SourceRef, SessionID: in.SessionID, ContinueSessionID: in.ContinueSessionID,
 		Since: in.Since, Limit: in.Limit.Or(0), Cursor: in.Cursor, ProjectID: pin}
 	if in.State != "" {
 		f.States = []queue.State{queue.State(in.State)}

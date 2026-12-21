@@ -180,6 +180,11 @@ func TestGetAndList(t *testing.T) {
 	if err != nil || len(byState.Runs) != 1 || byState.Runs[0].ID != ids[0] {
 		t.Fatalf("by state = %+v (%v)", byState, err)
 	}
+	msg := e.enqueue(t, queue.EnqueueInput{ContinueSessionID: "sess-9"}).Run
+	byContinue, err := e.svc.List(t.Context(), queue.ListFilter{ContinueSessionID: "sess-9"})
+	if err != nil || len(byContinue.Runs) != 1 || byContinue.Runs[0].ID != msg.ID {
+		t.Fatalf("by continue session = %+v (%v)", byContinue, err)
+	}
 	if _, err := e.svc.List(t.Context(), queue.ListFilter{Cursor: "not a cursor"}); !errors.Is(err, queue.ErrInvalid) {
 		t.Fatalf("bad cursor: %v", err)
 	}
