@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/szymonrychu/any-agents/api/v1alpha1"
+	"github.com/szymonrychu/any-agents/internal/config"
 	"github.com/szymonrychu/any-agents/internal/contract"
 	"github.com/szymonrychu/any-agents/internal/controllers"
 	"github.com/szymonrychu/any-agents/internal/kube"
@@ -148,7 +149,11 @@ func (s *Service) inProject(o *unstructured.Unstructured, project string) bool {
 	if runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &sch) != nil {
 		return false
 	}
-	return s.ProjectOf(s.AgentNamespace+"/"+sch.Spec.Agent) == project
+	own := s.ProjectOf(s.AgentNamespace + "/" + sch.Spec.Agent)
+	if own == config.GlobalProject {
+		return sch.Spec.Project == project
+	}
+	return own == project
 }
 
 func (s *Service) object(ctx context.Context, name string) (*unstructured.Unstructured, error) {
