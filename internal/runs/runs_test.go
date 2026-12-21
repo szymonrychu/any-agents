@@ -421,7 +421,7 @@ func TestAnAgentStartsOnlyAgentsOfItsProjectAndReadsOnlyItsRuns(t *testing.T) {
 	}
 }
 
-func globalEnv(t *testing.T) (*runs.Service, *pgxpool.Pool) {
+func globalEnv(t *testing.T, tweak ...func(*runs.Options)) (*runs.Service, *pgxpool.Pool) {
 	t.Helper()
 	pool := storetest.New(t)
 	clock := &store.Clock{}
@@ -435,8 +435,12 @@ func globalEnv(t *testing.T) (*runs.Service, *pgxpool.Pool) {
 	})
 	q.SetProjectOf(of.ProjectOf)
 	q.SetDeclared(func(id string) bool { return id == "a" || id == "b" || id == "c" })
-	svc := runs.New(runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: of.ProjectOf, CanWrite: of.CanWrite, CanBindGlobal: of.CanBindGlobal, StartsDepth: 3,
-		Agents: map[string]bool{"kagent/dreamer": true, "kagent/worker": true, "kagent/other": true}, Starts: map[string][]string{"kagent/dreamer": {"*"}}})
+	o := runs.Options{Queue: q, Pool: pool, Clock: clock, Mask: transcript.Mask, ProjectOf: of.ProjectOf, CanWrite: of.CanWrite, CanBindGlobal: of.CanBindGlobal, StartsDepth: 3,
+		Agents: map[string]bool{"kagent/dreamer": true, "kagent/worker": true, "kagent/other": true}, Starts: map[string][]string{"kagent/dreamer": {"*"}}}
+	for _, f := range tweak {
+		f(&o)
+	}
+	svc := runs.New(o)
 	return svc, pool
 }
 
@@ -482,6 +486,31 @@ func TestAGlobalAgentRunIsBoundToAProjectItHoldsAWriteGrantOn(t *testing.T) {
 	}
 	if _, err := svc.RunCreate(caller("s-b"), contract.RunCreateIn{Agent: dreamer, Prompt: "y", ProjectID: "a"}); code(err) != ops.CodeForbidden {
 		t.Fatalf("a session bound to b bound a run to a: %v", err)
+	}
+}
+
+func TestACrossReadingSessionReadsEveryRunInFullAndStartsNothing(t *testing.T) {
+	svc, pool := globalEnv(t, func(o *runs.Options) { o.CrossRead = func(agent string) bool { return agent == "kagent/dreamer" } })
+	if _, err := pool.Exec(t.Context(), `INSERT INTO sessions (id, name, agent, state, root_session_id, creator, created_at, last_activity_at, origin, project_id)
+		VALUES ('s-g', 's-g', 'kagent/dreamer', 'idle', 's-g', '{}', now(), now(), 'console', 'global')`); err != nil {
+		t.Fatal(err)
+	}
+	caller := ops.WithActor(t.Context(), ops.Actor{Kind: ops.ActorAgent, Subject: "session:s-g", Name: "kagent/dreamer"})
+	worker := contract.AgentRef{Namespace: "kagent", Name: "worker"}
+	made, err := svc.RunCreate(person("alice"), contract.RunCreateIn{Agent: worker, Prompt: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.RunGet(caller, contract.RunIDIn{ID: made.ID})
+	if err != nil || got.Run.Prompt != "secret" {
+		t.Fatalf("run_get = %+v, %v", got.Run, err)
+	}
+	list, err := svc.RunList(caller, contract.RunListIn{ProjectID: "a"})
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != made.ID {
+		t.Fatalf("run_list of a = %+v, %v", list.Items, err)
+	}
+	if _, err := svc.RunCreate(caller, contract.RunCreateIn{Agent: worker, Prompt: "y"}); code(err) != ops.CodeForbidden {
+		t.Fatalf("a cross reader started a run: %v", err)
 	}
 }
 

@@ -172,7 +172,7 @@ func (s *Service) toRun(r queue.Run) contract.Run { return ToRun(r, s.o.Mask) }
 
 // RunList implements contract.Runs.
 func (s *Service) RunList(ctx context.Context, in contract.RunListIn) (ops.List[contract.Run], error) {
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, in.ProjectID)
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, in.ProjectID)
 	if err != nil {
 		return ops.List[contract.Run]{}, err
 	}
@@ -240,7 +240,7 @@ func (s *Service) RunGet(ctx context.Context, in contract.RunIDIn) (contract.Run
 	if !scope.Has(r.SessionID) && !scope.Has(r.ParentSessionID) {
 		return contract.RunDetail{}, ops.NotFound("run not found")
 	}
-	pin, err := lineage.Project(ctx, s.o.Pool, s.o.ProjectOf, "")
+	pin, err := lineage.ReadProject(ctx, s.o.Pool, s.o.ProjectOf, s.o.CrossRead, "")
 	if err != nil {
 		return contract.RunDetail{}, err
 	}
@@ -439,6 +439,11 @@ func (s *Service) bind(in contract.RunCreateIn) (string, error) {
 func (s *Service) checkStart(ctx context.Context, actor ops.Actor, target contract.AgentRef, targetProject string, parent *string) error {
 	if actor.Kind != ops.ActorAgent {
 		return nil
+	}
+	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
+		return err
+	} else if cross {
+		return ops.Forbidden("a session that reads every project starts and sends nothing")
 	}
 	if !slices.ContainsFunc(s.o.Starts[signin.AgentOf(actor)], func(a string) bool { return a == "*" || a == agentString(target) }) {
 		return ops.Forbidden("this agent may not start %s: list it in %sAGENT_STARTS", agentString(target), brand.EnvPrefix)
