@@ -556,14 +556,21 @@ func (s *Service) List(ctx context.Context, f ListFilter) (Page, error) {
 	return page, nil
 }
 
-// finish ends the attempts that are still open and writes the end of the run.
+// ReportsSubject is the actor of the notices of ended runs; a run it queued is never reported.
+var ReportsSubject = brand.Name + "-reports"
+
+// finish ends the attempts that are still open, writes the end of the run and the row that reports it.
 func finish(ctx context.Context, tx pgx.Tx, id int64, to State, o Outcome, now time.Time) error {
 	if _, err := tx.Exec(ctx, `UPDATE run_attempts SET state = 'ended', ended_at = $2, end_reason = $3
 		WHERE run_id = $1 AND state <> 'ended'`, id, now, o.Code); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE runs SET state = $2, outcome = $3, finished_at = $4, wait_reason = NULL, lease_owner = '',
-		lease_until = NULL, slot_until = NULL, updated_at = $4 WHERE id = $1`, id, string(to), jsonArg(&o), now)
+	if _, err := tx.Exec(ctx, `UPDATE runs SET state = $2, outcome = $3, finished_at = $4, wait_reason = NULL, lease_owner = '',
+		lease_until = NULL, slot_until = NULL, updated_at = $4 WHERE id = $1`, id, string(to), jsonArg(&o), now); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO run_reports (run_id, created_at) SELECT id, $2 FROM runs WHERE id = $1 AND source <> 'matrix'
+		AND NOT (source = 'session' AND source_ref = $3) ON CONFLICT DO NOTHING`, id, now, ReportsSubject)
 	return err
 }
 

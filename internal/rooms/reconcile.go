@@ -141,7 +141,7 @@ func (r *Reconciler) open(ctx context.Context) error {
 func (r *Reconciler) create(ctx context.Context, room Room, agent, project string) error {
 	topic := fmt.Sprintf("spawn room of %s session %s and the sessions it starts", agent, room.Parent)
 	for range nameTries {
-		out, text := r.Client.Create(ctx, project, room.Name, topic)
+		out, text := r.Client.Create(ctx, project, room.Name, topic, true)
 		switch out {
 		case Done:
 			_, err := r.Pool.Exec(ctx, "UPDATE session_rooms SET state = 'open', tenant = $2, error = '' WHERE id = $1 AND state = 'pending'", room.ID, project)

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,6 +62,8 @@ type Options struct {
 	CanBindGlobal func(agent string) bool
 	// Repositories lists the repositories of every project as they are now, console projects included.
 	Repositories func() map[string]config.ProjectRepositories
+	// Channels runs the messagechannels kind; without it the kind is not served.
+	Channels ChannelSync
 }
 
 // ServerKinds are the kinds the server process runs.
@@ -88,6 +91,9 @@ func New(o Options) (*Controllers, error) {
 	}
 	if len(o.Kinds) == 0 {
 		o.Kinds = ServerKinds()
+	}
+	if o.Channels != nil && !slices.Contains(o.Kinds, "messagechannels") {
+		o.Kinds = append(slices.Clone(o.Kinds), "messagechannels")
 	}
 	if o.Resync <= 0 {
 		o.Resync = time.Minute

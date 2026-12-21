@@ -65,6 +65,9 @@ func (c *Controllers) work(ctx context.Context, plural string) {
 // sync reconciles one object: it works out the conditions from the object and what it refers to,
 // and writes them when they differ from what the object says.
 func (c *Controllers) sync(ctx context.Context, plural, key string) error {
+	if plural == "messagechannels" {
+		return c.syncChannel(ctx, key)
+	}
 	raw, exists, err := c.informers[plural].GetStore().GetByKey(key)
 	if err != nil || !exists {
 		return err
