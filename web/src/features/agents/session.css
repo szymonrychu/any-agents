@@ -38,6 +38,11 @@
   background: transparent;
 }
 
+.session__trigger {
+  padding: 0 var(--app-margin) var(--app-space-2);
+  overflow-wrap: anywhere;
+}
+
 .session__state {
   display: flex;
   align-items: center;
@@ -47,6 +52,7 @@
 }
 
 .session[data-wide] .session__state,
+.session[data-wide] .session__trigger,
 .session[data-wide] .session__bottom,
 .session[data-wide] .transcript__scroll {
   padding-inline: var(--app-space-6);

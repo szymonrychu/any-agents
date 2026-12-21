@@ -429,3 +429,17 @@ test("the 320 px window has no horizontal scroll on the list or a session", asyn
     expect(overflow, url).toBeLessThanOrEqual(0);
   }
 });
+
+test("the trigger line links what started the agent", async ({ page }) => {
+  await page.goto("/agents/s-history-tests?clock=frozen");
+  const line = page.locator(".session__trigger");
+  await expect(line).toContainText("Started by");
+  await line.getByRole("link", { name: /S-18 task 3/ }).click();
+  await expect(page).toHaveURL(/\/agents\/s-history(\?|$)/);
+  await page.goto("/agents/s-history-tests?clock=frozen");
+  await page.locator(".session__trigger").getByRole("link", { name: "spawn-s-history-1" }).click();
+  await expect(page).toHaveURL(/\/messages\/spawn-s-history-1/);
+  await page.goto("/agents/s-mr42?clock=frozen");
+  await page.locator(".session__trigger").getByRole("link", { name: "github" }).click();
+  await expect(page).toHaveURL(/\/webhooks\/github/);
+});

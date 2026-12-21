@@ -11,7 +11,7 @@ import { Composer } from "./Composer";
 import { DecisionBlock } from "./DecisionBlock";
 import { StateMessage, describeError } from "./StateMessage";
 import { TranscriptView } from "./TranscriptView";
-import { age, ago, plural, shapeState, startedByText, stateWord } from "./lib/format";
+import { age, ago, plural, shapeState, stateWord } from "./lib/format";
 import { useNow } from "./lib/now";
 import { buildRows, pendingDecision } from "./lib/transcript";
 import type { ForgeAttention } from "./lib/transcript";
@@ -19,6 +19,7 @@ import { useDelayed } from "./lib/useDelayed";
 import { useElementWidth, useKeyboardInset } from "./lib/useViewport";
 import { SessionMenu } from "./SessionMenu";
 import { SessionSpec } from "./SessionSpec";
+import { SessionTrigger } from "./SessionTrigger";
 import "./session.css";
 
 /** From this pane width the side panel stands beside the Activity. */
@@ -155,7 +156,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
     ) : undefined
   );
 
-  const subtitle = `${session.agent}, started by ${startedByText(session.startedBy)}, ${age(session.createdAt, now)}`;
+  const subtitle = `${session.agent}, ${age(session.createdAt, now)}`;
 
   return (
     <div className="session" ref={rootRef} data-wide={wide ? "" : undefined}>
@@ -178,6 +179,7 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         <StateShape state={shapeState(online ? session.state : "unknown")} size={20} decorative />
         <span>{gone ? "This agent no longer exists. You can still read what it did." : stateLine(session, !online, now)}</span>
       </p>
+      <SessionTrigger session={session} />
 
       {specs.length > 0 && <Tabs label="Parts of this agent" tabs={tabs} value={active} onChange={(v) => setTab(v as typeof tab)} />}
 
