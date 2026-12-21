@@ -23,15 +23,16 @@ import (
 var actor = store.Actor{Subject: "tester", Kind: "person", Via: "api"}
 
 type rig struct {
-	pool  *pgxpool.Pool
-	svc   *queue.Service
-	loop  *reports.Loop
-	mu    sync.Mutex
-	sent  []contract.SessionSendIn
-	actor string
-	fail  error
-	posts []post
-	sink  bool
+	pool     *pgxpool.Pool
+	svc      *queue.Service
+	loop     *reports.Loop
+	mu       sync.Mutex
+	sent     []contract.SessionSendIn
+	actor    string
+	fail     error
+	posts    []post
+	sink     bool
+	postFail int
 }
 
 type post struct{ tenant, channel, body, key string }
@@ -66,6 +67,10 @@ func newRig(t *testing.T) *rig {
 		Post: func(_ context.Context, tenant, channel, body, key string) error {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if r.postFail > 0 {
+				r.postFail--
+				return errors.New("messages is down")
+			}
 			r.posts = append(r.posts, post{tenant, channel, body, key})
 			return nil
 		},
@@ -330,11 +335,13 @@ func TestRunReports(t *testing.T) {
 			r.end(t, run.ID, queue.StateFailed, queue.Outcome{Code: "boom", Message: "secret detail"})
 		}
 		r.fail = errors.New("queue is down")
-		for range 10 {
+		r.postFail = 1
+		if _, err := r.pool.Exec(t.Context(), "UPDATE run_reports SET created_at = now() - interval '2 hours'"); err != nil {
+			t.Fatal(err)
+		}
+		for range 12 {
 			r.pass(t)
 		}
-		r.pass(t)
-		r.pass(t)
 		posts := r.posted()
 		if len(posts) != 3 {
 			t.Fatalf("posts %+v", posts)

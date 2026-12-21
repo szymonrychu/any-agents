@@ -428,8 +428,8 @@ func (c carefulStarter) sinkLine(r queue.Run) string {
 	if project == "" {
 		project = "default"
 	}
-	_, channel, members, open, ok := c.sink(project)
-	if !ok || !open || slices.Contains(members, r.Agent) {
+	tenant, channel, members, open, ok := c.sink(project)
+	if !ok || !open || tenant != project || slices.Contains(members, r.Agent) {
 		return ""
 	}
 	return "\n\nYou have no room; post blockers, owner waits and errors you cannot fix with message_post to channel " + channel + "; the platform reports your finish."

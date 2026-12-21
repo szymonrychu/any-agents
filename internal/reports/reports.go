@@ -133,8 +133,8 @@ func (l *Loop) fallback(ctx context.Context, tx pgx.Tx, r report, why string) er
 	if _, _, _, _, ok := l.sinkOf(r); !ok {
 		return mark(ctx, tx, r, "skipped", "", why)
 	}
-	r.Target, r.Attempts = sinkTarget, 0
-	if _, err := tx.Exec(ctx, "UPDATE run_reports SET target = $2, attempts = 0, error = $3 WHERE run_id = $1", r.RunID, sinkTarget, why); err != nil {
+	r.Target, r.Attempts, r.Stale = sinkTarget, 0, false
+	if _, err := tx.Exec(ctx, "UPDATE run_reports SET target = $2, attempts = 0, created_at = now(), error = $3 WHERE run_id = $1", r.RunID, sinkTarget, why); err != nil {
 		return err
 	}
 	return l.sink(ctx, tx, r)
