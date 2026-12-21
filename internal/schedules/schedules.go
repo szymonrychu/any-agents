@@ -78,6 +78,7 @@ type Options struct {
 	AgentNamespace string
 	ProjectOf      func(agent string) string
 	CanWrite       func(agent, project string) bool
+	CanBindGlobal  func(agent string) bool
 	Interval       time.Duration
 	Log            *slog.Logger
 }
@@ -320,7 +321,7 @@ func (s *Service) view(ctx context.Context, o *unstructured.Unstructured) (contr
 }
 
 func (s *Service) checkProject(sch v1alpha1.Schedule) error {
-	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
+	return projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.CanBindGlobal, s.AgentNamespace+"/"+sch.Spec.Agent, sch.Spec.Project)
 }
 
 // enqueue queues the run of a schedule in the transaction. key is the idempotency key, empty for a run now.

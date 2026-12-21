@@ -163,7 +163,7 @@ func firstGroup(works []storedWork) string {
 // groups in another order cannot wait for each other while one holds the event lock.
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, actor store.Actor, deliveryID int64, hook, ref, label, why string, works []storedWork) (string, error) {
 	for _, w := range works {
-		if err := projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.AgentNamespace+"/"+w.Agent, w.Project); err != nil {
+		if err := projects.CheckRunProject(s.ProjectOf, s.CanWrite, s.CanBindGlobal, s.AgentNamespace+"/"+w.Agent, w.Project); err != nil {
 			return "", err
 		}
 	}

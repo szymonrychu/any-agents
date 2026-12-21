@@ -61,6 +61,7 @@ type Options struct {
 	Retention      time.Duration
 	ProjectOf      func(agent string) string
 	CanWrite       func(agent, project string) bool
+	CanBindGlobal  func(agent string) bool
 	Log            *slog.Logger
 }
 
