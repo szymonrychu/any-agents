@@ -144,6 +144,8 @@ agentStarts: {}
 # Reading only; sending, stopping, renaming, archiving, deleting, approving and starting stay as narrow as before. A session that
 # serves a Matrix chat is not set apart: an agent listed for the chat agent reads the words of the people in that chat.
 agentReads: {}
+# Agents (namespace/name) that may call run_fanout: start their own agent in one project from a session bound to global. Empty: none.
+agentFanout: []
 # How many agents may start one another in a chain.
 agentStartsDepth: 3
 

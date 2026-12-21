@@ -40,8 +40,10 @@ type Config struct {
 	AgentStartsDepth int    `koanf:"agent_starts_depth"`
 	// AgentReads is a JSON map of agent to the agents whose sessions it may also read ("*" for all); empty widens nothing. It widens reading
 	// only. A session that serves a Matrix chat holds other people's words and is not set apart: an agent listed for the chat agent reads it.
-	AgentReads string    `koanf:"agent_reads"`
-	Retention  Retention `koanf:"retention"`
+	AgentReads string `koanf:"agent_reads"`
+	// AgentFanout lists the agents (namespace/name) that may call run_fanout: start their own agent in one project from a session bound to global.
+	AgentFanout []string  `koanf:"agent_fanout"`
+	Retention   Retention `koanf:"retention"`
 
 	PublicURL      string `koanf:"public_url"`
 	Kubeconfig     string `koanf:"kubeconfig"`

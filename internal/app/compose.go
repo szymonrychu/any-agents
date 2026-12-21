@@ -181,7 +181,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 		known[ref.Namespace+"/"+ref.Name] = true
 	}
 	a.Runs = runs.New(runs.Options{Queue: a.Queue, Pool: a.Pool, Clock: a.Clock, Mask: transcript.Mask, Slots: a.poolSlots,
-		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, CanBindGlobal: a.Projects.CanBindGlobal, CrossRead: a.Projects.CrossRead, Rooms: a.Config.MessageRooms.Enabled()})
+		Agents: known, Starts: starts, StartsDepth: a.Config.AgentStartsDepth, Reads: reads, ProjectOf: a.Projects.ProjectOf, CanWrite: a.Projects.CanWrite, CanBindGlobal: a.Projects.CanBindGlobal, CrossRead: a.Projects.CrossRead, Fanout: a.Config.AgentFanout, Rooms: a.Config.MessageRooms.Enabled()})
 	a.Services.Runs, a.Services.Queue = a.Runs, a.Runs
 
 	agents := make([]kagent.AgentRef, 0, len(setups))

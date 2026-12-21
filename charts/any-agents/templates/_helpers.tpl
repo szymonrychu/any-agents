@@ -126,6 +126,9 @@ app.kubernetes.io/component: {{ .component }}
 {{- if $v.agentStarts }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_STARTS" (toJson $v.agentStarts) }}
 {{- end }}
+{{- if $v.agentFanout }}
+{{- $_ := set $opt "ANY_AGENTS_AGENT_FANOUT" (join "," $v.agentFanout) }}
+{{- end }}
 {{- if $v.agentReads }}
 {{- $_ := set $opt "ANY_AGENTS_AGENT_READS" (toJson $v.agentReads) }}
 {{- end }}
