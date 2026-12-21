@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import type { IconName } from "./icon-names";
 
 export interface RailTileProps {
-  /** The whole title. Never clipped: it wraps at word boundaries and its font shrinks step-wise to fit the fixed tile. */
+  /** The whole title. It wraps at word boundaries and its font shrinks step-wise to fit the fixed tile; only a title too long at the smallest step is clipped. */
   label: string;
   /** A link tile. Without it the tile is a button. */
   href?: string;
@@ -27,32 +27,51 @@ export interface RailTileProps {
 /** Font-size steps tried in turn until the whole title fits the fixed tile without a word broken. */
 const FIT_STEPS = [1, 0.92, 0.85, 0.78, 0.72];
 
-/** Shrinks the title step-wise until it neither overflows the tile nor needs a word broken; only then may a word break. */
+/** Applies each step in turn and keeps the first at which the title neither overflows the tile nor needs a word broken. */
+function fitStep(el: HTMLElement): number {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const css = getComputedStyle(el);
+  el.style.overflowWrap = "normal";
+  let step = FIT_STEPS[FIT_STEPS.length - 1]!;
+  for (const s of FIT_STEPS) {
+    el.style.setProperty("--fit", String(s));
+    const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    if (el.scrollHeight <= el.clientHeight && range.getBoundingClientRect().width <= room + 0.5) {
+      step = s;
+      break;
+    }
+  }
+  el.style.overflowWrap = "";
+  el.style.setProperty("--fit", String(step));
+  return step;
+}
+
+/**
+ * Shrinks the title step-wise until it neither overflows the tile nor needs a word broken; only then may a word break.
+ * It refits only when the tile's width changes or a font loads. The tile has a fixed height, so the fit never changes
+ * what is observed: watching the tile body instead, whose height follows the fit, let each fit trigger the next.
+ */
 function useFit(label: string, chip: boolean) {
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = text.current;
-    if (!el) return;
-    const fit = () => {
-      if (el.clientWidth === 0) return;
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const css = getComputedStyle(el);
-      el.style.overflowWrap = "normal";
-      for (const step of FIT_STEPS) {
-        el.style.setProperty("--fit", String(step));
-        const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-        if (el.scrollHeight <= el.clientHeight && range.getBoundingClientRect().width <= room + 0.5) break;
-      }
-      el.style.overflowWrap = "";
+    const tile = el?.closest<HTMLElement>(".rail-tile");
+    if (!el || !tile) return;
+    let width = -1;
+    const fit = (force: boolean) => {
+      const w = tile.clientWidth;
+      if (w === 0 || (!force && w === width)) return;
+      width = w;
+      fitStep(el);
     };
-    fit();
-    document.fonts?.addEventListener("loadingdone", fit);
-    const body = el.parentElement;
-    const ro = body && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : undefined;
-    if (body) ro?.observe(body);
+    fit(true);
+    const onFonts = () => fit(true);
+    document.fonts?.addEventListener("loadingdone", onFonts);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fit(false)) : undefined;
+    ro?.observe(tile);
     return () => {
-      document.fonts?.removeEventListener("loadingdone", fit);
+      document.fonts?.removeEventListener("loadingdone", onFonts);
       ro?.disconnect();
     };
   }, [label, chip]);
