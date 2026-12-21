@@ -58,7 +58,7 @@ func TestGeneratedFilesMatchTheTypes(t *testing.T) {
 	}
 	same(filepath.Join(deepcopy, "zz_generated.deepcopy.go"), "zz_generated.deepcopy.go")
 	files, err := filepath.Glob(filepath.Join(crds, "*.yaml"))
-	if err != nil || len(files) != 4 {
+	if err != nil || len(files) != 5 {
 		t.Fatalf("generated CRDs: %v %v", files, err)
 	}
 	for _, f := range files {
