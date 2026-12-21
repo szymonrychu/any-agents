@@ -54,6 +54,7 @@ export function ImportDialog({
     version: "main",
     folder: "",
   });
+  const [editing, setEditing] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
   const [fresh, setFresh] = useState("");
   const [picks, setPicks] = useState<ReadonlyMap<string, Pick>>(new Map());
@@ -62,6 +63,7 @@ export function ImportDialog({
   const run = useImportSkills();
   const found: RepoScan | undefined = scan.data;
   const done: RepoImport | undefined = run.data;
+  const startScan = () => scan.mutate(source, { onSuccess: () => setEditing(false) });
   const set = (patch: Partial<RepoScanInput>) => {
     scan.reset();
     run.reset();
@@ -119,7 +121,7 @@ export function ImportDialog({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          scan.mutate(source);
+          startScan();
         }}
       >
         {error && (
@@ -127,6 +129,8 @@ export function ImportDialog({
             {error.message}
           </Banner>
         )}
+        {(!found || editing) && (
+          <>
         <TextField
           label="Repository"
           value={source.repo}
@@ -159,19 +163,39 @@ export function ImportDialog({
             variant="tonal"
             icon="search"
             disabled={scan.isPending || source.repo.trim() === ""}
-            onClick={() => scan.mutate(source)}
+            onClick={startScan}
           >
             Scan
           </Button>
         </div>
+          </>
+        )}
         {found && !done && (
-          <div data-testid="scan-result" className="skl-scan">
-            <p className="type-body-medium">
-              {found.skills.length} {found.skills.length === 1 ? "skill" : "skills"} found in <Isolate>{found.repo}</Isolate> at <Isolate>{found.version}</Isolate>,{" "}
-              <a className="skl-mono" href={`https://github.com/${found.repo}/tree/${found.sha}`} target="_blank" rel="noreferrer">
-                commit {found.sha.slice(0, 7)}
-              </a>
-            </p>
+          <div data-testid="scan-result" className={`skl-scan skl-result${editing ? "" : " skl-result--fit"}`}>
+            <div className="skl-summary">
+              <p className="type-body-medium">
+                {found.skills.length} {found.skills.length === 1 ? "skill" : "skills"} found in <Isolate>{found.repo}</Isolate> at <Isolate>{found.version}</Isolate>,{" "}
+                <a className="skl-mono" href={`https://github.com/${found.repo}/tree/${found.sha}`} target="_blank" rel="noreferrer">
+                  commit {found.sha.slice(0, 7)}
+                </a>
+              </p>
+              {!editing && (
+                <Button variant="text" onClick={() => setEditing(true)}>
+                  Change
+                </Button>
+              )}
+              <Select
+                label="Category"
+                value={picked}
+                onChange={setChoice}
+                options={[
+                  { value: "proposed", label: "Proposed by the repository" },
+                  { value: "plugin", label: "Plugin folder" },
+                  ...categories.map((c) => ({ value: `c:${c.name}`, label: c.name })),
+                  { value: "new", label: "New category..." },
+                ]}
+              />
+            </div>
             {found.problems.length > 0 && (
               <Banner tone="warning">
                 {found.problems.map((p) => (
@@ -179,23 +203,12 @@ export function ImportDialog({
                 ))}
               </Banner>
             )}
-            <Select
-              label="Category"
-              value={picked}
-              onChange={setChoice}
-              options={[
-                { value: "proposed", label: "Proposed by the repository" },
-                { value: "plugin", label: "Plugin folder" },
-                ...categories.map((c) => ({ value: `c:${c.name}`, label: c.name })),
-                { value: "new", label: "New category..." },
-              ]}
-            />
             {picked === "new" && <TextField label="New category" value={fresh} onChange={(e) => setFresh(e.target.value)} autoComplete="off" spellCheck={false} />}
             <ImportList key={found.sha} scan={found} rows={rows} picks={picks} onToggle={toggle} onRename={rename} onClear={() => setPicks(new Map())} reveal={reveal} onRevealed={() => setReveal(null)} />
           </div>
         )}
       </form>
-      {done && <ImportResults done={done} onAgain={() => { run.reset(); setPicks(new Map()); scan.mutate(source); }} />}
+      {done && <ImportResults done={done} onAgain={() => { run.reset(); setPicks(new Map()); startScan(); }} />}
     </Dialog>
   );
 }

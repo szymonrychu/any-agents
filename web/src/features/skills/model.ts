@@ -12,6 +12,8 @@ export interface ImportRow {
   reason: string;
   group: string;
   duplicateOf: string;
+  label: string;
+  nameless: boolean;
 }
 
 export interface ImportGroup {
@@ -26,6 +28,27 @@ const REASONS: Partial<Record<RepoSkill["status"], string>> = {
   taken: "The name belongs to another skill.",
   blocked: "It cannot be imported.",
 };
+
+export const STATUS_FILTERS = [
+  { key: "new", label: "New" },
+  { key: "updated", label: "Updated" },
+  { key: "imported", label: "Imported" },
+  { key: "taken", label: "Taken" },
+  { key: "blocked", label: "Blocked" },
+] as const;
+
+export type StatusFilter = (typeof STATUS_FILTERS)[number]["key"];
+
+const FILTER_OF: Record<RepoSkill["status"], StatusFilter> = {
+  new: "new",
+  update: "updated",
+  edited: "updated",
+  unchanged: "imported",
+  taken: "taken",
+  blocked: "blocked",
+};
+
+export const filterOf = (row: ImportRow): StatusFilter => FILTER_OF[row.skill.status];
 
 export function pluginFolder(path: string): string {
   const nested = /^(.+)\/skills\/[^/]+$/.exec(path);
@@ -44,8 +67,8 @@ export function importRows(scan: RepoScan, picks: ReadonlyMap<string, Pick> = ne
   return scan.skills.map((skill) => {
     const selectable = skill.status === "new" || skill.status === "update" || skill.status === "edited" || skill.status === "taken";
     const reason = skill.status === "edited" ? REASONS.edited! : selectable && skill.status !== "taken" ? "" : skill.problems.join(" ") || REASONS[skill.status] || "";
-    const other = picks.has(skill.path) ? scan.skills.find((o) => o.path !== skill.path && picks.has(o.path) && nameOf(o, picks) === nameOf(skill, picks)) : undefined;
-    return { skill, selectable, reason, group: pluginFolder(skill.path), duplicateOf: other?.path ?? "" };
+    const other = picks.has(skill.path) ? scan.skills.find((o) => o.path !== skill.path && picks.has(o.path) && nameOf(o, picks) !== "" && nameOf(o, picks) === nameOf(skill, picks)) : undefined;
+    return { skill, selectable, reason, group: pluginFolder(skill.path), duplicateOf: other?.path ?? "", label: skill.name || skill.path.split("/").pop()!, nameless: skill.name === "" };
   });
 }
 

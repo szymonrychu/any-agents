@@ -1,5 +1,5 @@
 import type { GraphStyle } from '@/ui'
-import type { DeletedSkill, RepoScan, SkillDetail, SkillEvent, SkillProposal, SkillProvenance, SkillTool, SkillVersion } from '../../types'
+import type { DeletedSkill, RepoScan, RepoSkillStatus, SkillDetail, SkillEvent, SkillProposal, SkillProvenance, SkillTool, SkillVersion } from '../../types'
 
 export const SKILLS_REPO = 'example-org/agent-skills'
 export const SKILLS_SHA = '7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90a2b4c6d8'
@@ -147,5 +147,26 @@ export const PLUGIN_REPO: RepoScan = {
     { path: 'tools/format-diff', name: 'format-diff', description: 'Format a diff for a human.', category: '', status: 'edited', skill: 'check-spec', manual_only: false, problems: [] },
     { path: 'tools/triage-alert', name: 'triage-alert', description: 'Triage a firing alert.', category: '', status: 'taken', skill: 'triage-alert', manual_only: false, problems: ['The name belongs to a skill written in any-skills.'] },
     { path: 'tools/review-diff', name: 'review-diff', description: 'Review a merge request diff against its spec.', category: '', status: 'unchanged', skill: 'review-diff', manual_only: false, problems: [] },
+    { path: 'tools/cursor-sdk', name: '', description: '', category: '', status: 'blocked', skill: '', manual_only: false, problems: ['the description must be 1 to 1024 characters'] },
   ],
+}
+
+const BIG_STATUS: RepoSkillStatus[] = ['unchanged', 'update', 'blocked', 'taken', 'new', 'new', 'new', 'new', 'new', 'new']
+
+export const BIG_REPO: RepoScan = {
+  repo: 'example-org/big-plugins',
+  version: 'main',
+  sha: '6e5454d0a1b2c3d4e5f60718293a4b5c6d7e8f90',
+  folder: '',
+  problems: [],
+  skills: Array.from({ length: 160 }, (_, i) => ({
+    path: `plug-${String(Math.floor(i / 8)).padStart(2, '0')}/skills/skill-${i}`,
+    name: `skill-${i}`,
+    description: `Does the work of skill ${i}.`,
+    category: '',
+    status: BIG_STATUS[i % 10]!,
+    skill: '',
+    manual_only: false,
+    problems: [],
+  })),
 }
