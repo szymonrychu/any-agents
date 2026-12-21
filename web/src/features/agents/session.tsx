@@ -17,6 +17,7 @@ import { buildRows, pendingDecision } from "./lib/transcript";
 import type { ForgeAttention } from "./lib/transcript";
 import { useDelayed } from "./lib/useDelayed";
 import { useElementWidth, useKeyboardInset } from "./lib/useViewport";
+import { SessionMenu } from "./SessionMenu";
 import { DetailsPanel } from "./SessionDetails";
 import { ChangesPanel } from "./SessionChanges";
 import "./session.css";
@@ -131,6 +132,32 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
     </>
   );
 
+  const primary = (
+    canStop ? (
+      compact ? (
+        <Tooltip text="Stop">
+          <IconButton icon="stop" label="Stop" variant="tonal" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)} />
+        </Tooltip>
+      ) : (
+        <Button variant="tonal" icon="stop" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)}>
+          Stop
+        </Button>
+      )
+    ) : canRecover ? (
+      <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
+        Recover
+      </Button>
+    ) : gone ? (
+      <Button variant="tonal" onClick={() => void navigate({ to: "/agents" })}>
+        All agents
+      </Button>
+    ) : canRetry ? (
+      <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
+        Try again
+      </Button>
+    ) : undefined
+  );
+
   const subtitle = `${session.agent}, started by ${startedByText(session.startedBy)}, ${age(session.createdAt, now)}`;
 
   return (
@@ -139,29 +166,10 @@ function SessionBody({ session, gone }: { session: Session; gone: boolean }) {
         title={session.title}
         subtitle={subtitle}
         actions={
-          canStop ? (
-            compact ? (
-              <Tooltip text="Stop">
-                <IconButton icon="stop" label="Stop" variant="tonal" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)} />
-              </Tooltip>
-            ) : (
-              <Button variant="tonal" icon="stop" disabled={!online} disabledInteractive={!online} aria-describedby={online ? undefined : "session-offline-why"} onClick={() => online && setStopping(true)}>
-                Stop
-              </Button>
-            )
-          ) : canRecover ? (
-            <Button variant="tonal" icon="refresh" disabled={!online || recover.isPending} disabledInteractive={!online} onClick={() => online && recover.mutate()}>
-              Recover
-            </Button>
-          ) : gone ? (
-            <Button variant="tonal" onClick={() => void navigate({ to: "/agents" })}>
-              All agents
-            </Button>
-          ) : canRetry ? (
-            <Button variant="tonal" icon="refresh" disabled={!online || retry.isPending} disabledInteractive={!online} onClick={() => online && session.runId && retry.mutate(session.runId)}>
-              Try again
-            </Button>
-          ) : undefined
+          <>
+            {primary}
+            {!isRunId(id) && <SessionMenu session={session} />}
+          </>
         }
       />
       {!online && (
