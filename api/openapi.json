@@ -12245,6 +12245,226 @@
         "x-role": "operator"
       }
     },
+    "/api/v1/runs/fanout": {
+      "post": {
+        "description": "For an agent listed in ANY_AGENTS_AGENT_FANOUT whose session is bound to global: starts the same agent bound to project_id, as a child of the calling session, with a prompt built from project_id and since only. One run per calling session and project.",
+        "operationId": "run_fanout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "project_id": {
+                    "description": "the project to start the run in: not global, and one the caller holds a write grant on",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "why, free text kept in the audit trail",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the start of the history the run looks at, as an RFC 3339 time",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project_id",
+                  "since"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "agent": {
+                      "$ref": "#/components/schemas/AgentRef",
+                      "description": "the agent that does the work"
+                    },
+                    "approval_id": {
+                      "description": "what a person has to decide while the run waits for one; in run_get and run_list only",
+                      "type": "string"
+                    },
+                    "attempt": {
+                      "description": "number of the current attempt",
+                      "type": "integer"
+                    },
+                    "cancel_requested_at": {
+                      "description": "when someone asked to cancel; the run is still settling",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "creation time",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "$ref": "#/components/schemas/Actor",
+                      "description": "who created the run"
+                    },
+                    "event_count": {
+                      "description": "number of events in the session so far",
+                      "type": "integer"
+                    },
+                    "finished_at": {
+                      "description": "when it ended",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "group_key": {
+                      "description": "runs with the same key never run at the same time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "run id",
+                      "type": "string"
+                    },
+                    "max_attempts": {
+                      "description": "attempts allowed",
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "$ref": "#/components/schemas/Outcome",
+                      "description": "how it ended"
+                    },
+                    "parent_run_id": {
+                      "description": "the run that asked for this one",
+                      "type": "string"
+                    },
+                    "parent_session_id": {
+                      "description": "the session that asked for this run",
+                      "type": "string"
+                    },
+                    "priority": {
+                      "description": "higher runs first among queued runs",
+                      "type": "integer"
+                    },
+                    "project": {
+                      "description": "free text that groups the session tree; defaults to the repository or the source",
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "description": "the project of the agent that does the work",
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "description": "what the agent is asked to do",
+                      "type": "string"
+                    },
+                    "queued_at": {
+                      "description": "when it entered the queue",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "room": {
+                      "description": "the any-messages room the session shares with the session that started it, in run_create only",
+                      "type": "string"
+                    },
+                    "session_id": {
+                      "description": "the kagent session, once it started",
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "what created the run",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "manual",
+                        "webhook",
+                        "schedule",
+                        "session",
+                        "matrix"
+                      ]
+                    },
+                    "source_ref": {
+                      "description": "the webhook, schedule or person that created it",
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "description": "when it started",
+                      "format": "date-time",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "state": {
+                      "description": "where the run is in its life",
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "held",
+                        "queued",
+                        "starting",
+                        "running",
+                        "waiting_approval",
+                        "waiting_input",
+                        "recovering",
+                        "succeeded",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "title": {
+                      "description": "short title",
+                      "type": "string"
+                    },
+                    "wait_reason": {
+                      "$ref": "#/components/schemas/WaitReason",
+                      "description": "why it is not running, while it waits"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "agent",
+                    "source",
+                    "source_ref",
+                    "state",
+                    "priority",
+                    "group_key",
+                    "project",
+                    "prompt",
+                    "attempt",
+                    "max_attempts",
+                    "created_by",
+                    "created_at",
+                    "queued_at",
+                    "event_count"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Start the caller's own agent in one project",
+        "tags": [
+          "runs"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "run_fanout",
+        "x-role": "operator"
+      }
+    },
     "/api/v1/runs/{id}": {
       "get": {
         "description": "A run with its attempts, the deliveries joined into it and its quota usage.",

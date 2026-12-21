@@ -23,6 +23,7 @@ type Runs interface {
 	RunList(ctx context.Context, in RunListIn) (ops.List[Run], error)
 	RunGet(ctx context.Context, in RunIDIn) (RunDetail, error)
 	RunCreate(ctx context.Context, in RunCreateIn) (Run, error)
+	RunFanout(ctx context.Context, in RunFanoutIn) (Run, error)
 	RunCancel(ctx context.Context, in RunCancelIn) (Run, error)
 	RunRetry(ctx context.Context, in RunCancelIn) (Run, error)
 	RunRelease(ctx context.Context, in RunCancelIn) (Run, error)
