@@ -43,11 +43,15 @@
   gap: var(--app-space-3);
 }
 
-.skl-list,
-.skl-group {
+.skl-list {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-2);
+}
+
+.skl-group {
+  display: flex;
+  flex-direction: column;
 }
 
 .skl-list__tools {
@@ -62,6 +66,7 @@
 }
 
 .skl-group__head {
+  min-height: 1.5rem;
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
@@ -70,7 +75,8 @@
 .skl-irow {
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-1);
+  gap: 0;
+  cursor: pointer;
   padding-inline-start: var(--app-space-6);
 }
 
@@ -91,6 +97,11 @@
   min-width: 0;
 }
 
+.skl-list .ui-choice {
+  min-height: 1.375rem;
+  --m3e-checkbox-container-size: 2.25rem;
+}
+
 .skl-irow__status {
   flex: none;
   padding: 0 var(--app-space-2);
@@ -98,7 +109,7 @@
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface-variant);
   font-size: 0.75rem;
-  line-height: 1.5rem;
+  line-height: 1.375rem;
   white-space: nowrap;
 }
 
@@ -239,12 +250,41 @@
 .skl-import {
   --m3e-dialog-min-width: min(960px, 100vw - 32px);
   --m3e-dialog-max-width: min(960px, 100vw - 32px);
+  --m3e-dialog-max-height: calc(100dvh - 32px);
+}
+
+.skl-result--fit {
+  height: calc(100dvh - 12.5rem);
+}
+
+.skl-summary {
+  padding-top: var(--app-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-3);
+}
+
+.skl-summary > p {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.skl-result--fit .skl-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.skl-result--fit .skl-list__rows {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
 }
 
 .skl-list__rows {
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-2);
+  gap: 0;
   max-height: 40dvh;
   overflow: auto;
 }
@@ -267,4 +307,19 @@
   flex: 1 1 14rem;
   white-space: normal;
   text-align: end;
+}
+.skl-irow--nameless .ui-choice {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.skl-list m3e-checkbox {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-block: -0.0625rem;
+  overflow: hidden;
+}
+
+.skl-irow__line {
+  user-select: none;
 }

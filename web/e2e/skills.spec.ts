@@ -294,7 +294,7 @@ test.describe("skills import dialog", () => {
     const result = page.getByTestId("scan-result");
     await expect(result.getByText(PLUGIN_SHA, { exact: true })).toHaveCount(0);
     await expect(result.getByRole("link", { name: `commit ${PLUGIN_SHA.slice(0, 7)}` })).toHaveAttribute("href", `https://github.com/example-org/agent-plugins/tree/${PLUGIN_SHA}`);
-    await expect(result).toContainText("7 skills found in example-org/agent-plugins at main");
+    await expect(result).toContainText("8 skills found in example-org/agent-plugins at main");
     await expect(page.getByRole("textbox", { name: "Category for new skills" })).toHaveCount(0);
     const category = page.getByRole("combobox", { name: "Category", exact: true });
     await expect(category).toContainText("Plugin folder");
@@ -309,9 +309,8 @@ test.describe("skills import dialog", () => {
     await scanPlugins(page);
     const heads = ["pstack (2)", "harness/pstack/claude-code (2)", "tools (2)"];
     for (const h of heads) await expect(page.getByRole("checkbox", { name: h, exact: true })).toBeVisible();
-    await expect(page.locator(".skl-irow").first()).toBeHidden();
-    for (let i = 0; i < heads.length; i++) await page.locator(".skl-group__head [aria-expanded=false]").first().click();
-    await expect(page.locator(".skl-irow:visible")).toHaveCount(7);
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(8);
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(8);
     for (const check of await page.locator(".skl-irow input[type=checkbox], .skl-irow m3e-checkbox").all()) expect(await check.evaluate((e) => (e as HTMLInputElement).checked ?? false)).toBe(false);
 
     const groups = await page.locator(".skl-group").all();
@@ -333,6 +332,10 @@ test.describe("skills import dialog", () => {
     expect(await plugin.evaluate((e) => (e as HTMLInputElement).indeterminate || e.getAttribute("aria-checked") === "mixed")).toBe(true);
     await plugin.uncheck();
     await expect(irow(page, "tools/review-diff").getByRole("checkbox")).toBeDisabled();
+    await expect(irow(page, "tools/cursor-sdk")).toContainText("cursor-sdk");
+    await page.getByRole("searchbox", { name: "Search skills" }).fill("cursor-sdk");
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(1);
+    await page.getByRole("searchbox", { name: "Search skills" }).fill("");
     await expect(irow(page, "tools/review-diff").getByRole("checkbox")).not.toBeChecked();
 
     for (const r of await page.locator(".skl-irow").all()) {
@@ -348,6 +351,7 @@ test.describe("skills import dialog", () => {
     expect(grown.h).toBeGreaterThan(grown.lh * 2);
     await expect(irow(page, "pstack/skills/plan")).toContainText("manual only");
     await expect(irow(page, "tools/format-diff").getByRole("link", { name: "check-spec" })).toHaveAttribute("href", "/skills/check-spec");
+    await expect(irow(page, "tools/format-diff")).toContainText("Edited here; importing replaces the edits");
 
     const search = page.getByRole("searchbox", { name: "Search skills" });
     await search.fill("review");
@@ -398,8 +402,6 @@ test.describe("skills import dialog", () => {
 
   test("import dialog fits the screen @main", async ({ page }, info) => {
     await scanPlugins(page);
-    const heads = await page.locator(".skl-group__head [aria-expanded=false]").count();
-    for (let i = 0; i < heads; i++) await page.locator(".skl-group__head [aria-expanded=false]").first().click();
     const vp = page.viewportSize()!;
     const box = (await page.getByRole("dialog", { name: "Import skills" }).boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(vp.width);
@@ -407,7 +409,71 @@ test.describe("skills import dialog", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
     if (info.project.name === "desktop-1440") expect(box.width).toBeGreaterThanOrEqual(900);
     else expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    expect(await page.locator(".skl-list__rows").evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
     await expect(page.getByRole("button", { name: /^Import( \d+)?$/ })).toBeInViewport();
+  });
+
+  test("a big scan is quick to pick from @main", async ({ page }, info) => {
+    await page.goto(frozen("/skills/list"));
+    await page.getByRole("button", { name: "Import skills" }).click();
+    await page.getByRole("textbox", { name: "Repository" }).fill("example-org/big-plugins");
+    await page.getByRole("button", { name: "Scan" }).click();
+    const result = page.getByTestId("scan-result");
+    await expect(result).toContainText("160 skills found in example-org/big-plugins at main");
+    await expect(result).toContainText("commit 6e5454d");
+    await expect(page.getByRole("textbox", { name: "Repository" })).toBeHidden();
+    const rows = page.locator(".skl-list__rows");
+    const box = (await rows.boundingBox())!;
+    const inView = async () => {
+      let n = 0;
+      for (const r of await page.locator(".skl-irow").all()) {
+        const b = await r.boundingBox();
+        if (b && b.y >= box.y - 1 && b.y + b.height <= box.y + box.height + 1) n++;
+      }
+      return n;
+    };
+    expect(await rows.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+    await expect(page.getByRole("button", { name: /^Import( \d+)?$/ })).toBeInViewport();
+    if (info.project.name === "phone-390") {
+      await page.getByRole("button", { name: "Change" }).click();
+      await expect(page.getByRole("textbox", { name: "Repository" })).toBeVisible();
+      return;
+    }
+    await page.screenshot({ path: info.outputPath("big-scan.png") });
+    expect(await inView()).toBeGreaterThanOrEqual(20);
+    const room = await page.evaluate(() => {
+      const form = document.querySelector("m3e-dialog .skl-scan")!;
+      const top = form.assignedSlot!.parentElement!.getBoundingClientRect().top;
+      const field = document.querySelector(".skl-summary m3e-form-field")!;
+      return field.shadowRoot!.querySelector(".label")!.getBoundingClientRect().top - top;
+    });
+    expect(room, "category label sits inside the dialog content").toBeGreaterThanOrEqual(0);
+
+    const importBtn = page.getByRole("button", { name: /^Import( \d+)?$/ });
+    await irow(page, "plug-00/skills/skill-4").getByRole("checkbox").check();
+    await irow(page, "plug-01/skills/skill-14").click({ modifiers: ["Shift"] });
+    await expect(importBtn).toHaveText("Import 9");
+    await expect(irow(page, "plug-01/skills/skill-9").getByRole("checkbox")).toBeChecked();
+    await expect(irow(page, "plug-01/skills/skill-10").getByRole("checkbox")).not.toBeChecked();
+    await page.screenshot({ path: info.outputPath("big-range.png") });
+    await irow(page, "plug-00/skills/skill-5").click({ modifiers: ["Shift"] });
+    await expect(importBtn).toHaveText("Import 1");
+    await irow(page, "plug-01/skills/skill-8").getByRole("checkbox").click({ modifiers: ["Shift"] });
+    await expect(importBtn).toHaveText("Import 5");
+    await expect(irow(page, "plug-00/skills/skill-7").getByRole("checkbox")).toBeChecked();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await irow(page, "plug-00/skills/skill-4").locator(".skl-irow__desc").click();
+    await expect(importBtn).toHaveText("Import 1");
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+    await page.getByRole("button", { name: "New (96)", exact: true }).click();
+    await page.getByRole("button", { name: "Select all shown" }).click();
+    await expect(importBtn).toHaveText("Import 96");
+    await expect(irow(page, "plug-00/skills/skill-0")).toBeHidden();
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(96);
+    await page.getByRole("button", { name: "New (96)", exact: true }).click();
+    await expect(page.locator(".skl-irow:visible")).toHaveCount(0);
+    await page.getByRole("button", { name: "Expand all" }).click();
+    await expect(page.locator(".skl-irow:visible").first()).toBeVisible();
   });
 });
