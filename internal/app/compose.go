@@ -219,6 +219,12 @@ func (a *App) compose(_ context.Context, o Options) error {
 		Leader: func(ctx context.Context) (bool, error) { return LeaderHeld(ctx, a.Pool), nil }, Upstreams: upstreamHealth, Prices: prices, ProjectOf: a.Projects.ProjectOf,
 		SessionProject: func(ctx context.Context, id string) (string, error) {
 			_, project, err := a.Sessions.SessionScope(ctx, id)
+			if e, _ := ops.FromError(err); e != nil && e.Code == ops.CodeNotFound {
+				var runProject *string
+				if qerr := a.Pool.QueryRow(ctx, "SELECT project_id FROM runs WHERE session_id = $1 ORDER BY id DESC LIMIT 1", id).Scan(&runProject); qerr == nil && runProject != nil {
+					return *runProject, nil
+				}
+			}
 			return project, err
 		}})
 
