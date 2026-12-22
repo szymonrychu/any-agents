@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpecDecideInput, SpecDecision } from "@/api";
+import type * as SpecsHttp from "@/api/http/specs";
 import { canRepick } from "@/api";
 import { withLocks } from "@/api/mock/fixtures/specs";
 import { graphOf } from "./decisiontree";
@@ -19,7 +20,7 @@ let apply: (input: SpecDecideInput) => void = () => {};
 
 vi.mock("@/api", async () => {
   const { canRepick, hasAnswer } =
-    await vi.importActual<typeof import("@/api/http/specs")>(
+    await vi.importActual<typeof SpecsHttp>(
       "@/api/http/specs",
     );
   return {
