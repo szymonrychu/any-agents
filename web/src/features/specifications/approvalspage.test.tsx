@@ -7,6 +7,7 @@ import ApprovalsPage from "./approvals";
 
 let rows: SpecDecision[] = [];
 const mutate = vi.fn();
+let bp = "expanded";
 
 vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ spec: "queue-limits" }), useNavigate: () => vi.fn() }));
 vi.mock("@/api", () => ({
@@ -17,9 +18,9 @@ vi.mock("@/api", () => ({
   useSpecPage: () => ({ data: { spec: { name: "queue-limits", status: "review" }, docs: [] } }),
 }));
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
-vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => "expanded", atLeast: () => false }));
+vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => bp, atLeast: () => false }));
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
-vi.mock("./tree", () => ({ DecisionTree: () => null, DecisionGraph: () => null, DecisionWizard: () => null }));
+vi.mock("./tree", () => ({ DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
 vi.mock("@/ui", () => ({
   Button: ({ children, onClick, disabled, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; "aria-describedby"?: string }) => (
     <button type="button" onClick={onClick} disabled={disabled} aria-describedby={describedBy}>
@@ -37,6 +38,8 @@ const d = (id: number, question: string, state: SpecDecision["state"]): SpecDeci
 afterEach(() => {
   cleanup();
   mutate.mockClear();
+  bp = "expanded";
+  window.location.hash = "";
 });
 
 describe("Approvals page gate", () => {
@@ -68,5 +71,17 @@ describe("Approvals page gate", () => {
     render(<ApprovalsPage />);
     expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("link", { name: /Decision 8/ })).toBeNull();
+  });
+
+  it("shows the tree on a compact first load with a decision hash, the steps without", () => {
+    rows = [d(7, "Where?", "open")];
+    bp = "compact";
+    render(<ApprovalsPage />);
+    expect(screen.getByText("wizard view")).toBeTruthy();
+    cleanup();
+    window.location.hash = "#decision-7";
+    render(<ApprovalsPage />);
+    expect(screen.getByText("tree view")).toBeTruthy();
+    expect(screen.queryByText("wizard view")).toBeNull();
   });
 });

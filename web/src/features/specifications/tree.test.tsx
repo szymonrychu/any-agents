@@ -118,6 +118,29 @@ describe("DecisionTree", () => {
     expect(document.activeElement?.getAttribute("data-did")).toBe("2");
   });
 
+  it("unfolds the parents of a hash decision, then selects and focuses it", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    fireEvent.keyDown(screen.getAllByRole("treeitem")[0]!, { key: "ArrowLeft" });
+    expect(document.getElementById("decision-2")).toBeNull();
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    const item = document.getElementById("decision-2")!;
+    expect(item.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(item);
+    expect(item.tabIndex).toBe(0);
+  });
+
+  it("keeps the user's pick when the tree mounts again after the hash landed", () => {
+    window.location.hash = "#decision-4";
+    const first = render(<DecisionTree list={withLocks(base())} editable />);
+    expect(window.location.hash).toBe("");
+    first.unmount();
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).not.toBe("decision-4");
+  });
+
   it("ignores a hash that names no decision", () => {
     window.location.hash = "#decision-99";
     render(<DecisionTree list={withLocks(base())} editable />);

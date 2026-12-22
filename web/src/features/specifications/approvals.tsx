@@ -60,7 +60,7 @@ type View = "tree" | "graph" | "wizard";
 export default function ApprovalsPage() {
   const { spec } = useParams({ strict: false });
   const bp = useBreakpoint();
-  const [picked, setPicked] = useState<View | null>(null);
+  const [picked, setPicked] = useState<View | null>(() => (/^#decision-\d+$/.test(window.location.hash) ? "tree" : null));
   const [focusId, setFocusId] = useState<number>();
   const wide = atLeast(bp, "large");
   const view: View = picked === "graph" && !wide ? "tree" : (picked ?? (bp === "compact" ? "wizard" : "tree"));

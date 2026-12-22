@@ -110,23 +110,32 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     el?.focus();
     el?.scrollIntoView?.({ block: "nearest" });
   }, [focusId]);
-  // a link to #decision-<id> lands on that decision: selected and focused, when the hash changes
+  // a link to #decision-<id> lands on that decision: its ancestors unfold, it is selected, and it takes focus once rendered
+  const [landing, setLanding] = useState({ id: 0, n: 0 });
   useEffect(() => {
     const land = () => {
       const id = hashDecision(list);
       if (!id) return;
+      const up = new Set<number>();
+      for (let p = list.find((x) => x.id === id)?.parent; p && !up.has(p); p = list.find((x) => x.id === p)?.parent) up.add(p);
+      setFolded((f) => ([...up].some((x) => f.has(x)) ? new Set([...f].filter((x) => !up.has(x))) : f));
       setCur(id);
       pick(id);
-      const el = root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`);
-      el?.focus();
-      el?.scrollIntoView?.({ block: "nearest" });
+      setLanding((l) => ({ id, n: l.n + 1 }));
     };
     window.addEventListener("hashchange", land);
     return () => window.removeEventListener("hashchange", land);
   }, [list]);
-  // the first render lands on the decision the hash names
+  useEffect(() => {
+    if (!landing.id) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-did="${landing.id}"]`);
+    el?.focus();
+    el?.scrollIntoView?.({ block: "nearest" });
+  }, [landing]);
+  // the first render lands on the decision the hash names; the hash is spent then, so a later mount keeps the user's pick
   useEffect(() => {
     if (!focusId && picked) document.getElementById(`decision-${picked}`)?.scrollIntoView?.({ block: "nearest" });
+    if (/^#decision-\d+$/.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     // only the first render follows the hash; later picks scroll through reveals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

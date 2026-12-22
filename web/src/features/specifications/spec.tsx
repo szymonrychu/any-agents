@@ -74,9 +74,8 @@ export default function SpecRoute() {
   );
 }
 
-function SpecBody({ page, tab: given }: { page: SpecPage; tab: string }) {
+function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
   const name = page.spec.name;
-  const tab = given;
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
