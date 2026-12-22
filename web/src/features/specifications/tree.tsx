@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { useSpecGraphStyle } from "@/api";
+import { hasAnswer, useSpecGraphStyle } from "@/api";
 import type { SpecDecision } from "@/api";
-import { hasAnswer } from "@/api/http/specs";
 import { QueryGate } from "@/app/LoadProblem";
 import { Button, Graph, Isolate } from "@/ui";
 import { Decide, answerLine } from "./decide";
@@ -37,11 +36,14 @@ function Summary({ d, list }: { d: SpecDecision; list: SpecDecision[] }) {
   );
 }
 
+/** Whether the selected decision gets a panel: open ones, and decided ones while answers can change. */
+const hasPanel = (d: SpecDecision, editable: boolean) => d.state === "open" || (d.state === "decided" && editable);
+
 /** The controls of the selected decision, outside the tree so the tree stays one tab stop. */
 function Panel({ d, editable, id }: { d: SpecDecision; editable: boolean; id: string }) {
   const key = `${d.chosen}|${d.answer}`;
   const [repick, setRepick] = useState("");
-  if (d.state !== "open" && !(d.state === "decided" && editable)) return null;
+  if (!hasPanel(d, editable)) return null;
   return (
     <section id={id} aria-label={`Answer decision ${d.id}`} className="spc-tpanel">
       <Title d={d} />
@@ -127,7 +129,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         aria-level={level}
         aria-expanded={kids ? open : undefined}
         aria-selected={sel?.id === d.id}
-        aria-controls={sel?.id === d.id ? "spc-dpanel" : undefined}
+        aria-controls={sel?.id === d.id && hasPanel(d, editable) ? "spc-dpanel" : undefined}
         aria-labelledby={`spc-dt-${d.id}`}
         data-did={d.id}
         tabIndex={cur === d.id ? 0 : -1}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SpecDecision } from '../types'
-import { boardOf, sortDecisions, specPageOf, specsApi, withLocks } from './specs'
+import { boardOf, sortDecisions, specPageOf, specsApi } from './specs'
+import { withLocks } from '../mock/fixtures/specs'
 
 afterEach(() => vi.unstubAllGlobals())
 

@@ -1,8 +1,7 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
+import { canRepick, useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
 import type { SpecApproval } from "@/api";
-import { canRepick } from "@/api/http/specs";
 import { QueryGate } from "@/app/LoadProblem";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";

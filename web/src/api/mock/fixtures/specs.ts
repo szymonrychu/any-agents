@@ -1,6 +1,6 @@
 import type { GraphStyle } from '@/ui'
 import { ApiError } from '../../types'
-import { canRepick, withLocks } from '../../http/specs'
+import { canRepick, hasAnswer } from '../../http/specs'
 import type {
   SpecAction,
   SpecApproval,
@@ -740,4 +740,18 @@ export const sddAddComment = (s: SddState, target: string, body: string): SpecCo
   s.comments.push({ target: key, comment })
   record(s, sp, key.startsWith('T-') ? key : `S-${sp.id}`, 'comment_added', { note: body })
   return comment
+}
+
+/** The state any-sdd gives a decision: a follow-up is locked until its parent's chosen option id is its parent_option (or while the parent is locked or retired). Only the mock computes it; the real server sends state and locked. */
+export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
+  const byId = new Map(list.map((d) => [d.id, d]))
+  const locked = (d: SpecDecision, depth = 0): boolean => {
+    const p = byId.get(d.parent)
+    if (!p || depth > list.length) return false
+    return p.state === 'retired' || locked(p, depth + 1) || p.optionIds[p.chosen] !== d.parentOption
+  }
+  return list.map((d) => {
+    const l = d.state !== 'retired' && locked(d)
+    return { ...d, locked: l, state: d.state === 'retired' ? 'retired' : l ? 'locked' : hasAnswer(d) ? 'decided' : 'open' }
+  })
 }

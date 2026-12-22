@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpecDecideInput, SpecDecision } from "@/api";
-import { canRepick, withLocks } from "@/api/http/specs";
+import { canRepick } from "@/api";
+import { withLocks } from "@/api/mock/fixtures/specs";
 import { graphOf } from "./decisiontree";
 import { DecisionTree, DecisionWizard } from "./tree";
 
@@ -81,6 +82,8 @@ describe("DecisionTree", () => {
     expect(within(locked).queryByRole("button")).toBeNull();
     fireEvent.click(locked);
     expect(screen.queryByRole("region", { name: "Answer decision 2" })).toBeNull();
+    expect(locked.getAttribute("aria-selected")).toBe("true");
+    expect(locked.hasAttribute("aria-controls")).toBe(false); // no panel to point at
   });
 
   it("keeps the treeitems free of controls and shows the selected open decision's panel outside the tree", () => {
