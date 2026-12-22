@@ -8,7 +8,7 @@ import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Button, Isolate, TextField } from "@/ui";
 import { STATUS_LABEL } from "./spec";
-import { DecisionGraph, DecisionTree, DecisionWizard } from "./tree";
+import { DecisionGraph, DecisionTree, DecisionWizard, hashDecision } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
@@ -62,7 +62,7 @@ type View = "tree" | "graph" | "wizard";
 export default function ApprovalsPage() {
   const { spec } = useParams({ strict: false });
   const bp = useBreakpoint();
-  const [picked, setPicked] = useState<View | null>(() => (/^#decision-\d+$/.test(window.location.hash) ? "tree" : null));
+  const [picked, setPicked] = useState<View | null>(null);
   const [focusId, setFocusId] = useState<number>();
   const wide = atLeast(bp, "large");
   const view: View = picked === "graph" && !wide ? "tree" : (picked ?? (bp === "compact" ? "wizard" : "tree"));
@@ -70,17 +70,20 @@ export default function ApprovalsPage() {
     setPicked(v);
     setFocusId(id);
   };
-  // a link to a decision brings the tree back when the page shows the steps or the graph
-  useEffect(() => {
-    const onHash = () => {
-      if (/^#decision-\d+$/.test(window.location.hash)) setPicked("tree");
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
   const page = useSpecPage(spec);
   const approvals = useSpecApprovals(spec);
   const decisions = useSpecDecisions(spec);
+  // a link to a decision of the list brings the tree back when the page shows the steps or the graph
+  useEffect(() => {
+    const list = decisions.data;
+    if (!list) return;
+    const onHash = () => {
+      if (hashDecision(list)) setPicked("tree");
+    };
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [decisions.data]);
   return (
     <>
       <PaneHeader title="Approvals" subtitle={page.data ? `${spec}, ${STATUS_LABEL[page.data.spec.status]}` : spec} />

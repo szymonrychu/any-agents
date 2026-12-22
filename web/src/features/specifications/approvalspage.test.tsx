@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpecDecision } from "@/api";
 import ApprovalsPage from "./approvals";
+import type * as TreeModule from "./tree";
 
 let rows: SpecDecision[] = [];
 const mutate = vi.fn();
@@ -21,7 +22,7 @@ vi.mock("@/api", () => ({
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
 vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => bp, atLeast: () => false }));
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
-vi.mock("./tree", () => ({ DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
+vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
 vi.mock("@/ui", () => ({
   Button: ({ children, onClick, disabled, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; "aria-describedby"?: string }) => (
     <button type="button" onClick={onClick} disabled={disabled} aria-describedby={describedBy}>
@@ -109,5 +110,14 @@ describe("Approvals page gate", () => {
     render(<ApprovalsPage />);
     expect(screen.getByText("tree view")).toBeTruthy();
     expect(screen.queryByText("wizard view")).toBeNull();
+  });
+
+  it("keeps the steps on a compact load whose hash names a decision outside the list", () => {
+    rows = [d(7, "Where?", "open")];
+    bp = "compact";
+    window.location.hash = "#decision-999";
+    render(<ApprovalsPage />);
+    expect(screen.getByText("wizard view")).toBeTruthy();
+    expect(screen.queryByText("tree view")).toBeNull();
   });
 });
