@@ -26,7 +26,7 @@ vi.mock("@/ui", () => ({
   Isolate: ({ children }: { children: ReactNode }) => <bdi>{children}</bdi>,
 }));
 
-const decision: SpecDecision = { id: 7, question: "Where?", options: ["Per pool", "Global"], recommended: 0, chosen: -1, answer: "", infoRequest: "", note: "", state: "open" };
+const decision: SpecDecision = { id: 7, question: "Where?", options: ["Per pool", "Global"], recommended: 0, chosen: -1, answer: "", infoRequest: "", note: "", state: "open", optionIds: [1, 2], parent: 0, parentOption: 0, locked: false };
 
 afterEach(() => {
   cleanup();

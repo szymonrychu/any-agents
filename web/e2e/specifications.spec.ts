@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { frozen, inLane, showLanes } from "./webhooks.helpers";
+import { compact, frozen, inLane, showLanes, width } from "./webhooks.helpers";
 
 async function fitBoard(page: Page) {
   await expect(page.locator("[data-lane]").first()).toBeVisible();
@@ -247,5 +247,25 @@ test.describe("specifications", () => {
     await page.keyboard.press("Alt+ArrowDown");
     await expect(draft.getByTestId("spec-card")).toHaveText([/plugin-catalogue/, /fresh-spec/]);
     await expect(draft.getByTestId("spec-card").filter({ hasText: "fresh-spec" })).toBeFocused();
+  });
+
+  test("the decision tree: tree on tablet and desktop, a wizard on a phone, locked stay visible", async ({ page }) => {
+    await page.goto(frozen("/specifications/queue-limits/approvals"));
+    if (compact(page)) {
+      await expect(page.getByRole("region", { name: "Locked questions" })).toContainText("Unlocks when decision 12 is answered: Per pool");
+      await page.getByRole("button", { name: "Whole tree" }).click();
+    }
+    const tree = page.getByRole("tree", { name: "Decision tree" });
+    await expect(tree.getByRole("treeitem")).toHaveCount(4);
+    await expect(tree.getByText("Follow-up of decision 12: Per pool")).toBeVisible();
+    await expect(tree.getByText("Locked")).toHaveCount(2);
+    if (width(page) >= 1200) await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
+    else await expect(page.getByRole("button", { name: "Graph" })).toHaveCount(0);
+    await tree.getByRole("button", { name: "Choose Per pool" }).first().click();
+    await expect(tree.getByText("Locked")).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goto(frozen("/specifications/audit-export/approvals"));
+    if (compact(page)) await page.getByRole("button", { name: "Whole tree" }).click();
+    await expect(page.getByRole("button", { name: "Change answer" })).toBeVisible();
   });
 });

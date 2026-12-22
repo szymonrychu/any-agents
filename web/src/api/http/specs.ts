@@ -250,6 +250,11 @@ interface WireDecision {
   note?: string
   replaced_by?: number
   withdrawn?: boolean
+  option_ids?: number[]
+  parent?: number
+  parent_option?: number
+  state?: SpecDecision['state']
+  locked?: boolean
 }
 
 const decisionOf = (d: WireDecision): SpecDecision => ({
@@ -261,8 +266,26 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   answer: d.answer ?? '',
   infoRequest: d.info_request ?? '',
   note: d.note ?? '',
-  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open',
+  state: d.state ?? (d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open'),
+  optionIds: d.option_ids ?? (d.options ?? []).map((_, i) => i),
+  parent: d.parent ?? 0,
+  parentOption: d.parent_option ?? 0,
+  locked: d.locked ?? d.state === 'locked',
 })
+
+/** The state any-sdd gives a decision: a follow-up is locked until its parent's chosen option id is its parent_option (or while the parent is locked or retired). The mock uses it too. */
+export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
+  const byId = new Map(list.map((d) => [d.id, d]))
+  const locked = (d: SpecDecision, depth = 0): boolean => {
+    const p = byId.get(d.parent)
+    if (!p || depth > list.length) return false
+    return p.state === 'retired' || locked(p, depth + 1) || p.optionIds[p.chosen] !== d.parentOption
+  }
+  return list.map((d) => {
+    const l = d.state !== 'retired' && locked(d)
+    return { ...d, locked: l, state: d.state === 'retired' ? 'retired' : l ? 'locked' : d.chosen >= 0 || d.answer ? 'decided' : 'open' }
+  })
+}
 
 export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
   [...list].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || a.id - b.id)
