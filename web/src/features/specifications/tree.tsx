@@ -11,7 +11,7 @@ import "./specifications.css";
 
 const STATE_LABEL = { open: "Open", decided: "Answered", locked: "Locked", retired: "Retired" } as const;
 
-function Title({ d, id }: { d: SpecDecision; id?: string }) {
+export function Title({ d, id }: { d: SpecDecision; id?: string }) {
   return (
     <p id={id} className="type-title-small">
       {`Decision ${d.id}: `}
@@ -260,7 +260,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
           <p className="type-title-small">Locked questions</p>
           <ul className="spc-rows">
             {locked.map((d) => (
-              <li key={d.id} className="spc-tnode--locked">
+              <li key={d.id} className="spc-decision--locked">
                 <Title d={d} />
                 <Summary d={d} list={list} />
                 <Button variant="text" onClick={() => onTree(d.id)}>

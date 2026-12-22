@@ -120,7 +120,6 @@ const decision = (id: number, question: string, chosen: number, parent = 0, pare
   optionIds: [1, 2],
   parent,
   parentOption,
-  locked: false,
   question,
   options: ['Per pool', 'Global'],
   recommended: 0,
@@ -383,7 +382,7 @@ export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => 
   const found = s.decisions.find((d) => d.decision.id === input.id)
   if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${input.id} does not exist.` })
   const now = sddDecisions(s, found.spec).find((d) => d.id === input.id)
-  if (now?.locked) throw new ApiError({ code: 'conflict', message: 'This decision is locked until its parent is answered.', status: 409 })
+  if (now?.state === 'locked') throw new ApiError({ code: 'conflict', message: 'This decision is locked until its parent is answered.', status: 409 })
   if (now?.state === 'decided' && !input.ask && !canRepick(byName(s, found.spec).status)) throw new ApiError({ code: 'conflict', message: 'Answers are frozen once the spec is approved.', status: 409 })
   if (input.ask) found.decision.infoRequest = input.ask
   else Object.assign(found.decision, { chosen: input.chosen ?? -1, answer: input.answer ?? '', infoRequest: '', note: input.note ?? '', state: 'decided' })
@@ -752,6 +751,6 @@ export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
   }
   return list.map((d) => {
     const l = d.state !== 'retired' && locked(d)
-    return { ...d, locked: l, state: stateOf({ retired: d.state === 'retired', locked: l, chosen: d.chosen, answer: d.answer }) }
+    return { ...d, state: stateOf({ retired: d.state === 'retired', locked: l, chosen: d.chosen, answer: d.answer }) }
   })
 }

@@ -48,7 +48,6 @@ const d = (id: number, question: string, extra: Partial<SpecDecision> = {}): Spe
   state: "open",
   parent: 0,
   parentOption: 0,
-  locked: false,
   ...extra,
 });
 

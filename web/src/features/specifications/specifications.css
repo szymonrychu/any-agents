@@ -310,7 +310,13 @@
   outline-offset: 2px;
 }
 
-.spc-tnode--locked {
+.spc-decision--locked {
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.spc-tnode--locked,
+.spc-decision--locked {
   border: 1px dashed var(--md-sys-color-outline);
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);

@@ -280,7 +280,6 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   optionIds: d.option_ids ?? (d.options ?? []).map((_, i) => i),
   parent: d.parent ?? 0,
   parentOption: d.parent_option ?? 0,
-  locked: d.locked ?? d.state === 'locked',
 })
 
 

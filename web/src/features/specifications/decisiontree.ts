@@ -30,8 +30,14 @@ export function parentOptionLabel(d: SpecDecision, list: SpecDecision[]): string
   return p?.options[p.optionIds.indexOf(d.parentOption)] ?? "";
 }
 
-export const hangsOn = (d: SpecDecision, list: SpecDecision[]) => `Follow-up of decision ${d.parent}: ${parentOptionLabel(d, list)}`;
-export const unlocksWhen = (d: SpecDecision, list: SpecDecision[]) => `Unlocks when decision ${d.parent} is answered: ${parentOptionLabel(d, list)}`;
+/** ": label" of the parent option, nothing when the parent or its option is not known. */
+const optionSuffix = (d: SpecDecision, list: SpecDecision[]) => {
+  const label = parentOptionLabel(d, list);
+  return label ? `: ${label}` : "";
+};
+
+export const hangsOn = (d: SpecDecision, list: SpecDecision[]) => `Follow-up of decision ${d.parent}${optionSuffix(d, list)}`;
+export const unlocksWhen = (d: SpecDecision, list: SpecDecision[]) => `Unlocks when decision ${d.parent} is answered${optionSuffix(d, list)}`;
 
 /** The decisions above d, root first. */
 export function ancestors(d: SpecDecision, list: SpecDecision[]): SpecDecision[] {

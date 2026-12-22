@@ -1616,7 +1616,6 @@ export interface SpecDecision {
   parent: number
   /** The option id of the parent that unlocks this decision, 0 for none. */
   parentOption: number
-  locked: boolean
 }
 
 export interface SpecSubscription {

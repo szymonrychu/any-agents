@@ -14,7 +14,7 @@ import { Comments } from "./comments";
 import { SpecFormDialog } from "./specform";
 import { Subscriptions } from "./subscriptions";
 import { TaskDialog, TaskTreeDialog, taskHref } from "./tasks";
-import { Summary } from "./tree";
+import { Summary, Title } from "./tree";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -247,7 +247,7 @@ function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
   );
 }
 
-function Decisions({ name }: { name: string }) {
+export function Decisions({ name }: { name: string }) {
   const q = useSpecDecisions(name);
   return (
     <QueryGate query={q} what="The decisions did not load">
@@ -257,10 +257,8 @@ function Decisions({ name }: { name: string }) {
         ) : (
           <ol className="spc-rows" data-testid="spec-decisions">
             {list.map((d) => (
-              <li key={d.id} className={`spc-decision${d.state === "locked" ? " spc-tnode--locked" : ""}`}>
-                <p className="type-title-small">
-                  <Isolate>{d.question}</Isolate>
-                </p>
+              <li key={d.id} className={`spc-decision${d.state === "locked" ? " spc-decision--locked" : ""}`}>
+                <Title d={d} />
                 <Summary d={d} list={list} />
                 <ul className="type-body-medium">
                   {d.options.map((o, i) => (
