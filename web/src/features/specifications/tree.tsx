@@ -93,6 +93,8 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
   const [reveals, setReveals] = useState(0);
   const pick = (id: number) => {
+    // a pick by the user ends any link still waiting for its decision
+    spendHash();
     setPicked(id);
     setReveals((n) => n + 1);
   };

@@ -24,6 +24,7 @@ function land(e: MouseEvent<HTMLAnchorElement>, id: number) {
 function Verdict({ name, open, loaded, failed }: { name: string; open: SpecDecision[]; loaded: boolean; failed: boolean }) {
   const [note, setNote] = useState("");
   const approve = useApproveSpec(name);
+  const blocked = approve.isPending || !loaded || open.length > 0;
   const send = (verdict: SpecApproval["verdict"]) => approve.mutate({ verdict, note: note.trim() }, { onSuccess: () => setNote("") });
   return (
     <section aria-label="Decision" className="spc-form">
@@ -44,7 +45,12 @@ function Verdict({ name, open, loaded, failed }: { name: string; open: SpecDecis
       )}
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="spc-actions">
-        <Button onClick={() => send("approve")} disabled={approve.isPending || !loaded || open.length > 0} aria-describedby={open.length > 0 ? "spc-open-why" : undefined}>
+        <Button
+          onClick={() => !blocked && send("approve")}
+          disabled={blocked}
+          disabledInteractive={open.length > 0}
+          aria-describedby={open.length > 0 ? "spc-open-why" : undefined}
+        >
           Approve
         </Button>
         <Button variant="outlined" onClick={() => send("reject")} disabled={approve.isPending || note.trim() === ""}>

@@ -24,8 +24,8 @@ vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => bp, atLeast: () => fa
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
 vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
 vi.mock("@/ui", () => ({
-  Button: ({ children, onClick, disabled, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; "aria-describedby"?: string }) => (
-    <button type="button" onClick={onClick} disabled={disabled} aria-describedby={describedBy}>
+  Button: ({ children, onClick, disabled, disabledInteractive, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; disabledInteractive?: boolean; "aria-describedby"?: string }) => (
+    <button type="button" onClick={onClick} disabled={disabled} data-interactive={disabled && disabledInteractive ? "" : undefined} aria-describedby={describedBy}>
       {children}
     </button>
   ),
@@ -57,6 +57,7 @@ describe("Approvals page gate", () => {
     const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
     expect(approve.getAttribute("aria-describedby")).toBe(why.id);
+    expect(approve.hasAttribute("data-interactive")).toBe(true); // focusable, so its reason is read
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "no" } });
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByRole("alert").textContent).toBe("Refused: decision 7 is open");

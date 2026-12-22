@@ -142,6 +142,14 @@ describe("DecisionTree", () => {
     expect(item.tabIndex).toBe(0);
   });
 
+  it("spends a hash still waiting for its decision when the user picks another", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    fireEvent.click(screen.getAllByRole("treeitem")[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
   it("keeps the user's pick when the tree mounts again after the hash landed", () => {
     window.location.hash = "#decision-4";
     const first = render(<DecisionTree list={withLocks(base())} editable />);
