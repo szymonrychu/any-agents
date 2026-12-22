@@ -85,6 +85,11 @@ describe("DecisionTree", () => {
     expect(screen.getAllByRole("treeitem").map((i) => i.tabIndex)).toEqual([0, -1, -1, -1]);
   });
 
+  it("focuses the decision it lands on", () => {
+    render(<DecisionTree list={withLocks(base())} editable focusId={2} />);
+    expect(document.activeElement?.getAttribute("data-did")).toBe("2");
+  });
+
   it("says so instead of an empty tree when there are no decisions", () => {
     render(<DecisionTree list={[]} editable />);
     expect(screen.getByText("No decisions yet.")).toBeTruthy();

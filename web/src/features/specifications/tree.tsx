@@ -91,6 +91,13 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       setPicked(focusId);
     }
   }
+  // landing on a decision (from the wizard or the graph) focuses it and brings it into view
+  useEffect(() => {
+    if (!focusId) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-did="${focusId}"]`);
+    el?.focus();
+    el?.scrollIntoView?.({ block: "nearest" });
+  }, [focusId]);
   const sel = list.find((d) => d.id === picked) ?? list.find((d) => d.state === "open") ?? roots[0]?.d;
   const focusItem = (id: number) => root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`)?.focus();
   const visible = (nodes: DecisionNode[]): DecisionNode[] => nodes.flatMap((n) => [n, ...(folded.has(n.d.id) ? [] : visible(n.children))]);
@@ -250,10 +257,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
             {locked.map((d) => (
               <li key={d.id} className="spc-tnode--locked">
                 <Title d={d} />
-                <p className="type-body-medium">
-                  <span className="spc-badge">Locked</span> {unlocksWhen(d, list)}
-                </p>
-                {hasAnswer(d) && <p className="type-body-medium">{`Dormant answer: ${answerLine(d)}`}</p>}
+                <Summary d={d} list={list} />
                 <Button variant="text" onClick={() => onTree(d.id)}>
                   {`Show decision ${d.id} in the whole tree`}
                 </Button>
