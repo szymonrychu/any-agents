@@ -63,7 +63,10 @@ function Harness({ initial, editable = true, wizard = false }: { initial: SpecDe
   return wizard ? <DecisionWizard list={list} onTree={() => {}} /> : <DecisionTree list={list} editable={editable} />;
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.location.hash = "";
+});
 
 const title = (t: string) => screen.getByText((_, el) => el?.tagName === "P" && el.textContent === t);
 
@@ -82,6 +85,26 @@ describe("DecisionTree", () => {
   it("keeps one tab stop when the item to land on is not in the list", () => {
     render(<DecisionTree list={withLocks(base())} editable focusId={99} />);
     expect(screen.getAllByRole("treeitem").map((i) => i.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  it("gives every tree item a stable decision anchor", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").map((i) => i.id)).toEqual(["decision-1", "decision-2", "decision-3", "decision-4"]);
+  });
+
+  it("selects and scrolls to the decision named by the location hash", () => {
+    window.location.hash = "#decision-4";
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-4");
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it("ignores a hash that names no decision", () => {
+    window.location.hash = "#decision-99";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-1");
   });
 
   it("focuses the decision it lands on", () => {

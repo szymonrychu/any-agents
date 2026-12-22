@@ -64,6 +64,12 @@ function Panel({ d, editable, id }: { d: SpecDecision; editable: boolean; id: st
   );
 }
 
+/** The decision a link to #decision-<id> names, when the list holds it. */
+export function hashDecision(list: SpecDecision[]): number {
+  const id = Number(/^#decision-(\d+)$/.exec(window.location.hash)?.[1]);
+  return list.some((d) => d.id === id) ? id : 0;
+}
+
 interface TreeProps {
   list: SpecDecision[];
   /** The spec still accepts a changed answer (draft or review). */
@@ -77,7 +83,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const roots = useMemo(() => buildTree(list), [list]);
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
   const [cur, setCur] = useState(focusId ?? roots[0]?.d.id ?? 0);
-  const [picked, setPicked] = useState(focusId ?? 0);
+  const [picked, setPicked] = useState(focusId ?? hashDecision(list));
   // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
   const [reveals, setReveals] = useState(0);
   const pick = (id: number) => {
@@ -103,6 +109,12 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     el?.focus();
     el?.scrollIntoView?.({ block: "nearest" });
   }, [focusId]);
+  // a link to #decision-<id> lands on that decision: selected (above) and scrolled to
+  useEffect(() => {
+    if (!focusId && picked) document.getElementById(`decision-${picked}`)?.scrollIntoView?.({ block: "nearest" });
+    // only the first render follows the hash; later picks scroll through reveals
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const sel = list.find((d) => d.id === picked) ?? list.find((d) => d.state === "open") ?? roots[0]?.d;
   const focusItem = (id: number) => root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`)?.focus();
   const visible = (nodes: DecisionNode[]): DecisionNode[] => nodes.flatMap((n) => [n, ...(folded.has(n.d.id) ? [] : visible(n.children))]);
@@ -152,6 +164,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         aria-selected={sel?.id === d.id}
         aria-controls={sel?.id === d.id && hasPanel(d, editable) ? "spc-dpanel" : undefined}
         aria-labelledby={`spc-dt-${d.id}`}
+        id={`decision-${d.id}`}
         data-did={d.id}
         tabIndex={tabId === d.id ? 0 : -1}
         className={`spc-tnode${d.state === "locked" ? " spc-tnode--locked" : ""}${sel?.id === d.id ? " spc-tnode--picked" : ""}`}

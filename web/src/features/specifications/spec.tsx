@@ -1,5 +1,5 @@
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
@@ -74,8 +74,11 @@ export default function SpecRoute() {
   );
 }
 
-function SpecBody({ page, tab }: { page: SpecPage; tab: string }) {
+function SpecBody({ page, tab: given }: { page: SpecPage; tab: string }) {
   const name = page.spec.name;
+  let tab = given;
+  // a link to #decision-<id> on the plain spec page opens the decisions
+  if (tab === "overview" && /^#decision-\d+$/.test(window.location.hash)) tab = "decisions";
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
@@ -249,6 +252,10 @@ function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
 
 export function Decisions({ name }: { name: string }) {
   const q = useSpecDecisions(name);
+  // a link to #decision-<id> brings that row into view once the list is there
+  useEffect(() => {
+    if (q.data) document.getElementById(window.location.hash.slice(1))?.scrollIntoView?.({ block: "start" });
+  }, [q.data]);
   return (
     <QueryGate query={q} what="The decisions did not load">
       {(list) =>
@@ -257,7 +264,7 @@ export function Decisions({ name }: { name: string }) {
         ) : (
           <ol className="spc-rows" data-testid="spec-decisions">
             {list.map((d) => (
-              <li key={d.id} className={`spc-decision${d.state === "locked" ? " spc-decision--locked" : ""}`}>
+              <li key={d.id} id={`decision-${d.id}`} className={`spc-decision${d.state === "locked" ? " spc-decision--locked" : ""}`}>
                 <Title d={d} />
                 <Summary d={d} list={list} />
                 <ul className="type-body-medium">

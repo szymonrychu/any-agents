@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SpecDecision } from "@/api";
+import ApprovalsPage from "./approvals";
+
+let rows: SpecDecision[] = [];
+const mutate = vi.fn();
+
+vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ spec: "queue-limits" }), useNavigate: () => vi.fn() }));
+vi.mock("@/api", () => ({
+  canRepick: () => true,
+  useApproveSpec: () => ({ mutate, isPending: false, error: { message: "Refused: decision 7 is open" } }),
+  useSpecApprovals: () => ({ data: [] }),
+  useSpecDecisions: () => ({ data: rows }),
+  useSpecPage: () => ({ data: { spec: { name: "queue-limits", status: "review" }, docs: [] } }),
+}));
+vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
+vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => "expanded", atLeast: () => false }));
+vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
+vi.mock("./tree", () => ({ DecisionTree: () => null, DecisionGraph: () => null, DecisionWizard: () => null }));
+vi.mock("@/ui", () => ({
+  Button: ({ children, onClick, disabled }: { children: ReactNode; onClick?: () => void; disabled?: boolean }) => (
+    <button type="button" onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  ),
+  TextField: ({ label, value, onChange }: { label: string; value: string; onChange: (e: { target: { value: string } }) => void }) => <input aria-label={label} value={value} onChange={onChange} />,
+  Isolate: ({ children }: { children: ReactNode }) => <bdi>{children}</bdi>,
+}));
+
+const d = (id: number, question: string, state: SpecDecision["state"]): SpecDecision => ({
+  id, question, options: ["A", "B"], optionIds: [1, 2], recommended: 0, chosen: -1, answer: "", infoRequest: "", note: "", state, parent: 0, parentOption: 0,
+});
+
+afterEach(() => {
+  cleanup();
+  mutate.mockClear();
+});
+
+describe("Approvals page gate", () => {
+  it("lists open decisions with links and disables Approve; Reject stays enabled", () => {
+    rows = [d(7, "Where?", "open")];
+    render(<ApprovalsPage />);
+    expect(screen.getByText("Answer these decisions before approving")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Decision 7: Where\?/ });
+    expect(link.getAttribute("href")).toBe("/specifications/queue-limits#decision-7");
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "no" } });
+    expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe("Refused: decision 7 is open");
+  });
+
+  it("enables Approve without open decisions", () => {
+    rows = [d(7, "Where?", "decided")];
+    render(<ApprovalsPage />);
+    expect(screen.queryByText("Answer these decisions before approving")).toBeNull();
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a locked decision does not hold Approve", () => {
+    rows = [d(7, "Where?", "decided"), d(8, "Which pool?", "locked")];
+    render(<ApprovalsPage />);
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("link", { name: /Decision 8/ })).toBeNull();
+  });
+});

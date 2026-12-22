@@ -1,26 +1,43 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { canRepick, useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
-import type { SpecApproval } from "@/api";
+import type { SpecApproval, SpecDecision } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Button, TextField } from "@/ui";
+import { Anchor } from "@/features/rag/Related";
+import { Button, Isolate, TextField } from "@/ui";
+import { specHref } from "./board";
 import { STATUS_LABEL } from "./spec";
 import { DecisionGraph, DecisionTree, DecisionWizard } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
 
-function Verdict({ name }: { name: string }) {
+function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
   const [note, setNote] = useState("");
   const approve = useApproveSpec(name);
   const send = (verdict: SpecApproval["verdict"]) => approve.mutate({ verdict, note: note.trim() }, { onSuccess: () => setNote("") });
   return (
     <section aria-label="Decision" className="spc-form">
+      {open.length > 0 && (
+        <div>
+          <p className="type-body-medium">Answer these decisions before approving</p>
+          <ul className="spc-rows type-body-medium" aria-label="Open decisions">
+            {open.map((d) => (
+              <li key={d.id}>
+                <Anchor to={`${specHref(name)}#decision-${d.id}`}>
+                  {`Decision ${d.id}: `}
+                  <Isolate>{d.question}</Isolate>
+                </Anchor>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="spc-actions">
-        <Button onClick={() => send("approve")} disabled={approve.isPending}>
+        <Button onClick={() => send("approve")} disabled={approve.isPending || open.length > 0}>
           Approve
         </Button>
         <Button variant="outlined" onClick={() => send("reject")} disabled={approve.isPending || note.trim() === ""}>
@@ -64,7 +81,7 @@ export default function ApprovalsPage() {
                 ))}
               </ul>
             </section>
-            {p.spec.status === "review" && <Verdict name={p.spec.name} />}
+            {p.spec.status === "review" && <Verdict name={p.spec.name} open={(decisions.data ?? []).filter((d) => d.state === "open")} />}
             <QueryGate query={decisions} what="The decisions did not load">
               {(list) => (
                 <>

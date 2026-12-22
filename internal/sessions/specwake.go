@@ -16,7 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents/internal/store"
 )
 
-const spawnPrompt = "The previous session about spec %s is gone and this session owns it now: read it (spec_get, task_list, decision_list, comment_list), call subscribe, and carry the work on.\n\n"
+const spawnPrompt = "No live session holds spec %s, so this run owns it now: read it (spec_get, task_list, decision_list, comment_list), call subscribe, and carry the work on.\n\n"
 
 // SpecWake wakes an agent about a spec. Every wake is queued under the group of its subscription, so that the queue
 // serialises the group: it joins the group's unfinished run, else continues the given session or the newest session of
