@@ -70,6 +70,11 @@ export function hashDecision(list: SpecDecision[]): number {
   return list.some((d) => d.id === id) ? id : 0;
 }
 
+/** The hash is spent once the tree has landed on it, so a later mount keeps the user's pick. */
+function spendHash() {
+  if (/^#decision-\d+$/.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
+
 interface TreeProps {
   list: SpecDecision[];
   /** The spec still accepts a changed answer (draft or review). */
@@ -122,6 +127,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       setCur(id);
       pick(id);
       setLanding((l) => ({ id, n: l.n + 1 }));
+      spendHash();
     };
     window.addEventListener("hashchange", land);
     return () => window.removeEventListener("hashchange", land);
@@ -134,8 +140,12 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   }, [landing]);
   // the first render lands on the decision the hash names; the hash is spent then, so a later mount keeps the user's pick
   useEffect(() => {
-    if (!focusId && picked) document.getElementById(`decision-${picked}`)?.scrollIntoView?.({ block: "nearest" });
-    if (/^#decision-\d+$/.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (!focusId && picked) {
+      const el = document.getElementById(`decision-${picked}`);
+      el?.scrollIntoView?.({ block: "nearest" });
+      el?.focus();
+    }
+    spendHash();
     // only the first render follows the hash; later picks scroll through reveals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

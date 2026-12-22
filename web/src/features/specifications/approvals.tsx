@@ -15,12 +15,13 @@ const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved"
 
 /** Point the page at a decision of the tree: the tree reacts to the hash change, also when the hash is already that. */
 function land(e: MouseEvent<HTMLAnchorElement>, id: number) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
   window.history.replaceState(window.history.state, "", `#decision-${id}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
+function Verdict({ name, open, loaded, failed }: { name: string; open: SpecDecision[]; loaded: boolean; failed: boolean }) {
   const [note, setNote] = useState("");
   const approve = useApproveSpec(name);
   const send = (verdict: SpecApproval["verdict"]) => approve.mutate({ verdict, note: note.trim() }, { onSuccess: () => setNote("") });
@@ -43,13 +44,14 @@ function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
       )}
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="spc-actions">
-        <Button onClick={() => send("approve")} disabled={approve.isPending || open.length > 0} aria-describedby={open.length > 0 ? "spc-open-why" : undefined}>
+        <Button onClick={() => send("approve")} disabled={approve.isPending || !loaded || open.length > 0} aria-describedby={open.length > 0 ? "spc-open-why" : undefined}>
           Approve
         </Button>
         <Button variant="outlined" onClick={() => send("reject")} disabled={approve.isPending || note.trim() === ""}>
           Reject
         </Button>
       </div>
+      {failed && <p role="alert" className="type-body-medium">The decisions could not be loaded, so Approve is off.</p>}
       {approve.error && <p role="alert" className="type-body-medium">{approve.error.message}</p>}
     </section>
   );
@@ -95,7 +97,7 @@ export default function ApprovalsPage() {
                 ))}
               </ul>
             </section>
-            {p.spec.status === "review" && <Verdict name={p.spec.name} open={(decisions.data ?? []).filter((d) => d.state === "open")} />}
+            {p.spec.status === "review" && <Verdict name={p.spec.name} open={(decisions.data ?? []).filter((d) => d.state === "open")} loaded={decisions.isSuccess} failed={decisions.isError} />}
             <QueryGate query={decisions} what="The decisions did not load">
               {(list) => (
                 <>

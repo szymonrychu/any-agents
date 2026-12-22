@@ -8,13 +8,14 @@ import ApprovalsPage from "./approvals";
 let rows: SpecDecision[] = [];
 const mutate = vi.fn();
 let bp = "expanded";
+let status = { isSuccess: true, isError: false };
 
 vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ spec: "queue-limits" }), useNavigate: () => vi.fn() }));
 vi.mock("@/api", () => ({
   canRepick: () => true,
   useApproveSpec: () => ({ mutate, isPending: false, error: { message: "Refused: decision 7 is open" } }),
   useSpecApprovals: () => ({ data: [] }),
-  useSpecDecisions: () => ({ data: rows }),
+  useSpecDecisions: () => ({ data: rows, ...status }),
   useSpecPage: () => ({ data: { spec: { name: "queue-limits", status: "review" }, docs: [] } }),
 }));
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
@@ -39,6 +40,7 @@ afterEach(() => {
   cleanup();
   mutate.mockClear();
   bp = "expanded";
+  status = { isSuccess: true, isError: false };
   window.location.hash = "";
 });
 
@@ -71,6 +73,30 @@ describe("Approvals page gate", () => {
     render(<ApprovalsPage />);
     expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("link", { name: /Decision 8/ })).toBeNull();
+  });
+
+  it("keeps Approve off while the decisions load or failed to load", () => {
+    rows = [];
+    status = { isSuccess: false, isError: false };
+    render(<ApprovalsPage />);
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    status = { isSuccess: false, isError: true };
+    render(<ApprovalsPage />);
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/decisions could not be loaded/)).toBeTruthy();
+  });
+
+  it("leaves modifier and non-primary clicks on a decision link to the browser", () => {
+    rows = [d(7, "Where?", "open")];
+    render(<ApprovalsPage />);
+    const link = screen.getByRole("link", { name: /Decision 7: Where\?/ });
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(link, { shiftKey: true })).toBe(true);
+    expect(fireEvent.click(link, { altKey: true })).toBe(true);
+    expect(fireEvent.click(link, { button: 1 })).toBe(true);
+    expect(fireEvent.click(link)).toBe(false);
   });
 
   it("shows the tree on a compact first load with a decision hash, the steps without", () => {

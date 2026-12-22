@@ -141,6 +141,34 @@ describe("DecisionTree", () => {
     expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).not.toBe("decision-4");
   });
 
+  it("focuses the hash decision when the tree mounts on it", () => {
+    window.location.hash = "#decision-4";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(document.activeElement?.getAttribute("data-did")).toBe("4");
+  });
+
+  it("spends the hash after a hashchange too, so a remount keeps the user's pick", () => {
+    const Switch = () => {
+      const [tree, setTree] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setTree(!tree)}>switch</button>
+          {tree && <DecisionTree list={withLocks(base())} editable />}
+        </>
+      );
+    };
+    render(<Switch />);
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(window.location.hash).toBe("");
+    fireEvent.click(document.getElementById("decision-4")!);
+    fireEvent.click(screen.getByText("switch"));
+    fireEvent.click(screen.getByText("switch"));
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).not.toBe("decision-2");
+  });
+
   it("ignores a hash that names no decision", () => {
     window.location.hash = "#decision-99";
     render(<DecisionTree list={withLocks(base())} editable />);
