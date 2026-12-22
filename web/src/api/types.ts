@@ -1609,7 +1609,13 @@ export interface SpecDecision {
   answer: string
   infoRequest: string
   note: string
-  state: 'open' | 'decided' | 'retired'
+  state: 'open' | 'decided' | 'locked' | 'retired'
+  /** Stable ids parallel to options. */
+  optionIds: number[]
+  /** The decision this one follows up, 0 for none. */
+  parent: number
+  /** The option id of the parent that unlocks this decision, 0 for none. */
+  parentOption: number
 }
 
 export interface SpecSubscription {

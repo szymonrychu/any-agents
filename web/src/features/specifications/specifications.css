@@ -268,3 +268,112 @@
 .spc-page.ui-fullscreen {
   overflow: auto;
 }
+
+.spc-ttree,
+.spc-tgroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spc-tgroup {
+  margin-block-start: var(--app-space-2);
+  margin-inline-start: var(--app-space-4);
+  padding-inline-start: var(--app-space-2);
+  border-inline-start: 2px solid var(--md-sys-color-outline-variant);
+}
+
+.spc-tgroup[data-deep="true"] {
+  margin-inline-start: 0;
+}
+
+@media (width < 600px) {
+  .spc-tgroup {
+    margin-inline-start: var(--app-space-1);
+    padding-inline-start: var(--app-space-1);
+  }
+}
+
+.spc-tnode {
+  min-width: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+  overflow-wrap: anywhere;
+}
+
+.spc-tnode:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.spc-decision--locked {
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.spc-tnode--locked,
+.spc-decision--locked {
+  border: 1px dashed var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.spc-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.spc-crumbs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spc-dtree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+@media (width >= 1200px) {
+  .spc-dtree {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .spc-dtree > .spc-ttree {
+    flex: 1 1 0;
+  }
+
+  .spc-tpanel {
+    flex: 0 0 min(28rem, 40%);
+    position: sticky;
+    top: var(--app-space-3);
+  }
+}
+
+.spc-tpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-width: 0;
+  padding: var(--app-space-3);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.spc-tnode--picked {
+  outline: 2px solid var(--md-sys-color-secondary);
+}
+
+.spc-twisty {
+  color: var(--md-sys-color-primary);
+  cursor: pointer;
+}

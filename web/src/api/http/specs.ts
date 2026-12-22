@@ -250,7 +250,22 @@ interface WireDecision {
   note?: string
   replaced_by?: number
   withdrawn?: boolean
+  option_ids?: number[]
+  parent?: number
+  parent_option?: number
+  state?: SpecDecision['state']
+  locked?: boolean
 }
+
+/** A decision holds an answer: a chosen option or an own answer (a locked one keeps it dormant). */
+export const hasAnswer = (d: { chosen: number; answer?: string }) => d.chosen >= 0 || !!d.answer
+
+/** The state of a decision for an older server that sends none, in any-sdd's order: retired, locked, decided, open. */
+export const stateOf = (d: { retired: boolean; locked: boolean; chosen: number; answer?: string }): SpecDecision['state'] =>
+  d.retired ? 'retired' : d.locked ? 'locked' : hasAnswer(d) ? 'decided' : 'open'
+
+/** Re-picking a decided answer is allowed while the spec can still change: draft and review. */
+export const canRepick = (status: SpecStatus) => status === 'draft' || status === 'review'
 
 const decisionOf = (d: WireDecision): SpecDecision => ({
   id: d.id,
@@ -261,8 +276,12 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   answer: d.answer ?? '',
   infoRequest: d.info_request ?? '',
   note: d.note ?? '',
-  state: d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open',
+  state: d.state ?? stateOf({ retired: !!(d.replaced_by || d.withdrawn), locked: !!d.locked, chosen: d.chosen, answer: d.answer }),
+  optionIds: d.option_ids ?? (d.options ?? []).map((_, i) => i),
+  parent: d.parent ?? 0,
+  parentOption: d.parent_option ?? 0,
 })
+
 
 export const sortDecisions = (list: SpecDecision[]): SpecDecision[] =>
   [...list].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || a.id - b.id)

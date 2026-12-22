@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SpecDecision } from '../types'
 import { boardOf, sortDecisions, specPageOf, specsApi } from './specs'
+import { withLocks } from '../mock/fixtures/specs'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -29,7 +30,7 @@ describe('listSessionSubscriptions', () => {
 
 describe('sortDecisions', () => {
   it('puts open first, then by id', () => {
-    const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, answer: '', infoRequest: '', note: '', state })
+    const d = (id: number, state: SpecDecision['state']): SpecDecision => ({ id, question: '', options: [], recommended: -1, chosen: -1, answer: '', infoRequest: '', note: '', state, optionIds: [], parent: 0, parentOption: 0 })
     expect(sortDecisions([d(1, 'decided'), d(3, 'open'), d(2, 'retired'), d(4, 'open')]).map((x) => x.id)).toEqual([3, 4, 1, 2])
   })
 })
@@ -116,6 +117,33 @@ describe('listSpecDecisions', () => {
   it('maps an info request to an open decision', async () => {
     serve([{ ...base, info_request: 'which pool?' }])
     expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'open', answer: '', infoRequest: 'which pool?' }])
+  })
+})
+
+describe('decision tree fields', () => {
+  const serve = (rows: unknown[]) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })))
+  const base = { id: 1, question: 'q', options: ['a', 'b'], recommended: 0, chosen: -1 }
+
+  it('takes the wire state, option ids and parent', async () => {
+    serve([{ ...base, id: 2, chosen: 0, state: 'locked', locked: true, option_ids: [7, 9], parent: 1, parent_option: 7 }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'locked', optionIds: [7, 9], parent: 1, parentOption: 7, chosen: 0 }])
+  })
+
+  it('falls back to its own state and index ids for an older server', async () => {
+    serve([{ ...base, chosen: 1 }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'decided', optionIds: [0, 1], parent: 0 }])
+  })
+
+  it('takes a locked flag without a state as locked, its answer dormant', async () => {
+    serve([{ ...base, chosen: 0, locked: true }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'locked', chosen: 0 }])
+  })
+
+  it('withLocks unlocks only the chosen option and keeps retired parents locking', () => {
+    const d = (id: number, extra: Partial<SpecDecision>): SpecDecision => ({ id, question: '', options: ['a', 'b'], recommended: 0, chosen: -1, answer: '', infoRequest: '', note: '', state: 'open', optionIds: [1, 2], parent: 0, parentOption: 0, ...extra })
+    const list = [d(1, { chosen: 0, state: 'decided' }), d(2, { parent: 1, parentOption: 1 }), d(3, { parent: 1, parentOption: 2, chosen: 0 }), d(4, { parent: 3, parentOption: 1 })]
+    expect(withLocks(list).map((x) => x.state)).toEqual(['decided', 'open', 'locked', 'locked'])
+    expect(withLocks([{ ...list[0]!, state: 'retired' }, list[1]!]).map((x) => x.state)).toEqual(['retired', 'locked'])
   })
 })
 

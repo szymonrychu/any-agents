@@ -1,12 +1,13 @@
 import { useParams } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
-import { useApproveSpec, useDecideSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
-import type { ComponentProps } from "react";
-import type { SpecApproval, SpecDecision } from "@/api";
+import { useState } from "react";
+import { canRepick, useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
+import type { SpecApproval } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
+import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Button, Dialog, Isolate, TextArea, TextField } from "@/ui";
+import { Button, TextField } from "@/ui";
 import { STATUS_LABEL } from "./spec";
+import { DecisionGraph, DecisionTree, DecisionWizard } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
@@ -31,105 +32,19 @@ function Verdict({ name }: { name: string }) {
   );
 }
 
-const nativeGrow = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
-
-function GrowingNote({ value, ...rest }: Omit<ComponentProps<typeof TextArea>, "ref">) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (nativeGrow || !el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-  return <TextArea ref={ref} value={value} {...rest} />;
-}
-
-export function Decide({ decision }: { decision: SpecDecision }) {
-  const [note, setNote] = useState("");
-  const [other, setOther] = useState("");
-  const [asking, setAsking] = useState(false);
-  const [ask, setAsk] = useState("");
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const decide = useDecideSpec();
-  const expand = () => {
-    setDraft(note);
-    setEditing(true);
-  };
-  const done = () => {
-    setNote(draft);
-    setEditing(false);
-  };
-  return (
-    <li className="spc-decision">
-      <p className="type-title-small">
-        <Isolate>{decision.question}</Isolate>
-      </p>
-      {decision.infoRequest && (
-        <p className="type-body-medium">
-          <span className="spc-badge">More info asked</span> <Isolate>{decision.infoRequest}</Isolate>
-        </p>
-      )}
-      <GrowingNote className="spc-note" label={`Note for decision ${decision.id}`} value={note} maxLength={8000} onChange={(e) => setNote(e.target.value)} />
-      <div className="spc-actions">
-        <Button variant="text" onClick={expand}>
-          Expand
-        </Button>
-      </div>
-      <div className="spc-actions">
-        {decision.options.map((o, i) => (
-          <Button key={o} variant={i === decision.recommended ? "filled" : "outlined"} onClick={() => decide.mutate({ id: decision.id, chosen: i, note: note.trim() })} disabled={decide.isPending}>
-            {`Choose ${o}`}
-          </Button>
-        ))}
-      </div>
-      <div className="spc-actions">
-        <TextField label={`Other answer for decision ${decision.id}`} value={other} maxLength={2000} onChange={(e) => setOther(e.target.value)} />
-        <Button variant="outlined" onClick={() => decide.mutate({ id: decision.id, answer: other.trim(), note: note.trim() })} disabled={decide.isPending || other.trim() === ""}>
-          Answer
-        </Button>
-      </div>
-      <div className="spc-actions">
-        {asking ? (
-          <>
-            <GrowingNote className="spc-note" label="What do you need to know?" value={ask} maxLength={2000} onChange={(e) => setAsk(e.target.value)} />
-            <Button onClick={() => decide.mutate({ id: decision.id, ask: ask.trim() })} disabled={decide.isPending || ask.trim() === ""}>
-              Send
-            </Button>
-          </>
-        ) : (
-          <Button variant="text" onClick={() => setAsking(true)}>
-            Ask for more info
-          </Button>
-        )}
-      </div>
-      <Dialog
-        open={editing}
-        onClose={() => setEditing(false)}
-        title="Edit note"
-        actions={
-          <>
-            <Button variant="text" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-            <Button variant="text" onClick={done}>
-              Done
-            </Button>
-          </>
-        }
-      >
-        <TextArea className="spc-note-editor" label="Note editor" rows={14} value={draft} maxLength={8000} onChange={(e) => setDraft(e.target.value)} />
-      </Dialog>
-      {decide.error && <p role="alert" className="type-body-medium">{decide.error.message}</p>}
-    </li>
-  );
-}
-
-const closedLine = (d: SpecDecision) =>
-  d.state === "retired" ? "Replaced or withdrawn" : `${d.answer ? `Answered: ${d.answer}` : `Chosen: ${d.options[d.chosen] ?? d.chosen}`}${d.note ? `, ${d.note}` : ""}`;
+type View = "tree" | "graph" | "wizard";
 
 export default function ApprovalsPage() {
   const { spec } = useParams({ strict: false });
+  const bp = useBreakpoint();
+  const [picked, setPicked] = useState<View | null>(null);
+  const [focusId, setFocusId] = useState<number>();
+  const wide = atLeast(bp, "large");
+  const view: View = picked === "graph" && !wide ? "tree" : (picked ?? (bp === "compact" ? "wizard" : "tree"));
+  const show = (v: View, id?: number) => {
+    setPicked(v);
+    setFocusId(id);
+  };
   const page = useSpecPage(spec);
   const approvals = useSpecApprovals(spec);
   const decisions = useSpecDecisions(spec);
@@ -155,26 +70,30 @@ export default function ApprovalsPage() {
                 <>
                   <section aria-labelledby="spc-open-title">
                     <h2 id="spc-open-title" className="type-title-small">
-                      Open decisions
+                      {`Decisions, ${list.filter((d) => d.state === "open").length} open`}
                     </h2>
-                    <ul className="spc-rows">
-                      {list.filter((d) => d.state === "open").map((d) => (
-                        <Decide key={d.id} decision={d} />
-                      ))}
-                    </ul>
-                  </section>
-                  <section aria-labelledby="spc-closed-title">
-                    <h2 id="spc-closed-title" className="type-title-small">
-                      Closed decisions
-                    </h2>
-                    <ul className="spc-rows type-body-medium">
-                      {list.filter((d) => d.state !== "open").map((d) => (
-                        <li key={d.id}>
-                          <Isolate>{d.question}</Isolate>
-                          <span className="spc-muted">{`, ${closedLine(d)}`}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {view !== "wizard" && (
+                      <div className="spc-actions">
+                        <Button variant={view === "tree" ? "filled" : "outlined"} onClick={() => show("tree")}>
+                          Tree
+                        </Button>
+                        {wide && (
+                          <Button variant={view === "graph" ? "filled" : "outlined"} onClick={() => show("graph")}>
+                            Graph
+                          </Button>
+                        )}
+                        <Button variant="outlined" onClick={() => show("wizard")}>
+                          Step through
+                        </Button>
+                      </div>
+                    )}
+                    {view === "wizard" ? (
+                      <DecisionWizard list={list} onTree={(id) => show("tree", id)} />
+                    ) : view === "graph" ? (
+                      <DecisionGraph list={list} onOpen={(id) => show("tree", id)} />
+                    ) : (
+                      <DecisionTree list={list} editable={canRepick(p.spec.status)} focusId={focusId} />
+                    )}
                   </section>
                 </>
               )}

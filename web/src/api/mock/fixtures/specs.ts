@@ -1,5 +1,6 @@
 import type { GraphStyle } from '@/ui'
 import { ApiError } from '../../types'
+import { canRepick, stateOf } from '../../http/specs'
 import type {
   SpecAction,
   SpecApproval,
@@ -114,8 +115,11 @@ const task = (id: number, specName: string, title: string, status: SpecTaskStatu
   ...extra,
 })
 
-const decision = (id: number, question: string, chosen: number): SpecDecision => ({
+const decision = (id: number, question: string, chosen: number, parent = 0, parentOption = 0): SpecDecision => ({
   id,
+  optionIds: [1, 2],
+  parent,
+  parentOption,
   question,
   options: ['Per pool', 'Global'],
   recommended: 0,
@@ -169,6 +173,8 @@ const seed = (): SddState => ({
   decisions: [
     { spec: 'queue-limits', decision: decision(12, 'Where does the limit apply?', -1) },
     { spec: 'queue-limits', decision: decision(9, 'Count queued runs too?', 0) },
+    { spec: 'queue-limits', decision: decision(15, 'Which pool limit?', -1, 12, 1) },
+    { spec: 'queue-limits', decision: decision(16, 'Which global cap?', -1, 12, 2) },
     { spec: 'audit-export', decision: decision(14, 'Which events are exported?', -1) },
     { spec: 'audit-export', decision: decision(13, 'Which file format?', 1) },
   ],
@@ -337,7 +343,7 @@ export const sddPage = (s: SddState, name: string): SpecPage => {
     approval: latest(s, sp.name),
     steps: lifecycle.map((status, i) => ({ status, class: i < now ? 'past' : i === now ? 'now' : '' })),
     actions: actionsOf(sp.status),
-    openDecisions: s.decisions.filter((d) => d.spec === sp.name && d.decision.state === 'open').length,
+    openDecisions: withLocks(s.decisions.filter((d) => d.spec === sp.name).map((d) => d.decision)).filter((d) => d.state === 'open').length,
     nodes: g.rows,
     graph: { nodes: g.nodes, edges: g.edges },
   }
@@ -370,11 +376,14 @@ export const sddApprove = (s: SddState, name: string, verdict: SpecApproval['ver
   return a
 }
 
-export const sddDecisions = (s: SddState, name: string): SpecDecision[] => s.decisions.filter((d) => d.spec === byName(s, name).name).map((d) => d.decision)
+export const sddDecisions = (s: SddState, name: string): SpecDecision[] => withLocks(s.decisions.filter((d) => d.spec === byName(s, name).name).map((d) => d.decision))
 
 export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => {
   const found = s.decisions.find((d) => d.decision.id === input.id)
   if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${input.id} does not exist.` })
+  const now = sddDecisions(s, found.spec).find((d) => d.id === input.id)
+  if (now?.state === 'locked') throw new ApiError({ code: 'conflict', message: 'This decision is locked until its parent is answered.', status: 409 })
+  if (now?.state === 'decided' && !input.ask && !canRepick(byName(s, found.spec).status)) throw new ApiError({ code: 'conflict', message: 'Answers are frozen once the spec is approved.', status: 409 })
   if (input.ask) found.decision.infoRequest = input.ask
   else Object.assign(found.decision, { chosen: input.chosen ?? -1, answer: input.answer ?? '', infoRequest: '', note: input.note ?? '', state: 'decided' })
   return found.decision
@@ -730,4 +739,18 @@ export const sddAddComment = (s: SddState, target: string, body: string): SpecCo
   s.comments.push({ target: key, comment })
   record(s, sp, key.startsWith('T-') ? key : `S-${sp.id}`, 'comment_added', { note: body })
   return comment
+}
+
+/** The state any-sdd gives a decision: a follow-up is locked until its parent's chosen option id is its parent_option (or while the parent is locked or retired). Only the mock computes it; the real server sends state and locked. */
+export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
+  const byId = new Map(list.map((d) => [d.id, d]))
+  const locked = (d: SpecDecision, depth = 0): boolean => {
+    const p = byId.get(d.parent)
+    if (!p || depth > list.length) return false
+    return p.state === 'retired' || locked(p, depth + 1) || p.optionIds[p.chosen] !== d.parentOption
+  }
+  return list.map((d) => {
+    const l = d.state !== 'retired' && locked(d)
+    return { ...d, state: stateOf({ retired: d.state === 'retired', locked: l, chosen: d.chosen, answer: d.answer }) }
+  })
 }
