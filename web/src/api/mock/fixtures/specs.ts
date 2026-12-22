@@ -1,6 +1,6 @@
 import type { GraphStyle } from '@/ui'
 import { ApiError } from '../../types'
-import { canRepick, hasAnswer } from '../../http/specs'
+import { canRepick, stateOf } from '../../http/specs'
 import type {
   SpecAction,
   SpecApproval,
@@ -752,6 +752,6 @@ export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
   }
   return list.map((d) => {
     const l = d.state !== 'retired' && locked(d)
-    return { ...d, locked: l, state: d.state === 'retired' ? 'retired' : l ? 'locked' : hasAnswer(d) ? 'decided' : 'open' }
+    return { ...d, locked: l, state: stateOf({ retired: d.state === 'retired', locked: l, chosen: d.chosen, answer: d.answer }) }
   })
 }

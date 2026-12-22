@@ -20,11 +20,16 @@ function Title({ d, id }: { d: SpecDecision; id?: string }) {
   );
 }
 
+/** Where a follow-up hangs: "Follow-up of decision N: option"; nothing for a root. */
+function FollowUpOf({ d, list }: { d: SpecDecision; list: SpecDecision[] }) {
+  return d.parent > 0 ? <p className="type-body-small spc-muted">{hangsOn(d, list)}</p> : null;
+}
+
 /** What a tree card says about a decision; it holds no controls. */
-function Summary({ d, list }: { d: SpecDecision; list: SpecDecision[] }) {
+export function Summary({ d, list }: { d: SpecDecision; list: SpecDecision[] }) {
   return (
     <>
-      {d.parent > 0 && <p className="type-body-small spc-muted">{hangsOn(d, list)}</p>}
+      <FollowUpOf d={d} list={list} />
       <p className="type-body-medium">
         <span className="spc-badge">{STATE_LABEL[d.state]}</span>
         {d.state === "locked" && ` ${unlocksWhen(d, list)}`}
@@ -230,7 +235,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
         <div className="spc-decision" key={current.id}>
           <p className="type-body-small spc-muted">{`Question ${idx + 1} of ${open.length}`}</p>
           <Title d={current} />
-          {current.parent > 0 && <p className="type-body-small spc-muted">{hangsOn(current, list)}</p>}
+          <FollowUpOf d={current} list={list} />
           <Decide decision={current} onAnswered={() => setAnsweredId(current.id)} />
         </div>
       ) : (

@@ -14,6 +14,7 @@ import { Comments } from "./comments";
 import { SpecFormDialog } from "./specform";
 import { Subscriptions } from "./subscriptions";
 import { TaskDialog, TaskTreeDialog, taskHref } from "./tasks";
+import { Summary } from "./tree";
 import "./specifications.css";
 
 export const STATUS_LABEL: Record<SpecStatus, string> = {
@@ -256,11 +257,11 @@ function Decisions({ name }: { name: string }) {
         ) : (
           <ol className="spc-rows" data-testid="spec-decisions">
             {list.map((d) => (
-              <li key={d.id} className="spc-decision">
+              <li key={d.id} className={`spc-decision${d.state === "locked" ? " spc-tnode--locked" : ""}`}>
                 <p className="type-title-small">
                   <Isolate>{d.question}</Isolate>
                 </p>
-                <p className="type-body-small spc-muted">{d.state === "open" ? "Waiting for an answer" : d.state === "retired" ? "Replaced or withdrawn" : `Chosen: ${d.options[d.chosen] ?? d.chosen}`}</p>
+                <Summary d={d} list={list} />
                 <ul className="type-body-medium">
                   {d.options.map((o, i) => (
                     <li key={o}>

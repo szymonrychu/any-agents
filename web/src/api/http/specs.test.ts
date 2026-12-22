@@ -134,6 +134,11 @@ describe('decision tree fields', () => {
     expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'decided', locked: false, optionIds: [0, 1], parent: 0 }])
   })
 
+  it('takes a locked flag without a state as locked, its answer dormant', async () => {
+    serve([{ ...base, chosen: 0, locked: true }])
+    expect(await specsApi.listSpecDecisions('s')).toMatchObject([{ state: 'locked', locked: true, chosen: 0 }])
+  })
+
   it('withLocks unlocks only the chosen option and keeps retired parents locking', () => {
     const d = (id: number, extra: Partial<SpecDecision>): SpecDecision => ({ id, question: '', options: ['a', 'b'], recommended: 0, chosen: -1, answer: '', infoRequest: '', note: '', state: 'open', optionIds: [1, 2], parent: 0, parentOption: 0, locked: false, ...extra })
     const list = [d(1, { chosen: 0, state: 'decided' }), d(2, { parent: 1, parentOption: 1 }), d(3, { parent: 1, parentOption: 2, chosen: 0 }), d(4, { parent: 3, parentOption: 1 })]
