@@ -196,5 +196,7 @@ describe("DecisionTree panel", () => {
     render(<Harness initial={base()} />);
     fireEvent.click(screen.getAllByRole("treeitem")[3]!);
     expect(into).toHaveBeenCalledWith({ block: "nearest" });
+    fireEvent.click(screen.getAllByRole("treeitem")[3]!); // the same one again
+    expect(into).toHaveBeenCalledTimes(2);
   });
 });

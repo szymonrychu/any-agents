@@ -74,16 +74,14 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const [cur, setCur] = useState(focusId ?? roots[0]?.d.id ?? 0);
   const [picked, setPicked] = useState(focusId ?? 0);
   // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
-  const reveal = useRef(false);
+  const [reveals, setReveals] = useState(0);
   const pick = (id: number) => {
-    reveal.current = true;
     setPicked(id);
+    setReveals((n) => n + 1);
   };
   useEffect(() => {
-    if (!reveal.current) return;
-    reveal.current = false;
-    document.getElementById("spc-dpanel")?.scrollIntoView?.({ block: "nearest" });
-  }, [picked]);
+    if (reveals > 0) document.getElementById("spc-dpanel")?.scrollIntoView?.({ block: "nearest" });
+  }, [reveals]);
   const root = useRef<HTMLUListElement>(null);
   const [seen, setSeen] = useState<number>();
   if (focusId !== seen) {
