@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,67 +13,29 @@ import { DecisionTree, DecisionWizard } from "./tree";
 let apply: (input: SpecDecideInput) => void = () => {};
 
 vi.mock("@/api", async () => {
-  const { canRepick, hasAnswer } =
-    await vi.importActual<typeof SpecsHttp>(
-      "@/api/http/specs",
-    );
+  const { canRepick, hasAnswer } = await vi.importActual<typeof SpecsHttp>("@/api/http/specs");
   return {
     canRepick,
     hasAnswer,
-    useDecideSpec: () => ({
-      mutate: (input: SpecDecideInput, opts?: { onSuccess?: () => void }) => {
-        apply(input);
-        opts?.onSuccess?.();
-      },
-      isPending: false,
-      error: null,
-    }),
+    useDecideSpec: () => ({ mutate: (input: SpecDecideInput, opts?: { onSuccess?: () => void }) => { apply(input); opts?.onSuccess?.(); }, isPending: false, error: null }),
     useSpecGraphStyle: () => ({}),
   };
 });
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: () => null }));
 vi.mock("@/ui", () => ({
-  Button: ({
-    children,
-    onClick,
-    disabled,
-  }: {
-    children: ReactNode;
-    onClick?: () => void;
-    disabled?: boolean;
-  }) => (
+  Button: ({ children, onClick, disabled }: { children: ReactNode; onClick?: () => void; disabled?: boolean }) => (
     <button type="button" onClick={onClick} disabled={disabled}>
       {children}
     </button>
   ),
-  TextField: ({
-    label,
-    value,
-    onChange,
-  }: {
-    label: string;
-    value: string;
-    onChange: (e: { target: { value: string } }) => void;
-  }) => <input aria-label={label} value={value} onChange={onChange} />,
-  TextArea: ({
-    label,
-    value,
-    onChange,
-  }: {
-    label: string;
-    value: string;
-    onChange: (e: { target: { value: string } }) => void;
-  }) => <textarea aria-label={label} value={value} onChange={onChange} />,
+  TextField: ({ label, value, onChange }: { label: string; value: string; onChange: (e: { target: { value: string } }) => void }) => <input aria-label={label} value={value} onChange={onChange} />,
+  TextArea: ({ label, value, onChange }: { label: string; value: string; onChange: (e: { target: { value: string } }) => void }) => <textarea aria-label={label} value={value} onChange={onChange} />,
   Dialog: () => null,
   Graph: () => null,
   Isolate: ({ children }: { children: ReactNode }) => <bdi>{children}</bdi>,
 }));
 
-const d = (
-  id: number,
-  question: string,
-  extra: Partial<SpecDecision> = {},
-): SpecDecision => ({
+const d = (id: number, question: string, extra: Partial<SpecDecision> = {}): SpecDecision => ({
   id,
   question,
   options: ["Per pool", "Global"],
@@ -96,101 +52,53 @@ const d = (
   ...extra,
 });
 
-const base = (): SpecDecision[] => [
-  d(1, "Where?"),
-  d(2, "Which pool?", { parent: 1, parentOption: 10 }),
-  d(3, "Which cap?", { parent: 1, parentOption: 20 }),
-  d(4, "Other root?"),
-];
+const base = (): SpecDecision[] => [d(1, "Where?"), d(2, "Which pool?", { parent: 1, parentOption: 10 }), d(3, "Which cap?", { parent: 1, parentOption: 20 }), d(4, "Other root?")];
 
 /** Holds the list like the server does: an answer changes chosen, locks follow. */
-function Harness({
-  initial,
-  editable = true,
-  wizard = false,
-}: {
-  initial: SpecDecision[];
-  editable?: boolean;
-  wizard?: boolean;
-}) {
+function Harness({ initial, editable = true, wizard = false }: { initial: SpecDecision[]; editable?: boolean; wizard?: boolean }) {
   const [rows, setRows] = useState(initial);
   useEffect(() => {
-    apply = (i) =>
-      setRows((r) =>
-        r.map((x) =>
-          x.id === i.id
-            ? {
-                ...x,
-                chosen: i.chosen ?? -1,
-                answer: i.answer ?? "",
-                state: "decided",
-              }
-            : x,
-        ),
-      );
+    apply = (i) => setRows((r) => r.map((x) => (x.id === i.id ? { ...x, chosen: i.chosen ?? -1, answer: i.answer ?? "", state: "decided" } : x)));
   }, []);
   const list = withLocks(rows);
-  return wizard ? (
-    <DecisionWizard list={list} onTree={() => {}} />
-  ) : (
-    <DecisionTree list={list} editable={editable} />
-  );
+  return wizard ? <DecisionWizard list={list} onTree={() => {}} /> : <DecisionTree list={list} editable={editable} />;
 }
 
 afterEach(cleanup);
 
-const title = (t: string) =>
-  screen.getByText((_, el) => el?.tagName === "P" && el.textContent === t);
+const title = (t: string) => screen.getByText((_, el) => el?.tagName === "P" && el.textContent === t);
 
 describe("DecisionTree", () => {
   it("renders levels and puts follow-ups under their parent", () => {
     render(<Harness initial={base()} />);
     const items = screen.getAllByRole("treeitem");
-    expect(items.map((i) => i.getAttribute("aria-level"))).toEqual([
-      "1",
-      "2",
-      "2",
-      "1",
-    ]);
+    expect(items.map((i) => i.getAttribute("aria-level"))).toEqual(["1", "2", "2", "1"]);
     const root = items[0]!;
     expect(root.getAttribute("aria-expanded")).toBe("true");
-    expect(
-      within(within(root).getByRole("group")).getAllByRole("treeitem"),
-    ).toHaveLength(2);
-    expect(
-      within(items[1]!).getByText("Follow-up of decision 1: Per pool"),
-    ).toBeTruthy();
+    expect(within(within(root).getByRole("group")).getAllByRole("treeitem")).toHaveLength(2);
+    expect(within(items[1]!).getByText("Follow-up of decision 1: Per pool")).toBeTruthy();
     expect(items.map((i) => i.tabIndex)).toEqual([0, -1, -1, -1]);
   });
 
+  it("keeps one tab stop when the item to land on is not in the list", () => {
+    render(<DecisionTree list={withLocks(base())} editable focusId={99} />);
+    expect(screen.getAllByRole("treeitem").map((i) => i.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  it("says so instead of an empty tree when there are no decisions", () => {
+    render(<DecisionTree list={[]} editable />);
+    expect(screen.getByText("No decisions yet.")).toBeTruthy();
+    expect(screen.queryByRole("tree")).toBeNull();
+  });
+
   it("shows a locked follow-up with its label, dormant answer and no controls", () => {
-    render(
-      <Harness
-        initial={[
-          d(1, "Where?", { chosen: 1, state: "decided" }),
-          d(2, "Which pool?", {
-            parent: 1,
-            parentOption: 10,
-            chosen: 0,
-            state: "decided",
-          }),
-        ]}
-      />,
-    );
-    const locked = screen
-      .getByText("Locked")
-      .closest('[role="treeitem"]') as HTMLElement;
-    expect(
-      within(locked).getByText("Unlocks when decision 1 is answered: Per pool"),
-    ).toBeTruthy();
-    expect(
-      within(locked).getByText("Dormant answer: Chosen: Per pool"),
-    ).toBeTruthy();
+    render(<Harness initial={[d(1, "Where?", { chosen: 1, state: "decided" }), d(2, "Which pool?", { parent: 1, parentOption: 10, chosen: 0, state: "decided" })]} />);
+    const locked = screen.getByText("Locked").closest('[role="treeitem"]') as HTMLElement;
+    expect(within(locked).getByText("Unlocks when decision 1 is answered: Per pool")).toBeTruthy();
+    expect(within(locked).getByText("Dormant answer: Chosen: Per pool")).toBeTruthy();
     expect(within(locked).queryByRole("button")).toBeNull();
     fireEvent.click(locked);
-    expect(
-      screen.queryByRole("region", { name: "Answer decision 2" }),
-    ).toBeNull();
+    expect(screen.queryByRole("region", { name: "Answer decision 2" })).toBeNull();
     expect(locked.getAttribute("aria-selected")).toBe("true");
     expect(locked.hasAttribute("aria-controls")).toBe(false); // no panel to point at
   });
@@ -202,24 +110,15 @@ describe("DecisionTree", () => {
     expect(within(tree).queryAllByRole("textbox")).toHaveLength(0);
     const panel = screen.getByRole("region", { name: "Answer decision 1" });
     expect(tree.contains(panel)).toBe(false);
-    expect(
-      screen.getAllByRole("treeitem")[0]!.getAttribute("aria-controls"),
-    ).toBe(panel.id);
+    expect(screen.getAllByRole("treeitem")[0]!.getAttribute("aria-controls")).toBe(panel.id);
     fireEvent.click(screen.getAllByRole("treeitem")[3]!);
-    expect(
-      screen.getByRole("region", { name: "Answer decision 4" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("region", { name: "Answer decision 1" }),
-    ).toBeNull();
+    expect(screen.getByRole("region", { name: "Answer decision 4" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Answer decision 1" })).toBeNull();
   });
 
   it("answering the root unlocks only that option and switching swaps the locked branch", () => {
     render(<Harness initial={base()} />);
-    const lockedTitles = () =>
-      screen
-        .getAllByText("Locked")
-        .map((l) => l.closest('[role="treeitem"]')?.getAttribute("data-did"));
+    const lockedTitles = () => screen.getAllByText("Locked").map((l) => l.closest('[role="treeitem"]')?.getAttribute("data-did"));
     expect(lockedTitles()).toEqual(["2", "3"]);
     fireEvent.click(screen.getByRole("button", { name: "Choose Per pool" }));
     expect(lockedTitles()).toEqual(["3"]);
@@ -232,9 +131,7 @@ describe("DecisionTree", () => {
 
   it("offers Change answer only while draft or review", () => {
     const decided = [d(1, "Where?", { chosen: 0, state: "decided" })];
-    const { unmount } = render(
-      <Harness initial={decided} editable={canRepick("review")} />,
-    );
+    const { unmount } = render(<Harness initial={decided} editable={canRepick("review")} />);
     expect(screen.getByRole("button", { name: "Change answer" })).toBeTruthy();
     unmount();
     render(<Harness initial={decided} editable={canRepick("approved")} />);
@@ -253,9 +150,7 @@ describe("DecisionTree", () => {
     expect(document.activeElement).toBe(items()[3]);
     fireEvent.keyDown(items()[3]!, { key: "Home" });
     fireEvent.keyDown(items()[3]!, { key: "Enter" });
-    expect(
-      screen.getByRole("region", { name: "Answer decision 4" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Answer decision 4" })).toBeTruthy();
     fireEvent.keyDown(items()[0]!, { key: "ArrowLeft" });
     expect(items()).toHaveLength(2);
     expect(items()[0]!.getAttribute("aria-expanded")).toBe("false");
@@ -266,15 +161,9 @@ describe("DecisionTree", () => {
 
 describe("graphOf", () => {
   it("gives no edge to a follow-up whose parent is missing", () => {
-    const { nodes, edges } = graphOf([
-      d(1, "Where?"),
-      d(2, "Which pool?", { parent: 1, parentOption: 10 }),
-      d(5, "Orphan?", { parent: 99, parentOption: 10 }),
-    ]);
+    const { nodes, edges } = graphOf([d(1, "Where?"), d(2, "Which pool?", { parent: 1, parentOption: 10 }), d(5, "Orphan?", { parent: 99, parentOption: 10 })]);
     expect(nodes).toHaveLength(3);
-    expect(edges).toEqual([
-      { id: "e2", source: "1", target: "2", label: "Per pool" },
-    ]);
+    expect(edges).toEqual([{ id: "e2", source: "1", target: "2", label: "Per pool" }]);
   });
 });
 
@@ -283,18 +172,12 @@ describe("DecisionWizard", () => {
     render(<Harness initial={base()} wizard />);
     expect(screen.getByRole("button", { name: "Whole tree" })).toBeTruthy();
     const locked = screen.getByRole("region", { name: "Locked questions" });
-    expect(
-      within(locked).getByText("Unlocks when decision 1 is answered: Per pool"),
-    ).toBeTruthy();
-    expect(
-      within(locked).getAllByRole("button", { name: /in the whole tree$/ }),
-    ).toHaveLength(2);
+    expect(within(locked).getByText("Unlocks when decision 1 is answered: Per pool")).toBeTruthy();
+    expect(within(locked).getAllByRole("button", { name: /in the whole tree$/ })).toHaveLength(2);
     expect(title("Decision 1: Where?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose Per pool" }));
     expect(title("Decision 2: Which pool?")).toBeTruthy();
-    expect(
-      screen.getByRole("navigation", { name: "Parent answers" }).textContent,
-    ).toContain("Decision 1: Per pool");
+    expect(screen.getByRole("navigation", { name: "Parent answers" }).textContent).toContain("Decision 1: Per pool");
     fireEvent.click(screen.getByRole("button", { name: "Choose Global" }));
     expect(title("Decision 4: Other root?")).toBeTruthy();
   });

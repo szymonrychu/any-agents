@@ -132,7 +132,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         aria-controls={sel?.id === d.id && hasPanel(d, editable) ? "spc-dpanel" : undefined}
         aria-labelledby={`spc-dt-${d.id}`}
         data-did={d.id}
-        tabIndex={cur === d.id ? 0 : -1}
+        tabIndex={tabId === d.id ? 0 : -1}
         className={`spc-tnode${d.state === "locked" ? " spc-tnode--locked" : ""}${sel?.id === d.id ? " spc-tnode--picked" : ""}`}
       >
         <div className="spc-decision">
@@ -152,6 +152,10 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       </li>
     );
   };
+  // exactly one item is the tab stop, even when cur names an item that is gone or folded away
+  const shown = visible(roots);
+  const tabId = shown.some((n) => n.d.id === cur) ? cur : shown[0]?.d.id;
+  if (roots.length === 0) return <p className="type-body-medium">No decisions yet.</p>;
   return (
     <div className="spc-dtree">
       <ul
