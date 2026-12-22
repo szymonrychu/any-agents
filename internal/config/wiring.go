@@ -180,6 +180,7 @@ func defaultWiring(c *Config) {
 	c.ToolsSync.Interval = 5 * time.Minute
 	c.MessageRooms.Trigger, c.MessageRooms.Interval = "all", 15*time.Second
 	c.AgentStartsDepth = 3
+	c.InboxDeliverTimeout = 20 * time.Second
 	c.Auth.Mode = ModeLoopback
 	c.Gate = Gate{Listen: "127.0.0.1:8082", InternalListen: "127.0.0.1:8084"}
 	c.Forge = Forge{Listen: "127.0.0.1:8086", Tools: []string{"create_pull_request", "merge_pull_request", "create_merge_request", "merge_merge_request"}, Expire: 24 * time.Hour}
@@ -278,6 +279,9 @@ func (c *Config) validateWiring() error {
 	}
 	if c.AgentStartsDepth < 1 {
 		return errors.New("agent_starts_depth must be at least 1")
+	}
+	if c.InboxDeliverTimeout <= 0 {
+		return errors.New("inbox_deliver_timeout must be positive")
 	}
 	if c.Limits.Attempts < 0 {
 		return errors.New("limits.attempts must not be negative")

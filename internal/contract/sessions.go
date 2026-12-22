@@ -269,6 +269,41 @@ type SessionSendIn struct {
 	ID             string `json:"id" jsonschema:"session id"`
 	Text           string `json:"text" jsonschema:"the message"`
 	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"client generated; kept 24 h, the same key and input sends once"`
+	Lane           string `json:"lane,omitempty" jsonschema:"regular (default) or interrupt; only for a session whose harness reads a live inbox"`
+}
+
+// SessionInboxPollIn reads the inbox of the calling session.
+type SessionInboxPollIn struct {
+	ID   string `json:"id" jsonschema:"session id; must be the session of the calling agent"`
+	Wait string `json:"wait,omitempty" jsonschema:"long poll: wait up to this duration (at most 30s) when the inbox is empty"`
+}
+
+// InboxMessage is a message waiting for the live turn of a session.
+type InboxMessage struct {
+	ID        string    `json:"id" jsonschema:"message id, for session_inbox_ack"`
+	Text      string    `json:"text" jsonschema:"the message"`
+	Lane      string    `json:"lane" jsonschema:"regular or interrupt"`
+	CreatedAt time.Time `json:"created_at" jsonschema:"when it was sent"`
+}
+
+// SessionInboxPollOut lists the pending messages, oldest first.
+type SessionInboxPollOut struct {
+	Messages []InboxMessage `json:"messages" jsonschema:"pending messages, oldest first, at most 20"`
+}
+
+// SessionInboxAckIn answers one inbox message.
+type SessionInboxAckIn struct {
+	ID     string `json:"id" jsonschema:"session id; must be the session of the calling agent"`
+	Msg    string `json:"msg" jsonschema:"message id"`
+	Result string `json:"result" jsonschema:"delivered or refused"`
+	Reason string `json:"reason,omitempty" jsonschema:"why it was refused; approval_pending tells the sender to send again after the approval"`
+}
+
+// SessionInboxAckOut is the state of the message after the ack.
+type SessionInboxAckOut struct {
+	ID     string `json:"id" jsonschema:"message id"`
+	State  string `json:"state" jsonschema:"pending, delivered, refused or expired; an ack of a message that ended already answers its state"`
+	Reason string `json:"reason,omitempty" jsonschema:"the reason given with a refusal"`
 }
 
 // SessionSendOut says what happened to the message.

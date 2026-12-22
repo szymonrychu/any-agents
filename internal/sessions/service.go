@@ -50,6 +50,8 @@ type Options struct {
 	Mask func(string) string
 	// Poll is how often the watcher looks at a running session besides its stream (5 s).
 	Poll time.Duration
+	// InboxTimeout is how long a send waits for the harness to ack a message of a running session (20s).
+	InboxTimeout time.Duration
 	// TranscriptRetention is how old an item may be to be stored from kagent; zero keeps all.
 	TranscriptRetention time.Duration
 	// Reads says which agents an agent may also read the sessions of.
@@ -97,6 +99,9 @@ var (
 func New(o Options) *Service {
 	if o.Pool == nil || o.Queue == nil || o.Kagent == nil || o.Capacity == nil || o.Hub == nil || o.Reach == nil || o.Mask == nil || o.Clock == nil {
 		panic("sessions: Pool, Queue, Kagent, Capacity, Hub, Reach, Clock and Mask are required")
+	}
+	if o.InboxTimeout <= 0 {
+		o.InboxTimeout = 20 * time.Second
 	}
 	if o.Poll <= 0 {
 		o.Poll = 5 * time.Second
@@ -699,8 +704,10 @@ func (s *Service) canWrite(ctx context.Context, project string) error {
 	return nil
 }
 
-// SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
-// and the slots hold for it; "delivered" is never the answer.
+// SessionSend implements contract.Sessions. A running session whose harness polls the inbox gets the
+// message into its live turn first ("delivered", when the harness acks in time); every other message,
+// and one the harness did not take, goes through the queue, so the limits
+// and the slots hold for it.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
 	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
 		return contract.SessionSendOut{}, err
@@ -723,6 +730,9 @@ func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (c
 	title := "Message to " + s.o.Mask(r.Name)
 	if r.Name == "" {
 		title = "Message to session " + r.ID
+	}
+	if out, handled, err := s.sendLive(ctx, r, in); err != nil || handled {
+		return out, err
 	}
 	return s.send(ctx, r, in.Text, in.IdempotencyKey, title)
 }

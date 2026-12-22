@@ -54,6 +54,8 @@ type Sessions interface {
 	SessionGet(ctx context.Context, in SessionIDIn) (Session, error)
 	SessionItems(ctx context.Context, in SessionItemsIn) (ops.List[Item], error)
 	SessionSend(ctx context.Context, in SessionSendIn) (SessionSendOut, error)
+	SessionInboxPoll(ctx context.Context, in SessionInboxPollIn) (SessionInboxPollOut, error)
+	SessionInboxAck(ctx context.Context, in SessionInboxAckIn) (SessionInboxAckOut, error)
 	SessionInterrupt(ctx context.Context, in SessionInterruptIn) (SessionInterruptOut, error)
 	SessionArchive(ctx context.Context, in SessionArchiveIn) (Session, error)
 	SessionRecover(ctx context.Context, in SessionIDIn) (Session, error)
