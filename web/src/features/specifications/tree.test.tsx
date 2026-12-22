@@ -150,6 +150,13 @@ describe("DecisionTree", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("spends a waiting hash when a decision is opened from the steps or the graph", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable focusId={2} />);
+    expect(window.location.hash).toBe("");
+  });
+
   it("keeps the user's pick when the tree mounts again after the hash landed", () => {
     window.location.hash = "#decision-4";
     const first = render(<DecisionTree list={withLocks(base())} editable />);

@@ -8,7 +8,7 @@ import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Button, Isolate, TextField } from "@/ui";
 import { STATUS_LABEL } from "./spec";
-import { DecisionGraph, DecisionTree, DecisionWizard, hashDecision } from "./tree";
+import { DecisionGraph, DecisionTree, DecisionWizard, hashDecision, spendHash } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
@@ -21,10 +21,11 @@ function land(e: MouseEvent<HTMLAnchorElement>, id: number) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-function Verdict({ name, open, loaded, failed }: { name: string; open: SpecDecision[]; loaded: boolean; failed: boolean }) {
+function Verdict({ name, open, loading, failed }: { name: string; open: SpecDecision[]; loading: boolean; failed: boolean }) {
   const [note, setNote] = useState("");
   const approve = useApproveSpec(name);
-  const blocked = approve.isPending || !loaded || open.length > 0;
+  // open decisions turn Approve off; while they load it waits, and if they cannot be loaded the server refusal is the guard
+  const blocked = approve.isPending || loading || open.length > 0;
   const send = (verdict: SpecApproval["verdict"]) => approve.mutate({ verdict, note: note.trim() }, { onSuccess: () => setNote("") });
   return (
     <section aria-label="Decision" className="spc-form">
@@ -57,7 +58,7 @@ function Verdict({ name, open, loaded, failed }: { name: string; open: SpecDecis
           Reject
         </Button>
       </div>
-      {failed && <p role="alert" className="type-body-medium">The decisions could not be loaded, so Approve is off.</p>}
+      {failed && <p role="alert" className="type-body-medium">The decisions could not be loaded; any-sdd still refuses approval while one is open.</p>}
       {approve.error && <p role="alert" className="type-body-medium">{approve.error.message}</p>}
     </section>
   );
@@ -72,7 +73,9 @@ export default function ApprovalsPage() {
   const [focusId, setFocusId] = useState<number>();
   const wide = atLeast(bp, "large");
   const view: View = picked === "graph" && !wide ? "tree" : (picked ?? (bp === "compact" ? "wizard" : "tree"));
+  // a view or decision the user picks ends any decision link still waiting for its decision
   const show = (v: View, id?: number) => {
+    spendHash();
     setPicked(v);
     setFocusId(id);
   };
@@ -106,7 +109,7 @@ export default function ApprovalsPage() {
                 ))}
               </ul>
             </section>
-            {p.spec.status === "review" && <Verdict name={p.spec.name} open={(decisions.data ?? []).filter((d) => d.state === "open")} loaded={decisions.isSuccess} failed={decisions.isError} />}
+            {p.spec.status === "review" && <Verdict name={p.spec.name} open={(decisions.data ?? []).filter((d) => d.state === "open")} loading={decisions.isPending} failed={decisions.isError} />}
             <QueryGate query={decisions} what="The decisions did not load">
               {(list) => (
                 <>

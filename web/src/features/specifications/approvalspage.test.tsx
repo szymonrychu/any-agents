@@ -9,7 +9,7 @@ import type * as TreeModule from "./tree";
 let rows: SpecDecision[] = [];
 const mutate = vi.fn();
 let bp = "expanded";
-let status = { isSuccess: true, isError: false };
+let status = { isPending: false, isSuccess: true, isError: false };
 
 vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ spec: "queue-limits" }), useNavigate: () => vi.fn() }));
 vi.mock("@/api", () => ({
@@ -41,7 +41,7 @@ afterEach(() => {
   cleanup();
   mutate.mockClear();
   bp = "expanded";
-  status = { isSuccess: true, isError: false };
+  status = { isPending: false, isSuccess: true, isError: false };
   window.location.hash = "";
 });
 
@@ -77,15 +77,18 @@ describe("Approvals page gate", () => {
     expect(screen.queryByRole("link", { name: /Decision 8/ })).toBeNull();
   });
 
-  it("keeps Approve off while the decisions load or failed to load", () => {
+  it("keeps Approve off while the decisions load", () => {
     rows = [];
-    status = { isSuccess: false, isError: false };
+    status = { isPending: true, isSuccess: false, isError: false };
     render(<ApprovalsPage />);
     expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
-    cleanup();
-    status = { isSuccess: false, isError: true };
+  });
+
+  it("leaves Approve to the server refusal when the decisions failed to load", () => {
+    rows = [];
+    status = { isPending: false, isSuccess: false, isError: true };
     render(<ApprovalsPage />);
-    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText(/decisions could not be loaded/)).toBeTruthy();
   });
 

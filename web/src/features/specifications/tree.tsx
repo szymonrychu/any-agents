@@ -71,7 +71,7 @@ export function hashDecision(list: SpecDecision[]): number {
 }
 
 /** The hash is spent once the tree has landed on it, so a later mount keeps the user's pick. */
-function spendHash() {
+export function spendHash() {
   if (/^#decision-\d+$/.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
 
@@ -106,6 +106,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   if (focusId !== seen) {
     setSeen(focusId);
     if (focusId) {
+      spendHash();
       setCur(focusId);
       setPicked(focusId);
     }
