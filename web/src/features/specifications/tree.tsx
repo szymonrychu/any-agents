@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { hasAnswer, useSpecGraphStyle } from "@/api";
 import type { SpecDecision } from "@/api";
@@ -73,6 +73,17 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
   const [cur, setCur] = useState(focusId ?? roots[0]?.d.id ?? 0);
   const [picked, setPicked] = useState(focusId ?? 0);
+  // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
+  const reveal = useRef(false);
+  const pick = (id: number) => {
+    reveal.current = true;
+    setPicked(id);
+  };
+  useEffect(() => {
+    if (!reveal.current) return;
+    reveal.current = false;
+    document.getElementById("spc-dpanel")?.scrollIntoView?.({ block: "nearest" });
+  }, [picked]);
   const root = useRef<HTMLUListElement>(null);
   const [seen, setSeen] = useState<number>();
   if (focusId !== seen) {
@@ -113,7 +124,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     } else if (key === "ArrowLeft") {
       if (open) toggle(node.d.id, true);
       else go(flat.find((n) => n.children.some((c) => c.d.id === node.d.id)));
-    } else if (key === "Enter") setPicked(node.d.id);
+    } else if (key === "Enter") pick(node.d.id);
     else if (key === " " && node.children.length > 0) toggle(node.d.id, open);
     else return;
     e.preventDefault();
@@ -170,7 +181,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         }}
         onClick={(e) => {
           const id = Number(itemOf(e)?.dataset.did);
-          if (id) setPicked(id);
+          if (id) pick(id);
         }}
       >
         {roots.map((n) => item(n, 1))}
@@ -244,6 +255,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
                 <p className="type-body-medium">
                   <span className="spc-badge">Locked</span> {unlocksWhen(d, list)}
                 </p>
+                {hasAnswer(d) && <p className="type-body-medium">{`Dormant answer: ${answerLine(d)}`}</p>}
                 <Button variant="text" onClick={() => onTree(d.id)}>
                   {`Show decision ${d.id} in the whole tree`}
                 </Button>

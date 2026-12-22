@@ -181,4 +181,20 @@ describe("DecisionWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose Global" }));
     expect(title("Decision 4: Other root?")).toBeTruthy();
   });
+
+  it("shows the dormant answer of a locked question", () => {
+    render(<Harness initial={[d(1, "Where?", { chosen: 1, state: "decided" }), d(2, "Which pool?", { parent: 1, parentOption: 10, chosen: 0, state: "decided" })]} wizard />);
+    const locked = screen.getByRole("region", { name: "Locked questions" });
+    expect(within(locked).getByText("Dormant answer: Chosen: Per pool")).toBeTruthy();
+  });
+});
+
+describe("DecisionTree panel", () => {
+  it("brings the panel of a picked decision into view", () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    render(<Harness initial={base()} />);
+    fireEvent.click(screen.getAllByRole("treeitem")[3]!);
+    expect(into).toHaveBeenCalledWith({ block: "nearest" });
+  });
 });
