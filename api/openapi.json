@@ -15418,9 +15418,9 @@
         "x-role": "operator"
       }
     },
-    "/api/v1/sessions/{id}/inbox": {
-      "get": {
-        "description": "For the harness of a session: the messages sent to the running turn, oldest first; with wait it long polls up to 30s. Only the session itself may call it.",
+    "/api/v1/sessions/{id}/inbox/poll": {
+      "post": {
+        "description": "For the harness of a session: takes the messages sent to the running turn, oldest first, and marks them claimed, so a message is handed out once; with wait it long polls up to 30s. Only the session itself may call it. It writes (claims, poller heartbeat), so it is a POST.",
         "operationId": "session_inbox_poll",
         "parameters": [
           {
@@ -15432,18 +15432,26 @@
               "description": "session id; must be the session of the calling agent",
               "type": "string"
             }
-          },
-          {
-            "description": "long poll: wait up to this duration (at most 30s) when the inbox is empty",
-            "in": "query",
-            "name": "wait",
-            "required": false,
-            "schema": {
-              "description": "long poll: wait up to this duration (at most 30s) when the inbox is empty",
-              "type": "string"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "wait": {
+                    "description": "long poll: wait up to this duration (at most 30s) when the inbox is empty",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -15451,7 +15459,7 @@
                 "schema": {
                   "properties": {
                     "messages": {
-                      "description": "pending messages, oldest first, at most 20",
+                      "description": "the messages taken by this poll (now claimed), oldest first, at most 20",
                       "items": {
                         "properties": {
                           "created_at": {
@@ -15501,7 +15509,7 @@
           "sessions"
         ],
         "x-allow-agent": true,
-        "x-kind": "read",
+        "x-kind": "write",
         "x-mcp-tool": "session_inbox_poll",
         "x-role": "operator"
       }
@@ -15571,7 +15579,7 @@
                       "type": "string"
                     },
                     "state": {
-                      "description": "pending, delivered, refused or expired; an ack of a message that ended already answers its state",
+                      "description": "pending, claimed, delivered, refused or expired; an ack of a message that ended already answers its state",
                       "type": "string"
                     }
                   },
@@ -15787,7 +15795,7 @@
     },
     "/api/v1/sessions/{id}/messages": {
       "post": {
-        "description": "A session whose harness reads a live inbox takes the message into its running turn (delivered); otherwise, or when the harness does not ack in time, it is queued as a new run (queued). While a tool approval waits the message is dropped with a conflict error. The answer says which.",
+        "description": "A session whose harness reads a live inbox takes the message into its running turn (delivered; a message the harness took but did not ack within the timeout is also answered delivered, never queued again); otherwise, or when the harness does not take it in time, it is queued as a new run (queued). While a tool approval waits the message is dropped with a conflict error. The answer says which.",
         "operationId": "session_send",
         "parameters": [
           {

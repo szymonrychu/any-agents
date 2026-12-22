@@ -69,7 +69,7 @@ durations (`90s`). Wrong settings stop the start with exit code 78.
 | `AGENT_STARTS` | JSON map of agent (namespace/name) to the agents it may start, `*` for all; empty lets no agent start one |  |
 | `AGENT_READS` | JSON map of agent (namespace/name) to the agents whose sessions it may also read, `*` for all; empty widens nothing. Reading only: every write stays as narrow as before. A session that serves a Matrix chat is not set apart, so an agent listed for the chat agent reads the words of the people in that chat |  |
 | `AGENT_STARTS_DEPTH` | how many agents may start one another in a chain | 3 |
-| `INBOX_DELIVER_TIMEOUT` | how long `session_send` waits for the harness of a running session to ack a message before it queues it | 20s |
+| `INBOX_DELIVER_TIMEOUT` | how long `session_send` waits for the harness of a running session to take a message (a poll claims it) before it queues it, and, once the harness claimed it, for its ack before it answers `delivered` without one (at most once, never queued again); a pending message older than this is never handed out | 20s |
 | `MATRIX_AGENTS` | agents (namespace/name) that may use the Matrix operations |  |
 | `START_PAUSED` | `true` pauses everything on the very first start of an empty database | false |
 | `LIMITS_QUIET`, `LIMITS_MAX`, `LIMITS_SILENT`, `LIMITS_BACKOFF`, `LIMITS_ATTEMPTS`, `LIMITS_LEASE`, `LIMITS_START`, `LIMITS_POLL` | limits of the queue and the watcher; the RunPolicy objects go over them |  |

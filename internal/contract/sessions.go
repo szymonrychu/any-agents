@@ -288,7 +288,7 @@ type InboxMessage struct {
 
 // SessionInboxPollOut lists the pending messages, oldest first.
 type SessionInboxPollOut struct {
-	Messages []InboxMessage `json:"messages" jsonschema:"pending messages, oldest first, at most 20"`
+	Messages []InboxMessage `json:"messages" jsonschema:"the messages taken by this poll (now claimed), oldest first, at most 20"`
 }
 
 // SessionInboxAckIn answers one inbox message.
@@ -302,7 +302,7 @@ type SessionInboxAckIn struct {
 // SessionInboxAckOut is the state of the message after the ack.
 type SessionInboxAckOut struct {
 	ID     string `json:"id" jsonschema:"message id"`
-	State  string `json:"state" jsonschema:"pending, delivered, refused or expired; an ack of a message that ended already answers its state"`
+	State  string `json:"state" jsonschema:"pending, claimed, delivered, refused or expired; an ack of a message that ended already answers its state"`
 	Reason string `json:"reason,omitempty" jsonschema:"the reason given with a refusal"`
 }
 

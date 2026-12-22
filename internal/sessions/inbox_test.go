@@ -161,7 +161,9 @@ func TestAnotherRefusalFallsBackToTheQueue(t *testing.T) {
 	if err != nil || out.Disposition != contract.QueuedSend {
 		t.Fatalf("%+v %v", out, err)
 	}
-	<-done
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAKeyedRetryDoesNotDeliverTwice(t *testing.T) {
@@ -173,7 +175,9 @@ func TestAKeyedRetryDoesNotDeliverTwice(t *testing.T) {
 	if out, err := s.SessionSend(t.Context(), in); err != nil || out.Disposition != contract.Delivered {
 		t.Fatalf("%+v %v", out, err)
 	}
-	<-done
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 	if out, err := s.SessionSend(t.Context(), in); err != nil || out.Disposition != contract.Delivered {
 		t.Fatalf("retry: %+v %v", out, err)
 	}
@@ -202,10 +206,10 @@ func TestInboxIsForTheSessionItselfOnly(t *testing.T) {
 func TestPollWakesOnInsertAndAckIsIdempotent(t *testing.T) {
 	s := inboxFixture(t)
 	running(t, s, "a1")
+	s.o.InboxTimeout = 5 * time.Second
 	got := make(chan []contract.InboxMessage, 1)
 	go func() { got <- pollNow(t, s, "a1", "10s") }()
 	time.Sleep(100 * time.Millisecond)
-	s.o.InboxTimeout = 5 * time.Second
 	go func() { _, _ = s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"}) }()
 	var msgs []contract.InboxMessage
 	select {
@@ -226,5 +230,153 @@ func TestPollWakesOnInsertAndAckIsIdempotent(t *testing.T) {
 	in.Result = "refused"
 	if out, err := s.SessionInboxAck(ctx, in); err != nil || out.State != "delivered" {
 		t.Fatalf("second result flipped it: %+v %v", out, err)
+	}
+}
+
+func runCount(t *testing.T, s *Service) int {
+	t.Helper()
+	var n int
+	if err := s.o.Pool.QueryRow(t.Context(), "SELECT count(*) FROM runs").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestAPollClaimsWhatItReturnsSoNoMessageIsHandedOutTwice(t *testing.T) {
+	s := inboxFixture(t)
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	s.o.InboxTimeout = 5 * time.Second
+	if _, err := s.o.Pool.Exec(t.Context(), "INSERT INTO session_inbox (id, session_id, text) VALUES ('m1', 'a1', 'one'), ('m2', 'a1', 'two')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pollNow(t, s, "a1", ""); len(got) != 2 || got[0].ID != "m1" || got[1].ID != "m2" {
+		t.Fatalf("first poll: %+v", got)
+	}
+	if got := pollNow(t, s, "a1", ""); len(got) != 0 {
+		t.Fatalf("second poll handed out again: %+v", got)
+	}
+	var st string
+	var claimed bool
+	if err := s.o.Pool.QueryRow(t.Context(), "SELECT state, claimed_at IS NOT NULL FROM session_inbox WHERE id = 'm1'").Scan(&st, &claimed); err != nil || st != "claimed" || !claimed {
+		t.Fatalf("%s %v %v", st, claimed, err)
+	}
+}
+
+func TestAClaimedMessageWithoutAnAckIsAnsweredDeliveredAndNeverQueued(t *testing.T) {
+	s := inboxFixture(t)
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	taken := make(chan int, 1)
+	go func() {
+		out, err := s.SessionInboxPoll(harness(t.Context(), "a1"), contract.SessionInboxPollIn{ID: "a1", Wait: "5s"})
+		if err != nil {
+			taken <- -1
+			return
+		}
+		taken <- len(out.Messages)
+	}()
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.Delivered {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if n := <-taken; n != 1 {
+		t.Fatalf("the harness took %d messages", n)
+	}
+	if n := runCount(t, s); n != 0 {
+		t.Fatalf("%d runs queued", n)
+	}
+	if st := inboxState(t, s, "a1"); st != "delivered" {
+		t.Fatalf("state %s", st)
+	}
+}
+
+func TestAClaimedMessageRefusedForAnApprovalIsANotice(t *testing.T) {
+	s := inboxFixture(t)
+	s.o.InboxTimeout = 2 * time.Second
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	done := answer(t, s, "a1", "refused", ReasonApprovalPending)
+	_, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	var e *ops.Error
+	if !errors.As(err, &e) || e.Code != ops.CodeConflict {
+		t.Fatalf("%v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := runCount(t, s); n != 0 {
+		t.Fatalf("%d runs queued", n)
+	}
+}
+
+func TestAStalePendingMessageIsExpiredNotHandedOut(t *testing.T) {
+	s := inboxFixture(t)
+	running(t, s, "a1")
+	if _, err := s.o.Pool.Exec(t.Context(), "INSERT INTO session_inbox (id, session_id, text, created_at) VALUES ('old', 'a1', 'x', now() - interval '1 hour')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pollNow(t, s, "a1", ""); len(got) != 0 {
+		t.Fatalf("stale message polled: %+v", got)
+	}
+	if st := inboxState(t, s, "a1"); st != "expired" {
+		t.Fatalf("state %s", st)
+	}
+}
+
+func TestASessionWaitingForInputIsNotRunningForTheInbox(t *testing.T) {
+	s := inboxFixture(t)
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'waiting_input' WHERE id = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	pollNow(t, s, "a1", "")
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.QueuedSend {
+		t.Fatalf("%+v %v", out, err)
+	}
+	var n int
+	_ = s.o.Pool.QueryRow(t.Context(), "SELECT count(*) FROM session_inbox").Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d inbox rows", n)
+	}
+}
+
+func TestAKeyUsedOnTheQueuePathIsAnsweredFromTheRunWhenTheHarnessPollsLater(t *testing.T) {
+	s := inboxFixture(t)
+	in := contract.SessionSendIn{ID: "a1", Text: "hi", IdempotencyKey: "k"}
+	first, err := s.SessionSend(t.Context(), in)
+	if err != nil || first.Disposition != contract.QueuedSend {
+		t.Fatalf("%+v %v", first, err)
+	}
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	again, err := s.SessionSend(t.Context(), in)
+	if err != nil || again.Disposition != contract.QueuedSend || again.RunID != first.RunID {
+		t.Fatalf("%+v %v", again, err)
+	}
+	var n int
+	_ = s.o.Pool.QueryRow(t.Context(), "SELECT count(*) FROM session_inbox").Scan(&n)
+	if n != 0 || runCount(t, s) != 1 {
+		t.Fatalf("%d inbox rows, %d runs", n, runCount(t, s))
+	}
+}
+
+func TestAKeyUsedOnTheInboxPathWithAnotherTextIsAConflict(t *testing.T) {
+	s := inboxFixture(t)
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	done := answer(t, s, "a1", "delivered", "")
+	in := contract.SessionSendIn{ID: "a1", Text: "hi", IdempotencyKey: "k"}
+	if out, err := s.SessionSend(t.Context(), in); err != nil || out.Disposition != contract.Delivered {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	in.Text = "another"
+	_, err := s.SessionSend(t.Context(), in)
+	var e *ops.Error
+	if !errors.As(err, &e) || e.Code != ops.CodeConflict {
+		t.Fatalf("%v", err)
 	}
 }

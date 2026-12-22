@@ -731,6 +731,12 @@ func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (c
 	if r.Name == "" {
 		title = "Message to session " + r.ID
 	}
+	if in.IdempotencyKey != "" {
+		// A key used before is answered from what that call left, on whichever path it took.
+		if out, seen, err := s.sendKeyed(ctx, r, in, title); err != nil || seen {
+			return out, err
+		}
+	}
 	if out, handled, err := s.sendLive(ctx, r, in); err != nil || handled {
 		return out, err
 	}
