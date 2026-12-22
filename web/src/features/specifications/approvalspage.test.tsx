@@ -21,8 +21,8 @@ vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => "expanded", atLeast: 
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
 vi.mock("./tree", () => ({ DecisionTree: () => null, DecisionGraph: () => null, DecisionWizard: () => null }));
 vi.mock("@/ui", () => ({
-  Button: ({ children, onClick, disabled }: { children: ReactNode; onClick?: () => void; disabled?: boolean }) => (
-    <button type="button" onClick={onClick} disabled={disabled}>
+  Button: ({ children, onClick, disabled, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; "aria-describedby"?: string }) => (
+    <button type="button" onClick={onClick} disabled={disabled} aria-describedby={describedBy}>
       {children}
     </button>
   ),
@@ -45,8 +45,12 @@ describe("Approvals page gate", () => {
     render(<ApprovalsPage />);
     expect(screen.getByText("Answer these decisions before approving")).toBeTruthy();
     const link = screen.getByRole("link", { name: /Decision 7: Where\?/ });
-    expect(link.getAttribute("href")).toBe("/specifications/queue-limits#decision-7");
-    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(link.getAttribute("href")).toBe("#decision-7");
+    const why = screen.getByText("Answer these decisions before approving");
+    expect(screen.getByRole("list", { name: "Answer these decisions before approving" })).toBeTruthy();
+    const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(approve.getAttribute("aria-describedby")).toBe(why.id);
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "no" } });
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByRole("alert").textContent).toBe("Refused: decision 7 is open");

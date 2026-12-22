@@ -1,5 +1,5 @@
 import { useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSpecDecisions, useSpecPage, useSpecTasks, useUpdateSpec } from "@/api";
 import type { SpecDocRow, SpecPage, SpecStatus, SpecTaskStatus } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
@@ -76,9 +76,7 @@ export default function SpecRoute() {
 
 function SpecBody({ page, tab: given }: { page: SpecPage; tab: string }) {
   const name = page.spec.name;
-  let tab = given;
-  // a link to #decision-<id> on the plain spec page opens the decisions
-  if (tab === "overview" && /^#decision-\d+$/.test(window.location.hash)) tab = "decisions";
+  const tab = given;
   const [, kind, topic] = tab.split(":");
   return (
     <div className="spc-detail">
@@ -252,10 +250,6 @@ function TaskList({ query: q }: { query: ReturnType<typeof useSpecTasks> }) {
 
 export function Decisions({ name }: { name: string }) {
   const q = useSpecDecisions(name);
-  // a link to #decision-<id> brings that row into view once the list is there
-  useEffect(() => {
-    if (q.data) document.getElementById(window.location.hash.slice(1))?.scrollIntoView?.({ block: "start" });
-  }, [q.data]);
   return (
     <QueryGate query={q} what="The decisions did not load">
       {(list) =>

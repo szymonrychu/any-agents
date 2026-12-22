@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,23 @@ describe("DecisionTree", () => {
     render(<DecisionTree list={withLocks(base())} editable />);
     expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-4");
     expect(scroll).toHaveBeenCalled();
+  });
+
+  it("makes the hash decision the tab stop", () => {
+    window.location.hash = "#decision-4";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    const items = screen.getAllByRole("treeitem");
+    expect(items.filter((i) => i.tabIndex === 0).map((i) => i.id)).toEqual(["decision-4"]);
+  });
+
+  it("selects and focuses a decision when the hash changes", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-2");
+    expect(document.activeElement?.getAttribute("data-did")).toBe("2");
   });
 
   it("ignores a hash that names no decision", () => {

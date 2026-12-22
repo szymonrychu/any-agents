@@ -1,18 +1,24 @@
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
 import { canRepick, useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
 import type { SpecApproval, SpecDecision } from "@/api";
 import { QueryGate } from "@/app/LoadProblem";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
-import { Anchor } from "@/features/rag/Related";
 import { Button, Isolate, TextField } from "@/ui";
-import { specHref } from "./board";
 import { STATUS_LABEL } from "./spec";
 import { DecisionGraph, DecisionTree, DecisionWizard } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
+
+/** Point the page at a decision of the tree: the tree reacts to the hash change, also when the hash is already that. */
+function land(e: MouseEvent<HTMLAnchorElement>, id: number) {
+  e.preventDefault();
+  window.history.replaceState(window.history.state, "", `#decision-${id}`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
 
 function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
   const [note, setNote] = useState("");
@@ -22,14 +28,14 @@ function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
     <section aria-label="Decision" className="spc-form">
       {open.length > 0 && (
         <div>
-          <p className="type-body-medium">Answer these decisions before approving</p>
-          <ul className="spc-rows type-body-medium" aria-label="Open decisions">
+          <p id="spc-open-why" className="type-body-medium">Answer these decisions before approving</p>
+          <ul className="spc-rows type-body-medium" aria-labelledby="spc-open-why">
             {open.map((d) => (
               <li key={d.id}>
-                <Anchor to={`${specHref(name)}#decision-${d.id}`}>
+                <a href={`#decision-${d.id}`} onClick={(e) => land(e, d.id)}>
                   {`Decision ${d.id}: `}
                   <Isolate>{d.question}</Isolate>
-                </Anchor>
+                </a>
               </li>
             ))}
           </ul>
@@ -37,7 +43,7 @@ function Verdict({ name, open }: { name: string; open: SpecDecision[] }) {
       )}
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="spc-actions">
-        <Button onClick={() => send("approve")} disabled={approve.isPending || open.length > 0}>
+        <Button onClick={() => send("approve")} disabled={approve.isPending || open.length > 0} aria-describedby={open.length > 0 ? "spc-open-why" : undefined}>
           Approve
         </Button>
         <Button variant="outlined" onClick={() => send("reject")} disabled={approve.isPending || note.trim() === ""}>
@@ -62,6 +68,14 @@ export default function ApprovalsPage() {
     setPicked(v);
     setFocusId(id);
   };
+  // a link to a decision brings the tree back when the page shows the steps or the graph
+  useEffect(() => {
+    const onHash = () => {
+      if (/^#decision-\d+$/.test(window.location.hash)) setPicked("tree");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const page = useSpecPage(spec);
   const approvals = useSpecApprovals(spec);
   const decisions = useSpecDecisions(spec);

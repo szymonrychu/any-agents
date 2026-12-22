@@ -82,8 +82,9 @@ interface TreeProps {
 export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const roots = useMemo(() => buildTree(list), [list]);
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
-  const [cur, setCur] = useState(focusId ?? roots[0]?.d.id ?? 0);
-  const [picked, setPicked] = useState(focusId ?? hashDecision(list));
+  const first = focusId ?? hashDecision(list);
+  const [cur, setCur] = useState(first || (roots[0]?.d.id ?? 0));
+  const [picked, setPicked] = useState(first);
   // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
   const [reveals, setReveals] = useState(0);
   const pick = (id: number) => {
@@ -109,7 +110,21 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     el?.focus();
     el?.scrollIntoView?.({ block: "nearest" });
   }, [focusId]);
-  // a link to #decision-<id> lands on that decision: selected (above) and scrolled to
+  // a link to #decision-<id> lands on that decision: selected and focused, when the hash changes
+  useEffect(() => {
+    const land = () => {
+      const id = hashDecision(list);
+      if (!id) return;
+      setCur(id);
+      pick(id);
+      const el = root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`);
+      el?.focus();
+      el?.scrollIntoView?.({ block: "nearest" });
+    };
+    window.addEventListener("hashchange", land);
+    return () => window.removeEventListener("hashchange", land);
+  }, [list]);
+  // the first render lands on the decision the hash names
   useEffect(() => {
     if (!focusId && picked) document.getElementById(`decision-${picked}`)?.scrollIntoView?.({ block: "nearest" });
     // only the first render follows the hash; later picks scroll through reveals
