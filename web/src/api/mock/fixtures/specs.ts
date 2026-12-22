@@ -1,6 +1,6 @@
 import type { GraphStyle } from '@/ui'
 import { ApiError } from '../../types'
-import { withLocks } from '../../http/specs'
+import { canRepick, withLocks } from '../../http/specs'
 import type {
   SpecAction,
   SpecApproval,
@@ -384,7 +384,7 @@ export const sddDecide = (s: SddState, input: SpecDecideInput): SpecDecision => 
   if (!found) throw new ApiError({ code: 'not_found', message: `Decision ${input.id} does not exist.` })
   const now = sddDecisions(s, found.spec).find((d) => d.id === input.id)
   if (now?.locked) throw new ApiError({ code: 'conflict', message: 'This decision is locked until its parent is answered.', status: 409 })
-  if (now?.state === 'decided' && !input.ask && !['draft', 'review'].includes(byName(s, found.spec).status)) throw new ApiError({ code: 'conflict', message: 'answers are frozen once the spec is approved', status: 409 })
+  if (now?.state === 'decided' && !input.ask && !canRepick(byName(s, found.spec).status)) throw new ApiError({ code: 'conflict', message: 'Answers are frozen once the spec is approved.', status: 409 })
   if (input.ask) found.decision.infoRequest = input.ask
   else Object.assign(found.decision, { chosen: input.chosen ?? -1, answer: input.answer ?? '', infoRequest: '', note: input.note ?? '', state: 'decided' })
   return found.decision

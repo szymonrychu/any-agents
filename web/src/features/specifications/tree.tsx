@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useSpecGraphStyle } from "@/api";
 import type { SpecDecision } from "@/api";
+import { hasAnswer } from "@/api/http/specs";
 import { QueryGate } from "@/app/LoadProblem";
 import { Button, Graph, Isolate } from "@/ui";
-import type { GraphEdge, GraphNode } from "@/ui";
 import { Decide, answerLine } from "./decide";
-import { ancestors, buildTree, flatten, hangsOn, parentOptionLabel, unlocksWhen } from "./decisiontree";
+import { ancestors, buildTree, flatten, graphOf, hangsOn, unlocksWhen } from "./decisiontree";
 import type { DecisionNode } from "./decisiontree";
 import "./specifications.css";
 
-const hasAnswer = (d: SpecDecision) => d.chosen >= 0 || d.answer !== "";
+const STATE_LABEL = { open: "Open", decided: "Answered", locked: "Locked", retired: "Retired" } as const;
 
 function Title({ d, id }: { d: SpecDecision; id?: string }) {
   return (
@@ -21,31 +21,39 @@ function Title({ d, id }: { d: SpecDecision; id?: string }) {
   );
 }
 
-function Body({ d, list, editable, onAnswered }: { d: SpecDecision; list: SpecDecision[]; editable: boolean; onAnswered?: () => void }) {
-  const key = `${d.chosen}|${d.answer}`;
-  const [repick, setRepick] = useState("");
-  if (d.state === "locked")
-    return (
-      <>
-        <p className="type-body-medium">
-          <span className="spc-badge">Locked</span> {unlocksWhen(d, list)}
-        </p>
-        {hasAnswer(d) && <p className="type-body-medium">{`Dormant answer: ${answerLine(d)}`}</p>}
-      </>
-    );
-  if (d.state === "open") return <Decide decision={d} onAnswered={onAnswered} />;
+/** What a tree card says about a decision; it holds no controls. */
+function Summary({ d, list }: { d: SpecDecision; list: SpecDecision[] }) {
   return (
     <>
-      <p className="type-body-medium spc-muted">{answerLine(d)}</p>
-      {d.state === "decided" && editable && (
+      {d.parent > 0 && <p className="type-body-small spc-muted">{hangsOn(d, list)}</p>}
+      <p className="type-body-medium">
+        <span className="spc-badge">{STATE_LABEL[d.state]}</span>
+        {d.state === "locked" && ` ${unlocksWhen(d, list)}`}
+        {d.state === "decided" && ` ${answerLine(d)}`}
+      </p>
+      {d.state === "locked" && hasAnswer(d) && <p className="type-body-medium">{`Dormant answer: ${answerLine(d)}`}</p>}
+      {d.state === "retired" && <p className="type-body-medium spc-muted">{answerLine(d)}</p>}
+    </>
+  );
+}
+
+/** The controls of the selected decision, outside the tree so the tree stays one tab stop. */
+function Panel({ d, editable, id }: { d: SpecDecision; editable: boolean; id: string }) {
+  const key = `${d.chosen}|${d.answer}`;
+  const [repick, setRepick] = useState("");
+  if (d.state !== "open" && !(d.state === "decided" && editable)) return null;
+  return (
+    <section id={id} aria-label={`Answer decision ${d.id}`} className="spc-tpanel">
+      <Title d={d} />
+      {(d.state === "open" || repick === key) && <Decide decision={d} />}
+      {d.state === "decided" && (
         <div className="spc-actions">
           <Button variant="text" onClick={() => setRepick(repick === key ? "" : key)}>
             {repick === key ? "Keep answer" : "Change answer"}
           </Button>
         </div>
       )}
-      {repick === key && <Decide decision={d} />}
-    </>
+    </section>
   );
 }
 
@@ -57,16 +65,23 @@ interface TreeProps {
   focusId?: number;
 }
 
-/** Decisions as a WAI-ARIA tree: follow-ups sit under the option of their parent that unlocks them. */
+/** Decisions as a WAI-ARIA tree of read-only cards: follow-ups sit under the option of their parent that unlocks them. Enter or a click selects one; its controls show beside or below the tree. */
 export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const roots = useMemo(() => buildTree(list), [list]);
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
   const [cur, setCur] = useState(focusId ?? roots[0]?.d.id ?? 0);
+  const [picked, setPicked] = useState(focusId ?? 0);
   const root = useRef<HTMLUListElement>(null);
+  const [seen, setSeen] = useState<number>();
+  if (focusId !== seen) {
+    setSeen(focusId);
+    if (focusId) {
+      setCur(focusId);
+      setPicked(focusId);
+    }
+  }
+  const sel = list.find((d) => d.id === picked) ?? list.find((d) => d.state === "open") ?? roots[0]?.d;
   const focusItem = (id: number) => root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`)?.focus();
-  useEffect(() => {
-    if (focusId) focusItem(focusId);
-  }, [focusId]);
   const visible = (nodes: DecisionNode[]): DecisionNode[] => nodes.flatMap((n) => [n, ...(folded.has(n.d.id) ? [] : visible(n.children))]);
   const toggle = (id: number, fold: boolean) =>
     setFolded((f) => {
@@ -75,8 +90,9 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       else next.delete(id);
       return next;
     });
+  const itemOf = (e: { target: EventTarget }) => (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
-    const li = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+    const li = itemOf(e);
     if (!li || li !== e.target) return;
     const flat = visible(roots);
     const at = flat.findIndex((n) => n.d.id === Number(li.dataset.did));
@@ -95,7 +111,8 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     } else if (key === "ArrowLeft") {
       if (open) toggle(node.d.id, true);
       else go(flat.find((n) => n.children.some((c) => c.d.id === node.d.id)));
-    } else if ((key === "Enter" || key === " ") && node.children.length > 0) toggle(node.d.id, open);
+    } else if (key === "Enter") setPicked(node.d.id);
+    else if (key === " " && node.children.length > 0) toggle(node.d.id, open);
     else return;
     e.preventDefault();
   };
@@ -109,21 +126,20 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         role="treeitem"
         aria-level={level}
         aria-expanded={kids ? open : undefined}
+        aria-selected={sel?.id === d.id}
+        aria-controls={sel?.id === d.id ? "spc-dpanel" : undefined}
         aria-labelledby={`spc-dt-${d.id}`}
         data-did={d.id}
         tabIndex={cur === d.id ? 0 : -1}
-        className={d.state === "locked" ? "spc-tnode spc-tnode--locked" : "spc-tnode"}
+        className={`spc-tnode${d.state === "locked" ? " spc-tnode--locked" : ""}${sel?.id === d.id ? " spc-tnode--picked" : ""}`}
       >
         <div className="spc-decision">
           <Title d={d} id={`spc-dt-${d.id}`} />
-          {d.parent > 0 && <p className="type-body-small spc-muted">{hangsOn(d, list)}</p>}
-          <Body d={d} list={list} editable={editable} />
+          <Summary d={d} list={list} />
           {kids && (
-            <div className="spc-actions">
-              <Button variant="text" onClick={() => toggle(d.id, open)}>
-                {`${open ? "Collapse" : "Show"} follow-ups of decision ${d.id}`}
-              </Button>
-            </div>
+            <span aria-hidden="true" className="spc-twisty type-label-large" onClick={(e) => { e.stopPropagation(); toggle(d.id, open); }}>
+              {open ? "Hide follow-ups" : "Show follow-ups"}
+            </span>
           )}
         </div>
         {open && (
@@ -135,12 +151,26 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     );
   };
   return (
-    <ul ref={root} role="tree" aria-label="Decision tree" className="spc-ttree" onKeyDown={onKeyDown} onFocus={(e) => {
-      const id = Number((e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset.did);
-      if (id) setCur(id);
-    }}>
-      {roots.map((n) => item(n, 1))}
-    </ul>
+    <div className="spc-dtree">
+      <ul
+        ref={root}
+        role="tree"
+        aria-label="Decision tree"
+        className="spc-ttree"
+        onKeyDown={onKeyDown}
+        onFocus={(e) => {
+          const id = Number(itemOf(e)?.dataset.did);
+          if (id) setCur(id);
+        }}
+        onClick={(e) => {
+          const id = Number(itemOf(e)?.dataset.did);
+          if (id) setPicked(id);
+        }}
+      >
+        {roots.map((n) => item(n, 1))}
+      </ul>
+      {sel && <Panel key={sel.id} d={sel} editable={editable} id="spc-dpanel" />}
+    </div>
   );
 }
 
@@ -148,17 +178,17 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
 export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree: (focus?: number) => void }) {
   const all = useMemo(() => flatten(buildTree(list)), [list]);
   const open = all.filter((d) => d.state === "open");
-  const [at, setAt] = useState(0);
-  const [after, setAfter] = useState(0);
-  const answered = all.find((d) => d.id === after);
-  let current: SpecDecision | undefined = open.find((d) => d.id === at) ?? open[0];
+  const [shownId, setShownId] = useState(0);
+  const [answeredId, setAnsweredId] = useState(0);
+  const answered = all.find((d) => d.id === answeredId);
+  let current: SpecDecision | undefined = open.find((d) => d.id === shownId) ?? open[0];
   if (answered && answered.state !== "open") {
     const later = open.filter((d) => all.indexOf(d) > all.indexOf(answered));
-    current = open.find((d) => d.parent === after) ?? later[0] ?? open[0];
+    current = open.find((d) => d.parent === answeredId) ?? later[0] ?? open[0];
   }
   const go = (d: SpecDecision | undefined) => {
-    setAfter(0);
-    if (d) setAt(d.id);
+    setAnsweredId(0);
+    if (d) setShownId(d.id);
   };
   const idx = current ? open.indexOf(current) : -1;
   const locked = all.filter((d) => d.state === "locked");
@@ -179,7 +209,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
           <p className="type-body-small spc-muted">{`Question ${idx + 1} of ${open.length}`}</p>
           <Title d={current} />
           {current.parent > 0 && <p className="type-body-small spc-muted">{hangsOn(current, list)}</p>}
-          <Decide decision={current} onAnswered={() => setAfter(current.id)} />
+          <Decide decision={current} onAnswered={() => setAnsweredId(current.id)} />
         </div>
       ) : (
         <p className="type-body-medium">No open questions.</p>
@@ -223,8 +253,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
 /** Overview of the tree for a wide window: decisions as nodes, edges labelled with the option. */
 export function DecisionGraph({ list, onOpen }: { list: SpecDecision[]; onOpen: (id: number) => void }) {
   const style = useSpecGraphStyle();
-  const nodes = list.map((d): GraphNode => ({ id: String(d.id), label: `${d.id}: ${d.question}`, slot: d.state === "open" ? "todo" : d.state === "decided" ? "done" : "archived", classes: d.state === "locked" ? ["external"] : [] }));
-  const edges = list.filter((d) => d.parent > 0).map((d): GraphEdge => ({ id: `e${d.id}`, source: String(d.parent), target: String(d.id), label: parentOptionLabel(d, list) }));
+  const { nodes, edges } = graphOf(list);
   return (
     <QueryGate query={style} what="The graph style did not load">
       {(s) => <Graph nodes={nodes} edges={edges} style={s} rankDir="LR" label="Decision graph" onOpen={(id) => onOpen(Number(id))} />}

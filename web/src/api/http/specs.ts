@@ -257,6 +257,12 @@ interface WireDecision {
   locked?: boolean
 }
 
+/** A decision holds an answer: a chosen option or an own answer (a locked one keeps it dormant). */
+export const hasAnswer = (d: { chosen: number; answer?: string }) => d.chosen >= 0 || !!d.answer
+
+/** Re-picking a decided answer is allowed while the spec can still change: draft and review. */
+export const canRepick = (status: string) => status === 'draft' || status === 'review'
+
 const decisionOf = (d: WireDecision): SpecDecision => ({
   id: d.id,
   question: d.question,
@@ -266,7 +272,7 @@ const decisionOf = (d: WireDecision): SpecDecision => ({
   answer: d.answer ?? '',
   infoRequest: d.info_request ?? '',
   note: d.note ?? '',
-  state: d.state ?? (d.replaced_by || d.withdrawn ? 'retired' : d.chosen >= 0 || d.answer ? 'decided' : 'open'),
+  state: d.state ?? (d.replaced_by || d.withdrawn ? 'retired' : hasAnswer(d) ? 'decided' : 'open'),
   optionIds: d.option_ids ?? (d.options ?? []).map((_, i) => i),
   parent: d.parent ?? 0,
   parentOption: d.parent_option ?? 0,
@@ -283,7 +289,7 @@ export const withLocks = (list: SpecDecision[]): SpecDecision[] => {
   }
   return list.map((d) => {
     const l = d.state !== 'retired' && locked(d)
-    return { ...d, locked: l, state: d.state === 'retired' ? 'retired' : l ? 'locked' : d.chosen >= 0 || d.answer ? 'decided' : 'open' }
+    return { ...d, locked: l, state: d.state === 'retired' ? 'retired' : l ? 'locked' : hasAnswer(d) ? 'decided' : 'open' }
   })
 }
 

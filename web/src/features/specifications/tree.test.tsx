@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpecDecideInput, SpecDecision } from "@/api";
-import { withLocks } from "@/api/http/specs";
-import { canRepick } from "./decisiontree";
+import { canRepick, withLocks } from "@/api/http/specs";
+import { graphOf } from "./decisiontree";
 import { DecisionTree, DecisionWizard } from "./tree";
 
 let apply: (input: SpecDecideInput) => void = () => {};
@@ -78,18 +78,34 @@ describe("DecisionTree", () => {
     const locked = screen.getByText("Locked").closest('[role="treeitem"]') as HTMLElement;
     expect(within(locked).getByText("Unlocks when decision 1 is answered: Per pool")).toBeTruthy();
     expect(within(locked).getByText("Dormant answer: Chosen: Per pool")).toBeTruthy();
-    expect(within(locked).queryByRole("button", { name: /^Choose/ })).toBeNull();
+    expect(within(locked).queryByRole("button")).toBeNull();
+    fireEvent.click(locked);
+    expect(screen.queryByRole("region", { name: "Answer decision 2" })).toBeNull();
+  });
+
+  it("keeps the treeitems free of controls and shows the selected open decision's panel outside the tree", () => {
+    render(<Harness initial={base()} />);
+    const tree = screen.getByRole("tree");
+    expect(within(tree).queryAllByRole("button")).toHaveLength(0);
+    expect(within(tree).queryAllByRole("textbox")).toHaveLength(0);
+    const panel = screen.getByRole("region", { name: "Answer decision 1" });
+    expect(tree.contains(panel)).toBe(false);
+    expect(screen.getAllByRole("treeitem")[0]!.getAttribute("aria-controls")).toBe(panel.id);
+    fireEvent.click(screen.getAllByRole("treeitem")[3]!);
+    expect(screen.getByRole("region", { name: "Answer decision 4" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Answer decision 1" })).toBeNull();
   });
 
   it("answering the root unlocks only that option and switching swaps the locked branch", () => {
     render(<Harness initial={base()} />);
     const lockedTitles = () => screen.getAllByText("Locked").map((l) => l.closest('[role="treeitem"]')?.getAttribute("data-did"));
     expect(lockedTitles()).toEqual(["2", "3"]);
-    fireEvent.click(within(screen.getAllByRole("treeitem")[0]!).getAllByRole("button", { name: "Choose Per pool" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Choose Per pool" }));
     expect(lockedTitles()).toEqual(["3"]);
     expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+    fireEvent.click(screen.getAllByRole("treeitem")[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Change answer" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Choose Global" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Choose Global" }));
     expect(lockedTitles()).toEqual(["2"]);
   });
 
@@ -113,11 +129,21 @@ describe("DecisionTree", () => {
     fireEvent.keyDown(items()[1]!, { key: "End" });
     expect(document.activeElement).toBe(items()[3]);
     fireEvent.keyDown(items()[3]!, { key: "Home" });
+    fireEvent.keyDown(items()[3]!, { key: "Enter" });
+    expect(screen.getByRole("region", { name: "Answer decision 4" })).toBeTruthy();
     fireEvent.keyDown(items()[0]!, { key: "ArrowLeft" });
     expect(items()).toHaveLength(2);
     expect(items()[0]!.getAttribute("aria-expanded")).toBe("false");
     fireEvent.keyDown(items()[0]!, { key: "ArrowRight" });
     expect(items()).toHaveLength(4);
+  });
+});
+
+describe("graphOf", () => {
+  it("gives no edge to a follow-up whose parent is missing", () => {
+    const { nodes, edges } = graphOf([d(1, "Where?"), d(2, "Which pool?", { parent: 1, parentOption: 10 }), d(5, "Orphan?", { parent: 99, parentOption: 10 })]);
+    expect(nodes).toHaveLength(3);
+    expect(edges).toEqual([{ id: "e2", source: "1", target: "2", label: "Per pool" }]);
   });
 });
 

@@ -2,14 +2,13 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useApproveSpec, useSpecApprovals, useSpecDecisions, useSpecPage } from "@/api";
 import type { SpecApproval } from "@/api";
+import { canRepick } from "@/api/http/specs";
 import { QueryGate } from "@/app/LoadProblem";
 import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Button, TextField } from "@/ui";
-import { canRepick } from "./decisiontree";
 import { STATUS_LABEL } from "./spec";
 import { DecisionGraph, DecisionTree, DecisionWizard } from "./tree";
-export { Decide } from "./decide";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;

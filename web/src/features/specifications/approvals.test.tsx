@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpecDecision } from "@/api";
-import { Decide } from "./approvals";
+import { Decide } from "./decide";
 
 const mutate = vi.fn();
 

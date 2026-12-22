@@ -1,12 +1,10 @@
 import type { SpecDecision } from "@/api";
+import type { GraphEdge, GraphNode } from "@/ui";
 
 export interface DecisionNode {
   d: SpecDecision;
   children: DecisionNode[];
 }
-
-/** Re-picking is allowed while the spec can still change: draft and review. */
-export const canRepick = (status: string) => status === "draft" || status === "review";
 
 /** Roots in id order; follow-ups under their parent, grouped by the parent's option order, then id. */
 export function buildTree(list: SpecDecision[]): DecisionNode[] {
@@ -40,4 +38,15 @@ export function ancestors(d: SpecDecision, list: SpecDecision[]): SpecDecision[]
   const out: SpecDecision[] = [];
   for (let p = list.find((x) => x.id === d.parent); p && out.length < list.length; p = list.find((x) => x.id === p!.parent)) out.unshift(p);
   return out;
+}
+
+const SLOT = { open: "todo", decided: "done", locked: "archived", retired: "archived" } as const;
+
+/** Graph data: decisions as nodes, one edge per follow-up whose parent is in the list (cytoscape refuses an edge to a missing node). */
+export function graphOf(list: SpecDecision[]): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const ids = new Set(list.map((d) => d.id));
+  return {
+    nodes: list.map((d) => ({ id: String(d.id), label: `${d.id}: ${d.question}`, slot: SLOT[d.state], classes: d.state === "locked" ? ["external"] : [] })),
+    edges: list.filter((d) => ids.has(d.parent)).map((d) => ({ id: `e${d.id}`, source: String(d.parent), target: String(d.id), label: parentOptionLabel(d, list) })),
+  };
 }

@@ -261,11 +261,13 @@ test.describe("specifications", () => {
     await expect(tree.getByText("Locked")).toHaveCount(2);
     if (width(page) >= 1200) await expect(page.getByRole("button", { name: "Graph" })).toBeVisible();
     else await expect(page.getByRole("button", { name: "Graph" })).toHaveCount(0);
-    await tree.getByRole("button", { name: "Choose Per pool" }).first().click();
+    await expect(tree.getByRole("button")).toHaveCount(0);
+    await page.getByRole("button", { name: "Choose Per pool" }).click();
     await expect(tree.getByText("Locked")).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.goto(frozen("/specifications/audit-export/approvals"));
     if (compact(page)) await page.getByRole("button", { name: "Whole tree" }).click();
+    await page.getByRole("treeitem", { name: /Which file format/ }).click();
     await expect(page.getByRole("button", { name: "Change answer" })).toBeVisible();
   });
 });
