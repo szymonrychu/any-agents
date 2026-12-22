@@ -130,7 +130,10 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       spendHash();
     };
     window.addEventListener("hashchange", land);
+    // a hash that names a decision the list did not hold yet lands once a refetch brings it
+    if (!picked && hashDecision(list)) land();
     return () => window.removeEventListener("hashchange", land);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
   useEffect(() => {
     if (!landing.id) return;
@@ -144,8 +147,8 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
       const el = document.getElementById(`decision-${picked}`);
       el?.scrollIntoView?.({ block: "nearest" });
       el?.focus();
+      spendHash();
     }
-    spendHash();
     // only the first render follows the hash; later picks scroll through reveals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

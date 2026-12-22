@@ -101,6 +101,16 @@ describe("DecisionTree", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
+  it("lands on a hash decision once a refetch brings it into the list", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    const { rerender } = render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    expect(window.location.hash).toBe("#decision-4");
+    rerender(<DecisionTree list={all} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-4");
+    expect(window.location.hash).toBe("");
+  });
+
   it("makes the hash decision the tab stop", () => {
     window.location.hash = "#decision-4";
     render(<DecisionTree list={withLocks(base())} editable />);
