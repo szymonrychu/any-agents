@@ -22,7 +22,7 @@ vi.mock("@/api", () => ({
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
 vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => bp, atLeast: () => false }));
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
-vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
+vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, spendHash: (await vi.importActual<typeof TreeModule>("./tree")).spendHash, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
 vi.mock("@/ui", () => ({
   Button: ({ children, onClick, disabled, disabledInteractive, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; disabledInteractive?: boolean; "aria-describedby"?: string }) => (
     <button type="button" onClick={onClick} disabled={disabled} data-interactive={disabled && disabledInteractive ? "" : undefined} aria-describedby={describedBy}>
@@ -123,5 +123,14 @@ describe("Approvals page gate", () => {
     render(<ApprovalsPage />);
     expect(screen.getByText("wizard view")).toBeTruthy();
     expect(screen.queryByText("tree view")).toBeNull();
+  });
+
+  it("spends a hash still waiting for its decision when the user switches the view", () => {
+    rows = [d(7, "Where?", "open")];
+    window.location.hash = "#decision-999";
+    render(<ApprovalsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Step through" }));
+    expect(window.location.hash).toBe("");
+    expect(screen.getByText("wizard view")).toBeTruthy();
   });
 });

@@ -106,7 +106,6 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   if (focusId !== seen) {
     setSeen(focusId);
     if (focusId) {
-      spendHash();
       setCur(focusId);
       setPicked(focusId);
     }
@@ -124,8 +123,8 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     const land = () => {
       const id = hashDecision(list);
       if (!id) return;
-      const up = new Set<number>();
-      for (let p = list.find((x) => x.id === id)?.parent; p && !up.has(p); p = list.find((x) => x.id === p)?.parent) up.add(p);
+      const target = list.find((x) => x.id === id);
+      const up = new Set(target ? ancestors(target, list).map((a) => a.id) : []);
       setFolded((f) => ([...up].some((x) => f.has(x)) ? new Set([...f].filter((x) => !up.has(x))) : f));
       setCur(id);
       pick(id);
