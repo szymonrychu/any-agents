@@ -28,6 +28,8 @@ export const ALL_OPERATIONS: string[] = [
   'session_get',
   'session_items',
   'session_send',
+  'session_inbox_poll',
+  'session_inbox_ack',
   'session_interrupt',
   'session_archive',
   'session_recover',

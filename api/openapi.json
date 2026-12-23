@@ -15418,6 +15418,195 @@
         "x-role": "operator"
       }
     },
+    "/api/v1/sessions/{id}/inbox/poll": {
+      "post": {
+        "description": "For the harness of a session: takes the messages sent to the running turn, oldest first, and marks them claimed, so a message is handed out once; with wait it long polls up to 30s. Only the session itself may call it. It writes (claims, poller heartbeat), so it is a POST.",
+        "operationId": "session_inbox_poll",
+        "parameters": [
+          {
+            "description": "session id; must be the session of the calling agent",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "session id; must be the session of the calling agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "wait": {
+                    "description": "long poll: wait up to this duration (at most 30s) when the inbox is empty",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "messages": {
+                      "description": "the messages taken by this poll (now claimed), oldest first, at most 20",
+                      "items": {
+                        "properties": {
+                          "created_at": {
+                            "description": "when it was sent",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "message id, for session_inbox_ack",
+                            "type": "string"
+                          },
+                          "lane": {
+                            "description": "regular or interrupt",
+                            "type": "string"
+                          },
+                          "text": {
+                            "description": "the message",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "text",
+                          "lane",
+                          "created_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "messages"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Poll the inbox of the own session",
+        "tags": [
+          "sessions"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "session_inbox_poll",
+        "x-role": "operator"
+      }
+    },
+    "/api/v1/sessions/{id}/inbox/{msg}/ack": {
+      "post": {
+        "description": "For the harness of a session: delivered when the message went into the turn, refused (reason approval_pending while a tool approval waits) when it did not. Idempotent: a message that ended already answers its state.",
+        "operationId": "session_inbox_ack",
+        "parameters": [
+          {
+            "description": "session id; must be the session of the calling agent",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "session id; must be the session of the calling agent",
+              "type": "string"
+            }
+          },
+          {
+            "description": "message id",
+            "in": "path",
+            "name": "msg",
+            "required": true,
+            "schema": {
+              "description": "message id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why it was refused; approval_pending tells the sender to send again after the approval",
+                    "type": "string"
+                  },
+                  "result": {
+                    "description": "delivered or refused",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "description": "message id",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "description": "the reason given with a refusal",
+                      "type": "string"
+                    },
+                    "state": {
+                      "description": "pending, claimed, delivered, refused or expired; an ack of a message that ended already answers its state",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "state"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Answer an inbox message",
+        "tags": [
+          "sessions"
+        ],
+        "x-allow-agent": true,
+        "x-kind": "write",
+        "x-mcp-tool": "session_inbox_ack",
+        "x-role": "operator"
+      }
+    },
     "/api/v1/sessions/{id}/interrupt": {
       "post": {
         "description": "Cancels the active turn and answers the sessions that were stopped. kagent has no pause: stop plus a new message continues the session.",
@@ -15606,7 +15795,7 @@
     },
     "/api/v1/sessions/{id}/messages": {
       "post": {
-        "description": "Delivered now, after the current turn, or queued as a new run; the answer says which.",
+        "description": "A session whose harness reads a live inbox takes the message into its running turn (delivered; a message the harness took but did not ack is answered delivered once the harness polls again, and is queued when its turn ended or the harness went quiet); otherwise, or when the harness does not take it in time, it is queued as a new run (queued). While a tool approval waits for a session whose harness polls the inbox the message is dropped with a conflict error. The lane (regular or interrupt) applies to live delivery only; a queued message ignores it. The answer says which.",
         "operationId": "session_send",
         "parameters": [
           {
@@ -15628,6 +15817,10 @@
                 "properties": {
                   "idempotency_key": {
                     "description": "client generated; kept 24 h, the same key and input sends once",
+                    "type": "string"
+                  },
+                  "lane": {
+                    "description": "regular (default) or interrupt; only for a session whose harness reads a live inbox",
                     "type": "string"
                   },
                   "text": {

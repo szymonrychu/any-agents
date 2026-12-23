@@ -195,7 +195,7 @@ func (a *App) compose(_ context.Context, o Options) error {
 	a.AddLoop(Loop{Name: "reach", Run: a.Reach.Run})
 	a.Sessions = sessions.New(sessions.Options{Pool: a.Pool, Queue: a.Queue, Kagent: a.Kagent, Capacity: a.Capacity, Hub: a.Hub, Reach: a.Reach,
 		Clock: a.Clock, Mask: transcript.Mask, Poll: a.Config.Limits.Poll, Reads: reads, ProjectOf: a.Projects.ProjectOf, Binding: a.Projects.Binding, CanWrite: a.Projects.CanWrite, CrossRead: a.Projects.CrossRead, TranscriptRetention: a.Config.Retention.Transcripts,
-		WakeAgents: a.Config.Deliver.WakeAgents, RecentWithin: a.Config.Deliver.RecentWithin, WakeSpawnsPerHour: a.Config.Deliver.WakeSpawnsPerHour,
+		InboxTimeout: a.Config.InboxDeliverTimeout, WakeAgents: a.Config.Deliver.WakeAgents, RecentWithin: a.Config.Deliver.RecentWithin, WakeSpawnsPerHour: a.Config.Deliver.WakeSpawnsPerHour,
 		WakesPerGroupPerHour: a.Config.Deliver.WakesPerGroupPerHour, WakesPerTenantPerHour: a.Config.Deliver.WakesPerTenantPerHour})
 	a.Services.Sessions, a.Services.Agents = a.Sessions, a.Sessions
 	a.addMessageRooms()

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/knadh/koanf/providers/confmap"
 	"github.com/knadh/koanf/providers/structs"
@@ -38,6 +39,8 @@ type Config struct {
 	// AgentStarts is a JSON map of agent to the agents it may start ("*" for all); empty lets no agent start one.
 	AgentStarts      string `koanf:"agent_starts"`
 	AgentStartsDepth int    `koanf:"agent_starts_depth"`
+	// InboxDeliverTimeout is how long session_send waits for the harness of a running session to ack a message before it queues it (20s).
+	InboxDeliverTimeout time.Duration `koanf:"inbox_deliver_timeout"`
 	// AgentReads is a JSON map of agent to the agents whose sessions it may also read ("*" for all); empty widens nothing. It widens reading
 	// only. A session that serves a Matrix chat holds other people's words and is not set apart: an agent listed for the chat agent reads it.
 	AgentReads string `koanf:"agent_reads"`

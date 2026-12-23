@@ -20,7 +20,7 @@ type Retention struct {
 
 // Purged counts the rows each purge function removed.
 type Purged struct {
-	Deliveries, Events, Audit, IdempotencyKeys, Visits, Quotas, Transcripts, Runs int64
+	Deliveries, Events, Audit, IdempotencyKeys, Visits, Quotas, Transcripts, Runs, SessionInbox int64
 }
 
 // Purge runs the retention functions at time now.
@@ -39,6 +39,8 @@ func Purge(ctx context.Context, db DB, now time.Time, r Retention) (Purged, erro
 		{"purge_quotas", r.Quotas, &p.Quotas},
 		{"purge_transcripts", r.Transcripts, &p.Transcripts},
 		{"purge_runs", r.Runs, &p.Runs},
+		// The inbox rows and poller heartbeats live as long as the idempotency keys: a keyed send is answered from its inbox row.
+		{"purge_session_inbox", r.IdempotencyKeys, &p.SessionInbox},
 	}
 	for _, s := range steps {
 		if s.fn != "purge_deliveries" && s.age == 0 {
