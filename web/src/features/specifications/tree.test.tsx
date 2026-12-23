@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +63,10 @@ function Harness({ initial, editable = true, wizard = false }: { initial: SpecDe
   return wizard ? <DecisionWizard list={list} onTree={() => {}} /> : <DecisionTree list={list} editable={editable} />;
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.location.hash = "";
+});
 
 const title = (t: string) => screen.getByText((_, el) => el?.tagName === "P" && el.textContent === t);
 
@@ -82,6 +85,120 @@ describe("DecisionTree", () => {
   it("keeps one tab stop when the item to land on is not in the list", () => {
     render(<DecisionTree list={withLocks(base())} editable focusId={99} />);
     expect(screen.getAllByRole("treeitem").map((i) => i.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  it("gives every tree item a stable decision anchor", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").map((i) => i.id)).toEqual(["decision-1", "decision-2", "decision-3", "decision-4"]);
+  });
+
+  it("selects and scrolls to the decision named by the location hash", () => {
+    window.location.hash = "#decision-4";
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-4");
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it("lands on a hash decision once a refetch brings it into the list", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    const { rerender } = render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    expect(window.location.hash).toBe("#decision-4");
+    rerender(<DecisionTree list={all} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-4");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("makes the hash decision the tab stop", () => {
+    window.location.hash = "#decision-4";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    const items = screen.getAllByRole("treeitem");
+    expect(items.filter((i) => i.tabIndex === 0).map((i) => i.id)).toEqual(["decision-4"]);
+  });
+
+  it("selects and focuses a decision when the hash changes", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-2");
+    expect(document.activeElement?.getAttribute("data-did")).toBe("2");
+  });
+
+  it("unfolds the parents of a hash decision, then selects and focuses it", () => {
+    render(<DecisionTree list={withLocks(base())} editable />);
+    fireEvent.keyDown(screen.getAllByRole("treeitem")[0]!, { key: "ArrowLeft" });
+    expect(document.getElementById("decision-2")).toBeNull();
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    const item = document.getElementById("decision-2")!;
+    expect(item.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(item);
+    expect(item.tabIndex).toBe(0);
+  });
+
+  it("spends a hash still waiting for its decision when the user answers in the panel", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    fireEvent.click(within(screen.getByRole("region", { name: /^Answer decision/ })).getAllByRole("button", { name: /^Choose / })[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("spends a hash still waiting for its decision when the user picks another", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    fireEvent.click(screen.getAllByRole("treeitem")[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("keeps the user's pick when the tree mounts again after the hash landed", () => {
+    window.location.hash = "#decision-4";
+    const first = render(<DecisionTree list={withLocks(base())} editable />);
+    expect(window.location.hash).toBe("");
+    first.unmount();
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).not.toBe("decision-4");
+  });
+
+  it("focuses the hash decision when the tree mounts on it", () => {
+    window.location.hash = "#decision-4";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(document.activeElement?.getAttribute("data-did")).toBe("4");
+  });
+
+  it("spends the hash after a hashchange too, so a remount keeps the user's pick", () => {
+    const Switch = () => {
+      const [tree, setTree] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setTree(!tree)}>switch</button>
+          {tree && <DecisionTree list={withLocks(base())} editable />}
+        </>
+      );
+    };
+    render(<Switch />);
+    window.location.hash = "#decision-2";
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(window.location.hash).toBe("");
+    fireEvent.click(document.getElementById("decision-4")!);
+    fireEvent.click(screen.getByText("switch"));
+    fireEvent.click(screen.getByText("switch"));
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).not.toBe("decision-2");
+  });
+
+  it("ignores a hash that names no decision", () => {
+    window.location.hash = "#decision-99";
+    render(<DecisionTree list={withLocks(base())} editable />);
+    expect(screen.getAllByRole("treeitem").find((i) => i.getAttribute("aria-selected") === "true")?.id).toBe("decision-1");
   });
 
   it("focuses the decision it lands on", () => {
@@ -172,6 +289,16 @@ describe("graphOf", () => {
 });
 
 describe("DecisionWizard", () => {
+  it("spends a hash still waiting for its decision on Next, and on an answer", () => {
+    window.location.hash = "#decision-999";
+    render(<Harness initial={base()} wizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(window.location.hash).toBe("");
+    window.location.hash = "#decision-999";
+    fireEvent.click(screen.getAllByRole("button", { name: /^Choose / })[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
   it("shows the locked list and Whole tree, then goes to the unlocked follow-up", () => {
     render(<Harness initial={base()} wizard />);
     expect(screen.getByRole("button", { name: "Whole tree" })).toBeTruthy();

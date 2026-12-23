@@ -3,6 +3,7 @@ package sessions
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,6 +129,13 @@ func TestWakeSpawnsOnceForAGoneSessionAndFollowsIt(t *testing.T) {
 	runs := wakeRuns(t, s, wakeGroup)
 	if len(runs) != 1 || runs[0].ContinueSessionID != "" {
 		t.Fatalf("runs %+v", runs)
+	}
+	var prompt string
+	if err := s.o.Pool.QueryRow(t.Context(), "SELECT prompt FROM runs WHERE id = $1", runs[0].ID).Scan(&prompt); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prompt, "No live session holds spec S-1, so this run owns it now") || strings.Contains(prompt, "previous session") {
+		t.Fatalf("spawn prompt %q", prompt)
 	}
 	finishRuns(t, s, "recent")
 	out, err := wake(t, s, wakeGroup, "", "k3")

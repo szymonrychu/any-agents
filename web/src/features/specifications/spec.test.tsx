@@ -34,6 +34,14 @@ const d = (id: number, question: string, extra: Partial<SpecDecision> = {}): Spe
 
 afterEach(cleanup);
 
+describe("Decision anchors on the spec page", () => {
+  it("each row carries id decision-<id>", () => {
+    rows = withLocks([d(12, "Where?"), d(15, "Which pool?", { parent: 12, parentOption: 10 })]);
+    render(<Decisions name="queue-limits" />);
+    expect(screen.getAllByRole("listitem").filter((li) => li.id).map((li) => li.id)).toEqual(["decision-12", "decision-15"]);
+  });
+});
+
 describe("Decisions on the spec page", () => {
   it("shows a locked follow-up greyed, numbered, with what unlocks it", () => {
     rows = withLocks([d(12, "Where?"), d(15, "Which pool?", { parent: 12, parentOption: 10 })]);
