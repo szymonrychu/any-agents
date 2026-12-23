@@ -12,7 +12,7 @@ import (
 var tables = []string{
 	"runs", "run_attempts", "run_events", "deliveries", "quotas", "queue_pauses", "sessions", "session_items",
 	"changes", "change_files", "change_comments", "change_views", "approvals", "events", "audit", "visits",
-	"idempotency_keys", "schedule_fires", "delivery_keys", "kagent_reach", "kagent_gaps", "logins", "gate_messages",
+	"idempotency_keys", "schedule_fires", "delivery_keys", "kagent_reach", "kagent_gaps", "logins", "gate_messages", "session_inbox", "session_inbox_pollers",
 }
 
 func TestSchema_EveryTableNamesItsWriter(t *testing.T) {
@@ -84,6 +84,9 @@ func TestPurge_RemovesOnlyWhatIsPastItsRetention(t *testing.T) {
 		`INSERT INTO events (type, at) VALUES ('run.created', '2026-11-01'), ('run.created', '2026-12-15')`,
 		`INSERT INTO audit (at, actor, action, result) VALUES ('2026-11-01', '{}', 'x', 'ok'), ('2026-12-15', '{}', 'x', 'ok')`,
 		`INSERT INTO visits (at, subject, kind) VALUES ('2026-11-01', 'a', 'run'), ('2026-12-15', 'a', 'run')`,
+		`INSERT INTO sessions (id, state, root_session_id, created_at, last_activity_at) VALUES ('s1', 'idle', 's1', now(), now())`,
+		`INSERT INTO session_inbox (id, session_id, text, state, created_at) VALUES ('old', 's1', 'x', 'delivered', '2026-12-10'), ('new', 's1', 'x', 'pending', '2026-12-16 11:00')`,
+		`INSERT INTO session_inbox_pollers (session_id, polled_at) VALUES ('s1', '2026-12-10')`,
 	} {
 		if _, err := p.Exec(ctx, s); err != nil {
 			t.Fatal(err)
@@ -94,11 +97,11 @@ func TestPurge_RemovesOnlyWhatIsPastItsRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Deliveries != 1 || got.Events != 1 || got.Audit != 1 || got.Visits != 1 {
+	if got.Deliveries != 1 || got.Events != 1 || got.Audit != 1 || got.Visits != 1 || got.SessionInbox != 1 {
 		t.Fatalf("purged %+v, want one row each", got)
 	}
 	var n int
-	if err := p.QueryRow(ctx, `SELECT (SELECT count(*) FROM deliveries) + (SELECT count(*) FROM events) + (SELECT count(*) FROM audit) + (SELECT count(*) FROM visits)`).Scan(&n); err != nil || n != 4 {
-		t.Fatalf("rows left = %d (%v), want 4", n, err)
+	if err := p.QueryRow(ctx, `SELECT (SELECT count(*) FROM deliveries) + (SELECT count(*) FROM events) + (SELECT count(*) FROM audit) + (SELECT count(*) FROM visits) + (SELECT count(*) FROM session_inbox) + (SELECT count(*) FROM session_inbox_pollers)`).Scan(&n); err != nil || n != 5 {
+		t.Fatalf("rows left = %d (%v), want 5", n, err)
 	}
 }

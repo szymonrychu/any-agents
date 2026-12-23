@@ -429,3 +429,11 @@ func (Unimplemented) TemplateSkillsRemove(context.Context, TemplateSkillsRemoveI
 func (Unimplemented) ToolCatalogueList(context.Context, ToolCatalogueListIn) (ops.List[CatalogueTool], error) {
 	return notBuilt[ops.List[CatalogueTool]]()
 }
+
+func (Unimplemented) SessionInboxPoll(context.Context, SessionInboxPollIn) (SessionInboxPollOut, error) {
+	return notBuilt[SessionInboxPollOut]()
+}
+
+func (Unimplemented) SessionInboxAck(context.Context, SessionInboxAckIn) (SessionInboxAckOut, error) {
+	return notBuilt[SessionInboxAckOut]()
+}

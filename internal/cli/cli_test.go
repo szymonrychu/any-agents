@@ -214,7 +214,7 @@ func TestServeAnswersHealthAPIAndMCPThenStopsCleanly(t *testing.T) {
 	}
 	tools, err := cs.ListTools(context.Background(), nil)
 	_ = cs.Close()
-	if err != nil || len(tools.Tools) != 95 {
+	if err != nil || len(tools.Tools) != 97 {
 		t.Fatalf("tools = %d, err %v", len(tools.Tools), err)
 	}
 

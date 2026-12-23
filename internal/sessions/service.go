@@ -50,6 +50,10 @@ type Options struct {
 	Mask func(string) string
 	// Poll is how often the watcher looks at a running session besides its stream (5 s).
 	Poll time.Duration
+	// InboxClaimCap is how long a send keeps waiting for a message the harness claimed but did not ack (2m).
+	InboxClaimCap time.Duration
+	// InboxTimeout is how long a send waits for the harness to ack a message of a running session (20s).
+	InboxTimeout time.Duration
 	// TranscriptRetention is how old an item may be to be stored from kagent; zero keeps all.
 	TranscriptRetention time.Duration
 	// Reads says which agents an agent may also read the sessions of.
@@ -97,6 +101,12 @@ var (
 func New(o Options) *Service {
 	if o.Pool == nil || o.Queue == nil || o.Kagent == nil || o.Capacity == nil || o.Hub == nil || o.Reach == nil || o.Mask == nil || o.Clock == nil {
 		panic("sessions: Pool, Queue, Kagent, Capacity, Hub, Reach, Clock and Mask are required")
+	}
+	if o.InboxClaimCap <= 0 {
+		o.InboxClaimCap = 2 * time.Minute
+	}
+	if o.InboxTimeout <= 0 {
+		o.InboxTimeout = 20 * time.Second
 	}
 	if o.Poll <= 0 {
 		o.Poll = 5 * time.Second
@@ -668,17 +678,38 @@ func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInter
 	return out, nil
 }
 
+// sendKey is the idempotency id of a send with a key, for its queued run and its inbox row alike.
+func sendKey(actor ops.Actor, session, key string) string {
+	return "send:" + actor.Subject + ":" + session + ":" + key
+}
+
 // send queues a message for a session as a run of its own that continues it.
 func (s *Service) send(ctx context.Context, r row, text, key, title string) (contract.SessionSendOut, error) {
 	actor, _ := ops.ActorFrom(ctx)
+	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), sendInput(actor, r, text, key, title))
+	return sendResult(res, err, text)
+}
+
+// sendTx is send inside the transaction of the caller. The run is not visible until the caller commits;
+// the caller then calls Queue.Notify.
+func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, r row, text, key, title string) (contract.SessionSendOut, error) {
+	actor, _ := ops.ActorFrom(ctx)
+	res, err := s.o.Queue.EnqueueTx(ctx, tx, store.ActorOf(actor), sendInput(actor, r, text, key, title))
+	return sendResult(res, err, text)
+}
+
+func sendInput(actor ops.Actor, r row, text, key, title string) queue.EnqueueInput {
 	stored := ""
 	if key != "" {
-		stored = "send:" + actor.Subject + ":" + r.ID + ":" + key
+		stored = sendKey(actor, r.ID, key)
 	}
-	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), queue.EnqueueInput{
+	return queue.EnqueueInput{
 		IdempotencyKey: stored, Title: title, Agent: r.Agent, Source: string(contract.SourceSession), SourceRef: actor.Subject,
 		GroupKey: "session:" + r.ID, Prompt: text, Project: r.Project, ProjectID: r.ProjectID, ContinueSessionID: r.ID, Hold: &queue.HoldPolicy{},
-	})
+	}
+}
+
+func sendResult(res queue.EnqueueResult, err error, text string) (contract.SessionSendOut, error) {
 	if err != nil {
 		return contract.SessionSendOut{}, err
 	}
@@ -699,8 +730,10 @@ func (s *Service) canWrite(ctx context.Context, project string) error {
 	return nil
 }
 
-// SessionSend implements contract.Sessions. Every message goes through the queue, so the limits
-// and the slots hold for it; "delivered" is never the answer.
+// SessionSend implements contract.Sessions. A running session whose harness polls the inbox gets the
+// message into its live turn first ("delivered", when the harness acks in time); every other message,
+// and one the harness did not take, goes through the queue, so the limits
+// and the slots hold for it.
 func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (contract.SessionSendOut, error) {
 	if cross, err := lineage.CrossReads(ctx, s.o.Pool, s.o.CrossRead); err != nil {
 		return contract.SessionSendOut{}, err
@@ -723,6 +756,17 @@ func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (c
 	title := "Message to " + s.o.Mask(r.Name)
 	if r.Name == "" {
 		title = "Message to session " + r.ID
+	}
+	lane, err := inboxLane(in.Lane)
+	if err != nil {
+		return contract.SessionSendOut{}, err
+	}
+	if in.IdempotencyKey != "" {
+		// A key used before is answered from what that call left, on whichever path it took.
+		return s.sendKeyed(ctx, r, in, lane, title)
+	}
+	if out, handled, err := s.sendLive(ctx, r, in, lane); err != nil || handled {
+		return out, err
 	}
 	return s.send(ctx, r, in.Text, in.IdempotencyKey, title)
 }

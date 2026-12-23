@@ -8365,6 +8365,119 @@ export type SessionArchiveResponses = {
 
 export type SessionArchiveResponse = SessionArchiveResponses[keyof SessionArchiveResponses];
 
+export type SessionInboxPollData = {
+    body?: {
+        /**
+         * long poll: wait up to this duration (at most 30s) when the inbox is empty
+         */
+        wait?: string;
+    };
+    path: {
+        /**
+         * session id; must be the session of the calling agent
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{id}/inbox/poll';
+};
+
+export type SessionInboxPollErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type SessionInboxPollError = SessionInboxPollErrors[keyof SessionInboxPollErrors];
+
+export type SessionInboxPollResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * the messages taken by this poll (now claimed), oldest first, at most 20
+         */
+        messages: Array<{
+            /**
+             * when it was sent
+             */
+            created_at: string;
+            /**
+             * message id, for session_inbox_ack
+             */
+            id: string;
+            /**
+             * regular or interrupt
+             */
+            lane: string;
+            /**
+             * the message
+             */
+            text: string;
+        }>;
+    };
+};
+
+export type SessionInboxPollResponse = SessionInboxPollResponses[keyof SessionInboxPollResponses];
+
+export type SessionInboxAckData = {
+    body: {
+        /**
+         * why it was refused; approval_pending tells the sender to send again after the approval
+         */
+        reason?: string;
+        /**
+         * delivered or refused
+         */
+        result: string;
+    };
+    path: {
+        /**
+         * session id; must be the session of the calling agent
+         */
+        id: string;
+        /**
+         * message id
+         */
+        msg: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{id}/inbox/{msg}/ack';
+};
+
+export type SessionInboxAckErrors = {
+    /**
+     * An error: the HTTP status follows the code, and a 409 conflict carries the current object in details.current.
+     */
+    default: ErrorBody;
+};
+
+export type SessionInboxAckError = SessionInboxAckErrors[keyof SessionInboxAckErrors];
+
+export type SessionInboxAckResponses = {
+    /**
+     * The result.
+     */
+    200: {
+        /**
+         * message id
+         */
+        id: string;
+        /**
+         * the reason given with a refusal
+         */
+        reason?: string;
+        /**
+         * pending, claimed, delivered, refused or expired; an ack of a message that ended already answers its state
+         */
+        state: string;
+    };
+};
+
+export type SessionInboxAckResponse = SessionInboxAckResponses[keyof SessionInboxAckResponses];
+
 export type SessionInterruptData = {
     body?: {
         /**
@@ -8475,6 +8588,10 @@ export type SessionSendData = {
          * client generated; kept 24 h, the same key and input sends once
          */
         idempotency_key?: string;
+        /**
+         * regular (default) or interrupt; only for a session whose harness reads a live inbox
+         */
+        lane?: string;
         /**
          * the message
          */
