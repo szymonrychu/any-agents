@@ -142,6 +142,14 @@ describe("DecisionTree", () => {
     expect(item.tabIndex).toBe(0);
   });
 
+  it("spends a hash still waiting for its decision when the user answers in the panel", () => {
+    window.location.hash = "#decision-4";
+    const all = withLocks(base());
+    render(<DecisionTree list={all.filter((d) => d.id !== 4)} editable />);
+    fireEvent.click(within(screen.getByRole("region", { name: /^Answer decision/ })).getAllByRole("button", { name: /^Choose / })[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
   it("spends a hash still waiting for its decision when the user picks another", () => {
     window.location.hash = "#decision-4";
     const all = withLocks(base());
@@ -281,6 +289,16 @@ describe("graphOf", () => {
 });
 
 describe("DecisionWizard", () => {
+  it("spends a hash still waiting for its decision on Next, and on an answer", () => {
+    window.location.hash = "#decision-999";
+    render(<Harness initial={base()} wizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(window.location.hash).toBe("");
+    window.location.hash = "#decision-999";
+    fireEvent.click(screen.getAllByRole("button", { name: /^Choose / })[0]!);
+    expect(window.location.hash).toBe("");
+  });
+
   it("shows the locked list and Whole tree, then goes to the unlocked follow-up", () => {
     render(<Harness initial={base()} wizard />);
     expect(screen.getByRole("button", { name: "Whole tree" })).toBeTruthy();

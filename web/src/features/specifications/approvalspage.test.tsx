@@ -22,7 +22,7 @@ vi.mock("@/api", () => ({
 vi.mock("@/app/LoadProblem", () => ({ QueryGate: ({ query, children }: { query: { data: unknown }; children: (d: unknown) => ReactNode }) => children(query.data) }));
 vi.mock("@/app/breakpoints", () => ({ useBreakpoint: () => bp, atLeast: () => false }));
 vi.mock("@/app/PaneHeader", () => ({ PaneHeader: () => null }));
-vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, spendHash: (await vi.importActual<typeof TreeModule>("./tree")).spendHash, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
+vi.mock("./tree", async () => ({ hashDecision: (await vi.importActual<typeof TreeModule>("./tree")).hashDecision, decisionAnchor: (id: number) => `decision-${id}`, spendHash: (await vi.importActual<typeof TreeModule>("./tree")).spendHash, DecisionTree: () => <p>tree view</p>, DecisionGraph: () => null, DecisionWizard: () => <p>wizard view</p> }));
 vi.mock("@/ui", () => ({
   Button: ({ children, onClick, disabled, disabledInteractive, "aria-describedby": describedBy }: { children: ReactNode; onClick?: () => void; disabled?: boolean; disabledInteractive?: boolean; "aria-describedby"?: string }) => (
     <button type="button" onClick={onClick} disabled={disabled} data-interactive={disabled && disabledInteractive ? "" : undefined} aria-describedby={describedBy}>
@@ -56,7 +56,7 @@ describe("Approvals page gate", () => {
     expect(screen.getByRole("list", { name: "Answer these decisions before approving" })).toBeTruthy();
     const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
-    expect(approve.getAttribute("aria-describedby")).toBe(why.id);
+    expect(approve.getAttribute("aria-describedby")).toBe(`${why.id} ${screen.getByRole("list", { name: "Answer these decisions before approving" }).id}`);
     expect(approve.hasAttribute("data-interactive")).toBe(true); // focusable, so its reason is read
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "no" } });
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);

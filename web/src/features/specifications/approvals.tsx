@@ -8,16 +8,16 @@ import { atLeast, useBreakpoint } from "@/app/breakpoints";
 import { PaneHeader } from "@/app/PaneHeader";
 import { Button, Isolate, TextField } from "@/ui";
 import { STATUS_LABEL } from "./spec";
-import { DecisionGraph, DecisionTree, DecisionWizard, hashDecision, spendHash } from "./tree";
+import { DecisionGraph, DecisionTree, DecisionWizard, decisionAnchor, hashDecision, spendHash } from "./tree";
 import "./specifications.css";
 
 const verdictLine = (a: SpecApproval) => `${a.verdict === "approve" ? "Approved" : "Rejected"} by ${a.by}${a.note ? `, ${a.note}` : ""}`;
 
 /** Point the page at a decision of the tree: the tree reacts to the hash change, also when the hash is already that. */
-function land(e: MouseEvent<HTMLAnchorElement>, id: number) {
+function linkToDecision(e: MouseEvent<HTMLAnchorElement>, id: number) {
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
-  window.history.replaceState(window.history.state, "", `#decision-${id}`);
+  window.history.replaceState(window.history.state, "", `#${decisionAnchor(id)}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
@@ -32,10 +32,10 @@ function Verdict({ name, open, loading, failed }: { name: string; open: SpecDeci
       {open.length > 0 && (
         <div>
           <p id="spc-open-why" className="type-body-medium">Answer these decisions before approving</p>
-          <ul className="spc-rows type-body-medium" aria-labelledby="spc-open-why">
+          <ul id="spc-open-list" className="spc-rows type-body-medium" aria-labelledby="spc-open-why">
             {open.map((d) => (
               <li key={d.id}>
-                <a href={`#decision-${d.id}`} onClick={(e) => land(e, d.id)}>
+                <a href={`#${decisionAnchor(d.id)}`} onClick={(e) => linkToDecision(e, d.id)}>
                   {`Decision ${d.id}: `}
                   <Isolate>{d.question}</Isolate>
                 </a>
@@ -50,7 +50,7 @@ function Verdict({ name, open, loading, failed }: { name: string; open: SpecDeci
           onClick={() => !blocked && send("approve")}
           disabled={blocked}
           disabledInteractive={open.length > 0}
-          aria-describedby={open.length > 0 ? "spc-open-why" : undefined}
+          aria-describedby={open.length > 0 ? "spc-open-why spc-open-list" : undefined}
         >
           Approve
         </Button>

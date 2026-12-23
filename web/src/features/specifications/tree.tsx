@@ -52,7 +52,7 @@ function Panel({ d, editable, id }: { d: SpecDecision; editable: boolean; id: st
   return (
     <section id={id} aria-label={`Answer decision ${d.id}`} className="spc-tpanel">
       <Title d={d} />
-      {(d.state === "open" || repick === key) && <Decide decision={d} />}
+      {(d.state === "open" || repick === key) && <Decide decision={d} onAnswered={spendHash} />}
       {d.state === "decided" && (
         <div className="spc-actions">
           <Button variant="text" onClick={() => setRepick(repick === key ? "" : key)}>
@@ -64,15 +64,19 @@ function Panel({ d, editable, id }: { d: SpecDecision; editable: boolean; id: st
   );
 }
 
+/** The one anchor format of a decision: the hash of a link to it, and the id of its row. */
+export const decisionAnchor = (id: number) => `decision-${id}`;
+const ANCHOR = /^#decision-(\d+)$/;
+
 /** The decision a link to #decision-<id> names, when the list holds it. */
 export function hashDecision(list: SpecDecision[]): number {
-  const id = Number(/^#decision-(\d+)$/.exec(window.location.hash)?.[1]);
+  const id = Number(ANCHOR.exec(window.location.hash)?.[1]);
   return list.some((d) => d.id === id) ? id : 0;
 }
 
 /** The hash is spent once the tree has landed on it, so a later mount keeps the user's pick. */
 export function spendHash() {
-  if (/^#decision-\d+$/.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  if (ANCHOR.test(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
 
 interface TreeProps {
@@ -90,6 +94,8 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
   const first = focusId ?? hashDecision(list);
   const [cur, setCur] = useState(first || (roots[0]?.d.id ?? 0));
   const [picked, setPicked] = useState(first);
+  // landing on a decision (from a link, the wizard or the graph) focuses it and brings it into view; the hash is spent then
+  const [landing, setLanding] = useState({ id: first, n: first ? 1 : 0 });
   // a pick by the user brings its panel into view: below the wide breakpoint it sits under the whole tree
   const [reveals, setReveals] = useState(0);
   const pick = (id: number) => {
@@ -102,58 +108,40 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
     if (reveals > 0) document.getElementById("spc-dpanel")?.scrollIntoView?.({ block: "nearest" });
   }, [reveals]);
   const root = useRef<HTMLUListElement>(null);
-  const [seen, setSeen] = useState<number>();
+  const [seen, setSeen] = useState(focusId);
   if (focusId !== seen) {
     setSeen(focusId);
     if (focusId) {
       setCur(focusId);
       setPicked(focusId);
+      setLanding((l) => ({ id: focusId, n: l.n + 1 }));
     }
   }
-  // landing on a decision (from the wizard or the graph) focuses it and brings it into view
+  // a link to #decision-<id> lands on that decision: its ancestors unfold and it is selected
   useEffect(() => {
-    if (!focusId) return;
-    const el = root.current?.querySelector<HTMLElement>(`[data-did="${focusId}"]`);
-    el?.focus();
-    el?.scrollIntoView?.({ block: "nearest" });
-  }, [focusId]);
-  // a link to #decision-<id> lands on that decision: its ancestors unfold, it is selected, and it takes focus once rendered
-  const [landing, setLanding] = useState({ id: 0, n: 0 });
-  useEffect(() => {
-    const land = () => {
+    const landOnHash = () => {
       const id = hashDecision(list);
       if (!id) return;
       const target = list.find((x) => x.id === id);
       const up = new Set(target ? ancestors(target, list).map((a) => a.id) : []);
       setFolded((f) => ([...up].some((x) => f.has(x)) ? new Set([...f].filter((x) => !up.has(x))) : f));
       setCur(id);
-      pick(id);
+      setPicked(id);
       setLanding((l) => ({ id, n: l.n + 1 }));
-      spendHash();
     };
-    window.addEventListener("hashchange", land);
+    window.addEventListener("hashchange", landOnHash);
     // a hash that names a decision the list did not hold yet lands once a refetch brings it
-    if (!picked && hashDecision(list)) land();
-    return () => window.removeEventListener("hashchange", land);
+    if (!picked && hashDecision(list)) landOnHash();
+    return () => window.removeEventListener("hashchange", landOnHash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
   useEffect(() => {
     if (!landing.id) return;
+    spendHash();
     const el = root.current?.querySelector<HTMLElement>(`[data-did="${landing.id}"]`);
     el?.focus();
     el?.scrollIntoView?.({ block: "nearest" });
   }, [landing]);
-  // the first render lands on the decision the hash names; the hash is spent then, so a later mount keeps the user's pick
-  useEffect(() => {
-    if (!focusId && picked) {
-      const el = document.getElementById(`decision-${picked}`);
-      el?.scrollIntoView?.({ block: "nearest" });
-      el?.focus();
-      spendHash();
-    }
-    // only the first render follows the hash; later picks scroll through reveals
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const sel = list.find((d) => d.id === picked) ?? list.find((d) => d.state === "open") ?? roots[0]?.d;
   const focusItem = (id: number) => root.current?.querySelector<HTMLElement>(`[data-did="${id}"]`)?.focus();
   const visible = (nodes: DecisionNode[]): DecisionNode[] => nodes.flatMap((n) => [n, ...(folded.has(n.d.id) ? [] : visible(n.children))]);
@@ -203,7 +191,7 @@ export function DecisionTree({ list, editable, focusId }: TreeProps) {
         aria-selected={sel?.id === d.id}
         aria-controls={sel?.id === d.id && hasPanel(d, editable) ? "spc-dpanel" : undefined}
         aria-labelledby={`spc-dt-${d.id}`}
-        id={`decision-${d.id}`}
+        id={decisionAnchor(d.id)}
         data-did={d.id}
         tabIndex={tabId === d.id ? 0 : -1}
         className={`spc-tnode${d.state === "locked" ? " spc-tnode--locked" : ""}${sel?.id === d.id ? " spc-tnode--picked" : ""}`}
@@ -266,6 +254,7 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
     current = open.find((d) => d.parent === answeredId) ?? later[0] ?? open[0];
   }
   const go = (d: SpecDecision | undefined) => {
+    spendHash();
     setAnsweredId(0);
     if (d) setShownId(d.id);
   };
@@ -288,7 +277,10 @@ export function DecisionWizard({ list, onTree }: { list: SpecDecision[]; onTree:
           <p className="type-body-small spc-muted">{`Question ${idx + 1} of ${open.length}`}</p>
           <Title d={current} />
           <FollowUpOf d={current} list={list} />
-          <Decide decision={current} onAnswered={() => setAnsweredId(current.id)} />
+          <Decide decision={current} onAnswered={() => {
+            spendHash();
+            setAnsweredId(current.id);
+          }} />
         </div>
       ) : (
         <p className="type-body-medium">No open questions.</p>
