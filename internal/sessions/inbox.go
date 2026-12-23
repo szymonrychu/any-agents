@@ -149,7 +149,7 @@ func (s *Service) SessionInboxAck(ctx context.Context, in contract.SessionInboxA
 const inboxRunning = "('starting', 'running', 'waiting_approval', 'recovering')"
 
 // turnRunning reports whether the session is working, waiting for an approval or held by an active run.
-func (s *Service) turnRunning(ctx context.Context, r row) (bool, error) {
+func (s *Service) turnRunning(ctx context.Context, db store.DB, r row) (bool, error) {
 	switch r.State {
 	case string(contract.SessionWaitingInput):
 		return false, nil
@@ -157,21 +157,33 @@ func (s *Service) turnRunning(ctx context.Context, r row) (bool, error) {
 		return true, nil
 	}
 	var run bool
-	err := s.o.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE session_id = $1 AND state IN "+inboxRunning+")", r.ID).Scan(&run)
+	err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE session_id = $1 AND state IN "+inboxRunning+")", r.ID).Scan(&run)
 	return run, err
+}
+
+// pollerFresh reports whether the harness of the session polled the inbox lately.
+func pollerFresh(ctx context.Context, db store.DB, id string) (bool, error) {
+	var fresh bool
+	err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_inbox_pollers WHERE session_id = $1 AND polled_at > now() - make_interval(secs => $2))",
+		id, inboxPollerFresh.Seconds()).Scan(&fresh)
+	return fresh, err
+}
+
+// everPolled reports whether the harness of the session ever polled the inbox, however long ago.
+func everPolled(ctx context.Context, db store.DB, id string) (bool, error) {
+	var ok bool
+	err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_inbox_pollers WHERE session_id = $1)", id).Scan(&ok)
+	return ok, err
 }
 
 // harnessReads reports whether the session is running and its harness polled the inbox lately. Running
 // is working, waiting for an approval or an active run; a session waiting for input is not running a
 // turn that could take a message.
-func (s *Service) harnessReads(ctx context.Context, r row) (bool, error) {
-	if ok, err := s.turnRunning(ctx, r); err != nil || !ok {
+func (s *Service) harnessReads(ctx context.Context, db store.DB, r row) (bool, error) {
+	if ok, err := s.turnRunning(ctx, db, r); err != nil || !ok {
 		return false, err
 	}
-	var fresh bool
-	err := s.o.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM session_inbox_pollers WHERE session_id = $1 AND polled_at > now() - make_interval(secs => $2))",
-		r.ID, inboxPollerFresh.Seconds()).Scan(&fresh)
-	return fresh, err
+	return pollerFresh(ctx, db, r.ID)
 }
 
 // inboxID is the id of an inbox row: the idempotency id of a send with a key, else a fresh one.
@@ -200,12 +212,18 @@ const approvalNotice = "not delivered: the session is waiting for a tool approva
 // an inbox row would only be refused. An id that an earlier call left refused for an approval is offered
 // again; any other row of the id stays as it is.
 func (s *Service) offerLive(ctx context.Context, db store.DB, r row, id, text, lane string) (offered bool, err error) {
-	ok, err := s.harnessReads(ctx, r)
+	// A PTY session (its harness polled once) waiting for an approval answers the notice at once, fresh
+	// poll or not; a session that never polled keeps the queue path.
+	if r.State == string(contract.SessionWaitingApproval) {
+		if polled, err := everPolled(ctx, db, r.ID); err != nil {
+			return false, err
+		} else if polled {
+			return false, ops.Conflict(approvalNotice, nil)
+		}
+	}
+	ok, err := s.harnessReads(ctx, db, r)
 	if err != nil || !ok {
 		return false, err
-	}
-	if r.State == string(contract.SessionWaitingApproval) {
-		return false, ops.Conflict(approvalNotice, nil)
 	}
 	_, err = db.Exec(ctx, `INSERT INTO session_inbox (id, session_id, text, lane) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (id) DO UPDATE SET state = 'pending', reason = '', created_at = now(), claimed_at = NULL, ended_at = NULL
@@ -221,17 +239,19 @@ func sameInbox(m inboxRow, text, lane string) error {
 	return nil
 }
 
-// sendKeyed sends with an idempotency key. Under an advisory lock of the key it chooses the path once:
-// a key used before is answered from what that call left (its inbox row or its queued run), a new one
-// is offered to the inbox or queued, so concurrent calls with the key see the choice of the first. The
-// wait for the ack is outside the lock.
+// sendKeyed sends with an idempotency key. Under an advisory lock of the inbox id (not the "idem:" lock
+// of the queue, which the enqueue takes itself) it chooses the path once: a key used before is answered
+// from what that call left (its inbox row or its queued run), a new one is offered to the inbox or
+// queued in the same transaction, so concurrent calls with the key see the choice of the first. The
+// transaction waits for nothing but Postgres locks; the wait for the ack is after the commit.
 func (s *Service) sendKeyed(ctx context.Context, r row, in contract.SessionSendIn, lane, title string) (contract.SessionSendOut, error) {
 	actor, _ := ops.ActorFrom(ctx)
 	id := inboxID(actor, r.ID, in.IdempotencyKey)
 	var queued contract.SessionSendOut
-	var waitInbox, offered bool
+	var waitInbox, offered, enqueued bool
 	err := store.InTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
-		if err := store.Lock(ctx, tx, "idem:"+id); err != nil {
+		waitInbox, offered, enqueued = false, false, false
+		if err := store.Lock(ctx, tx, "inbox:"+id); err != nil {
 			return err
 		}
 		m, err := store.One[inboxRow](ctx, tx, "SELECT "+inboxCols+" FROM session_inbox WHERE id = $1", id)
@@ -262,11 +282,18 @@ func (s *Service) sendKeyed(ctx context.Context, r row, in contract.SessionSendI
 				return nil
 			}
 		}
-		queued, err = s.send(ctx, r, in.Text, in.IdempotencyKey, title)
+		queued, err = s.sendTx(ctx, tx, r, in.Text, in.IdempotencyKey, title)
+		enqueued = err == nil
 		return err
 	})
-	if err != nil || !waitInbox {
+	if err != nil {
 		return queued, err
+	}
+	if enqueued {
+		s.o.Queue.Notify(ctx)
+	}
+	if !waitInbox {
+		return queued, nil
 	}
 	if offered {
 		notify(ctx, s.o.Pool, r.ID)
@@ -301,12 +328,12 @@ func (s *Service) polledSince(ctx context.Context, id string) (bool, error) {
 }
 
 // awaitInbox waits for the end of one inbox message. A message still pending after the inbox timeout is
-// expired and queued. One the harness claimed may be typed already: without an ack within another
-// timeout it is answered delivered (at most once, logged) when the harness polled again in a turn still
-// running, else it is expired and queued.
+// expired and queued. One the harness claimed may be typed already, so it is not queued while the
+// harness may still ack it: see settleClaimed.
 func (s *Service) awaitInbox(ctx context.Context, r row, id, text, lane string) (out contract.SessionSendOut, handled bool, err error) {
-	pendingBy := time.Now().Add(s.o.InboxTimeout)
-	var claimedBy time.Time
+	start := time.Now()
+	pendingBy := start.Add(s.o.InboxTimeout)
+	claimCap := start.Add(s.o.InboxClaimCap)
 	for {
 		changed := s.o.Hub.Changed()
 		m, err := store.One[inboxRow](ctx, s.o.Pool, "SELECT "+inboxCols+" FROM session_inbox WHERE id = $1", id)
@@ -316,51 +343,7 @@ func (s *Service) awaitInbox(ctx context.Context, r row, id, text, lane string) 
 		if err := sameInbox(m, text, lane); err != nil {
 			return out, false, err
 		}
-		limit := pendingBy
-		if m.State == inboxClaimed {
-			if claimedBy.IsZero() {
-				claimedBy = time.Now().Add(s.o.InboxTimeout)
-			}
-			limit = claimedBy
-		}
-		if time.Until(limit) <= 0 {
-			switch m.State {
-			case inboxPending:
-				// Expire only a message that is still pending, so a poll that claims it meanwhile wins.
-				if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', ended_at = now() WHERE id = $1 AND state = 'pending'", id); err != nil {
-					return out, false, err
-				}
-				continue
-			case inboxClaimed:
-				// The harness acks each message before it polls again: a poll after the claim, in a turn
-				// still running, means it handled the message. Otherwise it is gone, and the queue takes over.
-				handled, err := s.polledSince(ctx, id)
-				if err != nil {
-					return out, false, err
-				}
-				if handled {
-					cur, err := getRow(ctx, s.o.Pool, r.ID)
-					if err != nil {
-						return out, false, err
-					}
-					if handled, err = s.turnRunning(ctx, cur); err != nil {
-						return out, false, err
-					}
-				}
-				if handled {
-					if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'delivered', reason = 'no ack', ended_at = now() WHERE id = $1 AND state = 'claimed'", id); err != nil {
-						return out, false, err
-					}
-					slog.Warn("inbox message claimed by the harness but never acked; answered delivered", "session", r.ID, "message", id)
-				} else {
-					if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', reason = 'no ack', ended_at = now() WHERE id = $1 AND state = 'claimed'", id); err != nil {
-						return out, false, err
-					}
-					slog.Warn("inbox message claimed by a harness that never acked and polled no more; queued", "session", r.ID, "message", id)
-				}
-				continue
-			}
-		}
+		var wake time.Duration
 		switch m.State {
 		case inboxDelivered:
 			out = contract.SessionSendOut{Disposition: contract.Delivered}
@@ -375,11 +358,79 @@ func (s *Service) awaitInbox(ctx context.Context, r row, id, text, lane string) 
 			return out, false, nil
 		case inboxExpired:
 			return out, false, nil
+		case inboxPending:
+			if wake = time.Until(pendingBy); wake <= 0 {
+				// Expire only a message that is still pending, so a poll that claims it meanwhile wins.
+				if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', ended_at = now() WHERE id = $1 AND state = 'pending'", id); err != nil {
+					return out, false, err
+				}
+				continue
+			}
+		case inboxClaimed:
+			var settled bool
+			if wake, settled, err = s.settleClaimed(ctx, r, id, claimCap); err != nil {
+				return out, false, err
+			} else if settled {
+				continue
+			}
 		}
-		if !s.o.Hub.Wait(ctx, changed, time.Until(limit)) && ctx.Err() != nil {
+		if !s.o.Hub.Wait(ctx, changed, wake) && ctx.Err() != nil {
 			// A claimed message stays as it is: the harness may type it.
 			_, _ = s.o.Pool.Exec(context.WithoutCancel(ctx), "UPDATE session_inbox SET state = 'expired', ended_at = now() WHERE id = $1 AND state = 'pending'", id)
 			return out, false, ctx.Err()
 		}
 	}
+}
+
+// settleClaimed decides what a message the harness claimed but did not ack becomes. The harness acks
+// each message before it polls again, so:
+//   - a poll after the claim means it handled the message: delivered (reason "no ack"), whatever the
+//     turn does now;
+//   - else, while the turn runs and the poller is fresh, the harness may still be typing it: keep
+//     waiting, up to claimCap, and look again after wake;
+//   - else (the turn ended, the harness is gone, or the cap passed) the message is expired, to be queued.
+//
+// settled is true when the row changed state, and the caller reads it again. Both updates apply to a
+// row still claimed, so an ack that comes meanwhile wins.
+func (s *Service) settleClaimed(ctx context.Context, r row, id string, claimCap time.Time) (wake time.Duration, settled bool, err error) {
+	polled, err := s.polledSince(ctx, id)
+	if err != nil {
+		return 0, false, err
+	}
+	if polled {
+		if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'delivered', reason = 'no ack', ended_at = now() WHERE id = $1 AND state = 'claimed'", id); err != nil {
+			return 0, false, err
+		}
+		slog.Warn("inbox message claimed by the harness but never acked; answered delivered", "session", r.ID, "message", id)
+		return 0, true, nil
+	}
+	if left := time.Until(claimCap); left > 0 {
+		cur, err := getRow(ctx, s.o.Pool, r.ID)
+		if err != nil {
+			return 0, false, err
+		}
+		running, err := s.turnRunning(ctx, s.o.Pool, cur)
+		if err != nil {
+			return 0, false, err
+		}
+		fresh := false
+		if running {
+			if fresh, err = pollerFresh(ctx, s.o.Pool, r.ID); err != nil {
+				return 0, false, err
+			}
+		}
+		if running && fresh {
+			return min(left, claimRecheck(s.o.InboxTimeout)), false, nil
+		}
+	}
+	if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', reason = 'no ack', ended_at = now() WHERE id = $1 AND state = 'claimed'", id); err != nil {
+		return 0, false, err
+	}
+	slog.Warn("inbox message claimed by a harness that never acked and polled no more; queued", "session", r.ID, "message", id)
+	return 0, true, nil
+}
+
+// claimRecheck is how often a send looks again at a claimed message when no wakeup comes.
+func claimRecheck(timeout time.Duration) time.Duration {
+	return min(timeout, 3*time.Second)
 }

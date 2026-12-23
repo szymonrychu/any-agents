@@ -50,6 +50,8 @@ type Options struct {
 	Mask func(string) string
 	// Poll is how often the watcher looks at a running session besides its stream (5 s).
 	Poll time.Duration
+	// InboxClaimCap is how long a send keeps waiting for a message the harness claimed but did not ack (2m).
+	InboxClaimCap time.Duration
 	// InboxTimeout is how long a send waits for the harness to ack a message of a running session (20s).
 	InboxTimeout time.Duration
 	// TranscriptRetention is how old an item may be to be stored from kagent; zero keeps all.
@@ -99,6 +101,9 @@ var (
 func New(o Options) *Service {
 	if o.Pool == nil || o.Queue == nil || o.Kagent == nil || o.Capacity == nil || o.Hub == nil || o.Reach == nil || o.Mask == nil || o.Clock == nil {
 		panic("sessions: Pool, Queue, Kagent, Capacity, Hub, Reach, Clock and Mask are required")
+	}
+	if o.InboxClaimCap <= 0 {
+		o.InboxClaimCap = 2 * time.Minute
 	}
 	if o.InboxTimeout <= 0 {
 		o.InboxTimeout = 20 * time.Second
@@ -681,14 +686,30 @@ func sendKey(actor ops.Actor, session, key string) string {
 // send queues a message for a session as a run of its own that continues it.
 func (s *Service) send(ctx context.Context, r row, text, key, title string) (contract.SessionSendOut, error) {
 	actor, _ := ops.ActorFrom(ctx)
+	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), sendInput(actor, r, text, key, title))
+	return sendResult(res, err, text)
+}
+
+// sendTx is send inside the transaction of the caller. The run is not visible until the caller commits;
+// the caller then calls Queue.Notify.
+func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, r row, text, key, title string) (contract.SessionSendOut, error) {
+	actor, _ := ops.ActorFrom(ctx)
+	res, err := s.o.Queue.EnqueueTx(ctx, tx, store.ActorOf(actor), sendInput(actor, r, text, key, title))
+	return sendResult(res, err, text)
+}
+
+func sendInput(actor ops.Actor, r row, text, key, title string) queue.EnqueueInput {
 	stored := ""
 	if key != "" {
 		stored = sendKey(actor, r.ID, key)
 	}
-	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), queue.EnqueueInput{
+	return queue.EnqueueInput{
 		IdempotencyKey: stored, Title: title, Agent: r.Agent, Source: string(contract.SourceSession), SourceRef: actor.Subject,
 		GroupKey: "session:" + r.ID, Prompt: text, Project: r.Project, ProjectID: r.ProjectID, ContinueSessionID: r.ID, Hold: &queue.HoldPolicy{},
-	})
+	}
+}
+
+func sendResult(res queue.EnqueueResult, err error, text string) (contract.SessionSendOut, error) {
 	if err != nil {
 		return contract.SessionSendOut{}, err
 	}

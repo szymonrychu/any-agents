@@ -24,6 +24,7 @@ func inboxFixture(t *testing.T) *Service {
 	s.o.Hub = events.NewHub(s.o.Pool, 50*time.Millisecond, Channel)
 	go s.o.Hub.Run(t.Context())
 	s.o.InboxTimeout = 300 * time.Millisecond
+	s.o.InboxClaimCap = 900 * time.Millisecond
 	return s
 }
 
@@ -417,12 +418,53 @@ func TestAClaimedMessageWithoutALaterPollIsExpiredAndQueued(t *testing.T) {
 	}
 }
 
-func TestAClaimedMessageOfAnEndedTurnIsExpiredAndQueuedEvenWithALaterPoll(t *testing.T) {
+func TestAClaimedMessageWithALaterPollIsDeliveredEvenWhenTheTurnEnded(t *testing.T) {
 	s := inboxFixture(t)
 	running(t, s, "a1")
 	pollNow(t, s, "a1", "")
 	done := claimAndPollAgain(t, s, "a1", true, func() {
 		_, _ = s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'idle' WHERE id = 'a1'")
+	})
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.Delivered {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := runCount(t, s); n != 0 {
+		t.Fatalf("%d runs", n)
+	}
+}
+
+func TestAClaimedMessageOfAnEndedTurnWithoutALaterPollIsExpiredAndQueuedAtOnce(t *testing.T) {
+	s := inboxFixture(t)
+	s.o.InboxClaimCap = time.Minute
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	done := claimAndPollAgain(t, s, "a1", false, func() {
+		_, _ = s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'idle' WHERE id = 'a1'")
+	})
+	start := time.Now()
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.QueuedSend || time.Since(start) > 10*time.Second {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if st := inboxState(t, s, "a1"); st != "expired" {
+		t.Fatalf("state %s", st)
+	}
+}
+
+func TestAClaimedMessageOfAStaleHarnessIsExpiredAndQueued(t *testing.T) {
+	s := inboxFixture(t)
+	s.o.InboxClaimCap = time.Minute
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	done := claimAndPollAgain(t, s, "a1", false, func() {
+		_, _ = s.o.Pool.Exec(t.Context(), "UPDATE session_inbox_pollers SET polled_at = now() - interval '1 hour'")
 	})
 	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
 	if err != nil || out.Disposition != contract.QueuedSend {
@@ -433,6 +475,87 @@ func TestAClaimedMessageOfAnEndedTurnIsExpiredAndQueuedEvenWithALaterPoll(t *tes
 	}
 	if st := inboxState(t, s, "a1"); st != "expired" {
 		t.Fatalf("state %s", st)
+	}
+}
+
+func TestAClaimedMessageOfARunningTurnWaitsForALaterPoll(t *testing.T) {
+	s := inboxFixture(t)
+	s.o.InboxClaimCap = time.Minute
+	running(t, s, "a1")
+	pollNow(t, s, "a1", "")
+	done := make(chan error, 1)
+	go func() {
+		ctx := harness(t.Context(), "a1")
+		out, err := s.SessionInboxPoll(ctx, contract.SessionInboxPollIn{ID: "a1", Wait: "5s"})
+		if err == nil && len(out.Messages) != 1 {
+			err = errors.New("no message to claim")
+		}
+		// Longer than the inbox timeout: the send must still be waiting.
+		time.Sleep(3 * s.o.InboxTimeout)
+		if err == nil {
+			_, err = s.SessionInboxPoll(ctx, contract.SessionInboxPollIn{ID: "a1"})
+		}
+		done <- err
+	}()
+	start := time.Now()
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.Delivered || time.Since(start) < 2*s.o.InboxTimeout {
+		t.Fatalf("%+v %v after %s", out, err, time.Since(start))
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := runCount(t, s); n != 0 {
+		t.Fatalf("%d runs", n)
+	}
+}
+
+func TestAKeyedSendOnTheQueuePathDoesNotHang(t *testing.T) {
+	s := inboxFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	out, err := s.SessionSend(ctx, contract.SessionSendIn{ID: "a1", Text: "hi", IdempotencyKey: "k"})
+	if err != nil || out.Disposition != contract.QueuedSend {
+		t.Fatalf("%+v %v", out, err)
+	}
+	again, err := s.SessionSend(ctx, contract.SessionSendIn{ID: "a1", Text: "hi", IdempotencyKey: "k"})
+	if err != nil || again.RunID != out.RunID {
+		t.Fatalf("%+v %v", again, err)
+	}
+	if n := runCount(t, s); n != 1 {
+		t.Fatalf("%d runs", n)
+	}
+}
+
+func TestAPollerThatWentStaleStillGetsTheApprovalNotice(t *testing.T) {
+	s := inboxFixture(t)
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'waiting_approval' WHERE id = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	pollNow(t, s, "a1", "")
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE session_inbox_pollers SET polled_at = now() - interval '1 hour'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"", "k"} {
+		_, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi", IdempotencyKey: key})
+		var e *ops.Error
+		if !errors.As(err, &e) || e.Code != ops.CodeConflict {
+			t.Fatalf("key %q: %v", key, err)
+		}
+	}
+	if runCount(t, s) != 0 {
+		t.Fatal("queued")
+	}
+}
+
+func TestASessionThatNeverPolledQueuesWhileWaitingForAnApproval(t *testing.T) {
+	s := inboxFixture(t)
+	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'waiting_approval' WHERE id = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
+	if err != nil || out.Disposition != contract.QueuedSend {
+		t.Fatalf("%+v %v", out, err)
 	}
 }
 
@@ -462,16 +585,16 @@ func TestARunWaitingForInputDoesNotMakeTheSessionRunningForTheInbox(t *testing.T
 		t.Fatal(err)
 	}
 	pollNow(t, s, "a1", "")
-	if ok, err := s.harnessReads(t.Context(), row{ID: "a1", State: "idle"}); err != nil || ok {
+	if ok, err := s.harnessReads(t.Context(), s.o.Pool, row{ID: "a1", State: "idle"}); err != nil || ok {
 		t.Fatalf("%v %v", ok, err)
 	}
 	if _, err := s.o.Pool.Exec(t.Context(), "UPDATE runs SET state = 'running'"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := s.harnessReads(t.Context(), row{ID: "a1", State: "idle"}); err != nil || !ok {
+	if ok, err := s.harnessReads(t.Context(), s.o.Pool, row{ID: "a1", State: "idle"}); err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
 	}
-	if ok, err := s.harnessReads(t.Context(), row{ID: "a1", State: "waiting_input"}); err != nil || ok {
+	if ok, err := s.harnessReads(t.Context(), s.o.Pool, row{ID: "a1", State: "waiting_input"}); err != nil || ok {
 		t.Fatalf("%v %v", ok, err)
 	}
 }
