@@ -673,12 +673,17 @@ func (s *Service) SessionInterrupt(ctx context.Context, in contract.SessionInter
 	return out, nil
 }
 
+// sendKey is the idempotency id of a send with a key, for its queued run and its inbox row alike.
+func sendKey(actor ops.Actor, session, key string) string {
+	return "send:" + actor.Subject + ":" + session + ":" + key
+}
+
 // send queues a message for a session as a run of its own that continues it.
 func (s *Service) send(ctx context.Context, r row, text, key, title string) (contract.SessionSendOut, error) {
 	actor, _ := ops.ActorFrom(ctx)
 	stored := ""
 	if key != "" {
-		stored = "send:" + actor.Subject + ":" + r.ID + ":" + key
+		stored = sendKey(actor, r.ID, key)
 	}
 	res, err := s.o.Queue.Enqueue(ctx, store.ActorOf(actor), queue.EnqueueInput{
 		IdempotencyKey: stored, Title: title, Agent: r.Agent, Source: string(contract.SourceSession), SourceRef: actor.Subject,
@@ -731,13 +736,15 @@ func (s *Service) SessionSend(ctx context.Context, in contract.SessionSendIn) (c
 	if r.Name == "" {
 		title = "Message to session " + r.ID
 	}
+	lane, err := inboxLane(in.Lane)
+	if err != nil {
+		return contract.SessionSendOut{}, err
+	}
 	if in.IdempotencyKey != "" {
 		// A key used before is answered from what that call left, on whichever path it took.
-		if out, seen, err := s.sendKeyed(ctx, r, in, title); err != nil || seen {
-			return out, err
-		}
+		return s.sendKeyed(ctx, r, in, lane, title)
 	}
-	if out, handled, err := s.sendLive(ctx, r, in); err != nil || handled {
+	if out, handled, err := s.sendLive(ctx, r, in, lane); err != nil || handled {
 		return out, err
 	}
 	return s.send(ctx, r, in.Text, in.IdempotencyKey, title)
