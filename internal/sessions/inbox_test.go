@@ -418,19 +418,30 @@ func TestAClaimedMessageWithoutALaterPollIsExpiredAndQueued(t *testing.T) {
 	}
 }
 
+// The state is set up directly: the claim, a later poll and an ended turn must all hold when the send
+// looks, which racing goroutines cannot guarantee.
 func TestAClaimedMessageWithALaterPollIsDeliveredEvenWhenTheTurnEnded(t *testing.T) {
 	s := inboxFixture(t)
-	running(t, s, "a1")
 	pollNow(t, s, "a1", "")
-	done := claimAndPollAgain(t, s, "a1", true, func() {
-		_, _ = s.o.Pool.Exec(t.Context(), "UPDATE sessions SET state = 'idle' WHERE id = 'a1'")
-	})
-	out, err := s.SessionSend(t.Context(), contract.SessionSendIn{ID: "a1", Text: "hi"})
-	if err != nil || out.Disposition != contract.Delivered {
-		t.Fatalf("%+v %v", out, err)
+	for _, q := range []string{
+		"INSERT INTO session_inbox (id, session_id, text, state, claimed_at) VALUES ('m1', 'a1', 'hi', 'claimed', now() - interval '2 seconds')",
+		"UPDATE session_inbox_pollers SET polled_at = now() - interval '1 second' WHERE session_id = 'a1'",
+		"UPDATE sessions SET state = 'idle' WHERE id = 'a1'",
+	} {
+		if _, err := s.o.Pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := <-done; err != nil {
+	r, err := getRow(t.Context(), s.o.Pool, "a1")
+	if err != nil {
 		t.Fatal(err)
+	}
+	out, handled, err := s.awaitInbox(t.Context(), r, "m1", "hi", "regular")
+	if err != nil || !handled || out.Disposition != contract.Delivered {
+		t.Fatalf("%+v %v %v", out, handled, err)
+	}
+	if st := inboxState(t, s, "a1"); st != "delivered" {
+		t.Fatalf("state %s", st)
 	}
 	if n := runCount(t, s); n != 0 {
 		t.Fatalf("%d runs", n)

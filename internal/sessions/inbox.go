@@ -125,7 +125,7 @@ func (s *Service) SessionInboxAck(ctx context.Context, in contract.SessionInboxA
 	if in.Result != inboxDelivered && in.Result != inboxRefused {
 		return contract.SessionInboxAckOut{}, ops.Invalid("result must be delivered or refused")
 	}
-	reason := in.Reason
+	reason := strings.TrimSpace(in.Reason)
 	if in.Result == inboxDelivered {
 		reason = ""
 	}
@@ -225,10 +225,10 @@ func (s *Service) offerLive(ctx context.Context, db store.DB, r row, id, text, l
 	if err != nil || !ok {
 		return false, err
 	}
-	_, err = db.Exec(ctx, `INSERT INTO session_inbox (id, session_id, text, lane) VALUES ($1, $2, $3, $4)
+	tag, err := db.Exec(ctx, `INSERT INTO session_inbox (id, session_id, text, lane) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (id) DO UPDATE SET state = 'pending', reason = '', created_at = now(), claimed_at = NULL, ended_at = NULL
 		WHERE session_inbox.state = 'refused' AND session_inbox.reason = $5`, id, r.ID, text, lane, ReasonApprovalPending)
-	return err == nil, err
+	return err == nil && tag.RowsAffected() > 0, err
 }
 
 // sameInbox checks that an inbox row holds the message of the call.
@@ -361,7 +361,7 @@ func (s *Service) awaitInbox(ctx context.Context, r row, id, text, lane string) 
 		case inboxPending:
 			if wake = time.Until(pendingBy); wake <= 0 {
 				// Expire only a message that is still pending, so a poll that claims it meanwhile wins.
-				if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', ended_at = now() WHERE id = $1 AND state = 'pending'", id); err != nil {
+				if err := s.expireInbox(ctx, id, inboxPending, ""); err != nil {
 					return out, false, err
 				}
 				continue
@@ -376,7 +376,7 @@ func (s *Service) awaitInbox(ctx context.Context, r row, id, text, lane string) 
 		}
 		if !s.o.Hub.Wait(ctx, changed, wake) && ctx.Err() != nil {
 			// A claimed message stays as it is: the harness may type it.
-			_, _ = s.o.Pool.Exec(context.WithoutCancel(ctx), "UPDATE session_inbox SET state = 'expired', ended_at = now() WHERE id = $1 AND state = 'pending'", id)
+			_ = s.expireInbox(context.WithoutCancel(ctx), id, inboxPending, "")
 			return out, false, ctx.Err()
 		}
 	}
@@ -423,7 +423,7 @@ func (s *Service) settleClaimed(ctx context.Context, r row, id string, claimCap 
 			return min(left, claimRecheck(s.o.InboxTimeout)), false, nil
 		}
 	}
-	if _, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', reason = 'no ack', ended_at = now() WHERE id = $1 AND state = 'claimed'", id); err != nil {
+	if err := s.expireInbox(ctx, id, inboxClaimed, "no ack"); err != nil {
 		return 0, false, err
 	}
 	slog.Warn("inbox message claimed by a harness that never acked and polled no more; queued", "session", r.ID, "message", id)
@@ -433,4 +433,10 @@ func (s *Service) settleClaimed(ctx context.Context, r row, id string, claimCap 
 // claimRecheck is how often a send looks again at a claimed message when no wakeup comes.
 func claimRecheck(timeout time.Duration) time.Duration {
 	return min(timeout, 3*time.Second)
+}
+
+// expireInbox expires a message that is still in state from, so a poll or an ack that came meanwhile wins.
+func (s *Service) expireInbox(ctx context.Context, id, from, reason string) error {
+	_, err := s.o.Pool.Exec(ctx, "UPDATE session_inbox SET state = 'expired', reason = $3, ended_at = now() WHERE id = $1 AND state = $2", id, from, reason)
+	return err
 }

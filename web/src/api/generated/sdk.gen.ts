@@ -812,7 +812,7 @@ export const sessionItems = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * Send a message to a session
  *
- * A session whose harness reads a live inbox takes the message into its running turn (delivered; a message the harness took but did not ack within the timeout is also answered delivered, never queued again); otherwise, or when the harness does not take it in time, it is queued as a new run (queued). While a tool approval waits the message is dropped with a conflict error. The answer says which.
+ * A session whose harness reads a live inbox takes the message into its running turn (delivered; a message the harness took but did not ack is answered delivered once the harness polls again, and is queued when its turn ended or the harness went quiet); otherwise, or when the harness does not take it in time, it is queued as a new run (queued). While a tool approval waits for a session whose harness polls the inbox the message is dropped with a conflict error. The lane (regular or interrupt) applies to live delivery only; a queued message ignores it. The answer says which.
  */
 export const sessionSend = <ThrowOnError extends boolean = false>(options: Options<SessionSendData, ThrowOnError>): RequestResult<SessionSendResponses, SessionSendErrors, ThrowOnError> => (options.client ?? client).post<SessionSendResponses, SessionSendErrors, ThrowOnError>({
     url: '/api/v1/sessions/{id}/messages',
